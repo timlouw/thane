@@ -1,11 +1,46 @@
 {
   "name": "wcf",
-  "version": "0.0.1",
+  "version": "0.0.91",
   "description": "Lightweight compiled web component framework",
-  "main": "index.ts",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
   "author": "Timothy Louw",
-  "license": "ISC"
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "directories": {
+    "bin": "./bin"
+  },
+  "bin": {
+    "start-app": "./dist/bin/build.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./compiler": "./dist/bin/build.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "format": "prettier --write \"**/*.{ts,json,html}\"",
+    "prepare": "husky install"
+  },
+  "devDependencies": {
+    "@types/finalhandler": "^1.2.3",
+    "@types/node": "^22.7.5",
+    "@types/serve-static": "^1.15.7",
+    "esbuild": "^0.19.4",
+    "finalhandler": "^1.2.0",
+    "husky": "^8.0.3",
+    "murmurhash": "^2.0.1",
+    "prettier": "3.0.3",
+    "serve-static": "^1.15.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.3"
+  }
 }
