@@ -5,25 +5,22 @@
   "author": "Timothy Louw",
   "license": "MIT",
   "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "main": "dist/runtime/index.js",
+  "types": "dist/runtime/index.d.ts",
   "sideEffects": false,
   "files": [
     "dist"
   ],
-  "directories": {
-    "bin": "./bin"
-  },
   "bin": {
-    "start-app": "./dist/bin/build.js"
+    "wcf-build": "./dist/compiler/scripts/build.js"
   },
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "types": "./dist/runtime/index.d.ts",
+      "import": "./dist/runtime/index.js",
+      "default": "./dist/runtime/index.js"
     },
-    "./compiler": "./dist/bin/build.js"
+    "./compiler": "./dist/compiler/index.js"
   },
   "scripts": {
     "build": "tsc",
