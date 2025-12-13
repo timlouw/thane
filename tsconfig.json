@@ -13,11 +13,6 @@
     "strictPropertyInitialization": true,
     "noImplicitThis": true,
     "alwaysStrict": true,
-    "noUnusedLocals": true,
-    "paths": {
-      "@services": ["./libs/services/index.ts"],
-      "@components": ["./libs/components/index.ts"],
-      "@models": ["./libs/models/index.ts"],
-    },
+    "noUnusedLocals": true
   }
 }
