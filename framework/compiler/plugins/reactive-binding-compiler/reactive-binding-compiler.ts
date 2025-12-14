@@ -1,120 +1,48 @@
+/**
+ * Reactive Binding Compiler Plugin
+ *
+ * Transforms signal expressions in templates into efficient DOM bindings.
+ * Generates static templates and binding initialization code.
+ *
+ * @example
+ * // Before: html`<span>${this.count()}</span>`
+ * // After:  static template with `<span id="r0">0</span>`
+ * //         + initializeBindings() { __bindText(this.shadowRoot, this.count, 'r0'); }
+ */
 import fs from 'fs';
 import { Plugin } from 'esbuild';
 import ts from 'typescript';
+import type { ReactiveBinding, SignalExpression, TemplateEdit, ImportInfo, TemplateInfo } from '../../types.js';
+import {
+  findComponentClass,
+  findSignalInitializers,
+  getSignalGetterName,
+  extractTemplateContent,
+  isHtmlTemplate,
+  isCssTemplate,
+  applyEdits,
+  sourceCache,
+  logger,
+  hasHtmlTemplates,
+  extendsComponent,
+  toCamelCase,
+  createLoaderResult,
+  PLUGIN_NAME,
+  BIND_FN,
+} from '../../utils/index.js';
 
-// ============================================================================
-// Types
-// ============================================================================
-
-interface ReactiveBinding {
-  signalName: string;
-  elementSelector: string;
-  propertyType: 'style' | 'attribute' | 'innerText';
-  property?: string;
-}
-
-interface SignalExpression {
-  signalName: string;
-  fullExpression: string;
-  start: number;
-  end: number;
-}
-
-interface TemplateEdit {
-  type: 'remove' | 'replace' | 'insertId';
-  start: number;
-  end: number;
-  content?: string;
-  elementId?: string;
-}
-
-interface ImportInfo {
-  namedImports: string[];
-  moduleSpecifier: string;
-  start: number;
-  end: number;
-  quoteChar: string;
-}
-
-// ============================================================================
-// AST Utilities
-// ============================================================================
+const NAME = PLUGIN_NAME.REACTIVE;
 
 /**
- * Check if a call expression is a signal call: signal(...)
- */
-const isSignalCall = (node: ts.CallExpression): boolean => {
-  return ts.isIdentifier(node.expression) && node.expression.text === 'signal';
-};
-
-/**
- * Check if a call expression is a signal getter: this.signalName()
- */
-const isSignalGetter = (node: ts.CallExpression, sourceFile: ts.SourceFile): string | null => {
-  if (
-    ts.isPropertyAccessExpression(node.expression) &&
-    node.expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
-    ts.isIdentifier(node.expression.name) &&
-    node.arguments.length === 0
-  ) {
-    return node.expression.name.text;
-  }
-  return null;
-};
-
-/**
- * Extract static value from signal initializer if possible
- */
-const extractStaticValue = (arg: ts.Expression): string | number | boolean | null => {
-  if (ts.isStringLiteral(arg)) {
-    return arg.text;
-  }
-  if (ts.isNumericLiteral(arg)) {
-    return Number(arg.text);
-  }
-  if (arg.kind === ts.SyntaxKind.TrueKeyword) {
-    return true;
-  }
-  if (arg.kind === ts.SyntaxKind.FalseKeyword) {
-    return false;
-  }
-  // Simple string concatenation: "a" + "b"
-  if (ts.isBinaryExpression(arg) && arg.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-    const left = extractStaticValue(arg.left);
-    const right = extractStaticValue(arg.right);
-    if (typeof left === 'string' && typeof right === 'string') {
-      return left + right;
-    }
-  }
-  return null;
-};
-
-/**
- * Find all signal property declarations and their initial values
- */
-const findSignalInitializers = (sourceFile: ts.SourceFile): Map<string, string | number | boolean> => {
-  const initializers = new Map<string, string | number | boolean>();
-
-  const visit = (node: ts.Node) => {
-    if (ts.isPropertyDeclaration(node) && node.name && ts.isIdentifier(node.name) && node.initializer && ts.isCallExpression(node.initializer) && isSignalCall(node.initializer)) {
-      const args = node.initializer.arguments;
-      if (args.length > 0) {
-        const value = extractStaticValue(args[0]);
-        if (value !== null) {
-          initializers.set(node.name.text, value);
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
-  return initializers;
-};
-
-/**
- * Find import declarations that import from shadow-dom (Component, registerComponent)
- * These imports will be updated to include bind functions from dom/index
+ * Find import declarations that import from shadow-dom (Component, registerComponent).
+ * These imports will be updated to include bind functions from dom/index.
+ *
+ * @example
+ * // INPUT:
+ * import { Component, registerComponent } from '../framework/runtime/dom/shadow-dom.js';
+ *
+ * // Will be updated to:
+ * import { Component, registerComponent, __bindText, __bindStyle } from '../framework/runtime/dom/index.js';
  */
 const findServicesImport = (sourceFile: ts.SourceFile): ImportInfo | null => {
   for (const statement of sourceFile.statements) {
@@ -152,32 +80,31 @@ const findServicesImport = (sourceFile: ts.SourceFile): ImportInfo | null => {
 };
 
 /**
- * Find all html tagged template literals and extract signal expressions
+ * Find all html tagged template literals and extract signal expressions.
+ *
+ * @example
+ * // INPUT:
+ * html`<div>${this.count()}</div>`
+ *
+ * // Returns:
+ * // [{
+ * //   expressions: [{ signalName: 'count', fullExpression: 'this.count()', ... }],
+ * //   templateStart: 0,
+ * //   templateEnd: 28
+ * // }]
  */
-const findHtmlTemplates = (
-  sourceFile: ts.SourceFile,
-): Array<{
-  node: ts.TaggedTemplateExpression;
-  expressions: SignalExpression[];
-  templateStart: number;
-  templateEnd: number;
-}> => {
-  const templates: Array<{
-    node: ts.TaggedTemplateExpression;
-    expressions: SignalExpression[];
-    templateStart: number;
-    templateEnd: number;
-  }> = [];
+const findHtmlTemplates = (sourceFile: ts.SourceFile): TemplateInfo[] => {
+  const templates: TemplateInfo[] = [];
 
   const visit = (node: ts.Node) => {
-    if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === 'html') {
+    if (ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node)) {
       const template = node.template;
       const expressions: SignalExpression[] = [];
 
       if (ts.isTemplateExpression(template)) {
         for (const span of template.templateSpans) {
           if (ts.isCallExpression(span.expression)) {
-            const signalName = isSignalGetter(span.expression, sourceFile);
+            const signalName = getSignalGetterName(span.expression);
             if (signalName) {
               expressions.push({
                 signalName,
@@ -205,44 +132,9 @@ const findHtmlTemplates = (
   return templates;
 };
 
-/**
- * Find the class that extends Component
- */
-const findComponentClass = (sourceFile: ts.SourceFile): ts.ClassExpression | ts.ClassDeclaration | null => {
-  let componentClass: ts.ClassExpression | ts.ClassDeclaration | null = null;
-
-  const visit = (node: ts.Node) => {
-    if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.heritageClauses) {
-      for (const clause of node.heritageClauses) {
-        if (clause.token === ts.SyntaxKind.ExtendsKeyword) {
-          for (const type of clause.types) {
-            if (ts.isIdentifier(type.expression) && type.expression.text === 'Component') {
-              componentClass = node;
-            }
-          }
-        }
-      }
-    }
-    if (!componentClass) {
-      ts.forEachChild(node, visit);
-    }
-  };
-
-  visit(sourceFile);
-  return componentClass;
-};
-
 // ============================================================================
 // HTML Template Processing
 // ============================================================================
-
-/**
- * Converts CSS property name to camelCase for direct style property access
- * e.g., "background-color" -> "backgroundColor"
- */
-const toCamelCase = (str: string): string => {
-  return str.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
-};
 
 /**
  * Determines the binding type based on the context before the expression in HTML
@@ -394,11 +286,11 @@ const generateBindingsCode = (bindings: ReactiveBinding[]): string => {
     .map((binding) => {
       if (binding.propertyType === 'style') {
         const prop = toCamelCase(binding.property!);
-        return `    __bindStyle(this.shadowRoot,this.${binding.signalName},'${binding.elementSelector}','${prop}');`;
+        return `    ${BIND_FN.STYLE}(this.shadowRoot,this.${binding.signalName},'${binding.elementSelector}','${prop}');`;
       } else if (binding.propertyType === 'attribute') {
-        return `    __bindAttr(this.shadowRoot,this.${binding.signalName},'${binding.elementSelector}','${binding.property}');`;
+        return `    ${BIND_FN.ATTR}(this.shadowRoot,this.${binding.signalName},'${binding.elementSelector}','${binding.property}');`;
       } else {
-        return `    __bindText(this.shadowRoot,this.${binding.signalName},'${binding.elementSelector}');`;
+        return `    ${BIND_FN.TEXT}(this.shadowRoot,this.${binding.signalName},'${binding.elementSelector}');`;
       }
     })
     .join('\n');
@@ -440,27 +332,30 @@ const generateUpdatedImport = (importInfo: ImportInfo, requiredBindFunctions: st
 // ============================================================================
 
 /**
- * Apply source transformations using position-based edits
- * This approach is more reliable than multiple regex replacements
- */
-const applySourceEdits = (source: string, edits: Array<{ start: number; end: number; replacement: string }>): string => {
-  // Sort edits in reverse order to maintain positions
-  const sortedEdits = [...edits].sort((a, b) => b.start - a.start);
-
-  let result = source;
-  for (const edit of sortedEdits) {
-    result = result.substring(0, edit.start) + edit.replacement + result.substring(edit.end);
-  }
-
-  return result;
-};
-
-/**
- * Process the source file and return transformed source
+ * Process the source file and return transformed source.
+ *
+ * ## Transformation Example:
+ * ```typescript
+ * // INPUT:
+ * class MyComponent extends Component {
+ *   count = signal(0);
+ *   render = () => html`<div>${this.count()}</div>`;
+ * }
+ *
+ * // OUTPUT:
+ * class MyComponent extends Component {
+ *   static template = (() => { const t = document.createElement('template'); t.innerHTML = `<div id="r0">0</div>`; return t; })();
+ *   initializeBindings = () => {
+ *     __bindText(this.shadowRoot, this.count, 'r0');
+ *   };
+ *   count = signal(0);
+ *   render = () => ``;
+ * }
+ * ```
  */
 const transformComponentSource = (source: string, filePath: string): string | null => {
-  // Parse source with TypeScript
-  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  // Parse source with TypeScript (use cache)
+  const sourceFile = sourceCache.parse(filePath, source);
 
   // Find component class
   const componentClass = findComponentClass(sourceFile);
@@ -468,7 +363,7 @@ const transformComponentSource = (source: string, filePath: string): string | nu
     return null;
   }
 
-  // Find signal initializers
+  // Find signal initializers (uses shared utility H3)
   const signalInitializers = findSignalInitializers(sourceFile);
 
   // Find services import (using AST)
@@ -483,22 +378,9 @@ const transformComponentSource = (source: string, filePath: string): string | nu
   let idCounter = 0;
   let lastProcessedTemplateContent = '';
 
-  // Process each html template
+  // Process each html template (B5 - simplified using extractTemplateContent)
   for (const templateInfo of htmlTemplates) {
-    const template = templateInfo.node.template;
-    let templateContent = '';
-
-    // Extract raw template content
-    if (ts.isNoSubstitutionTemplateLiteral(template)) {
-      templateContent = template.text;
-    } else if (ts.isTemplateExpression(template)) {
-      // Reconstruct the template content from parts
-      templateContent = template.head.text;
-      for (const span of template.templateSpans) {
-        templateContent += '${' + span.expression.getText(sourceFile) + '}';
-        templateContent += span.literal.text;
-      }
-    }
+    let templateContent = extractTemplateContent(templateInfo.node.template, sourceFile);
 
     // Process template if we have signal expressions
     if (templateInfo.expressions.length > 0) {
@@ -520,20 +402,8 @@ const transformComponentSource = (source: string, filePath: string): string | nu
 
   // Process css template literals (replace css`...` with `...`)
   const visitCss = (node: ts.Node) => {
-    if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === 'css') {
-      const template = node.template;
-      let cssContent = '';
-
-      if (ts.isNoSubstitutionTemplateLiteral(template)) {
-        cssContent = template.text;
-      } else if (ts.isTemplateExpression(template)) {
-        cssContent = template.head.text;
-        for (const span of template.templateSpans) {
-          cssContent += '${' + span.expression.getText(sourceFile) + '}';
-          cssContent += span.literal.text;
-        }
-      }
-
+    if (ts.isTaggedTemplateExpression(node) && isCssTemplate(node)) {
+      const cssContent = extractTemplateContent(node.template, sourceFile);
       edits.push({
         start: node.getStart(sourceFile),
         end: node.getEnd(),
@@ -554,24 +424,21 @@ const transformComponentSource = (source: string, filePath: string): string | nu
     staticTemplateCode = generateStaticTemplate(lastProcessedTemplateContent);
   }
 
-  // Find class body start position for injection
+  // Find class body start position for injection (handles both empty and non-empty classes)
   let classBodyStart: number | null = null;
-  if (componentClass.members && componentClass.members.length > 0) {
-    // Find opening brace position
-    const classStart = componentClass.getStart(sourceFile);
-    const classText = componentClass.getText(sourceFile);
-    const braceIndex = classText.indexOf('{');
-    if (braceIndex !== -1) {
-      classBodyStart = classStart + braceIndex + 1;
-    }
+  const classStart = componentClass.getStart(sourceFile);
+  const classText = componentClass.getText(sourceFile);
+  const braceIndex = classText.indexOf('{');
+  if (braceIndex !== -1) {
+    classBodyStart = classStart + braceIndex + 1;
   }
 
   // Update import if we have bindings
   if (allBindings.length > 0 && servicesImport) {
     const requiredFunctions: string[] = [];
-    if (allBindings.some((b) => b.propertyType === 'style')) requiredFunctions.push('__bindStyle');
-    if (allBindings.some((b) => b.propertyType === 'attribute')) requiredFunctions.push('__bindAttr');
-    if (allBindings.some((b) => b.propertyType === 'innerText')) requiredFunctions.push('__bindText');
+    if (allBindings.some((b) => b.propertyType === 'style')) requiredFunctions.push(BIND_FN.STYLE);
+    if (allBindings.some((b) => b.propertyType === 'attribute')) requiredFunctions.push(BIND_FN.ATTR);
+    if (allBindings.some((b) => b.propertyType === 'innerText')) requiredFunctions.push(BIND_FN.TEXT);
 
     if (requiredFunctions.length > 0) {
       const newImport = generateUpdatedImport(servicesImport, requiredFunctions);
@@ -583,13 +450,12 @@ const transformComponentSource = (source: string, filePath: string): string | nu
     }
   }
 
-  // Apply all edits
-  let result = applySourceEdits(source, edits);
+  // Apply all edits using shared utility (H2)
+  let result = applyEdits(source, edits);
 
   // Inject static template and initBindings into class
   // We do this after other edits since positions change
   if (classBodyStart !== null) {
-    // Re-parse to get accurate positions after edits
     const injectedCode = staticTemplateCode + initBindingsFunction;
 
     // Use regex for this final injection since positions have shifted
@@ -597,9 +463,6 @@ const transformComponentSource = (source: string, filePath: string): string | nu
       return match + injectedCode;
     });
   }
-
-  // Replace any remaining html` with just `
-  result = result.replace(/html`/g, '`');
 
   return result;
 };
@@ -609,35 +472,52 @@ const transformComponentSource = (source: string, filePath: string): string | nu
 // ============================================================================
 
 /**
- * Main plugin that compiles reactive bindings at build time
- * Uses TypeScript AST for reliable source analysis and transformation
+ * Reactive Binding Plugin - Compiles signal bindings at build time
+ *
+ * ## What it does:
+ * Transforms reactive signal expressions in templates into efficient DOM bindings.
+ *
+ * ## Transformation Example:
+ * ```typescript
+ * // INPUT:
+ * html`<span style="color: ${this.color()}">${this.count()}</span>`
+ *
+ * // OUTPUT (template):
+ * `<span id="r0" style="color: red">0</span>`
+ *
+ * // OUTPUT (bindings):
+ * __bindStyle(this.shadowRoot, this.color, 'r0', 'color');
+ * __bindText(this.shadowRoot, this.count, 'r0');
+ * ```
  */
-export const reactiveBindingCompilerPlugin: Plugin = {
-  name: 'reactive-binding-compiler-plugin',
+export const ReactiveBindingPlugin: Plugin = {
+  name: NAME,
   setup(build) {
     build.onLoad({ filter: /\.ts$/ }, async (args) => {
-      // Skip scripts folder
-      if (args.path.includes('scripts')) {
+      // Skip non-source folders (D2 - early returns)
+      if (args.path.includes('scripts') || args.path.includes('node_modules')) {
         return undefined;
       }
 
       const source = await fs.promises.readFile(args.path, 'utf8');
 
-      // Quick check if this file has Component class and html template
-      if (!source.includes('extends Component') || !source.includes('html`')) {
+      // Quick checks before expensive AST parsing (D2)
+      if (!extendsComponent(source) || !hasHtmlTemplates(source)) {
         return undefined;
       }
 
-      const transformed = transformComponentSource(source, args.path);
+      try {
+        const transformed = transformComponentSource(source, args.path);
 
-      if (transformed === null) {
+        if (transformed === null) {
+          return undefined;
+        }
+
+        return createLoaderResult(transformed);
+      } catch (error) {
+        logger.error(NAME, `Error processing ${args.path}`, error);
         return undefined;
       }
-
-      return {
-        contents: transformed,
-        loader: 'ts',
-      };
     });
   },
 };
