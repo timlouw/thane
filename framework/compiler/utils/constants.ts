@@ -55,6 +55,8 @@ export const BIND_FN = {
   TEXT: '__bindText',
   STYLE: '__bindStyle',
   ATTR: '__bindAttr',
+  IF: '__bindIf',
+  IF_EXPR: '__bindIfExpr',
 } as const;
 
 /**

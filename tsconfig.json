@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["ESNext", "DOM"],
+    "types": ["bun"],
     "outDir": "./dist",
     "skipLibCheck": true,
     "strict": true,
