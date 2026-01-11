@@ -45,6 +45,9 @@ export interface HtmlElement {
   isSelfClosing: boolean;
   isVoid: boolean;
   textContent: TextNode[]; // Text nodes directly inside this element
+  whenDirective?: string; // The "${when(...)}" directive if present
+  whenDirectiveStart?: number; // Start position of the when directive
+  whenDirectiveEnd?: number; // End position of the when directive
 }
 
 export interface TextNode {
@@ -55,15 +58,19 @@ export interface TextNode {
 
 export interface BindingInfo {
   element: HtmlElement;
-  type: 'text' | 'style' | 'attr' | 'if';
+  type: 'text' | 'style' | 'attr' | 'when' | 'whenElse';
   signalName: string;
-  signalNames?: string[]; // For complex if expressions with multiple signals
+  signalNames?: string[]; // For complex when/whenElse expressions with multiple signals
   property?: string; // For style/attr bindings
   expressionStart: number; // Position of ${
   expressionEnd: number; // Position after }
   fullExpression: string; // The full ${this.signal()} string
-  /** For 'if' bindings: the inner JS expression (without ${...}) */
+  /** For 'when'/'whenElse' bindings: the inner JS expression (the condition) */
   jsExpression?: string;
+  /** For 'whenElse' bindings: the then template HTML */
+  thenTemplate?: string;
+  /** For 'whenElse' bindings: the else template HTML */
+  elseTemplate?: string;
 }
 
 export interface ParsedTemplate {
@@ -105,6 +112,11 @@ export function parseHtmlTemplate(html: string): ParsedTemplate {
 
   // Comment tracking
   let commentBuffer = '';
+
+  // Track ${...} expressions in text to avoid parsing nested html`` as HTML
+  let exprBraceDepth = 0; // > 0 means we're inside ${...}
+  let inTemplateBacktick = false; // inside html`...` within an expression
+  let templateBraceDepth = 0; // for ${} inside template literals
 
   const flushText = () => {
     if (textContent.trim()) {
@@ -156,6 +168,84 @@ export function parseHtmlTemplate(html: string): ParsedTemplate {
 
     switch (state) {
       case 'TEXT':
+        // Track ${...} expressions to avoid parsing nested html`` as HTML
+        if (char === '$' && nextChar === '{' && !inTemplateBacktick) {
+          // Start of ${...} expression
+          if (textContent === '') {
+            textStart = pos;
+          }
+          textContent += '${';
+          pos += 2;
+          exprBraceDepth = 1;
+          continue;
+        }
+
+        // Inside ${...} expression - track braces and backticks
+        if (exprBraceDepth > 0) {
+          if (textContent === '') {
+            textStart = pos;
+          }
+
+          if (inTemplateBacktick) {
+            // Inside html`...` template
+            if (char === '$' && nextChar === '{') {
+              // Nested ${} inside template
+              templateBraceDepth++;
+              textContent += '${';
+              pos += 2;
+              continue;
+            }
+            if (char === '}' && templateBraceDepth > 0) {
+              // Closing nested ${} inside template
+              templateBraceDepth--;
+              textContent += char;
+              pos++;
+              continue;
+            }
+            if (char === '`' && templateBraceDepth === 0) {
+              // Closing backtick of html`...`
+              inTemplateBacktick = false;
+              textContent += char;
+              pos++;
+              continue;
+            }
+            // Regular char inside template - just accumulate
+            textContent += char;
+            pos++;
+            continue;
+          }
+
+          // Not inside template literal, but inside ${...}
+          if (char === '`') {
+            // Start of template literal (html`...`)
+            inTemplateBacktick = true;
+            templateBraceDepth = 0;
+            textContent += char;
+            pos++;
+            continue;
+          }
+          if (char === '{') {
+            exprBraceDepth++;
+            textContent += char;
+            pos++;
+            continue;
+          }
+          if (char === '}') {
+            exprBraceDepth--;
+            textContent += char;
+            pos++;
+            if (exprBraceDepth === 0) {
+              // End of ${...} expression - continue normal text parsing
+            }
+            continue;
+          }
+          // Regular char inside expression - just accumulate
+          textContent += char;
+          pos++;
+          continue;
+        }
+
+        // Normal text parsing
         if (char === '<') {
           flushText();
           if (nextChar === '!') {
@@ -250,6 +340,31 @@ export function parseHtmlTemplate(html: string): ParsedTemplate {
           pos++; // Skip the '>'
           textContent = '';
           textStart = pos + 1;
+        } else if (char === '"' && html.substring(pos, pos + 8) === '"${when(') {
+          // Handle "${when(...)}" directive - find the closing "}" and "
+          const directiveStart = pos;
+          let braceDepth = 0;
+          let parenDepth = 0;
+          let i = pos + 2; // Skip past "$
+          while (i < html.length) {
+            if (html[i] === '{') braceDepth++;
+            else if (html[i] === '}') {
+              braceDepth--;
+              if (braceDepth === 0 && html[i + 1] === '"') {
+                // Found the end of the directive
+                const directiveEnd = i + 2; // Include closing "
+                const directive = html.substring(directiveStart, directiveEnd);
+                currentElement!.whenDirective = directive;
+                currentElement!.whenDirectiveStart = directiveStart;
+                currentElement!.whenDirectiveEnd = directiveEnd;
+                pos = directiveEnd - 1; // -1 because loop will increment
+                break;
+              }
+            } else if (html[i] === '(') parenDepth++;
+            else if (html[i] === ')') parenDepth--;
+            i++;
+          }
+          state = 'TAG_SPACE';
         } else if (/[a-zA-Z_:@]/.test(char)) {
           state = 'ATTR_NAME';
           attrName = char;
@@ -427,19 +542,57 @@ function createEmptyElement(tagName: string, tagStart: number, tagNameEnd: numbe
     isSelfClosing: false,
     isVoid: VOID_ELEMENTS.has(tagName.toLowerCase()),
     textContent: [],
+    whenDirective: undefined,
+    whenDirectiveStart: undefined,
+    whenDirectiveEnd: undefined,
   };
 }
 
 /**
- * Find ${this.signal()} expressions in text content
+ * Find ${this.signal()} and ${whenElse(...)} expressions in text content
  */
 function findBindingsInText(text: string, textStart: number, parent: HtmlElement | null, bindings: BindingInfo[]): void {
   if (!parent) return;
 
+  // First, find whenElse expressions and track their positions to exclude from simple signal detection
+  const whenElsePositions: Array<{ start: number; end: number }> = [];
+
+  // Find ${whenElse(...)} expressions - need to handle nested html`` templates
+  const whenElseRegex = /\$\{whenElse\(/g;
+  let whenElseMatch: RegExpExecArray | null;
+
+  while ((whenElseMatch = whenElseRegex.exec(text)) !== null) {
+    const startPos = whenElseMatch.index;
+    // Parse the whenElse expression to find its end, handling nested templates
+    const parsed = parseWhenElseExpression(text, startPos);
+    if (parsed) {
+      whenElsePositions.push({ start: startPos, end: parsed.end });
+
+      bindings.push({
+        element: parent,
+        type: 'whenElse',
+        signalName: parsed.signals[0] || '',
+        signalNames: parsed.signals,
+        expressionStart: textStart + startPos,
+        expressionEnd: textStart + parsed.end,
+        fullExpression: text.substring(startPos, parsed.end),
+        jsExpression: parsed.condition,
+        thenTemplate: parsed.thenTemplate,
+        elseTemplate: parsed.elseTemplate,
+      });
+    }
+  }
+
+  // Find simple ${this.signal()} expressions, excluding those inside whenElse
   const exprRegex = /\$\{this\.(\w+)\(\)\}/g;
   let match: RegExpExecArray | null;
 
   while ((match = exprRegex.exec(text)) !== null) {
+    const pos = match.index;
+    // Skip if this position is inside a whenElse expression
+    const insideWhenElse = whenElsePositions.some((wp) => pos >= wp.start && pos < wp.end);
+    if (insideWhenElse) continue;
+
     bindings.push({
       element: parent,
       type: 'text',
@@ -452,42 +605,174 @@ function findBindingsInText(text: string, textStart: number, parent: HtmlElement
 }
 
 /**
- * Find bindings in element attributes (style, if, regular attributes)
+ * Parse a whenElse expression to extract condition and templates.
+ * Handles nested html`` templates by tracking backtick depth.
  */
-function findBindingsInAttributes(element: HtmlElement, bindings: BindingInfo[]): void {
-  for (const [name, attr] of element.attributes) {
-    // Check for if directive
-    if (name === 'if') {
-      // Match ${...} and extract inner expression
-      const exprMatch = attr.value.match(/^\$\{(.+)\}$/);
-      if (exprMatch) {
-        const innerExpr = exprMatch[1];
-        // Find all signal getters: this.signalName() patterns
-        const signalRegex = /this\.(\w+)\(\)/g;
-        const signals: string[] = [];
-        let signalMatch: RegExpExecArray | null;
-        while ((signalMatch = signalRegex.exec(innerExpr)) !== null) {
-          if (!signals.includes(signalMatch[1])) {
-            signals.push(signalMatch[1]);
-          }
-        }
+function parseWhenElseExpression(
+  text: string,
+  startPos: number,
+): {
+  end: number;
+  condition: string;
+  thenTemplate: string;
+  elseTemplate: string;
+  signals: string[];
+} | null {
+  // Start after "${whenElse("
+  let pos = startPos + '${whenElse('.length;
+  let parenDepth = 1; // We're inside whenElse(
 
-        if (signals.length > 0) {
-          bindings.push({
-            element,
-            type: 'if',
-            signalName: signals[0], // Primary signal (for backwards compatibility)
-            signalNames: signals, // All signals in the expression
-            expressionStart: attr.valueStart,
-            expressionEnd: attr.valueEnd,
-            fullExpression: attr.value,
-            jsExpression: innerExpr, // The raw JS expression like "!this._loading()"
-          });
-        }
-      }
+  // Track the three arguments: condition, thenTemplate, elseTemplate
+  const args: string[] = [];
+  let currentArg = '';
+  let inBacktick = false;
+  let templateBraceDepth = 0; // Track ${...} inside template literals
+
+  while (pos < text.length) {
+    const char = text[pos];
+
+    // Handle backtick strings (html`...`)
+    if (char === '`' && !inBacktick) {
+      inBacktick = true;
+      templateBraceDepth = 0;
+      currentArg += char;
+      pos++;
       continue;
     }
 
+    if (char === '`' && inBacktick && templateBraceDepth === 0) {
+      // Closing backtick
+      inBacktick = false;
+      currentArg += char;
+      pos++;
+      continue;
+    }
+
+    // Handle ${...} inside backtick strings
+    if (inBacktick && char === '$' && text[pos + 1] === '{') {
+      templateBraceDepth++;
+      currentArg += '${';
+      pos += 2;
+      continue;
+    }
+
+    // Handle } inside template ${...}
+    if (inBacktick && char === '}' && templateBraceDepth > 0) {
+      templateBraceDepth--;
+      currentArg += char;
+      pos++;
+      continue;
+    }
+
+    if (inBacktick) {
+      currentArg += char;
+      pos++;
+      continue;
+    }
+
+    // Outside backticks - track parens
+    if (char === '(') {
+      parenDepth++;
+      currentArg += char;
+    } else if (char === ')') {
+      parenDepth--;
+      if (parenDepth === 0) {
+        // End of whenElse arguments
+        args.push(currentArg.trim());
+        pos++; // Move past )
+        // Should hit } next
+        if (text[pos] === '}') {
+          pos++;
+        }
+        break;
+      }
+      currentArg += char;
+    } else if (char === ',' && parenDepth === 1) {
+      // Argument separator at top level
+      args.push(currentArg.trim());
+      currentArg = '';
+    } else {
+      currentArg += char;
+    }
+
+    pos++;
+  }
+
+  if (args.length !== 3) {
+    return null; // Invalid whenElse - needs exactly 3 arguments
+  }
+
+  const condition = args[0];
+  const thenTemplate = extractHtmlTemplateContent(args[1]);
+  const elseTemplate = extractHtmlTemplateContent(args[2]);
+
+  // Extract signals from condition
+  const signalRegex = /this\.(\w+)\(\)/g;
+  const signals: string[] = [];
+  let signalMatch: RegExpExecArray | null;
+  while ((signalMatch = signalRegex.exec(condition)) !== null) {
+    if (!signals.includes(signalMatch[1])) {
+      signals.push(signalMatch[1]);
+    }
+  }
+
+  return {
+    end: pos,
+    condition,
+    thenTemplate,
+    elseTemplate,
+    signals,
+  };
+}
+
+/**
+ * Extract the HTML content from an html`...` template literal
+ */
+function extractHtmlTemplateContent(arg: string): string {
+  // Match html`...` and extract the content
+  const match = arg.match(/^html`([\s\S]*)`$/);
+  if (match) {
+    return match[1];
+  }
+  return arg; // Return as-is if not wrapped in html``
+}
+
+/**
+ * Find bindings in element attributes (style, when, regular attributes)
+ */
+function findBindingsInAttributes(element: HtmlElement, bindings: BindingInfo[]): void {
+  // Check for when directive ("${when(...)}" syntax)
+  if (element.whenDirective) {
+    // Match "${when(...)}" and extract the inner expression
+    const whenMatch = element.whenDirective.match(/^"\$\{when\((.+)\)\}"$/);
+    if (whenMatch) {
+      const innerExpr = whenMatch[1];
+      // Find all signal getters: this.signalName() patterns
+      const signalRegex = /this\.(\w+)\(\)/g;
+      const signals: string[] = [];
+      let signalMatch: RegExpExecArray | null;
+      while ((signalMatch = signalRegex.exec(innerExpr)) !== null) {
+        if (!signals.includes(signalMatch[1])) {
+          signals.push(signalMatch[1]);
+        }
+      }
+
+      if (signals.length > 0) {
+        bindings.push({
+          element,
+          type: 'when',
+          signalName: signals[0], // Primary signal (for backwards compatibility)
+          signalNames: signals, // All signals in the expression
+          expressionStart: element.whenDirectiveStart!,
+          expressionEnd: element.whenDirectiveEnd!,
+          fullExpression: element.whenDirective,
+          jsExpression: innerExpr, // The raw JS expression like "!this._loading()"
+        });
+      }
+    }
+  }
+
+  for (const [name, attr] of element.attributes) {
     // Check for style bindings
     if (name === 'style') {
       const styleExprRegex = /([\w-]+)\s*:\s*(\$\{this\.(\w+)\(\)\})/g;
@@ -564,6 +849,13 @@ export function findElements(roots: HtmlElement[], predicate: (el: HtmlElement) 
  */
 export function findElementsWithAttribute(roots: HtmlElement[], attrName: string): HtmlElement[] {
   return findElements(roots, (el) => el.attributes.has(attrName));
+}
+
+/**
+ * Find elements with the when directive ("${when(...)}" syntax)
+ */
+export function findElementsWithWhenDirective(roots: HtmlElement[]): HtmlElement[] {
+  return findElements(roots, (el) => el.whenDirective !== undefined);
 }
 
 /**
