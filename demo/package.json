@@ -14,6 +14,6 @@
     "start:prod:gzip": "wcf serve --prod --gzip --entry ./main.ts --out ./dist --assets ./assets --html ./index.html"
   },
   "dependencies": {
-    "wcf": "file:../wcf-0.0.93.tgz"
+    "wcf": "file:../wcf-0.0.95.tgz"
   }
 }
