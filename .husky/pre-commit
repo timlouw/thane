@@ -1,3 +1,0 @@
-export PATH="$HOME/.bun/bin:$PATH"
-
-bun run format:check || (bun run format && echo "Code formatted. Please review and commit again." && exit 1)

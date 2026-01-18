@@ -1,0 +1,19 @@
+{
+  "name": "demo-app",
+  "version": "1.0.0",
+  "description": "Demo application using WCF framework",
+  "author": "Timothy Louw",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "wcf build --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "build:prod": "wcf build --prod --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "build:prod:gzip": "wcf build --prod --gzip --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "start": "wcf dev --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "start:prod": "wcf serve --prod --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "start:prod:gzip": "wcf serve --prod --gzip --entry ./main.ts --out ./dist --assets ./assets --html ./index.html"
+  },
+  "dependencies": {
+    "wcf": "file:../wcf-0.0.93.tgz"
+  }
+}
