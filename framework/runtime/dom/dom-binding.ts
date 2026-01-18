@@ -4,12 +4,6 @@ import { Signal, signal as createSignal } from '../signal/index.js';
 // Event Delegation System
 // ============================================================================
 
-/**
- * Event handler with optional modifiers.
- * Modifiers are encoded in the handler ID: "e0" or "e0:stop:prevent"
- */
-type EventHandlerMap = Map<string, (event: Event) => void>;
-
 /** Keyboard key codes for modifier support */
 const KEY_CODES: Record<string, string[]> = {
   enter: ['Enter'],
@@ -43,8 +37,8 @@ const KEY_CODES: Record<string, string[]> = {
 export const __setupEventDelegation = (root: ShadowRoot, eventMap: Record<string, Record<string, (event: Event) => void>>): (() => void) => {
   const cleanups: (() => void)[] = [];
 
-  for (const [eventType, handlers] of Object.entries(eventMap)) {
-    const handlerMap: EventHandlerMap = new Map(Object.entries(handlers));
+  for (const eventType in eventMap) {
+    const handlers = eventMap[eventType];
     const attrName = `data-evt-${eventType}`;
 
     const delegatedHandler = (event: Event) => {
@@ -58,12 +52,11 @@ export const __setupEventDelegation = (root: ShadowRoot, eventMap: Record<string
             // Parse handler ID and modifiers: "e0" or "e0:stop:prevent"
             const parts = handlerIdWithModifiers.split(':');
             const handlerId = parts[0];
-            const modifiers = new Set(parts.slice(1));
 
-            const handler = handlerMap.get(handlerId);
+            const handler = handlers[handlerId];
             if (handler) {
               // Check .self modifier - only trigger if target matches
-              if (modifiers.has('self') && event.target !== target) {
+              if (parts.includes('self') && event.target !== target) {
                 target = target.parentElement;
                 continue;
               }
@@ -71,7 +64,8 @@ export const __setupEventDelegation = (root: ShadowRoot, eventMap: Record<string
               // Check keyboard modifiers for keyboard events
               if (event instanceof KeyboardEvent) {
                 let keyMatched = true;
-                for (const mod of modifiers) {
+                for (let i = 1; i < parts.length; i++) {
+                  const mod = parts[i];
                   if (KEY_CODES[mod]) {
                     keyMatched = KEY_CODES[mod].includes(event.key);
                     if (!keyMatched) break;
@@ -84,8 +78,8 @@ export const __setupEventDelegation = (root: ShadowRoot, eventMap: Record<string
               }
 
               // Apply modifiers
-              if (modifiers.has('prevent')) event.preventDefault();
-              if (modifiers.has('stop')) event.stopPropagation();
+              if (parts.includes('prevent')) event.preventDefault();
+              if (parts.includes('stop')) event.stopPropagation();
 
               // Call the handler
               handler.call(null, event);
@@ -120,17 +114,12 @@ const tempEl = document.createElement('template');
 /**
  * Shared element finder for nested bindings.
  * Searches within an array of elements for an element by ID or data-bind-id attribute.
- * This function is exported so components can reuse it instead of generating inline.
- *
- * @param elements - Array of elements to search within
- * @param id - The ID or data-bind-id to find
- * @returns The found element or null
  */
 export const __findEl = (elements: Element[], id: string): Element | null => {
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
-    if (el.id === id || el.getAttribute?.('data-bind-id') === id) return el;
-    const found = el.querySelector?.(`#${id}, [data-bind-id="${id}"]`);
+    if (el.id === id) return el;
+    const found = el.querySelector?.(`#${id}`);
     if (found) return found;
   }
   return null;
@@ -321,15 +310,13 @@ export const __bindRepeat = <T>(
     const html = templateFn(itemSignal, index);
     tempEl.innerHTML = html;
     const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
-    const nodes: ChildNode[] = Array.from(fragment.childNodes);
+    const nodes = Array.from(fragment.childNodes);
+    const elements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
 
-    // Insert into DOM
-    for (const node of nodes) {
-      container.insertBefore(node, refNode);
-    }
+    // Insert entire fragment at once (faster than node-by-node)
+    container.insertBefore(fragment, refNode);
 
     // Initialize bindings (these subscribe to itemSignal)
-    const elements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
     const cleanups = initItemBindings(elements, itemSignal, index);
 
     // Set up event handlers for this item (if any)
@@ -434,18 +421,20 @@ export const __bindRepeat = <T>(
 /**
  * Nested repeat binding that works within a parent repeat's item elements.
  * Similar to __bindRepeat but searches for elements within a provided element array
- * rather than a shadow root.
+ * and subscribes to a parent signal to trigger updates.
  *
  * @param elements - Array of elements to search within (from parent repeat item)
- * @param arraySignal - Signal containing the array
+ * @param parentSignal - Signal to subscribe to for updates (typically the parent item signal)
+ * @param getArray - Function that returns the array to iterate over
  * @param anchorId - ID of the template anchor element
  * @param templateFn - Function that generates HTML for each item
  * @param initItemBindings - Function that sets up bindings for each item
  * @param emptyTemplate - Optional template to show when array is empty
  */
-export const __bindNestedRepeat = <T>(
+export const __bindNestedRepeat = <P, T>(
   elements: Element[],
-  arraySignal: Signal<T[]>,
+  parentSignal: Signal<P>,
+  getArray: () => T[],
   anchorId: string,
   templateFn: (itemSignal: Signal<T>, index: number) => string,
   initItemBindings: (elements: Element[], itemSignal: Signal<T>, index: number) => (() => void)[],
@@ -488,13 +477,12 @@ export const __bindNestedRepeat = <T>(
     const html = templateFn(itemSignal, index);
     tempEl.innerHTML = html;
     const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
-    const nodes: ChildNode[] = Array.from(fragment.childNodes);
-
-    for (const node of nodes) {
-      container.insertBefore(node, refNode);
-    }
-
+    const nodes = Array.from(fragment.childNodes);
     const itemElements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
+
+    // Insert entire fragment at once (faster than node-by-node)
+    container.insertBefore(fragment, refNode);
+
     const cleanups = initItemBindings(itemElements, itemSignal, index);
 
     return { id, itemSignal, nodes, cleanups };
@@ -541,11 +529,11 @@ export const __bindNestedRepeat = <T>(
   };
 
   // Initial render
-  reconcile(arraySignal());
+  reconcile(getArray());
 
-  // Subscribe to array changes
-  const unsubscribe = arraySignal.subscribe((items) => {
-    reconcile(items);
+  // Subscribe to parent signal changes - when parent changes, re-evaluate the array
+  const unsubscribe = parentSignal.subscribe(() => {
+    reconcile(getArray());
   }, true);
 
   return () => {

@@ -20,5 +20,11 @@
   "include": [
     "**/*.ts",
     "framework/runtime/global-declarations.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "debug-output",
+    "framework/compiler/tests/debug-output"
   ]
 }
