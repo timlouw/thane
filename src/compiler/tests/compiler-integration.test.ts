@@ -264,6 +264,56 @@ describe('Repeat Blocks', () => {
     // Should have empty state template
     expect(output.includes('No items') || output.includes('empty')).toBe(true);
   });
+
+  test('compiles repeat with mixed item and component signal in expression', async () => {
+    // This is the benchmark selection pattern: class depends on both row.id AND this._selected()
+    const code = createTestComponent(
+      `\${repeat(this._rows(), (row) => html\`
+        <tr class="\${row.id === this._selected() ? 'danger' : ''}">
+          <td>\${row.id}</td>
+        </tr>
+      \`)}`,
+      `private _rows = signal([{ id: 1 }, { id: 2 }]);
+       private _selected = signal<number | null>(null);`,
+    );
+    const output = await compileComponent(code);
+
+    // Should subscribe to BOTH the item signal (row$) AND the component signal (_selected)
+    // The key fix: when _selected changes, the class should update even though _rows didn't change
+    expect(output).toContain('_selected');
+    expect(output).toContain('row$');
+    
+    // Debug: log the output to see the pattern
+    // console.log('OUTPUT:', output);
+    
+    // Should have TWO subscriptions for the class attribute:
+    // 1. row$.subscribe() - fires when row data changes  
+    // 2. this._selected.subscribe() - fires when selection changes
+    // The fix adds an additional subscription to _selected for expressions that reference both
+    const hasItemSubscription = output.includes('row$.subscribe');
+    const hasComponentSignalSubscription = output.includes('this._selected.subscribe');
+    
+    expect(hasItemSubscription).toBe(true);
+    expect(hasComponentSignalSubscription).toBe(true);
+  });
+
+  test('compiles repeat with hyphenated data attributes correctly', async () => {
+    // Test for data-id and other hyphenated attributes - the regex must capture the full name
+    const code = createTestComponent(
+      `\${repeat(this._rows(), (row) => html\`
+        <tr data-id="\${row.id}" data-action="select">
+          <td>\${row.label}</td>
+        </tr>
+      \`)}`,
+      `private _rows = signal([{ id: 1, label: 'Test' }]);`,
+    );
+    const output = await compileComponent(code);
+
+    // The attribute name should be preserved as "data-id", not truncated to "id"
+    expect(output).toContain('data-id');
+    // And it should NOT convert data-id to just id  
+    expect(output).not.toMatch(/\bsetAttribute\(['"]id['"]/);
+  });
 });
 
 // ============================================================================

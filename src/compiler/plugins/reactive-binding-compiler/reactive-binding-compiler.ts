@@ -1230,13 +1230,19 @@ const processItemTemplateRecursively = (
   }
 
   // Process item expressions in attributes
+  // Note: [\w-]+ captures hyphenated attributes like data-id, but we need a word boundary before
+  // to avoid matching partial names. We use (?:^|[>\s]) to ensure we're at attribute start.
   const indexPattern = indexVar ? `|${indexVar}` : '';
-  const attrItemRegex = new RegExp(`(\\w+)=["']\\$\\{([^}]*\\b(?:${itemVar}${indexPattern})\\b[^}]*)\\}["']`, 'g');
+  const attrItemRegex = new RegExp(`(?:^|[>\\s])([\\w-]+)=["']\\$\\{([^}]*\\b(?:${itemVar}${indexPattern})\\b[^}]*)\\}["']`, 'g');
   const itemAttrMatches: Array<{ start: number; end: number; attrName: string; expr: string; id: string }> = [];
 
   while ((match = attrItemRegex.exec(templateContent)) !== null) {
-    const matchStart = match.index;
-    const matchEnd = matchStart + match[0].length;
+    // The regex includes a leading char (space, >, or start of string) to ensure word boundary
+    // Adjust the match position to exclude this leading character
+    const leadingChar = match[0].match(/^[>\s]/);
+    const leadingOffset = leadingChar ? 1 : 0;
+    const matchStart = match.index + leadingOffset;
+    const matchEnd = match.index + match[0].length;
 
     // Skip if inside a processed range
     const insideRange = allRanges.some((r) => matchStart >= r.start && matchStart < r.end);
@@ -1306,16 +1312,60 @@ const processItemTemplateRecursively = (
   }
 
   // Replace item attribute expressions
+  // First, group attributes by their element (find opening tag start position)
+  // to avoid injecting multiple data-bind-id attributes on the same element
+  const elementIdByTagStart = new Map<number, string>();
+  
+  for (const itemAttr of itemAttrMatches) {
+    // Find the opening tag that contains this attribute by searching backwards for '<'
+    let tagStart = itemAttr.start;
+    while (tagStart > 0 && templateContent[tagStart] !== '<') {
+      tagStart--;
+    }
+    
+    // If this element doesn't have an ID assigned yet, assign one
+    if (!elementIdByTagStart.has(tagStart)) {
+      elementIdByTagStart.set(tagStart, itemAttr.id);
+    }
+  }
+  
+  // Track which elements have had data-bind-id injected
+  const injectedElementIds = new Set<number>();
+  
   for (const { start, end, attrName, expr, id } of itemAttrMatches) {
+    // Find the opening tag start position
+    let tagStart = start;
+    while (tagStart > 0 && templateContent[tagStart] !== '<') {
+      tagStart--;
+    }
+    
+    // Get the shared element ID for this tag
+    const elementId = elementIdByTagStart.get(tagStart) || id;
+    
     // Transform item references to use item$() signal getter syntax
     let transformedExpr = expr.replace(new RegExp(`\\b${itemVar}\\b`, 'g'), `${itemVar}$()`);
     if (indexVar) {
       transformedExpr = transformedExpr.replace(new RegExp(`\\b${indexVar}\\b`, 'g'), indexVar);
     }
+    
+    // Only inject data-bind-id on the first attribute of each element
+    const needsDataBindId = !injectedElementIds.has(tagStart);
+    if (needsDataBindId) {
+      injectedElementIds.add(tagStart);
+    }
+    
+    // Update the itemBinding to use the shared element ID
+    const binding = itemBindings.find(b => b.elementId === id);
+    if (binding) {
+      binding.elementId = elementId;
+    }
+    
     edits.push({
       start,
       end,
-      replacement: `data-bind-id="${id}" ${attrName}="\${${transformedExpr}}"`,
+      replacement: needsDataBindId 
+        ? `data-bind-id="${elementId}" ${attrName}="\${${transformedExpr}}"`
+        : `${attrName}="\${${transformedExpr}}"`,
     });
   }
 
@@ -2222,7 +2272,22 @@ const generateInitBindingsFunction = (
           }
 
           if (updateStatements.length > 0) {
+            // Subscribe to item signal for item-specific changes
             subscriptionLines.push(`${itemSignalVar}.subscribe(() => { let e; const v = ${signalExpr}; ${updateStatements.join(' ')} }, true)`);
+
+            // Check if the expression also references component-level signals (this._signalName())
+            // If so, we need to also subscribe to those signals to react when they change
+            const componentSignalRegex = /this\.(_\w+)\(\)/g;
+            const componentSignals = new Set<string>();
+            let signalMatch: RegExpExecArray | null;
+            while ((signalMatch = componentSignalRegex.exec(first.expression)) !== null) {
+              componentSignals.add(signalMatch[1]!);
+            }
+
+            // Generate additional subscriptions for each component signal referenced
+            for (const componentSignal of componentSignals) {
+              subscriptionLines.push(`this.${componentSignal}.subscribe(() => { let e; const v = ${signalExpr}; ${updateStatements.join(' ')} }, true)`);
+            }
           }
         }
       }
@@ -2284,6 +2349,26 @@ const generateInitBindingsFunction = (
                 nestedUpdates.push(
                   `${nestedItemSignalVar}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.setAttribute('${binding.property}', ${signalExpr}); }, true)`,
                 );
+              }
+
+              // Check if the expression also references component-level signals (this._signalName())
+              // If so, we need to also subscribe to those signals to react when they change
+              const componentSignalRegex = /this\.(_\w+)\(\)/g;
+              const componentSignals = new Set<string>();
+              let signalMatch: RegExpExecArray | null;
+              while ((signalMatch = componentSignalRegex.exec(binding.expression)) !== null) {
+                componentSignals.add(signalMatch[1]!);
+              }
+
+              // Generate additional subscriptions for each component signal referenced
+              for (const componentSignal of componentSignals) {
+                if (binding.type === 'text') {
+                  nestedUpdates.push(`this.${componentSignal}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.textContent = ${signalExpr}; }, true)`);
+                } else if (binding.type === 'attr' && binding.property) {
+                  nestedUpdates.push(
+                    `this.${componentSignal}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.setAttribute('${binding.property}', ${signalExpr}); }, true)`,
+                  );
+                }
               }
             }
 
@@ -2487,17 +2572,28 @@ const generateInitBindingsFunction = (
     // Build the __bindRepeat call
     let bindRepeatCall = `${BIND_FN.REPEAT}(r, this.${rep.signalName}, '${rep.id}', ${templateFn}, ${initItemBindingsFn}`;
 
-    // Add emptyTemplate if provided (or undefined if we have events)
+    // Add emptyTemplate if provided (or undefined if we have events or trackBy)
     if (rep.emptyTemplate) {
       const escapedEmptyTemplate = rep.emptyTemplate.replace(/`/g, '\\`');
       bindRepeatCall += `, \`${escapedEmptyTemplate}\``;
-    } else if (itemEventHandlersArg) {
-      // Need to pass undefined for emptyTemplate if we have event handlers
+    } else if (itemEventHandlersArg || rep.trackByFn) {
+      // Need to pass undefined for emptyTemplate if we have event handlers or trackBy
       bindRepeatCall += `, undefined`;
     }
 
-    // Add event handlers if present
-    bindRepeatCall += itemEventHandlersArg;
+    // Add event handlers if present (or undefined if we have trackBy)
+    if (itemEventHandlersArg) {
+      bindRepeatCall += itemEventHandlersArg;
+    } else if (rep.trackByFn) {
+      bindRepeatCall += `, undefined`;
+    }
+    
+    // Add trackBy/keyFn if present - enables O(1) keyed reconciliation
+    // Syntax: trackByFn is a function that extracts a unique key from each item
+    // e.g., (item) => item.id or (item, index) => item.id
+    if (rep.trackByFn) {
+      bindRepeatCall += `, ${rep.trackByFn}`;
+    }
 
     bindRepeatCall += ')';
 
@@ -2575,7 +2671,7 @@ const generateUpdatedImport = (importInfo: ImportInfo, requiredBindFunctions: st
 /**
  * Process the source file and return transformed source.
  */
-const transformComponentSource = (source: string, filePath: string): string | null => {
+export const transformComponentSource = (source: string, filePath: string): string | null => {
   const sourceFile = sourceCache.parse(filePath, source);
   const componentClass = findComponentClass(sourceFile);
   if (!componentClass) {

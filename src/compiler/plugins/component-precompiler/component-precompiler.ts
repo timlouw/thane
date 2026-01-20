@@ -25,7 +25,9 @@ import {
   PLUGIN_NAME,
   FN,
   createLoaderResult,
+  extendsComponent,
 } from '../../utils/index.js';
+import { transformComponentSource } from '../reactive-binding-compiler/reactive-binding-compiler.js';
 
 /**
  * Information about a component import that needs to be converted to a side-effect import.
@@ -502,15 +504,43 @@ export const ComponentPrecompilerPlugin: Plugin = {
           }
         }
 
+        // Even if no component calls, we still need to run reactive binding and strip html`/css` tags
         if (!hasComponentCalls) {
-          return undefined;
+          let modifiedSource = source;
+          
+          // Run reactive binding transformation BEFORE stripping tags (needs html` to find templates)
+          if (extendsComponent(source)) {
+            const transformed = transformComponentSource(modifiedSource, args.path);
+            if (transformed) {
+              modifiedSource = transformed;
+            }
+          }
+          
+          // Strip template tags after reactive binding
+          modifiedSource = modifiedSource.replace(/css`/g, '`');
+          modifiedSource = modifiedSource.replace(/html`/g, '`');
+          return createLoaderResult(modifiedSource);
         }
 
         const sourceFile = sourceCache.parse(args.path, source);
         const componentCalls = findComponentCallsCTFE(source, sourceFile, componentDefinitions);
 
         if (componentCalls.length === 0) {
-          return undefined;
+          // No CTFE needed, but still run reactive binding and strip template tags
+          let modifiedSource = source;
+          
+          // Run reactive binding transformation BEFORE stripping tags (needs html` to find templates)
+          if (extendsComponent(source)) {
+            const transformed = transformComponentSource(modifiedSource, args.path);
+            if (transformed) {
+              modifiedSource = transformed;
+            }
+          }
+          
+          // Strip template tags after reactive binding
+          modifiedSource = modifiedSource.replace(/css`/g, '`');
+          modifiedSource = modifiedSource.replace(/html`/g, '`');
+          return createLoaderResult(modifiedSource);
         }
 
         // Track which components were CTFE'd so we can fix their imports
@@ -544,8 +574,15 @@ export const ComponentPrecompilerPlugin: Plugin = {
           modifiedSource = transformComponentImportsToSideEffects(modifiedSource, sourceFile, componentImports, ctfedComponents);
         }
 
-        // Strip template tags - now handled via simple string replace since AST already processed content
-        // Note: This is intentionally after CTFE so the tagged templates are already transformed
+        // Run reactive binding transformation BEFORE stripping tags (needs html` to find templates)
+        if (extendsComponent(source)) {
+          const transformed = transformComponentSource(modifiedSource, args.path);
+          if (transformed) {
+            modifiedSource = transformed;
+          }
+        }
+
+        // Strip template tags - after CTFE and reactive binding
         modifiedSource = modifiedSource.replace(/css`/g, '`');
         modifiedSource = modifiedSource.replace(/html`/g, '`');
 

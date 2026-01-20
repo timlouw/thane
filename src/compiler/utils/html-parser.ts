@@ -932,13 +932,18 @@ function parseRepeatExpression(
     pos++;
   }
 
-  if (args.length < 2 || args.length > 4) {
+  // Filter out empty args (from trailing commas)
+  const filteredArgs = args.filter(a => a.trim() !== '');
+
+  if (filteredArgs.length < 2 || filteredArgs.length > 4) {
     return null; // Invalid repeat - needs 2-4 arguments (items, templateFn, [emptyTemplate], [trackBy])
   }
 
-  const itemsExpression = args[0];
-  const templateFn = args[1];
-  if (!itemsExpression || !templateFn) return null;
+  const itemsExpression = filteredArgs[0];
+  const templateFn = filteredArgs[1];
+  if (!itemsExpression || !templateFn) {
+    return null;
+  }
 
   // Parse the arrow function: (item) => html`...` or (item, index) => html`...`
   const arrowMatch = templateFn.match(/^\(([^)]*)\)\s*=>\s*(.*)$/s);
@@ -960,15 +965,15 @@ function parseRepeatExpression(
 
   // Parse optional empty template (third argument)
   let emptyTemplate: string | undefined;
-  const arg2 = args[2];
-  if (args.length >= 3 && arg2 && arg2.trim() !== 'null' && arg2.trim() !== 'undefined') {
+  const arg2 = filteredArgs[2];
+  if (filteredArgs.length >= 3 && arg2 && arg2.trim() !== 'null' && arg2.trim() !== 'undefined') {
     emptyTemplate = extractHtmlTemplateContent(arg2.trim());
   }
 
   // Parse optional trackBy function (fourth argument)
   let trackByFn: string | undefined;
-  const arg3 = args[3];
-  if (args.length === 4 && arg3) {
+  const arg3 = filteredArgs[3];
+  if (filteredArgs.length === 4 && arg3) {
     trackByFn = arg3.trim();
   }
 
@@ -996,15 +1001,23 @@ function parseRepeatExpression(
 }
 
 /**
- * Extract the HTML content from an html`...` template literal
+ * Extract the HTML content from an html`...` template literal or plain `...` template literal
+ * Handles both cases since componentPrecompiler strips the html tag before reactiveBinding runs
  */
 function extractHtmlTemplateContent(arg: string): string {
-  // Match html`...` and extract the content
-  const match = arg.match(/^html`([\s\S]*)`$/);
-  if (match && match[1] !== undefined) {
-    return match[1];
+  // First try to match html`...` and extract the content
+  const htmlMatch = arg.match(/^html`([\s\S]*)`$/);
+  if (htmlMatch && htmlMatch[1] !== undefined) {
+    return htmlMatch[1];
   }
-  return arg; // Return as-is if not wrapped in html``
+  
+  // Also handle plain template literals `...` (after componentPrecompiler strips html tag)
+  const plainMatch = arg.match(/^`([\s\S]*)`$/);
+  if (plainMatch && plainMatch[1] !== undefined) {
+    return plainMatch[1];
+  }
+  
+  return arg; // Return as-is if not wrapped in template literal
 }
 
 /**

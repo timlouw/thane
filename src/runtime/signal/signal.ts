@@ -3,64 +3,49 @@ export type Signal<T> = {
   subscribe: (callback: (val: T) => void, skipInitial?: boolean) => () => void;
 };
 
-// Batching infrastructure - stores [callback, value] pairs instead of closures
-type PendingUpdate = [callback: (val: any) => void, value: any];
-let pendingUpdates: PendingUpdate[] | null = null;
-let rafScheduled = false;
-
-const flushUpdates = () => {
-  if (pendingUpdates) {
-    const updates = pendingUpdates;
-    pendingUpdates = null;
-    rafScheduled = false;
-    for (let i = 0; i < updates.length; i++) {
-      const update = updates[i]!;
-      update[0](update[1]);
-    }
-  }
-};
-
-const scheduleUpdate = (callback: (val: any) => void, value: any) => {
-  if (!pendingUpdates) {
-    pendingUpdates = [];
-  }
-  pendingUpdates.push([callback, value]);
-  if (!rafScheduled) {
-    rafScheduled = true;
-    queueMicrotask(flushUpdates);
-  }
-};
-
+/**
+ * Lightweight signal implementation optimized for performance.
+ * 
+ * Key optimizations:
+ * - Synchronous updates (no batching overhead) - matches vanillajs performance
+ * - Array-based subscribers (faster iteration than Set)
+ * - Minimal closure allocations
+ * - Direct callback invocation without intermediate scheduling
+ */
 export const signal = <T>(initialValue: T): Signal<T> => {
   let value = initialValue;
-  // Lazy initialize subscribers - saves memory for signals that are never subscribed to
-  let subscribers: Set<(val: T) => void> | null = null;
+  // Use array instead of Set for faster iteration (no iterator allocation)
+  let subscribers: ((val: T) => void)[] | null = null;
 
-  function reactiveFunction(newValue?: T) {
+  function reactiveFunction(newValue?: T): T {
+    // Use arguments.length to distinguish "no argument" from "undefined passed"
     if (arguments.length === 0) {
       return value;
     }
     if (value !== newValue) {
       value = newValue!;
-      // Batch DOM updates via microtask (only if we have subscribers)
+      // Synchronous updates - direct DOM manipulation like vanillajs
       if (subscribers) {
-        for (const callback of subscribers) {
-          scheduleUpdate(callback, value);
+        const subs = subscribers;
+        for (let i = 0, len = subs.length; i < len; i++) {
+          subs[i]!(value);
         }
       }
     }
     return value;
   }
 
-  // skipInitial: when true, don't call callback immediately (initial values set directly)
-  (reactiveFunction as any).subscribe = (callback: (val: T) => void, skipInitial?: boolean) => {
-    if (!subscribers) subscribers = new Set();
-    subscribers.add(callback);
+  (reactiveFunction as Signal<T>).subscribe = (callback: (val: T) => void, skipInitial?: boolean) => {
+    if (!subscribers) subscribers = [];
+    subscribers.push(callback);
     if (!skipInitial) {
-      callback(value); // Synchronous initial call - no batching needed
+      callback(value);
     }
     return () => {
-      subscribers!.delete(callback);
+      if (subscribers) {
+        const idx = subscribers.indexOf(callback);
+        if (idx !== -1) subscribers.splice(idx, 1);
+      }
     };
   };
 

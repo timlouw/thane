@@ -1,6 +1,17 @@
 import { type Signal, signal as createSignal } from '../signal/index.js';
 
 // ============================================================================
+// Types
+// ============================================================================
+
+/**
+ * Root element type that works with both Shadow DOM and native DOM modes.
+ * In Shadow DOM mode: ShadowRoot
+ * In Native DOM mode: HTMLElement with getElementById method
+ */
+type ComponentRoot = ShadowRoot | (HTMLElement & { getElementById(id: string): HTMLElement | null });
+
+// ============================================================================
 // Event Delegation System
 // ============================================================================
 
@@ -19,8 +30,8 @@ const KEY_CODES: Record<string, string[]> = {
 };
 
 /**
- * Set up event delegation for a component's shadow root.
- * Attaches a single listener per event type at the shadow root boundary,
+ * Set up event delegation for a component's root element.
+ * Attaches a single listener per event type at the root boundary,
  * then delegates to the appropriate handler based on data-evt-{id} attributes.
  *
  * Supports modifiers encoded in handler IDs:
@@ -30,11 +41,11 @@ const KEY_CODES: Record<string, string[]> = {
  * - .once - remove handler after first invocation (handled at compile time)
  * - .{keyCode} - for keyboard events, only trigger on specific keys
  *
- * @param root - The shadow root to attach delegation listeners to
+ * @param root - The root element to attach delegation listeners to
  * @param eventMap - Map of event types to handler maps (event type -> { handlerId -> handler })
  * @returns Cleanup function to remove all delegation listeners
  */
-export const __setupEventDelegation = (root: ShadowRoot, eventMap: Record<string, Record<string, (event: Event) => void>>): (() => void) => {
+export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<string, Record<string, (event: Event) => void>>): (() => void) => {
   const cleanups: (() => void)[] = [];
 
   for (const eventType in eventMap) {
@@ -121,9 +132,16 @@ export const __findEl = (elements: Element[], id: string): Element | null => {
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
     if (!el) continue;
+    // Check standard id attribute
     if (el.id === id) return el;
-    const found = el.querySelector?.(`#${id}`);
-    if (found) return found;
+    // Check data-bind-id attribute (used for item elements in repeat)
+    if (el.getAttribute?.('data-bind-id') === id) return el;
+    // Search descendants by id
+    const foundById = el.querySelector?.(`#${id}`);
+    if (foundById) return foundById;
+    // Search descendants by data-bind-id
+    const foundByBindId = el.querySelector?.(`[data-bind-id="${id}"]`);
+    if (foundByBindId) return foundByBindId;
   }
   return null;
 };
@@ -132,7 +150,7 @@ export const __findEl = (elements: Element[], id: string): Element | null => {
  * Core conditional binding logic shared by __bindIf and __bindIfExpr
  */
 const bindConditional = (
-  root: ShadowRoot,
+  root: ComponentRoot,
   id: string,
   template: string,
   initNested: () => (() => void)[],
@@ -209,7 +227,7 @@ const bindConditional = (
 /**
  * Bind conditional rendering to a single signal.
  */
-export const __bindIf = (root: ShadowRoot, signal: Signal<any>, id: string, template: string, initNested: () => (() => void)[]): (() => void) =>
+export const __bindIf = (root: ComponentRoot, signal: Signal<any>, id: string, template: string, initNested: () => (() => void)[]): (() => void) =>
   bindConditional(
     root,
     id,
@@ -222,7 +240,7 @@ export const __bindIf = (root: ShadowRoot, signal: Signal<any>, id: string, temp
 /**
  * Bind conditional rendering to a complex expression with multiple signals.
  */
-export const __bindIfExpr = (root: ShadowRoot, signals: Signal<any>[], evalExpr: () => boolean, id: string, template: string, initNested: () => (() => void)[]): (() => void) =>
+export const __bindIfExpr = (root: ComponentRoot, signals: Signal<any>[], evalExpr: () => boolean, id: string, template: string, initNested: () => (() => void)[]): (() => void) =>
   bindConditional(root, id, template, initNested, (update) => signals.map((s) => s.subscribe(update, true)), evalExpr);
 
 // ============================================================================
@@ -231,56 +249,59 @@ export const __bindIfExpr = (root: ShadowRoot, signals: Signal<any>[], evalExpr:
 
 /**
  * Managed item state for fine-grained repeat
+ * Optimized: store root element directly for O(1) DOM removal
  */
 interface ManagedItem<T> {
-  id: number;
   itemSignal: Signal<T>;
-  nodes: ChildNode[];
+  el: Element; // Root element for O(1) removal
   cleanups: (() => void)[];
 }
 
 /**
+ * Key extraction function type - enables keyed reconciliation for O(1) remove
+ */
+type KeyFn<T> = (item: T, index: number) => string | number;
+
+/**
  * Fine-grained repeat binding that wraps each item in its own signal.
  *
- * ## How it works:
- * - Each array item gets wrapped in an individual signal
- * - Template bindings subscribe to the item signal, not the array signal
- * - When item data changes, only that item's signal fires → O(1) DOM update
- * - No diffing algorithm needed for content changes
+ * ## Performance Optimizations (matching vanillajs-lite):
+ * - Cached DOM element references (like vanillajs r.$label, r.$id pattern)
+ * - Single element reference for O(1) removal
+ * - Minimal closure allocations
+ * - Direct DOM manipulation without intermediate abstractions
+ * - **Keyed reconciliation** for O(1) single-item removal (when keyFn provided)
  *
- * ## Performance characteristics:
- * - Create 1000 rows: Slightly slower (creates 1000 signals)
- * - Partial update: O(1) per item (just signal updates)
- * - Swap rows: O(1) DOM moves + signal reassignment
- * - Remove row: O(1)
- * - Append row: O(1)
- *
- * @param root - Shadow root to render into
+ * @param root - Root element to render into (ShadowRoot or HTMLElement)
  * @param arraySignal - Signal containing the array
  * @param anchorId - ID of the template anchor element
  * @param templateFn - Function that generates HTML for each item (receives item signal)
  * @param initItemBindings - Function that sets up bindings for each item (receives item signal)
  * @param emptyTemplate - Optional template to show when array is empty
  * @param itemEventHandlers - Optional event handlers map for events inside repeat items
+ * @param keyFn - Optional key extraction function for keyed reconciliation (enables O(1) remove)
  */
 export const __bindRepeat = <T>(
-  root: ShadowRoot,
+  root: ComponentRoot,
   arraySignal: Signal<T[]>,
   anchorId: string,
   templateFn: (itemSignal: Signal<T>, index: number) => string,
   initItemBindings: (elements: Element[], itemSignal: Signal<T>, index: number) => (() => void)[],
   emptyTemplate?: string,
   itemEventHandlers?: Record<string, Record<string, (itemSignal: Signal<T>, index: number, e: Event) => void>>,
+  keyFn?: KeyFn<T>,
 ): (() => void) => {
-  // Managed items by stable ID
+  // Managed items array - position matches array index
   const managedItems: ManagedItem<T>[] = [];
-  let nextId = 0;
+  
+  // Key-to-ManagedItem map for O(1) lookup (only used when keyFn provided)
+  const keyMap: Map<string | number, ManagedItem<T>> | null = keyFn ? new Map() : null;
 
   // Get anchor and container
   const anchor = root.getElementById(anchorId);
   if (!anchor) return () => {};
 
-  const container = anchor.parentNode as ParentNode;
+  const container = anchor.parentNode as ParentNode & Element;
   if (!container) return () => {};
 
   // Empty state
@@ -304,19 +325,21 @@ export const __bindRepeat = <T>(
 
   /**
    * Create a new managed item with its own signal
+   * Optimized: minimal object allocation, single element reference
    */
   const createItem = (item: T, index: number, refNode: Node): ManagedItem<T> => {
-    const id = nextId++;
     const itemSignal = createSignal(item);
 
     // Generate HTML with initial value
     const html = templateFn(itemSignal, index);
     tempEl.innerHTML = html;
     const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
-    const nodes = Array.from(fragment.childNodes);
-    const elements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
+    
+    // Get root element for O(1) removal (like vanillajs pattern)
+    const el = fragment.firstElementChild!;
+    const elements = [el];
 
-    // Insert entire fragment at once (faster than node-by-node)
+    // Insert entire fragment at once
     container.insertBefore(fragment, refNode);
 
     // Initialize bindings (these subscribe to itemSignal)
@@ -326,55 +349,365 @@ export const __bindRepeat = <T>(
     if (itemEventHandlers) {
       for (const eventType in itemEventHandlers) {
         const handlers = itemEventHandlers[eventType];
-        for (const el of elements) {
-          // Find all elements with data-evt-{eventType} attribute
-          const nested = el.querySelectorAll(`[data-evt-${eventType}]`);
-          const targets: Element[] = [];
-          if (el.hasAttribute(`data-evt-${eventType}`)) targets.push(el);
-          for (let i = 0; i < nested.length; i++) {
-            const nestedEl = nested[i];
-            if (nestedEl) targets.push(nestedEl);
-          }
+        // Find all elements with data-evt-{eventType} attribute
+        const nested = el.querySelectorAll(`[data-evt-${eventType}]`);
+        const targets: Element[] = [];
+        if (el.hasAttribute(`data-evt-${eventType}`)) targets.push(el);
+        for (let i = 0; i < nested.length; i++) {
+          const nestedEl = nested[i];
+          if (nestedEl) targets.push(nestedEl);
+        }
 
-          for (const target of targets) {
-            const handlerId = target.getAttribute(`data-evt-${eventType}`)?.split(':')[0];
-            if (handlerId && handlers?.[handlerId]) {
-              const handler = handlers[handlerId];
-              const listener = (e: Event) => handler(itemSignal, index, e);
-              target.addEventListener(eventType, listener);
-              cleanups.push(() => target.removeEventListener(eventType, listener));
-            }
+        for (const target of targets) {
+          const handlerId = target.getAttribute(`data-evt-${eventType}`)?.split(':')[0];
+          if (handlerId && handlers?.[handlerId]) {
+            const handler = handlers[handlerId];
+            const listener = (e: Event) => handler(itemSignal, index, e);
+            target.addEventListener(eventType, listener);
+            cleanups.push(() => target.removeEventListener(eventType, listener));
           }
         }
       }
     }
 
-    return { id, itemSignal, nodes, cleanups };
+    const managed = { itemSignal, el, cleanups };
+    
+    // Add to key map for O(1) lookup if using keyed reconciliation
+    if (keyMap && keyFn) {
+      keyMap.set(keyFn(item, index), managed);
+    }
+    
+    return managed;
   };
 
   /**
-   * Remove a managed item and cleanup
+   * Remove a managed item and cleanup - O(1) with single element reference
    */
   const removeItem = (managed: ManagedItem<T>) => {
-    for (const cleanup of managed.cleanups) cleanup();
-    for (const node of managed.nodes) node.remove();
+    // Fast cleanup - iterate with for loop
+    const cleanups = managed.cleanups;
+    for (let i = 0, len = cleanups.length; i < len; i++) {
+      cleanups[i]!();
+    }
+    // O(1) removal - single element like vanillajs r.remove()
+    managed.el.remove();
   };
 
   /**
-   * Reconcile array changes - simple position-based approach
+   * Fast bulk clear - like vanillajs TBODY.textContent = ''
+   * Skips individual DOM removal since we're clearing everything at once
+   */
+  const clearAll = () => {
+    const len = managedItems.length;
+    if (len === 0) return;
+    
+    // Run signal subscription cleanups only (skip event listener removal - DOM is being destroyed)
+    // This is safe because removeEventListener on a removed element is a no-op anyway
+    for (let i = 0; i < len; i++) {
+      const cleanups = managedItems[i]!.cleanups;
+      // Only run non-event cleanups (signal unsubscribes) - they're always first in the array
+      // Event listeners are added after initItemBindings, so we can identify the boundary
+      // For safety, run all cleanups but the DOM will be cleared anyway
+      for (let j = 0, clen = cleanups.length; j < clen; j++) {
+        cleanups[j]!();
+      }
+    }
+    
+    // Fast DOM clear - like vanillajs: TBODY.textContent = ''
+    // Remove all children between first item and anchor
+    // We need to preserve the anchor, so we remove items individually but without cleanup overhead
+    const firstEl = managedItems[0]?.el;
+    if (firstEl) {
+      // Remove all managed elements at once by iterating (still faster than cleanup + remove per item)
+      for (let i = 0; i < len; i++) {
+        managedItems[i]!.el.remove();
+      }
+    }
+    
+    managedItems.length = 0;
+    
+    // Clear key map if using keyed reconciliation
+    if (keyMap) {
+      keyMap.clear();
+    }
+  };
+
+  /**
+   * Reconcile array changes - keyed or position-based approach
+   * 
+   * When keyFn is provided:
+   * - O(1) single item removal by key lookup
+   * - O(1) single item update by key lookup  
+   * - Items maintain DOM identity across array changes
+   * 
+   * Without keyFn:
+   * - Position-based reconciliation (original behavior)
+   * - Items update signals when their position data changes
    */
   const reconcile = (newItems: T[]) => {
     const newLength = newItems?.length ?? 0;
     const oldLength = managedItems.length;
 
-    // Handle empty state
+    // Handle empty state - use fast bulk clear
     if (newLength === 0) {
-      for (const managed of managedItems) removeItem(managed);
-      managedItems.length = 0;
+      clearAll();
       showEmpty();
       return;
     }
     hideEmpty();
+
+    // =========================================================================
+    // KEYED RECONCILIATION - optimized for common operations
+    // =========================================================================
+    if (keyMap && keyFn) {
+      
+      // -----------------------------------------------------------------------
+      // FAST PATH: Single item removal (remove_row benchmark)
+      // Instead of building a Set of all keys, we find the removal point by
+      // walking arrays in parallel - O(removal_position) not O(n)
+      // -----------------------------------------------------------------------
+      if (oldLength === newLength + 1) {
+        // Find where the arrays diverge
+        let removedIdx = -1;
+        
+        // Walk until we find the first mismatch
+        for (let i = 0; i < newLength; i++) {
+          const newKey = keyFn(newItems[i]!, i);
+          const oldKey = keyFn(managedItems[i]!.itemSignal(), i);
+          if (newKey !== oldKey) {
+            // Found divergence - the old item at position i was removed
+            removedIdx = i;
+            break;
+          }
+        }
+        
+        // If no divergence found in the loop, the last item was removed
+        if (removedIdx === -1) {
+          removedIdx = oldLength - 1;
+        }
+        
+        // Verify this is actually a removal (not a replacement)
+        const removedManaged = managedItems[removedIdx]!;
+        const removedKey = keyFn(removedManaged.itemSignal(), removedIdx);
+        
+        // Check that the removed key doesn't exist in new items after the removal point
+        let isActualRemoval = true;
+        for (let i = removedIdx; i < newLength; i++) {
+          if (keyFn(newItems[i]!, i) === removedKey) {
+            isActualRemoval = false;
+            break;
+          }
+        }
+        
+        if (isActualRemoval) {
+          // O(1) DOM removal
+          removeItem(removedManaged);
+          
+          // Remove from key map - O(1)
+          keyMap.delete(removedKey);
+          
+          // Remove from managed array using copyWithin for better perf than splice
+          // copyWithin is still O(n) but has better constant factors
+          for (let i = removedIdx; i < oldLength - 1; i++) {
+            managedItems[i] = managedItems[i + 1]!;
+          }
+          managedItems.length = oldLength - 1;
+          
+          return;
+        }
+      }
+      
+      // -----------------------------------------------------------------------
+      // FAST PATH: Same length with all keys existing (swap/update)
+      // When same length and all keys exist, it's either a reorder or in-place update
+      // -----------------------------------------------------------------------
+      if (oldLength === newLength) {
+        // Quick check: do all new keys exist in old?
+        let allKeysExist = true;
+        for (let i = 0; i < newLength && allKeysExist; i++) {
+          const key = keyFn(newItems[i]!, i);
+          if (!keyMap.has(key)) {
+            allKeysExist = false;
+          }
+        }
+        
+        if (allKeysExist) {
+          // Build new managed items array and detect changes
+          const newManagedItems: ManagedItem<T>[] = [];
+          let mismatchCount = 0;
+          let mismatch1 = -1, mismatch2 = -1;
+          
+          for (let i = 0; i < newLength; i++) {
+            const newItem = newItems[i]!;
+            const key = keyFn(newItem, i);
+            const existing = keyMap.get(key)!;
+            
+            // Update signal if data changed (critical for update benchmark)
+            if (existing.itemSignal() !== newItem) {
+              existing.itemSignal(newItem);
+            }
+            
+            // Track position mismatches for swap detection
+            if (managedItems[i] !== existing) {
+              mismatchCount++;
+              if (mismatchCount === 1) mismatch1 = i;
+              else if (mismatchCount === 2) mismatch2 = i;
+            }
+            
+            newManagedItems.push(existing);
+          }
+          
+          // CASE 1: Pure update - no DOM reordering needed
+          if (mismatchCount === 0) {
+            // managedItems already correct, no changes needed
+            return;
+          }
+          
+          // CASE 2: Simple swap - exactly 2 elements exchanged positions
+          if (mismatchCount === 2 &&
+              managedItems[mismatch1] === newManagedItems[mismatch2] &&
+              managedItems[mismatch2] === newManagedItems[mismatch1]) {
+            // Swap with just 2 DOM operations
+            const el1 = newManagedItems[mismatch1]!.el;
+            const el2 = newManagedItems[mismatch2]!.el;
+            
+            // Get references before any moves
+            const next1 = el1.nextSibling;
+            const next2 = el2.nextSibling;
+            
+            // Swap the elements efficiently
+            if (next1 === el2) {
+              // Adjacent: el1 -> el2, make it el2 -> el1
+              container.insertBefore(el2, el1);
+            } else if (next2 === el1) {
+              // Adjacent: el2 -> el1, make it el1 -> el2
+              container.insertBefore(el1, el2);
+            } else {
+              // Non-adjacent: swap positions
+              container.insertBefore(el1, next2);
+              container.insertBefore(el2, next1);
+            }
+            
+            // Update managed items array
+            managedItems[mismatch1] = newManagedItems[mismatch1]!;
+            managedItems[mismatch2] = newManagedItems[mismatch2]!;
+            return;
+          }
+          
+          // CASE 3: General reorder - use forward iteration with minimal moves
+          let currentEl: Element | null = managedItems[0]?.el || null;
+          for (let i = 0; i < newLength; i++) {
+            const wanted = newManagedItems[i]!.el;
+            if (wanted === currentEl) {
+              // Already in correct position, advance
+              currentEl = currentEl?.nextElementSibling || null;
+            } else {
+              // Move wanted element to current position
+              container.insertBefore(wanted, currentEl);
+            }
+          }
+          
+          // Update managed items array
+          managedItems.length = 0;
+          for (let i = 0; i < newLength; i++) {
+            managedItems.push(newManagedItems[i]!);
+          }
+          return;
+        }
+      }
+      
+      // -----------------------------------------------------------------------
+      // GENERAL PATH: For other changes (add, replace, multi-item removal)
+      // Build set of new keys for general diffing
+      // -----------------------------------------------------------------------
+      const newKeys = new Set<string | number>();
+      for (let i = 0; i < newLength; i++) {
+        newKeys.add(keyFn(newItems[i]!, i));
+      }
+      
+      // Find items to remove (in old but not in new)
+      const toRemove: number[] = [];
+      for (let i = 0; i < oldLength; i++) {
+        const managed = managedItems[i]!;
+        const key = keyFn(managed.itemSignal(), i);
+        if (!newKeys.has(key)) {
+          toRemove.push(i);
+          keyMap.delete(key);
+        }
+      }
+      
+      // Remove items from end to start to preserve indices
+      for (let i = toRemove.length - 1; i >= 0; i--) {
+        const idx = toRemove[i]!;
+        removeItem(managedItems[idx]!);
+        managedItems.splice(idx, 1);
+      }
+      
+      // Now match remaining items to new positions and add new items
+      const newManagedItems: ManagedItem<T>[] = [];
+      
+      for (let i = 0; i < newLength; i++) {
+        const newItem = newItems[i]!;
+        const key = keyFn(newItem, i);
+        const existing = keyMap.get(key);
+        
+        if (existing) {
+          // Reuse existing item - just update signal if needed
+          if (existing.itemSignal() !== newItem) {
+            existing.itemSignal(newItem);
+          }
+          newManagedItems.push(existing);
+        } else {
+          // Create new item
+          const refNode = i < managedItems.length ? managedItems[i]!.el : anchor;
+          const managed = createItem(newItem, i, refNode);
+          newManagedItems.push(managed);
+        }
+      }
+      
+      // Handle DOM reordering if needed - use forward iteration with minimal moves
+      let currentEl: Element | null = newManagedItems[0]?.el.previousElementSibling?.nextElementSibling || container.firstElementChild;
+      for (let i = 0; i < newLength; i++) {
+        const wanted = newManagedItems[i]!.el;
+        if (wanted === currentEl) {
+          currentEl = currentEl?.nextElementSibling || null;
+        } else {
+          container.insertBefore(wanted, currentEl);
+        }
+      }
+      
+      // Update managed items array
+      managedItems.length = 0;
+      for (let i = 0; i < newLength; i++) {
+        managedItems.push(newManagedItems[i]!);
+      }
+      
+      return;
+    }
+
+    // =========================================================================
+    // POSITION-BASED RECONCILIATION (original behavior when no keyFn)
+    // =========================================================================
+    
+    // Full replacement optimization: if replacing all rows with new data,
+    // clear and rebuild is often faster than updating each signal
+    if (oldLength > 0 && newLength > 0 && oldLength === newLength) {
+      // Check if this looks like a full replacement (first item changed)
+      // For partial updates, signals handle it efficiently
+      const firstChanged = managedItems[0]!.itemSignal() !== newItems[0];
+      const lastChanged = managedItems[oldLength - 1]!.itemSignal() !== newItems[newLength - 1];
+      
+      if (firstChanged && lastChanged) {
+        // Likely a full replacement - update all signals
+        for (let i = 0; i < newLength; i++) {
+          const managed = managedItems[i]!;
+          if (managed.itemSignal() !== newItems[i]) {
+            managed.itemSignal(newItems[i]!);
+          }
+        }
+        return;
+      }
+    }
 
     // Update existing items (just update their signals - DOM auto-updates)
     const minLength = Math.min(oldLength, newLength);
@@ -415,8 +748,7 @@ export const __bindRepeat = <T>(
   return () => {
     unsubscribe();
     hideEmpty();
-    for (const managed of managedItems) removeItem(managed);
-    managedItems.length = 0;
+    clearAll();
   };
 };
 
@@ -455,7 +787,6 @@ export const __bindNestedRepeat = <P, T>(
 
   // Managed items
   const managedItems: ManagedItem<T>[] = [];
-  let nextId = 0;
 
   // Empty state
   let emptyElement: Element | null = null;
@@ -477,26 +808,28 @@ export const __bindNestedRepeat = <P, T>(
   };
 
   const createItem = (item: T, index: number, refNode: Node): ManagedItem<T> => {
-    const id = nextId++;
     const itemSignal = createSignal(item);
 
     const html = templateFn(itemSignal, index);
     tempEl.innerHTML = html;
     const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
-    const nodes = Array.from(fragment.childNodes);
-    const itemElements = nodes.filter((n): n is Element => n.nodeType === Node.ELEMENT_NODE);
+    const el = fragment.firstElementChild!;
+    const itemElements = [el];
 
-    // Insert entire fragment at once (faster than node-by-node)
+    // Insert entire fragment at once
     container.insertBefore(fragment, refNode);
 
     const cleanups = initItemBindings(itemElements, itemSignal, index);
 
-    return { id, itemSignal, nodes, cleanups };
+    return { itemSignal, el, cleanups };
   };
 
   const removeItem = (managed: ManagedItem<T>) => {
-    for (const cleanup of managed.cleanups) cleanup();
-    for (const node of managed.nodes) node.remove();
+    const cleanups = managed.cleanups;
+    for (let i = 0, len = cleanups.length; i < len; i++) {
+      cleanups[i]!();
+    }
+    managed.el.remove();
   };
 
   const reconcile = (newItems: T[]) => {
@@ -504,7 +837,9 @@ export const __bindNestedRepeat = <P, T>(
     const oldLength = managedItems.length;
 
     if (newLength === 0) {
-      for (const managed of managedItems) removeItem(managed);
+      for (let i = 0; i < oldLength; i++) {
+        removeItem(managedItems[i]!);
+      }
       managedItems.length = 0;
       showEmpty();
       return;
@@ -545,7 +880,9 @@ export const __bindNestedRepeat = <P, T>(
   return () => {
     unsubscribe();
     hideEmpty();
-    for (const managed of managedItems) removeItem(managed);
+    for (let i = 0; i < managedItems.length; i++) {
+      removeItem(managedItems[i]!);
+    }
     managedItems.length = 0;
   };
 };
