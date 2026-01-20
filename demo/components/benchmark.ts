@@ -102,22 +102,24 @@ export const BenchmarkPage = registerComponent(
 
     /**
      * Event delegation handler for table clicks.
-     * Optimized like vanillajs-lite: check tagName directly instead of using closest() for action
+     * Uses data-action attributes for reliable action detection since our template
+     * uses <span> wrappers for signal bindings (unlike vanillajs-lite's plain text).
      */
     private _handleTableClick = (e: Event) => {
       e.stopPropagation();
       const target = e.target as HTMLElement;
-      const tagName = target.tagName;
       const row = target.closest('tr') as HTMLElement | null;
       
       if (!row) return;
 
-      // Check for remove action - SPAN (icon) or A with child element (the remove link)
-      // Matches vanillajs-lite pattern: (n == 'SPAN' || n == 'A' && t.firstElementChild)
-      if (tagName === 'SPAN' || (tagName === 'A' && target.firstElementChild)) {
+      // Find the action element - either the target itself or a parent with data-action
+      const actionEl = target.closest('[data-action]') as HTMLElement | null;
+      const action = actionEl?.getAttribute('data-action');
+
+      if (action === 'remove') {
         const id = parseInt(row.getAttribute('data-id') || '0', 10);
         if (id) this._remove(id);
-      } else if (tagName === 'A') {
+      } else if (action === 'select') {
         // Select: Direct DOM manipulation like vanillajs-lite
         // O(1) - only touches 2 DOM elements regardless of list size
         if (this._selectedEl) this._selectedEl.className = '';

@@ -15,23 +15,14 @@ const RepeatNested = registerComponent(
       __bindRepeat(r, this._items, "b2", (item$, _idx) => `<li data-bind-id="i7" class="${item$().class}"> <span><span id="i5">${item$().name}</span></span> <span "<span id="i6">${when(item$().active)}</span>" class="badge">Active</span> <template id="b3"></template><span id="b4" class="offline">\u25CB</span> </li>`, (els, item$, _idx) => {
         const $ = (id) => __findEl(els, id);
         return [
-          item$.subscribe(() => {
+          item$.subscribe((v) => {
             let e;
-            const v = item$().name;
             e = $("i5");
-            if (e) e.textContent = v;
-          }, true),
-          item$.subscribe(() => {
-            let e;
-            const v = when(item$().active);
+            if (e) e.textContent = v.name;
             e = $("i6");
-            if (e) e.textContent = v;
-          }, true),
-          item$.subscribe(() => {
-            let e;
-            const v = item$().class;
+            if (e) e.textContent = when(v.active);
             e = $("i7");
-            if (e) e.setAttribute("class", v);
+            if (e) e.setAttribute("class", v.class);
           }, true)
         ];
       });

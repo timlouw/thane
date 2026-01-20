@@ -2240,54 +2240,86 @@ const generateInitBindingsFunction = (
       const findElCode = `const $ = (id) => ${BIND_FN.FIND_EL}(els, id);`;
 
       // Generate subscriptions for item bindings (expressions using item/index)
+      // OPTIMIZATION: Single subscription for pure item bindings with INLINE lookups
+      // Elements are only looked up on updates (skipInitial=true), not during row creation
       if (hasItemBindings) {
-        // Group bindings by expression to share subscriptions
-        const bindingsByExpr = new Map<string, ItemBinding[]>();
+        // Separate pure item bindings from mixed (item + component signal) bindings
+        const pureItemBindings: ItemBinding[] = [];
+        const mixedBindings: { binding: ItemBinding; componentSignals: Set<string> }[] = [];
 
         for (const binding of rep.itemBindings) {
-          const key = `${binding.type}:${binding.expression}:${binding.property || ''}`;
-          if (!bindingsByExpr.has(key)) {
-            bindingsByExpr.set(key, []);
+          // Check if the expression references component-level signals
+          const componentSignalRegex = /this\.(_\w+)\(\)/g;
+          const componentSignals = new Set<string>();
+          let signalMatch: RegExpExecArray | null;
+          while ((signalMatch = componentSignalRegex.exec(binding.expression)) !== null) {
+            componentSignals.add(signalMatch[1]!);
           }
-          bindingsByExpr.get(key)!.push(binding);
+          // Reset regex lastIndex for future use
+          componentSignalRegex.lastIndex = 0;
+
+          if (componentSignals.size === 0) {
+            pureItemBindings.push(binding);
+          } else {
+            mixedBindings.push({ binding, componentSignals });
+          }
         }
 
-        for (const [, bindings] of bindingsByExpr) {
-          const first = bindings[0];
-          if (!first) continue;
-          // Transform the expression to use the signal getter
-          const signalExpr = first.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), `${itemSignalVar}()`);
+        // Generate SINGLE subscription for all pure item bindings (optimized path)
+        if (pureItemBindings.length > 0) {
+          // Group by element to batch updates per element
+          const bindingsByElement = new Map<string, ItemBinding[]>();
+          for (const binding of pureItemBindings) {
+            if (!bindingsByElement.has(binding.elementId)) {
+              bindingsByElement.set(binding.elementId, []);
+            }
+            bindingsByElement.get(binding.elementId)!.push(binding);
+          }
 
-          // Build update statements for all elements with this expression
+          // Build update statements - using INLINE lookups (skipInitial=true means no cost at creation)
+          // This avoids the creation overhead while still benefiting from single subscription
           const updateStatements: string[] = [];
-
-          for (const binding of bindings) {
-            if (binding.type === 'text') {
-              updateStatements.push(`e = $('${binding.elementId}'); if (e) e.textContent = v;`);
-            } else if (binding.type === 'attr' && binding.property) {
-              updateStatements.push(`e = $('${binding.elementId}'); if (e) e.setAttribute('${binding.property}', v);`);
-            } else if (binding.type === 'style' && binding.property) {
-              updateStatements.push(`e = $('${binding.elementId}'); if (e) e.style.${binding.property} = v;`);
+          for (const [elementId, bindings] of bindingsByElement) {
+            for (const binding of bindings) {
+              const signalExpr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), `v`);
+              if (binding.type === 'text') {
+                updateStatements.push(`e = $('${elementId}'); if (e) e.textContent = ${signalExpr};`);
+              } else if (binding.type === 'attr' && binding.property) {
+                updateStatements.push(`e = $('${elementId}'); if (e) e.setAttribute('${binding.property}', ${signalExpr});`);
+              } else if (binding.type === 'style' && binding.property) {
+                updateStatements.push(`e = $('${elementId}'); if (e) e.style.${binding.property} = ${signalExpr};`);
+              }
             }
           }
 
           if (updateStatements.length > 0) {
-            // Subscribe to item signal for item-specific changes
-            subscriptionLines.push(`${itemSignalVar}.subscribe(() => { let e; const v = ${signalExpr}; ${updateStatements.join(' ')} }, true)`);
+            // Single subscription handles all pure item bindings - v is the item value
+            // Uses inline lookups which have zero cost during creation (skipInitial=true)
+            subscriptionLines.push(`${itemSignalVar}.subscribe(v => { let e; ${updateStatements.join(' ')} }, true)`);
+          }
+        }
 
-            // Check if the expression also references component-level signals (this._signalName())
-            // If so, we need to also subscribe to those signals to react when they change
-            const componentSignalRegex = /this\.(_\w+)\(\)/g;
-            const componentSignals = new Set<string>();
-            let signalMatch: RegExpExecArray | null;
-            while ((signalMatch = componentSignalRegex.exec(first.expression)) !== null) {
-              componentSignals.add(signalMatch[1]!);
-            }
+        // Handle mixed bindings (item + component signals) separately
+        // These need subscriptions to both the item signal AND the component signals
+        for (const { binding, componentSignals } of mixedBindings) {
+          const signalExpr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), `${itemSignalVar}()`);
+          let updateStmt: string;
+          if (binding.type === 'text') {
+            updateStmt = `e = $('${binding.elementId}'); if (e) e.textContent = ${signalExpr};`;
+          } else if (binding.type === 'attr' && binding.property) {
+            updateStmt = `e = $('${binding.elementId}'); if (e) e.setAttribute('${binding.property}', ${signalExpr});`;
+          } else if (binding.type === 'style' && binding.property) {
+            updateStmt = `e = $('${binding.elementId}'); if (e) e.style.${binding.property} = ${signalExpr};`;
+          } else {
+            continue;
+          }
 
-            // Generate additional subscriptions for each component signal referenced
-            for (const componentSignal of componentSignals) {
-              subscriptionLines.push(`this.${componentSignal}.subscribe(() => { let e; const v = ${signalExpr}; ${updateStatements.join(' ')} }, true)`);
-            }
+          // Subscribe to item signal
+          subscriptionLines.push(`${itemSignalVar}.subscribe(() => { let e; ${updateStmt} }, true)`);
+
+          // Subscribe to each component signal
+          for (const componentSignal of componentSignals) {
+            subscriptionLines.push(`this.${componentSignal}.subscribe(() => { let e; ${updateStmt} }, true)`);
           }
         }
       }
@@ -2301,6 +2333,7 @@ const generateInitBindingsFunction = (
           const updateStatements: string[] = [];
 
           for (const binding of bindings) {
+            // Use inline lookups - zero cost during creation (skipInitial=true)
             if (binding.type === 'text') {
               updateStatements.push(`e = $('${binding.id}'); if (e) e.textContent = v;`);
             } else if (binding.type === 'attr' && binding.property) {
@@ -2339,35 +2372,60 @@ const generateInitBindingsFunction = (
             const nestedFindElCode = `const $n = (id) => ${BIND_FN.FIND_EL}(nel, id);`;
             const nestedUpdates: string[] = [];
 
-            // Handle item bindings
-            for (const binding of nestedRep.itemBindings) {
-              const signalExpr = binding.expression.replace(new RegExp(`\\b${nestedRep.itemVar}\\b`, 'g'), `${nestedItemSignalVar}()`);
+            // OPTIMIZATION: Batch nested item bindings into single subscription with INLINE lookups
+            // No eager caching - lookups happen only on updates (skipInitial=true)
+            if (hasNestedItemBindings) {
+              // Separate pure item bindings from mixed bindings
+              const pureNestedBindings: typeof nestedRep.itemBindings = [];
+              const mixedNestedBindings: { binding: (typeof nestedRep.itemBindings)[0]; componentSignals: Set<string> }[] = [];
 
-              if (binding.type === 'text') {
-                nestedUpdates.push(`${nestedItemSignalVar}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.textContent = ${signalExpr}; }, true)`);
-              } else if (binding.type === 'attr' && binding.property) {
-                nestedUpdates.push(
-                  `${nestedItemSignalVar}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.setAttribute('${binding.property}', ${signalExpr}); }, true)`,
-                );
+              for (const binding of nestedRep.itemBindings) {
+                const componentSignalRegex = /this\.(_\w+)\(\)/g;
+                const componentSignals = new Set<string>();
+                let signalMatch: RegExpExecArray | null;
+                while ((signalMatch = componentSignalRegex.exec(binding.expression)) !== null) {
+                  componentSignals.add(signalMatch[1]!);
+                }
+                componentSignalRegex.lastIndex = 0;
+
+                if (componentSignals.size === 0) {
+                  pureNestedBindings.push(binding);
+                } else {
+                  mixedNestedBindings.push({ binding, componentSignals });
+                }
               }
 
-              // Check if the expression also references component-level signals (this._signalName())
-              // If so, we need to also subscribe to those signals to react when they change
-              const componentSignalRegex = /this\.(_\w+)\(\)/g;
-              const componentSignals = new Set<string>();
-              let signalMatch: RegExpExecArray | null;
-              while ((signalMatch = componentSignalRegex.exec(binding.expression)) !== null) {
-                componentSignals.add(signalMatch[1]!);
+              // Generate single subscription for pure item bindings - inline lookups
+              if (pureNestedBindings.length > 0) {
+                const updateStatements: string[] = [];
+                for (const binding of pureNestedBindings) {
+                  const signalExpr = binding.expression.replace(new RegExp(`\\b${nestedRep.itemVar}\\b`, 'g'), `v`);
+                  if (binding.type === 'text') {
+                    updateStatements.push(`e = $n('${binding.elementId}'); if (e) e.textContent = ${signalExpr};`);
+                  } else if (binding.type === 'attr' && binding.property) {
+                    updateStatements.push(`e = $n('${binding.elementId}'); if (e) e.setAttribute('${binding.property}', ${signalExpr});`);
+                  }
+                }
+                if (updateStatements.length > 0) {
+                  nestedUpdates.push(`${nestedItemSignalVar}.subscribe(v => { let e; ${updateStatements.join(' ')} }, true)`);
+                }
               }
 
-              // Generate additional subscriptions for each component signal referenced
-              for (const componentSignal of componentSignals) {
+              // Handle mixed bindings - inline lookups
+              for (const { binding, componentSignals } of mixedNestedBindings) {
+                const signalExpr = binding.expression.replace(new RegExp(`\\b${nestedRep.itemVar}\\b`, 'g'), `${nestedItemSignalVar}()`);
+                let updateStmt: string;
                 if (binding.type === 'text') {
-                  nestedUpdates.push(`this.${componentSignal}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.textContent = ${signalExpr}; }, true)`);
+                  updateStmt = `e = $n('${binding.elementId}'); if (e) e.textContent = ${signalExpr};`;
                 } else if (binding.type === 'attr' && binding.property) {
-                  nestedUpdates.push(
-                    `this.${componentSignal}.subscribe(() => { const el = $n('${binding.elementId}'); if (el) el.setAttribute('${binding.property}', ${signalExpr}); }, true)`,
-                  );
+                  updateStmt = `e = $n('${binding.elementId}'); if (e) e.setAttribute('${binding.property}', ${signalExpr});`;
+                } else {
+                  continue;
+                }
+
+                nestedUpdates.push(`${nestedItemSignalVar}.subscribe(() => { let e; ${updateStmt} }, true)`);
+                for (const componentSignal of componentSignals) {
+                  nestedUpdates.push(`this.${componentSignal}.subscribe(() => { let e; ${updateStmt} }, true)`);
                 }
               }
             }
@@ -2441,6 +2499,7 @@ const generateInitBindingsFunction = (
               }
             }
 
+            // No eager caching - lookups happen only on updates
             nestedInitBindingsFn = `(nel, ${nestedItemSignalVar}, ${nestedIndexVar}) => { ${nestedFindElCode} return [${nestedUpdates.join(', ')}]; }`;
           } else {
             nestedInitBindingsFn = `(nel, ${nestedItemSignalVar}, ${nestedIndexVar}) => []`;
@@ -2508,6 +2567,8 @@ const generateInitBindingsFunction = (
       const allCleanupLines = [...subscriptionLines, ...nestedRepeatLines, ...nestedConditionalLines];
 
       if (allCleanupLines.length > 0) {
+        // NO eager element caching - lookups happen ONLY on updates (skipInitial=true)
+        // This ensures zero overhead during row creation
         initItemBindingsFn = `(els, ${itemSignalVar}, ${indexVar}) => { ${findElCode} return [\n      ${allCleanupLines.join(',\n      ')}\n    ]; }`;
       } else {
         initItemBindingsFn = `(els, ${itemSignalVar}, ${indexVar}) => []`;

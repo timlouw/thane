@@ -303,6 +303,10 @@ export const __bindRepeat = <T>(
 
   const container = anchor.parentNode as ParentNode & Element;
   if (!container) return () => {};
+  
+  // Cache container's parent for detach/reattach optimization (like vanillajs-lite)
+  const containerParent = container.parentNode;
+  const containerNextSibling = container.nextSibling;
 
   // Empty state
   let emptyElement: Element | null = null;
@@ -394,34 +398,29 @@ export const __bindRepeat = <T>(
   };
 
   /**
-   * Fast bulk clear - like vanillajs TBODY.textContent = ''
+   * Fast bulk clear - uses Range API for O(1) DOM removal
    * Skips individual DOM removal since we're clearing everything at once
    */
   const clearAll = () => {
     const len = managedItems.length;
     if (len === 0) return;
     
-    // Run signal subscription cleanups only (skip event listener removal - DOM is being destroyed)
-    // This is safe because removeEventListener on a removed element is a no-op anyway
+    // Run signal subscription cleanups (event listeners auto-cleanup when DOM is removed)
     for (let i = 0; i < len; i++) {
       const cleanups = managedItems[i]!.cleanups;
-      // Only run non-event cleanups (signal unsubscribes) - they're always first in the array
-      // Event listeners are added after initItemBindings, so we can identify the boundary
-      // For safety, run all cleanups but the DOM will be cleared anyway
       for (let j = 0, clen = cleanups.length; j < clen; j++) {
         cleanups[j]!();
       }
     }
     
-    // Fast DOM clear - like vanillajs: TBODY.textContent = ''
-    // Remove all children between first item and anchor
-    // We need to preserve the anchor, so we remove items individually but without cleanup overhead
+    // Fast DOM clear using Range API - O(1) bulk removal like vanillajs textContent=''
+    // Range.deleteContents() is much faster than looping through elements
     const firstEl = managedItems[0]?.el;
     if (firstEl) {
-      // Remove all managed elements at once by iterating (still faster than cleanup + remove per item)
-      for (let i = 0; i < len; i++) {
-        managedItems[i]!.el.remove();
-      }
+      const range = document.createRange();
+      range.setStartBefore(firstEl);
+      range.setEndBefore(anchor);
+      range.deleteContents();
     }
     
     managedItems.length = 0;
@@ -429,6 +428,31 @@ export const __bindRepeat = <T>(
     // Clear key map if using keyed reconciliation
     if (keyMap) {
       keyMap.clear();
+    }
+  };
+
+  /**
+   * Bulk create items with detach/reattach optimization.
+   * Like vanillajs-lite: TBODY.remove() → insert all → TABLE.appendChild(TBODY)
+   * Reduces layout thrashing for large inserts (>= 100 items)
+   */
+  const bulkCreate = (items: T[], startIndex: number = 0) => {
+    const count = items.length;
+    
+    // Only detach for large batches (threshold: 100+ items)
+    const shouldDetach = count >= 100 && containerParent;
+    
+    if (shouldDetach) {
+      container.remove();
+    }
+    
+    for (let i = 0; i < count; i++) {
+      const managed = createItem(items[i]!, startIndex + i, anchor);
+      managedItems.push(managed);
+    }
+    
+    if (shouldDetach && containerParent) {
+      containerParent.insertBefore(container, containerNextSibling);
     }
   };
 
@@ -627,12 +651,9 @@ export const __bindRepeat = <T>(
           // Likely full replacement - verify by checking last key too
           const lastNewKey = keyFn(newItems[newLength - 1]!, newLength - 1);
           if (!keyMap.has(lastNewKey)) {
-            // Full replacement detected - clear and rebuild
+            // Full replacement detected - clear and rebuild with detach optimization
             clearAll();
-            for (let i = 0; i < newLength; i++) {
-              const managed = createItem(newItems[i]!, i, anchor);
-              managedItems.push(managed);
-            }
+            bulkCreate(newItems);
             return;
           }
         }
@@ -749,12 +770,10 @@ export const __bindRepeat = <T>(
       managedItems.length = newLength;
     }
 
-    // Add new items at the end
+    // Add new items at the end - use bulk optimization for large inserts
     if (newLength > oldLength) {
-      for (let i = oldLength; i < newLength; i++) {
-        const managed = createItem(newItems[i]!, i, anchor);
-        managedItems.push(managed);
-      }
+      const itemsToAdd = newItems.slice(oldLength);
+      bulkCreate(itemsToAdd, oldLength);
     }
   };
 
