@@ -617,6 +617,28 @@ export const __bindRepeat = <T>(
       }
       
       // -----------------------------------------------------------------------
+      // FAST PATH: Full replacement - all new keys, none match old
+      // Much faster to clear and rebuild than diff when everything changes
+      // -----------------------------------------------------------------------
+      if (oldLength > 0 && oldLength === newLength) {
+        // Quick check: does the first new key exist in old?
+        const firstNewKey = keyFn(newItems[0]!, 0);
+        if (!keyMap.has(firstNewKey)) {
+          // Likely full replacement - verify by checking last key too
+          const lastNewKey = keyFn(newItems[newLength - 1]!, newLength - 1);
+          if (!keyMap.has(lastNewKey)) {
+            // Full replacement detected - clear and rebuild
+            clearAll();
+            for (let i = 0; i < newLength; i++) {
+              const managed = createItem(newItems[i]!, i, anchor);
+              managedItems.push(managed);
+            }
+            return;
+          }
+        }
+      }
+      
+      // -----------------------------------------------------------------------
       // GENERAL PATH: For other changes (add, replace, multi-item removal)
       // Build set of new keys for general diffing
       // -----------------------------------------------------------------------

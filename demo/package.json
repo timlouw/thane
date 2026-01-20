@@ -12,6 +12,6 @@
     "start:benchmark:prod": "wcf serve --prod --entry ./main-benchmark.ts --out ./dist-benchmark --assets ./assets --html ./index-benchmark.html"
   },
   "dependencies": {
-    "wcf": "file:../wcf-0.0.113.tgz"
+    "wcf": "file:../wcf-0.0.115.tgz"
   }
 }
