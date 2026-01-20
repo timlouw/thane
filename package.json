@@ -1,6 +1,6 @@
 {
   "name": "wcf",
-  "version": "0.0.93",
+  "version": "0.0.202",
   "description": "Lightweight compiled web component framework",
   "author": "Timothy Louw",
   "license": "MIT",
@@ -10,8 +10,7 @@
   "sideEffects": false,
   "files": [
     "dist",
-    "src/runtime/global-declarations.d.ts",
-    "src/runtime/wcf-modules.d.ts"
+    "client.d.ts"
   ],
   "bin": {
     "wcf": "./dist/compiler/cli/wcf.js"
@@ -21,6 +20,9 @@
       "types": "./dist/runtime/index.d.ts",
       "import": "./dist/runtime/index.js",
       "default": "./dist/runtime/index.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
     },
     "./compiler": "./dist/compiler/index.js",
     "./compiler/cli": "./dist/compiler/cli/index.js"

@@ -368,10 +368,11 @@ export const HTMLBootstrapInjectorPlugin: Plugin = {
     build.onStart(async () => {
       bootstrapConfig = null;
 
-      // Find the main entry point (not router)
-      const mainEntry = entryPoints.find((ep) => ep.includes('main.ts'));
+      // Find the main entry point (prefer main.ts, fall back to first non-router entry)
+      const mainEntry = entryPoints.find((ep) => ep.includes('main.ts') || ep.includes('main-')) 
+        ?? entryPoints.find((ep) => !ep.includes('router.ts'));
       if (!mainEntry) {
-        logger.info(NAME, 'No main.ts entry point found, skipping bootstrap injection');
+        logger.info(NAME, 'No entry point found, skipping bootstrap injection');
         return;
       }
 

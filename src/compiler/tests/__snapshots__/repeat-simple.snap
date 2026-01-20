@@ -13,9 +13,8 @@ const SimpleRepeat = registerComponent(
       __bindRepeat(r, this._items, "b0", (item$, _idx) => `<div class="item"><span id="i1">${item$()}</span></div>`, (els, item$, _idx) => {
         const $ = (id) => __findEl(els, id);
         return [
-          item$.subscribe(() => {
+          item$.subscribe((v) => {
             let e;
-            const v = item$();
             e = $("i1");
             if (e) e.textContent = v;
           }, true)

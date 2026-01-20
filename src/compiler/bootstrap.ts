@@ -24,7 +24,7 @@
  * ```
  */
 
-import { registerGlobalStyles } from '../runtime/dom/index.js';
+import { registerGlobalStyles, mountComponent } from '../runtime/dom/index.js';
 
 /**
  * A registered page component returned by `registerComponent({ type: 'page' }, ...)`.
@@ -76,7 +76,6 @@ export function mount(component: PageComponent, options: MountOptions = {}): voi
   const match = component.match(/^<([a-z][a-z0-9-]*)>/i);
   if (!match?.[1] || !target) return;
 
-  // Dynamically create and append the element
-  const element = document.createElement(match[1]);
-  target.appendChild(element);
+  // Use native DOM mounting (no custom elements)
+  mountComponent(component, target as HTMLElement);
 }
