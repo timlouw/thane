@@ -6,7 +6,7 @@
  */
 
 import { describe, test, expect } from 'bun:test';
-import { signal } from '../signal/signal.js';
+import { signal } from './signal.js';
 
 // ============================================================================
 // Test Utilities
@@ -276,7 +276,7 @@ describe('Signal Array Operations', () => {
   test('array splice equivalent (remove)', () => {
     const s = signal(['a', 'b', 'c', 'd']);
 
-    s(s().toSpliced(1, 1)); // Remove 'b'
+    s([...s().slice(0, 1), ...s().slice(2)]); // Remove 'b'
 
     expect(s()).toEqual(['a', 'c', 'd']);
   });
@@ -284,7 +284,7 @@ describe('Signal Array Operations', () => {
   test('array splice equivalent (insert)', () => {
     const s = signal(['a', 'c']);
 
-    s(s().toSpliced(1, 0, 'b')); // Insert 'b' at index 1
+    s([...s().slice(0, 1), 'b', ...s().slice(1)]); // Insert 'b' at index 1
 
     expect(s()).toEqual(['a', 'b', 'c']);
   });

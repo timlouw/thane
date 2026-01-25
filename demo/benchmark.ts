@@ -30,7 +30,7 @@ const buildData = (count: number): RowData[] => {
 // Benchmark Page Component (single page component for js-framework-benchmark)
 // ============================================================================
 
-export const BenchmarkPage = registerComponent(
+export const Benchmark = registerComponent(
   { selector: 'bench-mark', type: 'page' },
   class extends Component {
     // Main data signal - array of row data

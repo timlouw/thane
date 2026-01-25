@@ -6,10 +6,10 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build:benchmark": "wcf build --entry ./main-benchmark.ts --out ./dist-benchmark --assets ./assets --html ./index-benchmark.html",
-    "build:benchmark:prod": "wcf build --prod --entry ./main-benchmark.ts --out ./dist-benchmark --assets ./assets --html ./index-benchmark.html",
-    "start:benchmark": "wcf dev --entry ./main-benchmark.ts --out ./dist-benchmark --assets ./assets --html ./index-benchmark.html",
-    "start:benchmark:prod": "wcf serve --prod --entry ./main-benchmark.ts --out ./dist-benchmark --assets ./assets --html ./index-benchmark.html"
+    "build": "wcf build --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "build:prod": "wcf build --prod --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "start": "wcf dev --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
+    "start:prod": "wcf serve --prod --entry ./main.ts --out ./dist --assets ./assets --html ./index.html"
   },
   "dependencies": {
     "wcf": "file:../wcf-0.0.201.tgz"
