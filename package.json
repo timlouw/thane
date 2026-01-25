@@ -1,6 +1,6 @@
 {
   "name": "wcf",
-  "version": "0.0.202",
+  "version": "0.0.203",
   "description": "Lightweight compiled web component framework",
   "author": "Timothy Louw",
   "license": "MIT",
@@ -29,7 +29,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "pack": "bun pack",
+    "pack": "npm pack",
     "test": "bun test",
     "format": "prettier --write \"**/*.{ts,json,html}\"",
     "format:check": "prettier --check \"**/*.{ts,json,html}\""

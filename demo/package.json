@@ -12,6 +12,6 @@
     "start:prod": "wcf serve --prod --entry ./main.ts --out ./dist --assets ./assets --html ./index.html"
   },
   "dependencies": {
-    "wcf": "file:../wcf-0.0.201.tgz"
+    "wcf": "file:../wcf-0.0.203.tgz"
   }
 }

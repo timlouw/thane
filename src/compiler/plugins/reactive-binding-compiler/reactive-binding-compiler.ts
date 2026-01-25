@@ -466,7 +466,7 @@ const processHtmlTemplateWithConditionals = (
         endIndex: nestedCondEl.closeTagEnd,
         nestedBindings: nestedNestedBindings,
         nestedItemBindings: [],
-        nestedConditionals: [], // TODO: Support deeper nesting if needed
+        nestedConditionals: [],
         nestedEventBindings: nestedProcessedResult.eventBindings,
       });
     }
@@ -1006,7 +1006,7 @@ const processItemTemplateRecursively = (
       endIndex: condEl.closeTagEnd,
       nestedBindings,
       nestedItemBindings: condItemBindings,
-      nestedConditionals: [], // TODO: Support nested when in item templates
+      nestedConditionals: [],
       nestedEventBindings: processedCondResult.eventBindings,
     });
 
@@ -1569,7 +1569,7 @@ const processSubTemplateWithNesting = (
       endIndex: condEl.closeTagEnd,
       nestedBindings,
       nestedItemBindings: [],
-      nestedConditionals: [], // TODO: Support nested when in processSimpleTemplate
+      nestedConditionals: [],
       nestedEventBindings: processedCondResult.eventBindings,
     });
 
