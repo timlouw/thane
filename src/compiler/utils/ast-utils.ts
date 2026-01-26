@@ -1,48 +1,23 @@
-// ============================================================================
-// TypeScript AST Utilities
-// ============================================================================
-
 import ts from 'typescript';
 import type { ComponentDefinition } from '../types.js';
 import { FN, PROP, COMPONENT_TYPE, CLASS } from './constants.js';
 
-// ============================================================================
-// Basic AST Helpers
-// ============================================================================
-
-/**
- * Create a TypeScript source file from source code.
- * Prefer using sourceCache.get() for automatic caching.
- */
 export const createSourceFile = (filePath: string, source: string): ts.SourceFile => {
   return ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 };
 
-/**
- * Check if a node is a specific function call by name
- */
 export const isFunctionCall = (node: ts.CallExpression, functionName: string): boolean => {
   return ts.isIdentifier(node.expression) && node.expression.text === functionName;
 };
 
-/**
- * Check if a node is a registerComponent call expression
- */
 export const isRegisterComponentCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.REGISTER_COMPONENT);
 };
 
-/**
- * Check if a node is a signal() call expression
- */
 export const isSignalCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.SIGNAL);
 };
 
-/**
- * Check if a call expression is a signal getter: this.signalName()
- * Returns the signal name if it is, null otherwise.
- */
 export const getSignalGetterName = (node: ts.CallExpression): string | null => {
   if (
     ts.isPropertyAccessExpression(node.expression) &&
@@ -55,17 +30,6 @@ export const getSignalGetterName = (node: ts.CallExpression): string | null => {
   return null;
 };
 
-// ============================================================================
-// Config Extraction
-// ============================================================================
-
-/**
- * Extract selector and type from a registerComponent config object.
- *
- * @example
- * // Given: registerComponent({ selector: 'my-component', type: 'component' })
- * // Returns: { selector: 'my-component', type: 'component' }
- */
 export const extractRegisterComponentConfig = (configArg: ts.ObjectLiteralExpression): { selector: string | null; type: string | null } => {
   let selector: string | null = null;
   let type: string | null = null;
@@ -84,25 +48,6 @@ export const extractRegisterComponentConfig = (configArg: ts.ObjectLiteralExpres
   return { selector, type };
 };
 
-// ============================================================================
-// Component Definition Extraction
-// ============================================================================
-
-/**
- * Extract component definitions from a source file.
- * Finds: export const Name = registerComponent({ selector: '...', type: 'component' })
- *
- * @example
- * // Input source:
- * // export const MyButton = registerComponent({
- * //   selector: 'my-button',
- * //   type: 'component',
- * //   ...
- * // });
- * //
- * // Output:
- * // [{ name: 'MyButton', selector: 'my-button', filePath: '...' }]
- */
 export const extractComponentDefinitions = (sourceFile: ts.SourceFile, filePath: string): ComponentDefinition[] => {
   const definitions: ComponentDefinition[] = [];
 
@@ -137,10 +82,6 @@ export const extractComponentDefinitions = (sourceFile: ts.SourceFile, filePath:
   return definitions;
 };
 
-/**
- * Extract page selector from a page file.
- * Finds: export default registerComponent({ selector: '...' })
- */
 export const extractPageSelector = (sourceFile: ts.SourceFile): string | null => {
   let selector: string | null = null;
 
@@ -165,17 +106,6 @@ export const extractPageSelector = (sourceFile: ts.SourceFile): string | null =>
   return selector;
 };
 
-// ============================================================================
-// Class Finding Utilities
-// ============================================================================
-
-/**
- * Find the class that extends a specific base class.
- *
- * @example
- * // Find: class MyComponent extends Component { ... }
- * const componentClass = findClassExtending(sourceFile, 'Component');
- */
 export const findClassExtending = (sourceFile: ts.SourceFile, baseClassName: string): ts.ClassExpression | ts.ClassDeclaration | null => {
   let foundClass: ts.ClassExpression | ts.ClassDeclaration | null = null;
 
@@ -246,19 +176,6 @@ export const extractStaticValue = (arg: ts.Expression): string | number | boolea
   return null;
 };
 
-/**
- * Find all signal property declarations and their initial values.
- *
- * @example
- * // Input class:
- * // class MyComponent extends Component {
- * //   count = signal(0);
- * //   name = signal('hello');
- * // }
- * //
- * // Output Map:
- * // { 'count' => 0, 'name' => 'hello' }
- */
 export const findSignalInitializers = (sourceFile: ts.SourceFile): Map<string, string | number | boolean> => {
   const initializers = new Map<string, string | number | boolean>();
 
@@ -280,32 +197,14 @@ export const findSignalInitializers = (sourceFile: ts.SourceFile): Map<string, s
   return initializers;
 };
 
-// ============================================================================
-// Template Utilities
-// ============================================================================
-
-/**
- * Check if a node is an html tagged template: html`...`
- */
 export const isHtmlTemplate = (node: ts.TaggedTemplateExpression): boolean => {
   return ts.isIdentifier(node.tag) && node.tag.text === FN.HTML;
 };
 
-/**
- * Check if a node is a css tagged template: css`...`
- */
 export const isCssTemplate = (node: ts.TaggedTemplateExpression): boolean => {
   return ts.isIdentifier(node.tag) && node.tag.text === FN.CSS;
 };
 
-/**
- * Extract template content from a tagged template expression.
- * Handles both simple templates and templates with expressions.
- *
- * @example
- * // html`<div>Hello</div>` => '<div>Hello</div>'
- * // html`<div>${name}</div>` => '<div>${name}</div>'
- */
 export const extractTemplateContent = (template: ts.TemplateLiteral, sourceFile: ts.SourceFile): string => {
   if (ts.isNoSubstitutionTemplateLiteral(template)) {
     return template.text;

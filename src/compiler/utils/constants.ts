@@ -1,10 +1,3 @@
-// ============================================================================
-// Compiler Constants - Magic strings used across plugins
-// ============================================================================
-
-/**
- * Function names used in AST matching
- */
 export const FN = {
   REGISTER_COMPONENT: 'registerComponent',
   SIGNAL: 'signal',
@@ -12,33 +5,21 @@ export const FN = {
   CSS: 'css',
 } as const;
 
-/**
- * Class names used in AST matching
- */
 export const CLASS = {
   COMPONENT: 'Component',
 } as const;
 
-/**
- * Component types used in registerComponent config
- */
 export const COMPONENT_TYPE = {
   COMPONENT: 'component',
   PAGE: 'page',
 } as const;
 
-/**
- * Config property names
- */
 export const PROP = {
   SELECTOR: 'selector',
   TYPE: 'type',
   COMPONENT_MODULE: 'componentModule',
 } as const;
 
-/**
- * Plugin names for logging
- */
 export const PLUGIN_NAME = {
   TYPE_CHECK: 'type-check',
   ROUTES: 'routes-ctfe',
@@ -49,9 +30,6 @@ export const PLUGIN_NAME = {
   POST_BUILD: 'post-build',
 } as const;
 
-/**
- * Reactive binding function names (injected into component classes)
- */
 export const BIND_FN = {
   TEXT: '__bindText',
   STYLE: '__bindStyle',
@@ -64,8 +42,4 @@ export const BIND_FN = {
   FIND_EL: '__findEl',
 } as const;
 
-/**
- * Generate HTML selector tag for a component
- * @example generateSelectorHTML('ui-button') => '<ui-button></ui-button>'
- */
 export const generateSelectorHTML = (selector: string): string => `<${selector}></${selector}>`;
