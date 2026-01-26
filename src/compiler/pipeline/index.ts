@@ -1,9 +1,3 @@
-/**
- * Pipeline Index
- *
- * Exports for the compiler pipeline infrastructure.
- */
-
 export {
   type PipelineConfig,
   type PluginToggles,

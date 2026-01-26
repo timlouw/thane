@@ -1,12 +1,3 @@
-/**
- * Pipeline Runner
- *
- * Orchestrates the compiler plugin pipeline with support for:
- * - Feature toggles (enable/disable individual plugins)
- * - Debug tap (output intermediate files after each plugin step)
- * - Consistent error handling
- */
-
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Plugin, OnLoadArgs, OnLoadResult, PluginBuild } from 'esbuild';
@@ -16,33 +7,15 @@ import { logger } from '../utils/logger.js';
 
 const RUNNER_NAME = 'pipeline-runner';
 
-// ============================================================================
-// Types
-// ============================================================================
-
-/**
- * Plugin transformation function signature.
- * Takes source code and file path, returns transformed code.
- */
 export type TransformFn = (source: string, filePath: string, config: PipelineConfig) => Promise<string | null> | string | null;
 
-/**
- * Plugin definition for the pipeline runner.
- */
 export interface PipelinePlugin {
-  /** Plugin identifier matching PluginToggles key */
   name: keyof PluginToggles;
-  /** Transform function */
   transform: TransformFn;
-  /** File filter (regex pattern for file paths to process) */
   filter: RegExp;
-  /** Whether this plugin can run in parallel with file loading */
   parallel?: boolean;
 }
 
-/**
- * Debug tap output for a single transformation step.
- */
 export interface DebugTapOutput {
   plugin: keyof PluginToggles;
   filePath: string;
@@ -52,13 +25,6 @@ export interface DebugTapOutput {
   timestamp: number;
 }
 
-// ============================================================================
-// Debug Tap Implementation
-// ============================================================================
-
-/**
- * Simple hash function for comparing code changes.
- */
 function simpleHash(str: string): string {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
@@ -69,9 +35,6 @@ function simpleHash(str: string): string {
   return Math.abs(hash).toString(16).padStart(8, '0');
 }
 
-/**
- * Write debug output for a transformation step.
- */
 async function writeDebugTap(config: PipelineConfig, plugin: keyof PluginToggles, filePath: string, inputCode: string, outputCode: string, stepIndex: number): Promise<void> {
   if (!config.debugTap.enabled) return;
 
@@ -102,39 +65,16 @@ async function writeDebugTap(config: PipelineConfig, plugin: keyof PluginToggles
   }
 }
 
-// ============================================================================
-// Pipeline Runner
-// ============================================================================
-
-/**
- * Registry of pipeline plugins.
- * Plugins are registered here and executed in PLUGIN_ORDER.
- */
 const pluginRegistry = new Map<keyof PluginToggles, PipelinePlugin>();
 
-/**
- * Register a plugin with the pipeline runner.
- */
 export function registerPipelinePlugin(plugin: PipelinePlugin): void {
   pluginRegistry.set(plugin.name, plugin);
 }
 
-/**
- * Get all registered plugins in execution order.
- */
 export function getRegisteredPlugins(): PipelinePlugin[] {
   return PLUGIN_ORDER.filter((name) => pluginRegistry.has(name)).map((name) => pluginRegistry.get(name)!);
 }
 
-/**
- * Create a unified esbuild plugin that runs the pipeline.
- *
- * This plugin:
- * 1. Intercepts file loading (onLoad)
- * 2. Runs all enabled transform plugins in order
- * 3. Outputs debug tap files if enabled
- * 4. Returns the final transformed code
- */
 export function createPipelineRunner(config: PipelineConfig): Plugin {
   const enabledPlugins = getEnabledPlugins(config);
 
@@ -142,12 +82,10 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
     name: 'wcf-pipeline-runner',
     setup(build: PluginBuild) {
       build.onLoad({ filter: /\.tsx?$/ }, async (args: OnLoadArgs): Promise<OnLoadResult | null> => {
-        // Skip node_modules
         if (args.path.includes('node_modules')) {
           return null;
         }
 
-        // Read source file
         let source: string;
         try {
           source = await fs.promises.readFile(args.path, 'utf-8');
@@ -158,11 +96,9 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
         let currentCode = source;
         let stepIndex = 0;
 
-        // Run each enabled plugin's transform
         for (const pluginName of enabledPlugins) {
           const plugin = pluginRegistry.get(pluginName);
 
-          // Skip plugins that aren't registered or don't match the file
           if (!plugin || !plugin.filter.test(args.path)) {
             continue;
           }
@@ -174,7 +110,6 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
             if (result !== null) {
               currentCode = result;
 
-              // Write debug tap output
               await writeDebugTap(config, pluginName, args.path, inputCode, currentCode, stepIndex);
 
               stepIndex++;
@@ -186,7 +121,6 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
           }
         }
 
-        // Only return if code was transformed
         if (currentCode !== source) {
           return {
             contents: currentCode,
@@ -200,9 +134,6 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
   };
 }
 
-/**
- * Run a single plugin's transform on code (for testing).
- */
 export async function runPluginTransform(pluginName: keyof PluginToggles, source: string, filePath: string, config: PipelineConfig): Promise<string | null> {
   const plugin = pluginRegistry.get(pluginName);
 
@@ -217,9 +148,6 @@ export async function runPluginTransform(pluginName: keyof PluginToggles, source
   return plugin.transform(source, filePath, config);
 }
 
-/**
- * Run the full pipeline on code (for testing).
- */
 export async function runFullPipeline(source: string, filePath: string, config: PipelineConfig): Promise<string> {
   const enabledPlugins = getEnabledPlugins(config);
   let currentCode = source;
