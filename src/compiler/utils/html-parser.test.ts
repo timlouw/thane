@@ -1,10 +1,3 @@
-/**
- * HTML Parser Tests
- *
- * Comprehensive tests for the state machine HTML parser.
- * Run with: bun test framework/compiler/utils/html-parser.test.ts
- */
-
 import { describe, test, expect } from 'bun:test';
 import {
   parseHtmlTemplate,
@@ -16,10 +9,6 @@ import {
   getBindingsForElement,
   isElementInside,
 } from './html-parser';
-
-// ============================================================================
-// Basic Parsing Tests
-// ============================================================================
 
 describe('Basic HTML Parsing', () => {
   test('parses single element', () => {
@@ -63,10 +52,6 @@ describe('Basic HTML Parsing', () => {
     expect(result.roots[0].textContent.length).toBe(0);
   });
 });
-
-// ============================================================================
-// Attribute Parsing Tests
-// ============================================================================
 
 describe('Attribute Parsing', () => {
   test('parses single attribute', () => {
@@ -115,10 +100,6 @@ describe('Attribute Parsing', () => {
     expect(result.roots[0].attributes.get('style')?.value).toBe('color: ${this.color()}');
   });
 });
-
-// ============================================================================
-// Nested Elements Tests
-// ============================================================================
 
 describe('Nested Elements', () => {
   test('parses single level nesting', () => {
@@ -220,10 +201,6 @@ describe('Nested Elements', () => {
   });
 });
 
-// ============================================================================
-// Signal Binding Detection Tests
-// ============================================================================
-
 describe('Signal Binding Detection', () => {
   test('detects text binding', () => {
     const result = parseHtmlTemplate('<span>${this.count()}</span>');
@@ -315,10 +292,6 @@ describe('Signal Binding Detection', () => {
   });
 });
 
-// ============================================================================
-// Complex Binding Scenarios
-// ============================================================================
-
 describe('Complex Binding Scenarios', () => {
   test('handles when directive with nested bindings', () => {
     const html = '<div "${when(this.visible())}"><span>${this.text()}</span></div>';
@@ -374,10 +347,6 @@ describe('Complex Binding Scenarios', () => {
     expect(result.roots[0].attributes.get('data-static')?.value).toBe('value');
   });
 });
-
-// ============================================================================
-// Edge Cases
-// ============================================================================
 
 describe('Edge Cases', () => {
   test('handles < and > in attribute values', () => {
@@ -448,10 +417,6 @@ describe('Edge Cases', () => {
     // Parser should handle unclosed span
   });
 });
-
-// ============================================================================
-// Utility Function Tests
-// ============================================================================
 
 describe('Utility Functions', () => {
   test('walkElements visits all elements', () => {
@@ -529,10 +494,6 @@ describe('Utility Functions', () => {
     expect(isElementInside(div, section)).toBe(false);
   });
 });
-
-// ============================================================================
-// Real-World Template Tests
-// ============================================================================
 
 describe('Real-World Templates', () => {
   test('handles component-like template', () => {
@@ -635,10 +596,6 @@ describe('Real-World Templates', () => {
   });
 });
 
-// ============================================================================
-// Position Accuracy Tests
-// ============================================================================
-
 describe('Position Accuracy', () => {
   test('element positions are accurate', () => {
     const html = '<div><span>Text</span></div>';
@@ -683,10 +640,6 @@ describe('Position Accuracy', () => {
     }
   });
 });
-
-// ============================================================================
-// Stress Tests
-// ============================================================================
 
 describe('Stress Tests', () => {
   test('handles 50 sibling elements', () => {
@@ -766,10 +719,6 @@ describe('Stress Tests', () => {
     expect(result.bindings.length).toBe(16);
   });
 });
-
-// ============================================================================
-// Nested whenElse and when Tests
-// ============================================================================
 
 describe('Nested Conditional Bindings', () => {
   test('detects nested whenElse inside whenElse - parser finds all', () => {

@@ -1,54 +1,18 @@
-/**
- * Debug Tap Utility
- *
- * Processes a component file through the compiler pipeline and writes
- * intermediate output after each plugin step. This helps debug and
- * understand how each plugin transforms the code.
- *
- * Usage:
- *   bun framework/compiler/debug-tap.ts <file-path> [--plugins=plugin1,plugin2]
- *
- * Examples:
- *   bun framework/compiler/debug-tap.ts apps/client/components/test.ts
- *   bun framework/compiler/debug-tap.ts apps/client/pages/landing.ts --plugins=reactiveBinding
- *
- * Output:
- *   ./debug-output/
- *     00-original-{filename}.ts
- *     01-{plugin}-{filename}.ts
- *     02-{plugin}-{filename}.ts
- *     ...
- */
-
 import * as fs from 'fs';
 import * as path from 'path';
 import { consoleColors } from './utils/colors.js';
 import { PLUGIN_ORDER, type PluginToggles } from './pipeline/pipeline-config.js';
 
-// Direct transform function imports
 import { transformReactiveBindings } from './plugins/reactive-binding-compiler/reactive-binding-compiler.js';
-
-// ============================================================================
-// Configuration
-// ============================================================================
 
 const OUTPUT_DIR = './debug-output';
 
-// Plugin transform functions that can be invoked directly
 type TransformFn = (source: string, filePath: string) => string | null;
 
 const pluginTransforms: Partial<Record<keyof PluginToggles, TransformFn>> = {
-  // Reactive binding is the main transform we can debug
   reactiveBinding: transformReactiveBindings,
 };
 
-// ============================================================================
-// Debug Tap Implementation
-// ============================================================================
-
-/**
- * Simple hash for detecting changes
- */
 function hash(str: string): string {
   let h = 0;
   for (let i = 0; i < str.length; i++) {
@@ -57,9 +21,6 @@ function hash(str: string): string {
   return Math.abs(h).toString(16).padStart(8, '0');
 }
 
-/**
- * Write a file to the debug output directory
- */
 async function writeDebugFile(step: number, label: string, filename: string, content: string): Promise<void> {
   await fs.promises.mkdir(OUTPUT_DIR, { recursive: true });
 
@@ -71,9 +32,6 @@ async function writeDebugFile(step: number, label: string, filename: string, con
   console.log(`  → ${outputFile}`);
 }
 
-/**
- * Run the debug tap on a file
- */
 async function runDebugTap(filePath: string, selectedPlugins?: string[]): Promise<void> {
   console.log(`\n${consoleColors.blue}Debug Tap: ${filePath}${consoleColors.reset}\n`);
 
@@ -89,14 +47,11 @@ async function runDebugTap(filePath: string, selectedPlugins?: string[]): Promis
     process.exit(1);
   }
 
-  // Clear output directory
   try {
     await fs.promises.rm(OUTPUT_DIR, { recursive: true, force: true });
   } catch {
-    // Ignore if doesn't exist
   }
 
-  // Write original file
   await writeDebugFile(0, 'original', filePath, source);
 
   // Determine which plugins to run
@@ -145,10 +100,6 @@ async function runDebugTap(filePath: string, selectedPlugins?: string[]): Promis
   console.log(`\n${consoleColors.green}Debug output written to ${OUTPUT_DIR}/${consoleColors.reset}\n`);
 }
 
-// ============================================================================
-// CLI Parsing
-// ============================================================================
-
 function printUsage(): void {
   console.log(`
 ${consoleColors.cyan}Debug Tap Utility${consoleColors.reset}
@@ -191,5 +142,4 @@ if (!filePath) {
   process.exit(1);
 }
 
-// Run
 runDebugTap(filePath, selectedPlugins);
