@@ -1,4 +1,4 @@
-﻿import fs from 'fs';
+import fs from 'fs';
 import path from 'path';
 import type { Plugin } from 'esbuild';
 import ts from 'typescript';
