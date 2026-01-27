@@ -1,25 +1,7 @@
-/**
- * SIGNAL UNIT TESTS
- *
- * Pure unit tests for the signal system - no DOM dependencies needed.
- * Run with: bun test framework/runtime/tests/signal.test.ts
- */
-
 import { describe, test, expect } from 'bun:test';
 import { signal } from './signal.js';
 
-// ============================================================================
-// Test Utilities
-// ============================================================================
-
-/**
- * Wait for all microtasks to complete (signal batching)
- */
 const flushMicrotasks = () => new Promise((resolve) => queueMicrotask(resolve));
-
-// ============================================================================
-// Signal Core Tests
-// ============================================================================
 
 describe('Signal Core', () => {
   test('signal returns initial value', () => {
@@ -81,10 +63,6 @@ describe('Signal Core', () => {
     expect(s()).toBe(undefined);
   });
 });
-
-// ============================================================================
-// Subscription Tests
-// ============================================================================
 
 describe('Signal Subscriptions', () => {
   test('subscribe receives initial value immediately', () => {
@@ -199,10 +177,6 @@ describe('Signal Subscriptions', () => {
   });
 });
 
-// ============================================================================
-// Batching Tests
-// ============================================================================
-
 describe('Signal Batching', () => {
   test('same value does not trigger update', async () => {
     const s = signal('same');
@@ -259,10 +233,6 @@ describe('Signal Batching', () => {
     expect(lastValue).toBe(100);
   });
 });
-
-// ============================================================================
-// Array Operation Tests
-// ============================================================================
 
 describe('Signal Array Operations', () => {
   test('array push equivalent', () => {
@@ -351,10 +321,6 @@ describe('Signal Array Operations', () => {
   });
 });
 
-// ============================================================================
-// Object Operation Tests
-// ============================================================================
-
 describe('Signal Object Operations', () => {
   test('object property update', () => {
     const s = signal({ name: 'John', age: 30 });
@@ -408,10 +374,6 @@ describe('Signal Object Operations', () => {
   });
 });
 
-// ============================================================================
-// Chained Updates Tests
-// ============================================================================
-
 describe('Chained Signal Updates', () => {
   test('signal update triggers dependent subscription', async () => {
     const source = signal(10);
@@ -453,10 +415,6 @@ describe('Chained Signal Updates', () => {
     expect(squared()).toBe(25);
   });
 });
-
-// ============================================================================
-// Edge Cases
-// ============================================================================
 
 describe('Signal Edge Cases', () => {
   test('signal with empty string', () => {
@@ -546,10 +504,6 @@ describe('Signal Edge Cases', () => {
     expect(s()()).toBe('two');
   });
 });
-
-// ============================================================================
-// Performance Tests
-// ============================================================================
 
 describe('Signal Performance', () => {
   test('handles 1000 signal updates', async () => {
@@ -641,10 +595,6 @@ describe('Signal Performance', () => {
     expect(s()).toBe(false);
   });
 });
-
-// ============================================================================
-// Type Safety Tests (these test at runtime that types work correctly)
-// ============================================================================
 
 describe('Signal Type Safety', () => {
   test('generic signal preserves type', () => {

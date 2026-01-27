@@ -1,9 +1,5 @@
 import { Component, registerComponent, signal } from "wcf";
 
-// ============================================================================
-// Benchmark Data Generation (matches js-framework-benchmark spec)
-// ============================================================================
-
 const adjectives = ['pretty', 'large', 'big', 'small', 'tall', 'short', 'long', 'handsome', 'plain', 'quaint', 'clean', 'elegant', 'easy', 'angry', 'crazy', 'helpful', 'mushy', 'odd', 'unsightly', 'adorable', 'important', 'inexpensive', 'cheap', 'expensive', 'fancy'];
 const colours = ['red', 'yellow', 'blue', 'green', 'pink', 'brown', 'purple', 'brown', 'white', 'black', 'orange'];
 const nouns = ['table', 'chair', 'house', 'bbq', 'desk', 'car', 'pony', 'cookie', 'sandwich', 'burger', 'pizza', 'mouse', 'keyboard'];
@@ -26,18 +22,10 @@ const buildData = (count: number): RowData[] => {
   return data;
 };
 
-// ============================================================================
-// Benchmark Page Component (single page component for js-framework-benchmark)
-// ============================================================================
-
 export const Benchmark = registerComponent(
   { selector: 'bench-mark', type: 'page' },
   class extends Component {
-    // Main data signal - array of row data
     private _rows = signal<RowData[]>([]);
-    
-    // Track selected row element directly (like vanillajs-lite SEL pattern)
-    // This avoids triggering 1000 subscriptions on select - O(1) instead of O(n)
     private _selectedEl: HTMLElement | null = null;
 
     render = () => {
@@ -100,11 +88,6 @@ export const Benchmark = registerComponent(
       `;
     };
 
-    /**
-     * Event delegation handler for table clicks.
-     * Uses data-action attributes for reliable action detection since our template
-     * uses <span> wrappers for signal bindings (unlike vanillajs-lite's plain text).
-     */
     private _handleTableClick = (e: Event) => {
       e.stopPropagation();
       const target = e.target as HTMLElement;
@@ -112,7 +95,6 @@ export const Benchmark = registerComponent(
       
       if (!row) return;
 
-      // Find the action element - either the target itself or a parent with data-action
       const actionEl = target.closest('[data-action]') as HTMLElement | null;
       const action = actionEl?.getAttribute('data-action');
 
@@ -120,40 +102,26 @@ export const Benchmark = registerComponent(
         const id = parseInt(row.getAttribute('data-id') || '0', 10);
         if (id) this._remove(id);
       } else if (action === 'select') {
-        // Select: Direct DOM manipulation like vanillajs-lite
-        // O(1) - only touches 2 DOM elements regardless of list size
         if (this._selectedEl) this._selectedEl.className = '';
         this._selectedEl = row;
         row.className = 'danger';
       }
     };
 
-    /**
-     * Create 1,000 rows
-     */
     private _run = () => {
       this._rows(buildData(1000));
       this._selectedEl = null;
     };
 
-    /**
-     * Create 10,000 rows
-     */
     private _runLots = () => {
       this._rows(buildData(10000));
       this._selectedEl = null;
     };
 
-    /**
-     * Append 1,000 rows
-     */
     private _add = () => {
       this._rows([...this._rows(), ...buildData(1000)]);
     };
 
-    /**
-     * Update every 10th row - key benchmark operation
-     */
     private _update = () => {
       const data = this._rows();
       const newData = [...data];
@@ -164,17 +132,11 @@ export const Benchmark = registerComponent(
       this._rows(newData);
     };
 
-    /**
-     * Clear all rows
-     */
     private _clear = () => {
       this._rows([]);
       this._selectedEl = null;
     };
 
-    /**
-     * Swap rows at positions 1 and 998 (benchmark spec)
-     */
     private _swapRows = () => {
       const data = this._rows();
       if (data.length > 998) {
@@ -186,16 +148,10 @@ export const Benchmark = registerComponent(
       }
     };
 
-    /**
-     * Remove a row by ID
-     * Optimized: use slice + concat (like lit store.ts) instead of filter
-     * This avoids iterating ALL elements and creates less intermediate objects
-     */
     private _remove = (id: number) => {
       const data = this._rows();
       const idx = data.findIndex(d => d.id === id);
       if (idx !== -1) {
-        // slice + concat is faster than filter for single-item removal
         this._rows(data.slice(0, idx).concat(data.slice(idx + 1)));
       }
     };
