@@ -15,6 +15,7 @@
     "test:dom": "bun test dom-binding.test.ts"
   },
   "dependencies": {
+    "@types/jsdom": "^27.0.0",
     "wcf": "file:../wcf-0.0.203.tgz"
   },
   "devDependencies": {

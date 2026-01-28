@@ -16,7 +16,7 @@
  * Run with: bun test
  */
 
-import { describe, test, expect, beforeEach, beforeAll, afterEach } from 'bun:test';
+import { describe, test, expect, beforeEach, beforeAll } from 'bun:test';
 import { JSDOM } from 'jsdom';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -443,12 +443,11 @@ describe('Benchmark Operation: Swap Rows (swaprows)', () => {
 });
 
 describe('Benchmark Operation: Select Row', () => {
-  let rows: RowData[];
   let selectedId: number | null;
 
   beforeEach(() => {
     resetIdCounter();
-    rows = buildData(100);
+    buildData(100); // Generate IDs but we only test selection state
     selectedId = null;
   });
 
@@ -798,8 +797,6 @@ describe('Keyed List Reconciliation Behavior', () => {
 
   test('swapping items reuses existing DOM nodes', () => {
     simulateReconciliation(buildData(5) as TrackedRow[]);
-    const initialNode1Updates = domNodes.get(2)!.updateCount;
-    const initialNode4Updates = domNodes.get(4)!.updateCount;
     
     // Swap positions
     const swapped = [...rows];
@@ -808,7 +805,7 @@ describe('Keyed List Reconciliation Behavior', () => {
     swapped[3] = temp!;
     simulateReconciliation(swapped);
     
-    // Nodes should be reused (updateCount incremented)
+    // Nodes should be reused - verify they still exist after swap
     expect(domNodes.has(2)).toBe(true);
     expect(domNodes.has(4)).toBe(true);
   });
