@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@types/jsdom": "^27.0.0",
-    "wcf": "file:../wcf-0.0.203.tgz"
+    "wcf": "file:../wcf-0.0.204.tgz"
   },
   "devDependencies": {
     "jsdom": "^27.4.0"

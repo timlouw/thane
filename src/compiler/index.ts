@@ -1,5 +1,11 @@
-export { mount } from './bootstrap.js';
+/**
+ * Compiler index
+ * Main entry point for the compiler
+ */
 
-export type { Application, Environment, ComponentDefinition, TemplateInfo } from './types.js';
-
-export type { CLIOptions } from './cli/index.js';
+export * from './types.js';
+export * from './errors.js';
+export * from './utils/index.js';
+export * from './pipeline/index.js';
+export * from './plugins/index.js';
+export * from './cli/index.js';

@@ -1,6 +1,6 @@
 {
   "name": "wcf",
-  "version": "0.0.203",
+  "version": "0.0.7",
   "description": "Lightweight compiled web component framework",
   "author": "Timothy Louw",
   "license": "MIT",
@@ -38,5 +38,8 @@
     "@types/bun": "^1.3.5",
     "esbuild": "^0.27.1",
     "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "jsdom": "^27.4.0"
   }
 }

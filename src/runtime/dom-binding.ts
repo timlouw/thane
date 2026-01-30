@@ -1,7 +1,20 @@
-import { type Signal, signal as createSignal } from '../signal/index.js';
+/**
+ * DOM Binding utilities for WCF runtime
+ * 
+ * Handles event delegation, conditional rendering, and repeat directives.
+ */
 
+import type { Signal } from './types.js';
+import { signal as createSignal } from './signal.js';
+
+/**
+ * Root element type that supports getElementById
+ */
 type ComponentRoot = ShadowRoot | (HTMLElement & { getElementById(id: string): HTMLElement | null });
 
+/**
+ * Keyboard key code mappings for event modifiers
+ */
 const KEY_CODES: Record<string, string[]> = {
   enter: ['Enter'],
   tab: ['Tab'],
@@ -15,7 +28,23 @@ const KEY_CODES: Record<string, string[]> = {
   right: ['ArrowRight'],
 };
 
-export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<string, Record<string, (event: Event) => void>>): (() => void) => {
+/**
+ * Set up event delegation on a component root
+ * 
+ * Uses data attributes to identify event handlers and supports modifiers:
+ * - stop: stopPropagation()
+ * - prevent: preventDefault()
+ * - self: only trigger if target is the element itself
+ * - keyboard modifiers: enter, tab, escape, etc.
+ * 
+ * @param root - The component root element
+ * @param eventMap - Map of event types to handler functions
+ * @returns Cleanup function to remove all listeners
+ */
+export const __setupEventDelegation = (
+  root: ComponentRoot, 
+  eventMap: Record<string, Record<string, (event: Event) => void>>
+): (() => void) => {
   const cleanups: (() => void)[] = [];
 
   for (const eventType in eventMap) {
@@ -25,6 +54,7 @@ export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<str
     const delegatedHandler = (event: Event) => {
       let target = event.target as Element | null;
 
+      // Walk up the DOM tree looking for handlers
       while (target && target !== (root as unknown as Element)) {
         if (target instanceof HTMLElement) {
           const handlerIdWithModifiers = target.getAttribute(attrName);
@@ -35,11 +65,13 @@ export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<str
 
             const handler = handlers?.[handlerId];
             if (handler) {
+              // Handle 'self' modifier - only trigger if target is exact element
               if (parts.includes('self') && event.target !== target) {
                 target = target.parentElement;
                 continue;
               }
 
+              // Handle keyboard modifiers
               if (event instanceof KeyboardEvent) {
                 let keyMatched = true;
                 for (let i = 1; i < parts.length; i++) {
@@ -56,9 +88,11 @@ export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<str
                 }
               }
 
+              // Apply event modifiers
               if (parts.includes('prevent')) event.preventDefault();
               if (parts.includes('stop')) event.stopPropagation();
 
+              // Call handler
               handler.call(null, event);
 
               return;
@@ -69,6 +103,7 @@ export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<str
       }
     };
 
+    // Use capture phase for delegation
     root.addEventListener(eventType, delegatedHandler, true);
 
     cleanups.push(() => {
@@ -83,8 +118,17 @@ export const __setupEventDelegation = (root: ComponentRoot, eventMap: Record<str
   };
 };
 
+// Temporary element for parsing HTML
 const tempEl = document.createElement('template');
 
+/**
+ * Find an element by ID within a set of elements
+ * Supports both id attribute and data-bind-id
+ * 
+ * @param elements - Array of elements to search within
+ * @param id - The ID to find
+ * @returns The found element or null
+ */
 export const __findEl = (elements: Element[], id: string): Element | null => {
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
@@ -99,6 +143,12 @@ export const __findEl = (elements: Element[], id: string): Element | null => {
   return null;
 };
 
+/**
+ * Internal helper for conditional binding (when/whenElse)
+ * 
+ * Manages showing/hiding content based on a condition, with lazy initialization
+ * of nested bindings.
+ */
 const bindConditional = (
   root: ComponentRoot,
   id: string,
@@ -110,6 +160,7 @@ const bindConditional = (
   let cleanups: (() => void)[] = [];
   let bindingsInitialized = false;
 
+  // Check if content is already showing (not a <template> placeholder)
   const initialElement = root.getElementById(id);
   const initiallyShowing = initialElement?.tagName !== 'TEMPLATE';
 
@@ -117,12 +168,14 @@ const bindConditional = (
   if (initiallyShowing) {
     contentEl = initialElement as HTMLElement;
   } else {
+    // Create content element from template
     tempEl.innerHTML = template;
     contentEl = (tempEl.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
   }
 
   let currentlyShowing = initiallyShowing;
 
+  // Initialize bindings if already showing
   if (initiallyShowing) {
     bindingsInitialized = true;
     cleanups = initNested();
@@ -134,6 +187,7 @@ const bindConditional = (
     const current = root.getElementById(id);
     if (current && contentEl) {
       current.replaceWith(contentEl);
+      // Lazy initialize bindings on first show
       if (!bindingsInitialized) {
         bindingsInitialized = true;
         cleanups = initNested();
@@ -146,6 +200,7 @@ const bindConditional = (
     currentlyShowing = false;
     const current = root.getElementById(id);
     if (current) {
+      // Replace with empty template placeholder
       const p = document.createElement('template');
       p.id = id;
       current.replaceWith(p);
@@ -160,6 +215,7 @@ const bindConditional = (
     }
   };
 
+  // Subscribe to signal changes
   const unsubscribes = subscribe(update);
   update();
 
@@ -170,7 +226,23 @@ const bindConditional = (
   };
 };
 
-export const __bindIf = (root: ComponentRoot, signal: Signal<any>, id: string, template: string, initNested: () => (() => void)[]): (() => void) =>
+/**
+ * Bind conditional content to a single signal (when directive)
+ * 
+ * @param root - Component root element
+ * @param signal - Signal controlling visibility
+ * @param id - Element ID for the conditional content
+ * @param template - HTML template to show when condition is true
+ * @param initNested - Function to initialize nested bindings
+ * @returns Cleanup function
+ */
+export const __bindIf = (
+  root: ComponentRoot, 
+  signal: Signal<any>, 
+  id: string, 
+  template: string, 
+  initNested: () => (() => void)[]
+): (() => void) =>
   bindConditional(
     root,
     id,
@@ -180,17 +252,56 @@ export const __bindIf = (root: ComponentRoot, signal: Signal<any>, id: string, t
     () => Boolean(signal()),
   );
 
-export const __bindIfExpr = (root: ComponentRoot, signals: Signal<any>[], evalExpr: () => boolean, id: string, template: string, initNested: () => (() => void)[]): (() => void) =>
+/**
+ * Bind conditional content to multiple signals with expression (whenElse directive)
+ * 
+ * @param root - Component root element
+ * @param signals - Array of signals used in the condition
+ * @param evalExpr - Function to evaluate the condition expression
+ * @param id - Element ID for the conditional content
+ * @param template - HTML template to show when condition is true
+ * @param initNested - Function to initialize nested bindings
+ * @returns Cleanup function
+ */
+export const __bindIfExpr = (
+  root: ComponentRoot, 
+  signals: Signal<any>[], 
+  evalExpr: () => boolean, 
+  id: string, 
+  template: string, 
+  initNested: () => (() => void)[]
+): (() => void) =>
   bindConditional(root, id, template, initNested, (update) => signals.map((s) => s.subscribe(update, true)), evalExpr);
 
+/**
+ * Managed item in a repeat directive
+ */
 interface ManagedItem<T> {
   itemSignal: Signal<T>;
   el: Element;
   cleanups: (() => void)[];
 }
 
+/**
+ * Key function type for tracking items in repeat
+ */
 type KeyFn<T> = (item: T, index: number) => string | number;
 
+/**
+ * Bind repeat directive for rendering arrays
+ * 
+ * Efficiently renders and updates lists of items with optional trackBy for diffing.
+ * 
+ * @param root - Component root element
+ * @param arraySignal - Signal containing the array of items
+ * @param anchorId - ID of the anchor element marking where to insert items
+ * @param templateFn - Function that generates HTML for each item
+ * @param initItemBindings - Function to initialize bindings for each item
+ * @param emptyTemplate - Optional HTML to show when array is empty
+ * @param itemEventHandlers - Event handlers for items
+ * @param keyFn - Optional function to generate unique keys for items
+ * @returns Cleanup function
+ */
 export const __bindRepeat = <T>(
   root: ComponentRoot,
   arraySignal: Signal<T[]>,
@@ -203,6 +314,7 @@ export const __bindRepeat = <T>(
 ): (() => void) => {
   const managedItems: ManagedItem<T>[] = [];
   
+  // Map of keys to managed items for efficient lookup
   const keyMap: Map<string | number, ManagedItem<T>> | null = keyFn ? new Map() : null;
 
   const anchor = root.getElementById(anchorId);
@@ -211,6 +323,7 @@ export const __bindRepeat = <T>(
   const container = anchor.parentNode as ParentNode & Element;
   if (!container) return () => {};
   
+  // Save parent info for detach optimization
   const containerParent = container.parentNode;
   const containerNextSibling = container.nextSibling;
 
@@ -232,6 +345,9 @@ export const __bindRepeat = <T>(
     emptyElement = null;
   };
 
+  /**
+   * Create a managed item and insert it into the DOM
+   */
   const createItem = (item: T, index: number, refNode: Node): ManagedItem<T> => {
     const itemSignal = createSignal(item);
 
@@ -246,6 +362,7 @@ export const __bindRepeat = <T>(
 
     const cleanups = initItemBindings(elements, itemSignal, index);
 
+    // Set up item event handlers
     if (itemEventHandlers) {
       for (const eventType in itemEventHandlers) {
         const handlers = itemEventHandlers[eventType];
@@ -278,6 +395,9 @@ export const __bindRepeat = <T>(
     return managed;
   };
 
+  /**
+   * Remove a managed item and clean up
+   */
   const removeItem = (managed: ManagedItem<T>) => {
     const cleanups = managed.cleanups;
     for (let i = 0, len = cleanups.length; i < len; i++) {
@@ -286,6 +406,9 @@ export const __bindRepeat = <T>(
     managed.el.remove();
   };
 
+  /**
+   * Clear all items
+   */
   const clearAll = () => {
     const len = managedItems.length;
     if (len === 0) return;
@@ -297,6 +420,7 @@ export const __bindRepeat = <T>(
       }
     }
     
+    // Efficient bulk removal using range
     const firstEl = managedItems[0]?.el;
     if (firstEl) {
       const range = document.createRange();
@@ -312,9 +436,13 @@ export const __bindRepeat = <T>(
     }
   };
 
+  /**
+   * Bulk create items (with detach optimization for large lists)
+   */
   const bulkCreate = (items: T[], startIndex: number = 0) => {
     const count = items.length;
     
+    // Detach container for large insertions (100+ items)
     const shouldDetach = count >= 100 && containerParent;
     
     if (shouldDetach) {
@@ -331,10 +459,14 @@ export const __bindRepeat = <T>(
     }
   };
 
+  /**
+   * Reconcile current items with new items
+   */
   const reconcile = (newItems: T[]) => {
     const newLength = newItems?.length ?? 0;
     const oldLength = managedItems.length;
 
+    // Handle empty array
     if (newLength === 0) {
       clearAll();
       showEmpty();
@@ -342,8 +474,9 @@ export const __bindRepeat = <T>(
     }
     hideEmpty();
 
+    // With trackBy key function - use keyed reconciliation
     if (keyMap && keyFn) {
-      
+      // Fast path: single item removed
       if (oldLength === newLength + 1) {
         let removedIdx = -1;
         
@@ -373,7 +506,6 @@ export const __bindRepeat = <T>(
         
         if (isActualRemoval) {
           removeItem(removedManaged);
-          
           keyMap.delete(removedKey);
           
           for (let i = removedIdx; i < oldLength - 1; i++) {
@@ -385,6 +517,7 @@ export const __bindRepeat = <T>(
         }
       }
       
+      // Fast path: reorder with same keys
       if (oldLength === newLength) {
         let allKeysExist = true;
         for (let i = 0; i < newLength && allKeysExist; i++) {
@@ -421,6 +554,7 @@ export const __bindRepeat = <T>(
             return;
           }
           
+          // Fast path: two items swapped
           if (mismatchCount === 2 &&
               managedItems[mismatch1] === newManagedItems[mismatch2] &&
               managedItems[mismatch2] === newManagedItems[mismatch1]) {
@@ -444,6 +578,7 @@ export const __bindRepeat = <T>(
             return;
           }
           
+          // General reorder
           let currentEl: Element | null = managedItems[0]?.el || null;
           for (let i = 0; i < newLength; i++) {
             const wanted = newManagedItems[i]!.el;
@@ -462,6 +597,7 @@ export const __bindRepeat = <T>(
         }
       }
       
+      // Fast path: complete replacement (first and last keys both new)
       if (oldLength > 0 && oldLength === newLength) {
         const firstNewKey = keyFn(newItems[0]!, 0);
         if (!keyMap.has(firstNewKey)) {
@@ -474,11 +610,13 @@ export const __bindRepeat = <T>(
         }
       }
       
+      // General keyed reconciliation
       const newKeys = new Set<string | number>();
       for (let i = 0; i < newLength; i++) {
         newKeys.add(keyFn(newItems[i]!, i));
       }
       
+      // Remove items no longer present
       const toRemove: number[] = [];
       for (let i = 0; i < oldLength; i++) {
         const managed = managedItems[i]!;
@@ -495,6 +633,7 @@ export const __bindRepeat = <T>(
         managedItems.splice(idx, 1);
       }
       
+      // Build new managed items array
       const newManagedItems: ManagedItem<T>[] = [];
       
       for (let i = 0; i < newLength; i++) {
@@ -514,6 +653,7 @@ export const __bindRepeat = <T>(
         }
       }
       
+      // Reorder to match new order
       let currentEl: Element | null = newManagedItems[0]?.el.previousElementSibling?.nextElementSibling || container.firstElementChild;
       for (let i = 0; i < newLength; i++) {
         const wanted = newManagedItems[i]!.el;
@@ -532,6 +672,9 @@ export const __bindRepeat = <T>(
       return;
     }
 
+    // Without trackBy - simple index-based reconciliation
+    
+    // Fast path: same length, first and last both changed = replace all
     if (oldLength > 0 && newLength > 0 && oldLength === newLength) {
       const firstChanged = managedItems[0]!.itemSignal() !== newItems[0];
       const lastChanged = managedItems[oldLength - 1]!.itemSignal() !== newItems[newLength - 1];
@@ -547,6 +690,7 @@ export const __bindRepeat = <T>(
       }
     }
 
+    // Update existing items
     const minLength = Math.min(oldLength, newLength);
     for (let i = 0; i < minLength; i++) {
       const managed = managedItems[i]!;
@@ -555,6 +699,7 @@ export const __bindRepeat = <T>(
       }
     }
 
+    // Remove excess items
     if (newLength < oldLength) {
       for (let i = newLength; i < oldLength; i++) {
         removeItem(managedItems[i]!);
@@ -562,14 +707,17 @@ export const __bindRepeat = <T>(
       managedItems.length = newLength;
     }
 
+    // Add new items
     if (newLength > oldLength) {
       const itemsToAdd = newItems.slice(oldLength);
       bulkCreate(itemsToAdd, oldLength);
     }
   };
 
+  // Initial render
   reconcile(arraySignal());
 
+  // Subscribe to changes
   const unsubscribe = arraySignal.subscribe((items) => {
     reconcile(items);
   }, true);
@@ -581,6 +729,11 @@ export const __bindRepeat = <T>(
   };
 };
 
+/**
+ * Bind nested repeat directive (repeat inside repeat or when)
+ * 
+ * Similar to __bindRepeat but works within a parent item context.
+ */
 export const __bindNestedRepeat = <P, T>(
   elements: Element[],
   parentSignal: Signal<P>,
@@ -654,6 +807,7 @@ export const __bindNestedRepeat = <P, T>(
     }
     hideEmpty();
 
+    // Update existing items
     const minLength = Math.min(oldLength, newLength);
     for (let i = 0; i < minLength; i++) {
       const managed = managedItems[i]!;
@@ -662,6 +816,7 @@ export const __bindNestedRepeat = <P, T>(
       }
     }
 
+    // Remove excess items
     if (newLength < oldLength) {
       for (let i = newLength; i < oldLength; i++) {
         removeItem(managedItems[i]!);
@@ -669,6 +824,7 @@ export const __bindNestedRepeat = <P, T>(
       managedItems.length = newLength;
     }
 
+    // Add new items
     if (newLength > oldLength) {
       for (let i = oldLength; i < newLength; i++) {
         const managed = createItem(newItems[i]!, i, anchor);
@@ -677,8 +833,10 @@ export const __bindNestedRepeat = <P, T>(
     }
   };
 
+  // Initial render
   reconcile(getArray());
 
+  // Subscribe to parent signal changes
   const unsubscribe = parentSignal.subscribe(() => {
     reconcile(getArray());
   }, true);

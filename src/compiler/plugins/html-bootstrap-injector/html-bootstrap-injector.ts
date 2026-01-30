@@ -2,7 +2,6 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import type { Plugin } from 'esbuild';
-import { entryPoints } from '../../config.js';
 import { logger, collectFilesRecursively, sourceCache, extractComponentDefinitions } from '../../utils/index.js';
 import type { ComponentDefinition } from '../../types.js';
 
@@ -259,13 +258,18 @@ let bootstrapConfig: BootstrapConfig | null = null;
 
 export const getBootstrapConfig = (): BootstrapConfig | null => bootstrapConfig;
 
-export const HTMLBootstrapInjectorPlugin: Plugin = {
+export interface HTMLBootstrapInjectorOptions {
+  entryPoints: string[];
+}
+
+export const HTMLBootstrapInjectorPlugin = (options: HTMLBootstrapInjectorOptions): Plugin => ({
   name: NAME,
   setup(build) {
     build.onStart(async () => {
       bootstrapConfig = null;
-      const mainEntry = entryPoints.find((ep) => ep.includes('main.ts') || ep.includes('main-')) 
-        ?? entryPoints.find((ep) => !ep.includes('router.ts'));
+      const { entryPoints } = options;
+      const mainEntry = entryPoints.find((ep: string) => ep.includes('main.ts') || ep.includes('main-')) 
+        ?? entryPoints.find((ep: string) => !ep.includes('router.ts'));
       if (!mainEntry) {
         logger.info(NAME, 'No entry point found, skipping bootstrap injection');
         return;
@@ -284,7 +288,7 @@ export const HTMLBootstrapInjectorPlugin: Plugin = {
       logger.info(NAME, `Bootstrap component: <${config.selector}> → ${targetDesc}`);
     });
   },
-};
+});
 
 export const injectBootstrapHTML = (htmlContent: string): string => {
   return htmlContent;

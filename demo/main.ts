@@ -1,4 +1,4 @@
-import { mount } from 'wcf/compiler';
+import { mount } from 'wcf';
 import { Benchmark } from './benchmark.js';
 
 mount(Benchmark);

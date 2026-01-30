@@ -13,7 +13,7 @@ import {
   sourceCache,
   logger,
   hasHtmlTemplates,
-  extendsComponent,
+  extendsComponentQuick,
   toCamelCase,
   createLoaderResult,
   PLUGIN_NAME,
@@ -2162,7 +2162,7 @@ export const ReactiveBindingPlugin: Plugin = {
 
       const source = await fs.promises.readFile(args.path, 'utf8');
 
-      if (!extendsComponent(source) || !hasHtmlTemplates(source)) {
+      if (!extendsComponentQuick(source) || !hasHtmlTemplates(source)) {
         return undefined;
       }
 
