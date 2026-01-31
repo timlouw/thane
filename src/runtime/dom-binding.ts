@@ -356,37 +356,50 @@ export const __bindRepeat = <T>(
     const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
     
     const el = fragment.firstElementChild!;
-    const elements = [el];
 
     container.insertBefore(fragment, refNode);
 
-    const cleanups = initItemBindings(elements, itemSignal, index);
+    const cleanups = initItemBindings([el], itemSignal, index);
 
-    // Set up item event handlers
+    // Set up item event handlers (only if handlers exist)
     if (itemEventHandlers) {
       for (const eventType in itemEventHandlers) {
         const handlers = itemEventHandlers[eventType];
-        const nested = el.querySelectorAll(`[data-evt-${eventType}]`);
-        const targets: Element[] = [];
-        if (el.hasAttribute(`data-evt-${eventType}`)) targets.push(el);
-        for (let i = 0; i < nested.length; i++) {
-          const nestedEl = nested[i];
-          if (nestedEl) targets.push(nestedEl);
-        }
-
-        for (const target of targets) {
-          const handlerId = target.getAttribute(`data-evt-${eventType}`)?.split(':')[0];
-          if (handlerId && handlers?.[handlerId]) {
+        if (!handlers) continue;
+        
+        const attrName = `data-evt-${eventType}`;
+        const nested = el.querySelectorAll(`[${attrName}]`);
+        
+        // Check el itself first
+        if (el.hasAttribute(attrName)) {
+          const handlerId = el.getAttribute(attrName)?.split(':')[0];
+          if (handlerId) {
             const handler = handlers[handlerId];
-            const listener = (e: Event) => handler(itemSignal, index, e);
-            target.addEventListener(eventType, listener);
-            cleanups.push(() => target.removeEventListener(eventType, listener));
+            if (handler) {
+              const listener = (e: Event) => handler(itemSignal, index, e);
+              el.addEventListener(eventType, listener);
+              cleanups.push(() => el.removeEventListener(eventType, listener));
+            }
+          }
+        }
+        
+        // Then nested elements
+        for (let i = 0, len = nested.length; i < len; i++) {
+          const target = nested[i]!;
+          const handlerId = target.getAttribute(attrName)?.split(':')[0];
+          if (handlerId) {
+            const handler = handlers[handlerId];
+            if (handler) {
+              const listener = (e: Event) => handler(itemSignal, index, e);
+              target.addEventListener(eventType, listener);
+              cleanups.push(() => target.removeEventListener(eventType, listener));
+            }
           }
         }
       }
     }
 
-    const managed = { itemSignal, el, cleanups };
+    const managed: ManagedItem<T> = { itemSignal, el, cleanups };
     
     if (keyMap && keyFn) {
       keyMap.set(keyFn(item, index), managed);
@@ -407,12 +420,13 @@ export const __bindRepeat = <T>(
   };
 
   /**
-   * Clear all items
+   * Clear all items - optimized for speed
    */
   const clearAll = () => {
     const len = managedItems.length;
     if (len === 0) return;
     
+    // Run all cleanups first
     for (let i = 0; i < len; i++) {
       const cleanups = managedItems[i]!.cleanups;
       for (let j = 0, clen = cleanups.length; j < clen; j++) {
@@ -420,13 +434,13 @@ export const __bindRepeat = <T>(
       }
     }
     
-    // Efficient bulk removal using range
-    const firstEl = managedItems[0]?.el;
-    if (firstEl) {
-      const range = document.createRange();
-      range.setStartBefore(firstEl);
-      range.setEndBefore(anchor);
-      range.deleteContents();
+    // Fast bulk removal: remove all children except anchor, then re-add anchor
+    // This is faster than Range.deleteContents() for large lists
+    const anchorParent = anchor.parentNode;
+    if (anchorParent) {
+      anchor.remove();
+      (container as HTMLElement).textContent = '';
+      container.appendChild(anchor);
     }
     
     managedItems.length = 0;
@@ -437,15 +451,14 @@ export const __bindRepeat = <T>(
   };
 
   /**
-   * Bulk create items (with detach optimization for large lists)
+   * Bulk create items (with detach optimization)
    */
   const bulkCreate = (items: T[], startIndex: number = 0) => {
     const count = items.length;
+    if (count === 0) return;
     
-    // Detach container for large insertions (100+ items)
-    const shouldDetach = count >= 100 && containerParent;
-    
-    if (shouldDetach) {
+    // Always detach container for bulk insertions - prevents reflow per item
+    if (containerParent) {
       container.remove();
     }
     
@@ -454,7 +467,7 @@ export const __bindRepeat = <T>(
       managedItems.push(managed);
     }
     
-    if (shouldDetach && containerParent) {
+    if (containerParent) {
       containerParent.insertBefore(container, containerNextSibling);
     }
   };
