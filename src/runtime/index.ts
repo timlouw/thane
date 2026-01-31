@@ -75,6 +75,7 @@ export {
   __bindIf, 
   __bindIfExpr, 
   __bindRepeat, 
+  __bindRepeatTpl,
   __bindNestedRepeat, 
   __setupEventDelegation, 
   __findEl 

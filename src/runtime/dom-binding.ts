@@ -118,27 +118,45 @@ export const __setupEventDelegation = (
   };
 };
 
-// Temporary element for parsing HTML
-const tempEl = document.createElement('template');
+// Temporary element for parsing HTML (lazy initialization)
+let tempEl: HTMLTemplateElement | null = null;
+const getTempEl = (): HTMLTemplateElement => {
+  if (!tempEl) {
+    tempEl = document.createElement('template');
+  }
+  return tempEl;
+};
 
 /**
  * Find an element by ID within a set of elements
  * Supports both id attribute and data-bind-id
+ * Optimized for single-element arrays (common case in repeat)
  * 
  * @param elements - Array of elements to search within
  * @param id - The ID to find
  * @returns The found element or null
  */
 export const __findEl = (elements: Element[], id: string): Element | null => {
+  // Fast path for single element (most common case in repeat bindings)
+  if (elements.length === 1) {
+    const el = elements[0]!;
+    // Check el itself first
+    if (el.id === id) return el;
+    const bindId = el.getAttribute('data-bind-id');
+    if (bindId === id) return el;
+    // Single querySelector with combined selector
+    return el.querySelector(`#${id},[data-bind-id="${id}"]`);
+  }
+  
+  // General case for multiple elements
   for (let i = 0; i < elements.length; i++) {
     const el = elements[i];
     if (!el) continue;
     if (el.id === id) return el;
-    if (el.getAttribute?.('data-bind-id') === id) return el;
-    const foundById = el.querySelector?.(`#${id}`);
-    if (foundById) return foundById;
-    const foundByBindId = el.querySelector?.(`[data-bind-id="${id}"]`);
-    if (foundByBindId) return foundByBindId;
+    const bindId = el.getAttribute('data-bind-id');
+    if (bindId === id) return el;
+    const found = el.querySelector(`#${id},[data-bind-id="${id}"]`);
+    if (found) return found;
   }
   return null;
 };
@@ -169,8 +187,9 @@ const bindConditional = (
     contentEl = initialElement as HTMLElement;
   } else {
     // Create content element from template
-    tempEl.innerHTML = template;
-    contentEl = (tempEl.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
+    const tpl = getTempEl();
+    tpl.innerHTML = template;
+    contentEl = (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
   }
 
   let currentlyShowing = initiallyShowing;
@@ -333,8 +352,9 @@ export const __bindRepeat = <T>(
   const showEmpty = () => {
     if (emptyShowing || !emptyTemplate) return;
     emptyShowing = true;
-    tempEl.innerHTML = emptyTemplate;
-    emptyElement = (tempEl.content.cloneNode(true) as DocumentFragment).firstElementChild;
+    const tpl = getTempEl();
+    tpl.innerHTML = emptyTemplate;
+    emptyElement = (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild;
     if (emptyElement) container.insertBefore(emptyElement, anchor);
   };
 
@@ -352,8 +372,9 @@ export const __bindRepeat = <T>(
     const itemSignal = createSignal(item);
 
     const html = templateFn(itemSignal, index);
-    tempEl.innerHTML = html;
-    const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
+    const tpl = getTempEl();
+    tpl.innerHTML = html;
+    const fragment = tpl.content.cloneNode(true) as DocumentFragment;
     
     const el = fragment.firstElementChild!;
 
@@ -743,6 +764,404 @@ export const __bindRepeat = <T>(
 };
 
 /**
+ * Element path for navigating to a dynamic element via children indices
+ * e.g., [0, 1, 0] means el.children[0].children[1].children[0]
+ */
+type ElementPath = number[];
+
+/**
+ * Configuration for a dynamic element binding in a repeat template
+ */
+interface RepeatElementBinding {
+  /** Path from root element to this element via children indices */
+  path: ElementPath;
+  /** ID assigned to this element (for fallback) */
+  id: string;
+}
+
+/**
+ * Navigate to an element using a pre-computed children path
+ * This is O(depth) instead of O(n) for querySelector
+ */
+const navigatePath = (root: Element, path: ElementPath): Element | null => {
+  let el: Element | null = root;
+  for (let i = 0, len = path.length; i < len && el; i++) {
+    el = el.children[path[i]!] as Element || null;
+  }
+  return el;
+};
+
+/**
+ * Optimized repeat binding using pre-compiled static templates
+ * 
+ * Instead of building HTML strings and parsing them for each item,
+ * this clones a pre-parsed template and uses direct DOM navigation
+ * to find dynamic elements.
+ * 
+ * @param root - Component root element
+ * @param arraySignal - Signal containing the array of items
+ * @param anchorId - ID of the anchor element marking where to insert items
+ * @param itemTemplate - Pre-parsed template element for items
+ * @param elementBindings - Array of element bindings with paths
+ * @param fillItem - Function to fill initial values into cloned element
+ * @param initItemBindings - Function to set up reactive bindings
+ * @param emptyTemplate - Optional HTML to show when array is empty
+ * @param keyFn - Optional function to generate unique keys for items
+ * @returns Cleanup function
+ */
+export const __bindRepeatTpl = <T>(
+  root: ComponentRoot,
+  arraySignal: Signal<T[]>,
+  anchorId: string,
+  itemTemplate: HTMLTemplateElement,
+  elementBindings: RepeatElementBinding[],
+  fillItem: (elements: Element[], item: T, index: number) => void,
+  initItemBindings: (elements: Element[], itemSignal: Signal<T>, index: number) => (() => void)[],
+  emptyTemplate?: string,
+  keyFn?: KeyFn<T>,
+): (() => void) => {
+  const managedItems: ManagedItem<T>[] = [];
+  const keyMap: Map<string | number, ManagedItem<T>> | null = keyFn ? new Map() : null;
+
+  const anchor = root.getElementById(anchorId);
+  if (!anchor) {
+    if (typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production') {
+      console.error(`[wcf] repeat: anchor #${anchorId} not found`);
+    }
+    return () => {};
+  }
+
+  const container = anchor.parentNode as ParentNode & Element;
+  if (!container) return () => {};
+  
+  const containerParent = container.parentNode;
+  const containerNextSibling = container.nextSibling;
+
+  let emptyElement: Element | null = null;
+  let emptyShowing = false;
+
+  const showEmpty = () => {
+    if (emptyShowing || !emptyTemplate) return;
+    emptyShowing = true;
+    const tpl = getTempEl();
+    tpl.innerHTML = emptyTemplate;
+    emptyElement = (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild;
+    if (emptyElement) container.insertBefore(emptyElement, anchor);
+  };
+
+  const hideEmpty = () => {
+    if (!emptyShowing || !emptyElement) return;
+    emptyShowing = false;
+    emptyElement.remove();
+    emptyElement = null;
+  };
+
+  // Pre-extract the template content for cloning
+  const templateContent = itemTemplate.content;
+
+  /**
+   * Create a managed item using template cloning (no HTML parsing!)
+   */
+  const createItem = (item: T, index: number, refNode: Node): ManagedItem<T> => {
+    const itemSignal = createSignal(item);
+
+    // Clone the pre-parsed template - MUCH faster than innerHTML parsing
+    const fragment = templateContent.cloneNode(true) as DocumentFragment;
+    const el = fragment.firstElementChild!;
+
+    // Resolve element references using pre-computed paths
+    const elements: Element[] = new Array(elementBindings.length);
+    for (let i = 0, len = elementBindings.length; i < len; i++) {
+      const binding = elementBindings[i]!;
+      const path = binding.path;
+      // Navigate using children indices - no querySelector needed!
+      elements[i] = path.length === 0 ? el : navigatePath(el, path)!;
+    }
+
+    // Fill in initial values (direct DOM manipulation, no parsing)
+    fillItem(elements, item, index);
+
+    container.insertBefore(fragment, refNode);
+
+    // Set up reactive bindings
+    const cleanups = initItemBindings(elements, itemSignal, index);
+
+    const managed: ManagedItem<T> = { itemSignal, el, cleanups };
+    
+    if (keyMap && keyFn) {
+      keyMap.set(keyFn(item, index), managed);
+    }
+    
+    return managed;
+  };
+
+  const removeItem = (managed: ManagedItem<T>) => {
+    const cleanups = managed.cleanups;
+    for (let i = 0, len = cleanups.length; i < len; i++) {
+      cleanups[i]!();
+    }
+    managed.el.remove();
+  };
+
+  const clearAll = () => {
+    const len = managedItems.length;
+    if (len === 0) return;
+    
+    for (let i = 0; i < len; i++) {
+      const cleanups = managedItems[i]!.cleanups;
+      for (let j = 0, clen = cleanups.length; j < clen; j++) {
+        cleanups[j]!();
+      }
+    }
+    
+    const anchorParent = anchor.parentNode;
+    if (anchorParent) {
+      anchor.remove();
+      (container as HTMLElement).textContent = '';
+      container.appendChild(anchor);
+    }
+    
+    managedItems.length = 0;
+    if (keyMap) keyMap.clear();
+  };
+
+  const bulkCreate = (items: T[], startIndex: number = 0) => {
+    const count = items.length;
+    if (count === 0) return;
+    
+    if (containerParent) container.remove();
+    
+    for (let i = 0; i < count; i++) {
+      const managed = createItem(items[i]!, startIndex + i, anchor);
+      managedItems.push(managed);
+    }
+    
+    if (containerParent) containerParent.insertBefore(container, containerNextSibling);
+  };
+
+  const reconcile = (newItems: T[]) => {
+    const newLength = newItems?.length ?? 0;
+    const oldLength = managedItems.length;
+
+    if (newLength === 0) {
+      clearAll();
+      showEmpty();
+      return;
+    }
+    hideEmpty();
+
+    // With trackBy - keyed reconciliation
+    if (keyMap && keyFn) {
+      // Fast path: single item removed
+      if (oldLength === newLength + 1) {
+        let removedIdx = -1;
+        for (let i = 0; i < newLength; i++) {
+          const newKey = keyFn(newItems[i]!, i);
+          const oldKey = keyFn(managedItems[i]!.itemSignal(), i);
+          if (newKey !== oldKey) {
+            removedIdx = i;
+            break;
+          }
+        }
+        if (removedIdx === -1) removedIdx = oldLength - 1;
+        
+        const removedManaged = managedItems[removedIdx]!;
+        const removedKey = keyFn(removedManaged.itemSignal(), removedIdx);
+        
+        let isActualRemoval = true;
+        for (let i = removedIdx; i < newLength; i++) {
+          if (keyFn(newItems[i]!, i) === removedKey) {
+            isActualRemoval = false;
+            break;
+          }
+        }
+        
+        if (isActualRemoval) {
+          removeItem(removedManaged);
+          keyMap.delete(removedKey);
+          for (let i = removedIdx; i < oldLength - 1; i++) {
+            managedItems[i] = managedItems[i + 1]!;
+          }
+          managedItems.length = oldLength - 1;
+          return;
+        }
+      }
+      
+      // Fast path: reorder with same keys
+      if (oldLength === newLength) {
+        let allKeysExist = true;
+        for (let i = 0; i < newLength && allKeysExist; i++) {
+          const key = keyFn(newItems[i]!, i);
+          if (!keyMap.has(key)) allKeysExist = false;
+        }
+        
+        if (allKeysExist) {
+          const reordered: ManagedItem<T>[] = [];
+          let moveCount = 0;
+          let firstMoveIdx = -1;
+          let secondMoveIdx = -1;
+          
+          for (let i = 0; i < newLength; i++) {
+            const newItem = newItems[i]!;
+            const key = keyFn(newItem, i);
+            const existing = keyMap.get(key)!;
+            if (existing.itemSignal() !== newItem) existing.itemSignal(newItem);
+            if (managedItems[i] !== existing) {
+              moveCount++;
+              if (moveCount === 1) firstMoveIdx = i;
+              else if (moveCount === 2) secondMoveIdx = i;
+            }
+            reordered.push(existing);
+          }
+          
+          if (moveCount === 0) return;
+          
+          // Swap optimization
+          if (moveCount === 2 && managedItems[firstMoveIdx] === reordered[secondMoveIdx] && managedItems[secondMoveIdx] === reordered[firstMoveIdx]) {
+            const elA = reordered[firstMoveIdx]!.el;
+            const elB = reordered[secondMoveIdx]!.el;
+            const nextA = elA.nextSibling;
+            const nextB = elB.nextSibling;
+            if (nextA === elB) {
+              container.insertBefore(elB, elA);
+            } else if (nextB === elA) {
+              container.insertBefore(elA, elB);
+            } else {
+              container.insertBefore(elA, nextB);
+              container.insertBefore(elB, nextA);
+            }
+            managedItems[firstMoveIdx] = reordered[firstMoveIdx]!;
+            managedItems[secondMoveIdx] = reordered[secondMoveIdx]!;
+            return;
+          }
+          
+          // General reorder
+          let currentEl: Element | null = managedItems[0]?.el || null;
+          for (let i = 0; i < newLength; i++) {
+            const wanted = reordered[i]!.el;
+            if (wanted === currentEl) {
+              currentEl = currentEl?.nextElementSibling || null;
+            } else {
+              container.insertBefore(wanted, currentEl);
+            }
+          }
+          
+          managedItems.length = 0;
+          for (let i = 0; i < newLength; i++) managedItems.push(reordered[i]!);
+          return;
+        }
+      }
+      
+      // Full reconciliation needed - first/last both missing, assume replace all
+      if (oldLength > 0 && oldLength === newLength) {
+        const firstKey = keyFn(newItems[0]!, 0);
+        if (!keyMap.has(firstKey)) {
+          const lastKey = keyFn(newItems[newLength - 1]!, newLength - 1);
+          if (!keyMap.has(lastKey)) {
+            clearAll();
+            bulkCreate(newItems);
+            return;
+          }
+        }
+      }
+      
+      // Remove items no longer in new list
+      const newKeys = new Set<string | number>();
+      for (let i = 0; i < newLength; i++) newKeys.add(keyFn(newItems[i]!, i));
+      
+      const toRemove: number[] = [];
+      for (let i = 0; i < oldLength; i++) {
+        const managed = managedItems[i]!;
+        const key = keyFn(managed.itemSignal(), i);
+        if (!newKeys.has(key)) {
+          toRemove.push(i);
+          keyMap.delete(key);
+        }
+      }
+      
+      for (let i = toRemove.length - 1; i >= 0; i--) {
+        const idx = toRemove[i]!;
+        removeItem(managedItems[idx]!);
+        managedItems.splice(idx, 1);
+      }
+      
+      // Build new managed items array
+      const newManagedItems: ManagedItem<T>[] = [];
+      for (let i = 0; i < newLength; i++) {
+        const newItem = newItems[i]!;
+        const key = keyFn(newItem, i);
+        const existing = keyMap.get(key);
+        
+        if (existing) {
+          if (existing.itemSignal() !== newItem) existing.itemSignal(newItem);
+          newManagedItems.push(existing);
+        } else {
+          const refNode = i < managedItems.length ? managedItems[i]!.el : anchor;
+          const managed = createItem(newItem, i, refNode);
+          newManagedItems.push(managed);
+        }
+      }
+      
+      // Reorder
+      let currentEl: Element | null = newManagedItems[0]?.el.previousElementSibling?.nextElementSibling || container.firstElementChild;
+      for (let i = 0; i < newLength; i++) {
+        const wanted = newManagedItems[i]!.el;
+        if (wanted === currentEl) {
+          currentEl = currentEl?.nextElementSibling || null;
+        } else {
+          container.insertBefore(wanted, currentEl);
+        }
+      }
+      
+      managedItems.length = 0;
+      for (let i = 0; i < newLength; i++) managedItems.push(newManagedItems[i]!);
+      return;
+    }
+
+    // Without trackBy - simple index-based reconciliation
+    if (oldLength > 0 && newLength > 0 && oldLength === newLength) {
+      const firstChanged = managedItems[0]!.itemSignal() !== newItems[0];
+      const lastChanged = managedItems[oldLength - 1]!.itemSignal() !== newItems[newLength - 1];
+      if (firstChanged && lastChanged) {
+        for (let i = 0; i < newLength; i++) {
+          const managed = managedItems[i]!;
+          if (managed.itemSignal() !== newItems[i]) managed.itemSignal(newItems[i]!);
+        }
+        return;
+      }
+    }
+
+    const minLength = Math.min(oldLength, newLength);
+    for (let i = 0; i < minLength; i++) {
+      const managed = managedItems[i]!;
+      if (managed.itemSignal() !== newItems[i]) managed.itemSignal(newItems[i]!);
+    }
+
+    if (newLength < oldLength) {
+      for (let i = newLength; i < oldLength; i++) removeItem(managedItems[i]!);
+      managedItems.length = newLength;
+    }
+
+    if (newLength > oldLength) {
+      const itemsToAdd = newItems.slice(oldLength);
+      bulkCreate(itemsToAdd, oldLength);
+    }
+  };
+
+  reconcile(arraySignal());
+
+  const unsubscribe = arraySignal.subscribe((items) => {
+    reconcile(items);
+  }, true);
+
+  return () => {
+    unsubscribe();
+    hideEmpty();
+    clearAll();
+  };
+};
+
+/**
  * Bind nested repeat directive (repeat inside repeat or when)
  * 
  * Similar to __bindRepeat but works within a parent item context.
@@ -770,8 +1189,9 @@ export const __bindNestedRepeat = <P, T>(
   const showEmpty = () => {
     if (emptyShowing || !emptyTemplate) return;
     emptyShowing = true;
-    tempEl.innerHTML = emptyTemplate;
-    emptyElement = (tempEl.content.cloneNode(true) as DocumentFragment).firstElementChild;
+    const tpl = getTempEl();
+    tpl.innerHTML = emptyTemplate;
+    emptyElement = (tpl.content.cloneNode(true) as DocumentFragment).firstElementChild;
     if (emptyElement) container.insertBefore(emptyElement, anchor);
   };
 
@@ -786,8 +1206,9 @@ export const __bindNestedRepeat = <P, T>(
     const itemSignal = createSignal(item);
 
     const html = templateFn(itemSignal, index);
-    tempEl.innerHTML = html;
-    const fragment = tempEl.content.cloneNode(true) as DocumentFragment;
+    const tpl = getTempEl();
+    tpl.innerHTML = html;
+    const fragment = tpl.content.cloneNode(true) as DocumentFragment;
     const el = fragment.firstElementChild!;
     const itemElements = [el];
 

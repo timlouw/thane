@@ -635,6 +635,194 @@ const replaceExpressionsWithValues = (html: string, signalInitializers: Map<stri
   });
 };
 
+/**
+ * Information about a static repeat template with DOM navigation paths
+ */
+interface StaticTemplateInfo {
+  /** Static HTML template without dynamic values */
+  staticHtml: string;
+  /** Array of element bindings with navigation paths */
+  elementBindings: Array<{
+    id: string;
+    path: number[];
+    bindings: Array<{
+      type: 'text' | 'attr';
+      property?: string;
+      expression: string;
+    }>;
+  }>;
+  /** Whether this template can use the optimized path */
+  canUseOptimized: boolean;
+  /** Reason optimization was skipped (for warnings) */
+  skipReason?: 'multi-root' | 'path-not-found';
+}
+
+/** Reasons why a repeat block cannot use the optimized template-based rendering */
+type RepeatOptimizationSkipReason = 
+  | 'no-bindings'           // No item bindings at all
+  | 'signal-bindings'       // Has this._signal() bindings inside
+  | 'nested-repeat'         // Has repeat() inside repeat()
+  | 'nested-conditional'    // Has when() or whenElse() inside
+  | 'item-events'           // Has @click etc. inside items
+  | 'mixed-bindings'        // Item binding expressions contain this._
+  | 'multi-root'            // Template has multiple root elements
+  | 'path-not-found';       // Element path couldn't be computed
+
+/**
+ * Get a human-readable explanation for why optimization was skipped
+ */
+const getOptimizationSkipMessage = (reason: RepeatOptimizationSkipReason): string => {
+  switch (reason) {
+    case 'no-bindings':
+      return 'no item bindings found';
+    case 'signal-bindings':
+      return 'contains component signal bindings (this._signalName()) inside items - move to data model';
+    case 'nested-repeat':
+      return 'contains nested repeat() - not yet supported for optimization';
+    case 'nested-conditional':
+      return 'contains when()/whenElse() inside items - not yet supported for optimization';
+    case 'item-events':
+      return 'contains @event handlers inside items - use event delegation on container instead';
+    case 'mixed-bindings':
+      return 'item bindings reference component signals (this._) - use pure item data instead';
+    case 'multi-root':
+      return 'template has multiple root elements - wrap in a single container element';
+    case 'path-not-found':
+      return 'element navigation path could not be computed';
+  }
+};
+
+/**
+ * Generate a static template and element paths for optimized repeat rendering
+ * 
+ * This transforms a dynamic template like:
+ *   <tr data-id="${item.id}"><td><span>${item.label}</span></td></tr>
+ * Into a static template:
+ *   <tr><td><span></span></td></tr>
+ * Plus navigation paths to each dynamic element.
+ */
+const generateStaticRepeatTemplate = (
+  itemTemplate: string,
+  itemBindings: ItemBinding[],
+  itemVar: string,
+): StaticTemplateInfo => {
+  // Parse the template to get element structure
+  const parsed = parseHtmlTemplate(itemTemplate);
+  
+  if (parsed.roots.length !== 1) {
+    // Multiple root elements - cannot use optimized path
+    return { staticHtml: '', elementBindings: [], canUseOptimized: false, skipReason: 'multi-root' };
+  }
+  
+  const rootEl = parsed.roots[0]!;
+  
+  // Build a map of element ID to bindings
+  const bindingsByElement = new Map<string, ItemBinding[]>();
+  for (const binding of itemBindings) {
+    if (!bindingsByElement.has(binding.elementId)) {
+      bindingsByElement.set(binding.elementId, []);
+    }
+    bindingsByElement.get(binding.elementId)!.push(binding);
+  }
+  
+  // Compute path for each element with bindings
+  const elementPaths = new Map<string, number[]>();
+  
+  const findElementPath = (el: HtmlElement, targetId: string, currentPath: number[]): number[] | null => {
+    // Check if this element has the target ID
+    const elId = el.attributes.get('id')?.value || el.attributes.get('data-bind-id')?.value;
+    if (elId === targetId) {
+      return currentPath;
+    }
+    
+    // Search children
+    for (let i = 0; i < el.children.length; i++) {
+      const child = el.children[i]!;
+      const childPath = findElementPath(child, targetId, [...currentPath, i]);
+      if (childPath) return childPath;
+    }
+    
+    return null;
+  };
+  
+  // Find path for each element with bindings
+  for (const elementId of bindingsByElement.keys()) {
+    // Check if root element matches
+    const rootId = rootEl.attributes.get('id')?.value || rootEl.attributes.get('data-bind-id')?.value;
+    if (rootId === elementId) {
+      elementPaths.set(elementId, []);
+    } else {
+      const path = findElementPath(rootEl, elementId, []);
+      if (path) {
+        elementPaths.set(elementId, path);
+      }
+    }
+  }
+  
+  // Check if all bindings have paths
+  for (const elementId of bindingsByElement.keys()) {
+    if (!elementPaths.has(elementId)) {
+      return { staticHtml: '', elementBindings: [], canUseOptimized: false, skipReason: 'path-not-found' };
+    }
+  }
+  
+  // Generate static HTML by removing dynamic expressions
+  let staticHtml = itemTemplate;
+  
+  // Remove template literal expressions ${...} that contain item variable
+  // Replace text content bindings with empty spans or just empty text
+  const itemPattern = new RegExp(`\\$\\{[^}]*\\b${itemVar}[^}]*\\}`, 'g');
+  staticHtml = staticHtml.replace(itemPattern, '');
+  
+  // Also remove any id attributes that were added for bindings (they're not needed in static template)
+  // But keep data-bind-id for navigation reference
+  // Actually, we should keep IDs since they might be used for other purposes
+  
+  // Remove data-bind-id attributes (we use paths instead)
+  staticHtml = staticHtml.replace(/\s*data-bind-id="[^"]*"/g, '');
+  
+  // Remove inline id attributes that were only added for bindings
+  // These follow the pattern id="i0", id="i1", etc.
+  staticHtml = staticHtml.replace(/\s*id="i\d+"/g, '');
+  
+  // Clean up whitespace
+  staticHtml = staticHtml.replace(/\s+/g, ' ').trim();
+  
+  // Build element bindings array (sorted by path for consistent indexing)
+  const elementBindingsArray: StaticTemplateInfo['elementBindings'] = [];
+  const sortedIds = [...bindingsByElement.keys()].sort((a, b) => {
+    const pathA = elementPaths.get(a) || [];
+    const pathB = elementPaths.get(b) || [];
+    // Sort by path length, then by path values
+    if (pathA.length !== pathB.length) return pathA.length - pathB.length;
+    for (let i = 0; i < pathA.length; i++) {
+      if (pathA[i] !== pathB[i]) return pathA[i]! - pathB[i]!;
+    }
+    return 0;
+  });
+  
+  for (const elementId of sortedIds) {
+    const bindings = bindingsByElement.get(elementId)!;
+    const path = elementPaths.get(elementId)!;
+    
+    elementBindingsArray.push({
+      id: elementId,
+      path,
+      bindings: bindings.map(b => ({
+        type: b.type as 'text' | 'attr',
+        property: b.property,
+        expression: b.expression,
+      })),
+    });
+  }
+  
+  return {
+    staticHtml,
+    elementBindings: elementBindingsArray,
+    canUseOptimized: true,
+  };
+};
+
 const processItemTemplateRecursively = (
   templateContent: string,
   itemVar: string,
@@ -1517,8 +1705,10 @@ const generateInitBindingsFunction = (
   whenElseBlocks: WhenElseBlock[] = [],
   repeatBlocks: RepeatBlock[] = [],
   eventBindings: EventBinding[] = [],
-): string => {
+  filePath: string = '',
+): { code: string; staticTemplates: string[] } => {
   const lines: string[] = [];
+  const staticTemplates: string[] = []; // Collect static templates for repeat optimizations
   lines.push('  initializeBindings = () => {');
   lines.push('    const r = this.shadowRoot;');
   const topLevelBindings = bindings.filter((b) => !b.isInsideConditional);
@@ -1666,19 +1856,136 @@ const generateInitBindingsFunction = (
     lines.push(`    ${BIND_FN.IF_EXPR}(r, [${signalsArray}], () => !(${we.jsExpression}), '${we.elseId}', \`${escapedElseTemplate}\`, ${elseCode});`);
   }
   for (const rep of repeatBlocks) {
+    const itemSignalVar = `${rep.itemVar}$`;
+    const indexVar = rep.indexVar || '_idx';
+    const hasItemBindings = rep.itemBindings.length > 0;
+    const hasSignalBindings = rep.signalBindings.length > 0;
+    const hasNestedRepeats = rep.nestedRepeats.length > 0;
+    const hasNestedConditionals = rep.nestedConditionals.length > 0;
+    const hasItemEvents = rep.itemEvents.length > 0;
+    
+    // Determine optimization skip reason (if any)
+    let optimizationSkipReason: RepeatOptimizationSkipReason | null = null;
+    
+    // Check if we can use the optimized template-based approach:
+    // - Only pure item bindings (no component signals mixed in)
+    // - No nested repeats or conditionals
+    // - No item-level event handlers
+    // - No signal bindings inside items
+    const hasMixedBindings = rep.itemBindings.some(b => b.expression.includes('this.'));
+    
+    if (!hasItemBindings) {
+      optimizationSkipReason = 'no-bindings';
+    } else if (hasSignalBindings) {
+      optimizationSkipReason = 'signal-bindings';
+    } else if (hasNestedRepeats) {
+      optimizationSkipReason = 'nested-repeat';
+    } else if (hasNestedConditionals) {
+      optimizationSkipReason = 'nested-conditional';
+    } else if (hasItemEvents) {
+      optimizationSkipReason = 'item-events';
+    } else if (hasMixedBindings) {
+      optimizationSkipReason = 'mixed-bindings';
+    }
+    
+    const canUseOptimized = optimizationSkipReason === null;
+    
+    if (canUseOptimized) {
+      // Use optimized template-based approach
+      const staticInfo = generateStaticRepeatTemplate(rep.itemTemplate, rep.itemBindings, rep.itemVar);
+      
+      if (staticInfo.canUseOptimized && staticInfo.elementBindings.length > 0) {
+        // Generate static template identifier
+        const templateId = `__tpl_${rep.id}`;
+        
+        // Generate static template IIFE
+        const escapedStaticHtml = staticInfo.staticHtml
+          .replace(/\\/g, '\\\\')
+          .replace(/`/g, '\\`')
+          .replace(/\n/g, '\\n')
+          .replace(/\r/g, '\\r');
+        
+        // Add static template property to class (will be merged with static template)
+        staticTemplates.push(`  static ${templateId} = (() => { const t = document.createElement('template'); t.innerHTML = \`${escapedStaticHtml}\`; return t; })();`);
+        
+        // Generate element bindings array
+        const bindingsArrayStr = staticInfo.elementBindings.map(eb => 
+          `{ path: [${eb.path.join(', ')}], id: '${eb.id}' }`
+        ).join(', ');
+        
+        // Generate fill function that sets initial values
+        const fillStatements: string[] = [];
+        for (let i = 0; i < staticInfo.elementBindings.length; i++) {
+          const eb = staticInfo.elementBindings[i]!;
+          for (const binding of eb.bindings) {
+            const expr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), 'item');
+            if (binding.type === 'text') {
+              fillStatements.push(`els[${i}].textContent = ${expr}`);
+            } else if (binding.type === 'attr' && binding.property) {
+              fillStatements.push(`els[${i}].setAttribute('${binding.property}', ${expr})`);
+            }
+          }
+        }
+        const fillFn = `(els, item, ${indexVar}) => { ${fillStatements.join('; ')}; }`;
+        
+        // Generate init bindings function with subscriptions
+        const updateStatements: string[] = [];
+        for (let i = 0; i < staticInfo.elementBindings.length; i++) {
+          const eb = staticInfo.elementBindings[i]!;
+          for (const binding of eb.bindings) {
+            const expr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), 'v');
+            if (binding.type === 'text') {
+              updateStatements.push(`els[${i}].textContent = ${expr}`);
+            } else if (binding.type === 'attr' && binding.property) {
+              updateStatements.push(`els[${i}].setAttribute('${binding.property}', ${expr})`);
+            }
+          }
+        }
+        const initFn = `(els, ${itemSignalVar}, ${indexVar}) => [${itemSignalVar}.subscribe(v => { ${updateStatements.join('; ')} }, true)]`;
+        
+        // Build the optimized call
+        let bindRepeatCall = `${BIND_FN.REPEAT_TPL}(r, this.${rep.signalName}, '${rep.id}', this.constructor.${templateId}, [${bindingsArrayStr}], ${fillFn}, ${initFn}`;
+        
+        if (rep.emptyTemplate) {
+          const escapedEmptyTemplate = rep.emptyTemplate.replace(/`/g, '\\`');
+          bindRepeatCall += `, \`${escapedEmptyTemplate}\``;
+        } else if (rep.trackByFn) {
+          bindRepeatCall += `, undefined`;
+        }
+        
+        if (rep.trackByFn) {
+          bindRepeatCall += `, ${rep.trackByFn}`;
+        }
+        
+        bindRepeatCall += ')';
+        lines.push(`    ${bindRepeatCall};`);
+        continue; // Skip the fallback path
+      } else if (staticInfo.skipReason) {
+        // Log warning or error for template issues
+        const fileName = filePath.split(/[/\\]/).pop() || filePath;
+        if (staticInfo.skipReason === 'multi-root') {
+          // Multi-root is a structural issue - emit error (build continues but user should fix)
+          logger.error(NAME, `repeat() template in ${fileName} has multiple root elements. ` +
+            `Wrap in a single container element for optimized rendering.`);
+        } else {
+          // Other skip reasons are warnings
+          logger.warn(NAME, `repeat() in ${fileName}: ${getOptimizationSkipMessage(staticInfo.skipReason)}`);
+        }
+      }
+    } else if (optimizationSkipReason && hasItemBindings) {
+      // Log verbose info about why optimization was skipped (only if there were bindings to optimize)
+      const fileName = filePath.split(/[/\\]/).pop() || filePath;
+      logger.verbose(`[${NAME}] repeat() in ${fileName} using fallback: ${getOptimizationSkipMessage(optimizationSkipReason)}`);
+    }
+    
+    // Fallback to string-based approach
     const escapedItemTemplate = rep.itemTemplate
       .replace(/\\/g, '\\\\') // Escape backslashes first
       .replace(/`/g, '\\`') // Escape backticks
       .replace(/\n/g, '\\n') // Escape newlines
       .replace(/\r/g, '\\r'); // Escape carriage returns
-    const itemSignalVar = `${rep.itemVar}$`;
-    const indexVar = rep.indexVar || '_idx';
     const templateFn = `(${itemSignalVar}, ${indexVar}) => \`${escapedItemTemplate}\``;
     let initItemBindingsFn: string;
-    const hasItemBindings = rep.itemBindings.length > 0;
-    const hasSignalBindings = rep.signalBindings.length > 0;
-    const hasNestedRepeats = rep.nestedRepeats.length > 0;
-    const hasNestedConditionals = rep.nestedConditionals.length > 0;
 
     if (!hasItemBindings && !hasSignalBindings && !hasNestedRepeats && !hasNestedConditionals) {
       initItemBindingsFn = `(els, ${itemSignalVar}, ${indexVar}) => []`;
@@ -1714,22 +2021,30 @@ const generateInitBindingsFunction = (
             }
             bindingsByElement.get(binding.elementId)!.push(binding);
           }
+          
+          // Generate optimized code that caches element references
+          const elementIds = Array.from(bindingsByElement.keys());
+          const elementCacheDecls = elementIds.map((id, idx) => `_e${idx} = $('${id}')`).join(', ');
           const updateStatements: string[] = [];
+          
+          let elIdx = 0;
           for (const [elementId, bindings] of bindingsByElement) {
+            const cachedVar = `_e${elIdx}`;
             for (const binding of bindings) {
               const signalExpr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), `v`);
               if (binding.type === 'text') {
-                updateStatements.push(`e = $('${elementId}'); if (e) e.textContent = ${signalExpr};`);
+                updateStatements.push(`${cachedVar}.textContent = ${signalExpr}`);
               } else if (binding.type === 'attr' && binding.property) {
-                updateStatements.push(`e = $('${elementId}'); if (e) e.setAttribute('${binding.property}', ${signalExpr});`);
+                updateStatements.push(`${cachedVar}.setAttribute('${binding.property}', ${signalExpr})`);
               } else if (binding.type === 'style' && binding.property) {
-                updateStatements.push(`e = $('${elementId}'); if (e) e.style.${binding.property} = ${signalExpr};`);
+                updateStatements.push(`${cachedVar}.style.${binding.property} = ${signalExpr}`);
               }
             }
+            elIdx++;
           }
 
           if (updateStatements.length > 0) {
-            subscriptionLines.push(`${itemSignalVar}.subscribe(v => { let e; ${updateStatements.join(' ')} }, true)`);
+            subscriptionLines.push(`((${elementCacheDecls}) => ${itemSignalVar}.subscribe(v => { ${updateStatements.join('; ')} }, true))()`);
           }
         }
         for (const { binding, componentSignals } of mixedBindings) {
@@ -2025,7 +2340,7 @@ const generateInitBindingsFunction = (
 
   lines.push('  };');
 
-  return '\n\n' + lines.join('\n');
+  return { code: '\n\n' + lines.join('\n'), staticTemplates };
 };
 
 const generateStaticTemplate = (content: string): string => {
@@ -2097,12 +2412,18 @@ export const transformComponentSource = (source: string, filePath: string): stri
     ts.forEachChild(node, visitCss);
   };
   visitCss(sourceFile);
-  const initBindingsFunction = generateInitBindingsFunction(allBindings, allConditionals, allWhenElseBlocks, allRepeatBlocks, allEventBindings);
+  const { code: initBindingsFunction, staticTemplates: repeatStaticTemplates } = generateInitBindingsFunction(allBindings, allConditionals, allWhenElseBlocks, allRepeatBlocks, allEventBindings, filePath);
 
   let staticTemplateCode = '';
   if (lastProcessedTemplateContent) {
     staticTemplateCode = generateStaticTemplate(lastProcessedTemplateContent);
   }
+  
+  // Add any static templates for optimized repeat bindings
+  if (repeatStaticTemplates.length > 0) {
+    staticTemplateCode += '\n' + repeatStaticTemplates.join('\n');
+  }
+  
   let classBodyStart: number | null = null;
   const classStart = componentClass.getStart(sourceFile);
   const classText = componentClass.getText(sourceFile);
@@ -2121,11 +2442,46 @@ export const transformComponentSource = (source: string, filePath: string): stri
 
     if (hasSimpleConditionals) requiredFunctions.push(BIND_FN.IF);
     if (hasComplexConditionals || allWhenElseBlocks.length > 0) requiredFunctions.push(BIND_FN.IF_EXPR);
-    if (allRepeatBlocks.length > 0) requiredFunctions.push(BIND_FN.REPEAT);
+    if (allRepeatBlocks.length > 0) {
+      // Check if any repeat uses optimized template-based approach
+      const usesOptimized = repeatStaticTemplates.length > 0;
+      if (usesOptimized) requiredFunctions.push(BIND_FN.REPEAT_TPL);
+      // Still may need regular repeat for non-optimized cases
+      const hasNonOptimized = allRepeatBlocks.some(rep => {
+        const hasItemBindings = rep.itemBindings.length > 0;
+        const hasSignalBindings = rep.signalBindings.length > 0;
+        const hasNestedRepeats = rep.nestedRepeats.length > 0;
+        const hasNestedConditionals = rep.nestedConditionals.length > 0;
+        const hasItemEvents = rep.itemEvents.length > 0;
+        const canUseOptimized = hasItemBindings && 
+          !hasSignalBindings && 
+          !hasNestedRepeats && 
+          !hasNestedConditionals && 
+          !hasItemEvents &&
+          rep.itemBindings.every(b => !b.expression.includes('this.'));
+        return !canUseOptimized;
+      });
+      if (hasNonOptimized) requiredFunctions.push(BIND_FN.REPEAT);
+    }
     const hasNestedRepeats = allRepeatBlocks.some((rep) => rep.nestedRepeats.length > 0);
     if (hasNestedRepeats) requiredFunctions.push(BIND_FN.NESTED_REPEAT);
-    const hasRepeatItemBindings = allRepeatBlocks.some((rep) => rep.itemBindings.length > 0 || rep.nestedRepeats.some((nr) => nr.itemBindings.length > 0));
-    if (hasRepeatItemBindings) requiredFunctions.push(BIND_FN.FIND_EL);
+    // Only need __findEl for non-optimized repeat blocks or nested repeats
+    const hasNonOptimizedWithBindings = allRepeatBlocks.some((rep) => {
+      const hasItemBindings = rep.itemBindings.length > 0;
+      const hasSignalBindings = rep.signalBindings.length > 0;
+      const hasNestedRepeatSubs = rep.nestedRepeats.length > 0;
+      const hasNestedConditionals = rep.nestedConditionals.length > 0;
+      const hasItemEvents = rep.itemEvents.length > 0;
+      const canUseOptimized = hasItemBindings && 
+        !hasSignalBindings && 
+        !hasNestedRepeatSubs && 
+        !hasNestedConditionals && 
+        !hasItemEvents &&
+        rep.itemBindings.every(b => !b.expression.includes('this.'));
+      // Need findEl if we have bindings but can't use optimized, or have nested repeats with bindings
+      return (!canUseOptimized && hasItemBindings) || rep.nestedRepeats.some((nr) => nr.itemBindings.length > 0);
+    });
+    if (hasNonOptimizedWithBindings) requiredFunctions.push(BIND_FN.FIND_EL);
     if (allEventBindings.length > 0) requiredFunctions.push(BIND_FN.EVENTS);
 
     if (requiredFunctions.length > 0) {
