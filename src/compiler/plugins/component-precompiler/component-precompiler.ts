@@ -3,7 +3,6 @@ import path from 'path';
 import type { Plugin } from 'esbuild';
 import ts from 'typescript';
 import vm from 'vm';
-import { generateComponentHTML } from '../../../runtime/dom/component-html.js';
 import type { ComponentDefinition } from '../../types.js';
 import {
   extractComponentDefinitions,
@@ -15,7 +14,8 @@ import {
   PLUGIN_NAME,
   FN,
   createLoaderResult,
-  extendsComponent,
+  extendsComponentQuick,
+  generateComponentHTML,
 } from '../../utils/index.js';
 import { transformComponentSource } from '../reactive-binding-compiler/reactive-binding-compiler.js';
 
@@ -376,7 +376,7 @@ export const ComponentPrecompilerPlugin: Plugin = {
         if (!hasComponentCalls) {
           let modifiedSource = source;
           
-          if (extendsComponent(source)) {
+          if (extendsComponentQuick(source)) {
             const transformed = transformComponentSource(modifiedSource, args.path);
             if (transformed) {
               modifiedSource = transformed;
@@ -394,7 +394,7 @@ export const ComponentPrecompilerPlugin: Plugin = {
         if (componentCalls.length === 0) {
           let modifiedSource = source;
           
-          if (extendsComponent(source)) {
+          if (extendsComponentQuick(source)) {
             const transformed = transformComponentSource(modifiedSource, args.path);
             if (transformed) {
               modifiedSource = transformed;
@@ -429,7 +429,7 @@ export const ComponentPrecompilerPlugin: Plugin = {
           modifiedSource = transformComponentImportsToSideEffects(modifiedSource, sourceFile, componentImports, ctfedComponents);
         }
 
-        if (extendsComponent(source)) {
+        if (extendsComponentQuick(source)) {
           const transformed = transformComponentSource(modifiedSource, args.path);
           if (transformed) {
             modifiedSource = transformed;

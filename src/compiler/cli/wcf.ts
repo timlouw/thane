@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 
+/**
+ * WCF CLI - Web Component Framework Build Tool
+ */
+
 import { readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import type { CLIOptions } from './types.js';
+import type { CLIOptions, BuildConfig } from './types.js';
+import { runBuild } from './build.js';
 
 function parseArgs(args: string[]): CLIOptions {
   const options: CLIOptions = {
@@ -60,6 +65,7 @@ function parseArgs(args: string[]): CLIOptions {
     }
   }
 
+  // dev command implies serve + no prod
   if (options.command === 'dev') {
     options.serve = true;
     options.prod = false;
@@ -112,45 +118,37 @@ function printVersion(): void {
   }
 }
 
+function createBuildConfig(options: CLIOptions): BuildConfig {
+  const indexHTMLFileName = 'index.html';
+  
+  const distDir = options.outDir ?? `./dist/${options.app}`;
+  const assetsInputDir = options.assetsDir ?? `./apps/${options.app}/assets`;
+  const assetsOutputDir = `${distDir}/assets`;
+  const inputHTMLFilePath = options.htmlTemplate ?? `./apps/${indexHTMLFileName}`;
+  const outputHTMLFilePath = `${distDir}/${indexHTMLFileName}`;
+  const entryPoints = options.entry ? [options.entry] : [`./apps/${options.app}/main.ts`];
+  
+  return {
+    entryPoints,
+    outDir: distDir,
+    assetsInputDir,
+    assetsOutputDir,
+    inputHTMLFilePath,
+    outputHTMLFilePath,
+    isProd: options.prod,
+    serve: options.serve,
+    useGzip: options.gzip,
+    debugTap: options.debugTap,
+    debugTapDir: './debug-output',
+  };
+}
+
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const cliOptions = parseArgs(args);
-
-  if (cliOptions.entry) {
-    process.env['WCF_ENTRY'] = cliOptions.entry;
-  }
-  if (cliOptions.outDir) {
-    process.env['WCF_OUT_DIR'] = cliOptions.outDir;
-  }
-  if (cliOptions.assetsDir) {
-    process.env['WCF_ASSETS_DIR'] = cliOptions.assetsDir;
-  }
-  if (cliOptions.htmlTemplate) {
-    process.env['WCF_HTML_TEMPLATE'] = cliOptions.htmlTemplate;
-  }
-
-  const newArgs: string[] = [];
-
-  newArgs.push(cliOptions.prod ? 'prod' : 'dev');
-
-  newArgs.push(cliOptions.app);
-
-  if (cliOptions.serve) {
-    newArgs.push('serve');
-  }
-
-  // Gzip flag
-  if (cliOptions.gzip) {
-    newArgs.push('gzip');
-  }
-
-  if (cliOptions.debugTap) {
-    newArgs.push('--debug-tap');
-  }
-
-  process.argv = [process.argv[0] ?? 'node', process.argv[1] ?? 'wcf', ...newArgs];
-
-  await import('../build.js');
+  const buildConfig = createBuildConfig(cliOptions);
+  
+  await runBuild(buildConfig);
 }
 
 main().catch((err) => {

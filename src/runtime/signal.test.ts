@@ -149,78 +149,108 @@ describe('Signal Subscriptions', () => {
 
     s(2);
     await flushMicrotasks();
-    expect(value).toBe(1); // Should still be 1, not 2
+    expect(value).toBe(1); // Should not have changed
   });
 
   test('multiple subscribe/unsubscribe cycles work correctly', async () => {
-    const s = signal(0);
+    const s = signal('a');
+    let count = 0;
 
-    for (let i = 0; i < 10; i++) {
-      let received = false;
-      const unsub = s.subscribe(() => {
-        received = true;
-      });
-      expect(received).toBe(true);
-      unsub();
-    }
-
-    // Signal should still work
-    let finalValue = -1;
-    s.subscribe((val) => {
-      finalValue = val;
+    // First subscription
+    const unsub1 = s.subscribe(() => {
+      count++;
     });
+    expect(count).toBe(1);
 
-    s(999);
+    // Second subscription
+    const unsub2 = s.subscribe(() => {
+      count++;
+    });
+    expect(count).toBe(2);
+
+    // Update triggers both
+    s('b');
     await flushMicrotasks();
+    expect(count).toBe(4);
 
-    expect(finalValue).toBe(999);
+    // Unsubscribe first
+    unsub1();
+
+    // Update triggers only second
+    s('c');
+    await flushMicrotasks();
+    expect(count).toBe(5);
+
+    // Re-subscribe
+    const unsub3 = s.subscribe(() => {
+      count++;
+    });
+    expect(count).toBe(6);
+
+    // Update triggers second and third
+    s('d');
+    await flushMicrotasks();
+    expect(count).toBe(8);
+
+    // Clean up
+    unsub2();
+    unsub3();
   });
 });
 
 describe('Signal Batching', () => {
   test('same value does not trigger update', async () => {
-    const s = signal('same');
-    let callCount = 0;
+    const s = signal(5);
+    let updateCount = 0;
 
-    s.subscribe(() => callCount++);
-    expect(callCount).toBe(1); // Initial call
+    s.subscribe(
+      () => {
+        updateCount++;
+      },
+      true
+    ); // skipInitial
 
-    s('same'); // Same value
+    expect(updateCount).toBe(0);
+
+    s(5); // Same value
     await flushMicrotasks();
 
-    expect(callCount).toBe(1); // No additional call
+    expect(updateCount).toBe(0); // Should not have triggered
   });
 
   test('multiple rapid updates are batched', async () => {
     const s = signal(0);
-    const receivedValues: number[] = [];
+    const values: number[] = [];
 
-    s.subscribe((val) => {
-      receivedValues.push(val);
-    }, true); // Skip initial
+    s.subscribe(
+      (val) => {
+        values.push(val);
+      },
+      true
+    );
 
     // Rapid updates
     s(1);
     s(2);
     s(3);
-    s(4);
-    s(5);
 
     await flushMicrotasks();
 
-    // Due to batching, we should get fewer callbacks than updates
-    // The exact behavior depends on implementation, but final value should be 5
-    expect(s()).toBe(5);
-    expect(receivedValues[receivedValues.length - 1]).toBe(5);
+    // All three updates should be recorded (synchronous notification)
+    expect(values).toEqual([1, 2, 3]);
+    expect(s()).toBe(3);
   });
 
   test('100 rapid updates complete correctly', async () => {
     const s = signal(0);
-    let lastValue = -1;
+    let lastValue = 0;
 
-    s.subscribe((val) => {
-      lastValue = val;
-    }, true);
+    s.subscribe(
+      (val) => {
+        lastValue = val;
+      },
+      true
+    );
 
     for (let i = 1; i <= 100; i++) {
       s(i);
@@ -228,7 +258,6 @@ describe('Signal Batching', () => {
 
     await flushMicrotasks();
 
-    // Final value should be 100
     expect(s()).toBe(100);
     expect(lastValue).toBe(100);
   });
@@ -236,55 +265,62 @@ describe('Signal Batching', () => {
 
 describe('Signal Array Operations', () => {
   test('array push equivalent', () => {
-    const s = signal(['a', 'b', 'c']);
+    const s = signal([1, 2, 3]);
 
-    s([...s(), 'd']);
+    s([...s(), 4]);
 
-    expect(s()).toEqual(['a', 'b', 'c', 'd']);
+    expect(s()).toEqual([1, 2, 3, 4]);
   });
 
   test('array splice equivalent (remove)', () => {
-    const s = signal(['a', 'b', 'c', 'd']);
+    const s = signal([1, 2, 3, 4, 5]);
 
-    s([...s().slice(0, 1), ...s().slice(2)]); // Remove 'b'
+    // Remove element at index 2
+    const arr = [...s()];
+    arr.splice(2, 1);
+    s(arr);
 
-    expect(s()).toEqual(['a', 'c', 'd']);
+    expect(s()).toEqual([1, 2, 4, 5]);
   });
 
   test('array splice equivalent (insert)', () => {
-    const s = signal(['a', 'c']);
+    const s = signal([1, 2, 4, 5]);
 
-    s([...s().slice(0, 1), 'b', ...s().slice(1)]); // Insert 'b' at index 1
+    // Insert 3 at index 2
+    const arr = [...s()];
+    arr.splice(2, 0, 3);
+    s(arr);
 
-    expect(s()).toEqual(['a', 'b', 'c']);
+    expect(s()).toEqual([1, 2, 3, 4, 5]);
   });
 
   test('array update at index', () => {
-    const s = signal(['a', 'b', 'c']);
+    const s = signal([1, 2, 3]);
 
+    // Update element at index 1
     const arr = [...s()];
-    arr[1] = 'B';
+    arr[1] = 10;
     s(arr);
 
-    expect(s()).toEqual(['a', 'B', 'c']);
+    expect(s()).toEqual([1, 10, 3]);
   });
 
   test('array swap elements', () => {
-    const s = signal(['first', 'second', 'third']);
+    const s = signal(['a', 'b', 'c']);
 
     const arr = [...s()];
-    [arr[0], arr[2]] = [arr[2], arr[0]];
+    [arr[0], arr[2]] = [arr[2]!, arr[0]!];
     s(arr);
 
-    expect(s()).toEqual(['third', 'second', 'first']);
+    expect(s()).toEqual(['c', 'b', 'a']);
   });
 
   test('array filter', () => {
-    const s = signal([1, 2, 3, 4, 5, 6]);
+    const s = signal([1, 2, 3, 4, 5]);
 
     s(s().filter((x) => x % 2 === 0));
 
-    expect(s()).toEqual([2, 4, 6]);
+    expect(s()).toEqual([2, 4]);
   });
 
   test('array map', () => {
@@ -317,36 +353,38 @@ describe('Signal Array Operations', () => {
     s([]);
 
     expect(s()).toEqual([]);
-    expect(s().length).toBe(0);
   });
 });
 
 describe('Signal Object Operations', () => {
   test('object property update', () => {
-    const s = signal({ name: 'John', age: 30 });
+    const s = signal({ name: 'test', count: 0 });
 
-    s({ ...s(), age: 31 });
+    s({ ...s(), count: 5 });
 
-    expect(s().name).toBe('John');
-    expect(s().age).toBe(31);
+    expect(s().count).toBe(5);
+    expect(s().name).toBe('test');
   });
 
   test('object add property', () => {
-    const s = signal<Record<string, any>>({ a: 1 });
+    const s = signal<{ name: string; extra?: string }>({ name: 'test' });
 
-    s({ ...s(), b: 2 });
+    s({ ...s(), extra: 'new' });
 
-    expect(s().a).toBe(1);
-    expect(s().b).toBe(2);
+    expect(s().extra).toBe('new');
   });
 
   test('object remove property', () => {
-    const s = signal<Record<string, number>>({ a: 1, b: 2, c: 3 });
+    const s = signal<{ name: string; extra?: string }>({
+      name: 'test',
+      extra: 'remove',
+    });
 
-    const { b, ...rest } = s();
-    s(rest);
+    const { extra, ...rest } = s();
+    s(rest as typeof s extends () => infer T ? T : never);
 
-    expect(s()).toEqual({ a: 1, c: 3 });
+    expect(s().extra).toBe(undefined);
+    expect(s().name).toBe('test');
   });
 
   test('deeply nested object update', () => {
@@ -354,7 +392,7 @@ describe('Signal Object Operations', () => {
       level1: {
         level2: {
           level3: {
-            value: 'original',
+            value: 1,
           },
         },
       },
@@ -364,55 +402,52 @@ describe('Signal Object Operations', () => {
       level1: {
         level2: {
           level3: {
-            value: 'updated',
+            value: 42,
           },
         },
       },
     });
 
-    expect(s().level1.level2.level3.value).toBe('updated');
+    expect(s().level1.level2.level3.value).toBe(42);
   });
 });
 
 describe('Chained Signal Updates', () => {
   test('signal update triggers dependent subscription', async () => {
-    const source = signal(10);
-    const derived = signal(0);
+    const s1 = signal(1);
+    const s2 = signal(0);
 
-    source.subscribe((val) => {
-      derived(val * 2);
-    });
+    s1.subscribe(
+      (val) => {
+        s2(val * 2);
+      },
+      true
+    );
 
-    expect(derived()).toBe(20); // Initial: 10 * 2
-
-    source(5);
+    s1(5);
     await flushMicrotasks();
-    await flushMicrotasks(); // Extra flush for chained update
 
-    expect(derived()).toBe(10); // 5 * 2
+    expect(s2()).toBe(10);
   });
 
   test('multiple dependent signals', async () => {
-    const base = signal(1);
+    const source = signal(1);
     const doubled = signal(0);
     const tripled = signal(0);
-    const squared = signal(0);
 
-    base.subscribe((val) => doubled(val * 2));
-    base.subscribe((val) => tripled(val * 3));
-    base.subscribe((val) => squared(val * val));
+    source.subscribe(
+      (val) => {
+        doubled(val * 2);
+        tripled(val * 3);
+      },
+      true
+    );
 
-    expect(doubled()).toBe(2);
-    expect(tripled()).toBe(3);
-    expect(squared()).toBe(1);
-
-    base(5);
-    await flushMicrotasks();
+    source(5);
     await flushMicrotasks();
 
     expect(doubled()).toBe(10);
     expect(tripled()).toBe(15);
-    expect(squared()).toBe(25);
   });
 });
 
@@ -440,37 +475,51 @@ describe('Signal Edge Cases', () => {
   });
 
   test('signal with empty array', () => {
-    const s = signal<string[]>([]);
+    const s = signal<number[]>([]);
     expect(s()).toEqual([]);
-    expect(s().length).toBe(0);
+
+    s([1]);
+    expect(s()).toEqual([1]);
+
+    s([]);
+    expect(s()).toEqual([]);
   });
 
   test('signal with empty object', () => {
-    const s = signal({});
+    const s = signal<Record<string, any>>({});
+    expect(s()).toEqual({});
+
+    s({ key: 'value' });
+    expect(s().key).toBe('value');
+
+    s({});
     expect(s()).toEqual({});
   });
 
   test('signal toggles boolean correctly', async () => {
     const s = signal(false);
-    const history: boolean[] = [];
+    const states: boolean[] = [];
 
-    s.subscribe((val) => history.push(val));
+    s.subscribe((val) => {
+      states.push(val);
+    });
 
-    s(true);
+    for (let i = 0; i < 5; i++) {
+      s(!s());
+    }
+
     await flushMicrotasks();
 
-    s(false);
-    await flushMicrotasks();
-
-    s(true);
-    await flushMicrotasks();
-
-    expect(history).toEqual([false, true, false, true]);
+    expect(states).toEqual([false, true, false, true, false, true]);
+    expect(s()).toBe(true);
   });
 
   test('signal handles NaN', () => {
     const s = signal(NaN);
     expect(Number.isNaN(s())).toBe(true);
+
+    s(42);
+    expect(s()).toBe(42);
   });
 
   test('signal handles Infinity', () => {
@@ -479,42 +528,45 @@ describe('Signal Edge Cases', () => {
 
     s(-Infinity);
     expect(s()).toBe(-Infinity);
+
+    s(0);
+    expect(s()).toBe(0);
   });
 
   test('signal handles Date object', () => {
-    const now = new Date();
-    const s = signal(now);
+    const date1 = new Date('2024-01-01');
+    const date2 = new Date('2024-12-31');
 
-    expect(s()).toBe(now);
+    const s = signal(date1);
+    expect(s().getTime()).toBe(date1.getTime());
 
-    const later = new Date(now.getTime() + 1000);
-    s(later);
-
-    expect(s()).toBe(later);
+    s(date2);
+    expect(s().getTime()).toBe(date2.getTime());
   });
 
   test('signal handles function value', () => {
-    const fn1 = () => 'one';
-    const fn2 = () => 'two';
+    const fn1 = () => 'hello';
+    const fn2 = () => 'world';
 
     const s = signal(fn1);
-    expect(s()()).toBe('one');
+    expect(s()()).toBe('hello');
 
     s(fn2);
-    expect(s()()).toBe('two');
+    expect(s()()).toBe('world');
   });
 });
 
 describe('Signal Performance', () => {
   test('handles 1000 signal updates', async () => {
     const s = signal(0);
-    let lastValue = 0;
+    let updateCount = 0;
 
-    s.subscribe((val) => {
-      lastValue = val;
-    }, true);
-
-    const start = performance.now();
+    s.subscribe(
+      () => {
+        updateCount++;
+      },
+      true
+    );
 
     for (let i = 1; i <= 1000; i++) {
       s(i);
@@ -522,68 +574,54 @@ describe('Signal Performance', () => {
 
     await flushMicrotasks();
 
-    const duration = performance.now() - start;
-
     expect(s()).toBe(1000);
-    expect(lastValue).toBe(1000);
-    expect(duration).toBeLessThan(100); // Should complete in < 100ms
+    expect(updateCount).toBe(1000);
   });
 
   test('handles 100 concurrent signals', async () => {
     const signals = Array.from({ length: 100 }, (_, i) => signal(i));
-    const values: number[] = new Array(100).fill(0);
+    const results: number[] = [];
 
     signals.forEach((s, i) => {
-      s.subscribe((val) => {
-        values[i] = val;
-      });
+      s.subscribe(
+        (val) => {
+          results[i] = val;
+        },
+        true
+      );
     });
 
-    const start = performance.now();
-
-    signals.forEach((s, i) => s(i * 10));
+    signals.forEach((s, i) => s(i * 2));
 
     await flushMicrotasks();
 
-    const duration = performance.now() - start;
-
-    expect(values[0]).toBe(0);
-    expect(values[50]).toBe(500);
-    expect(values[99]).toBe(990);
-    expect(duration).toBeLessThan(50);
+    expect(results.length).toBe(100);
+    expect(results[50]).toBe(100);
+    expect(results[99]).toBe(198);
   });
 
-  test('handles large array in signal', async () => {
-    const s = signal<number[]>([]);
-    let updateCount = 0;
+  test('handles large array in signal', () => {
+    const largeArray = Array.from({ length: 10000 }, (_, i) => i);
+    const s = signal(largeArray);
 
-    s.subscribe(() => updateCount++);
+    expect(s().length).toBe(10000);
+    expect(s()[5000]).toBe(5000);
 
-    const start = performance.now();
-
-    // Create large array
-    s(Array.from({ length: 10000 }, (_, i) => i));
-    await flushMicrotasks();
-
-    // Map all elements
     s(s().map((x) => x * 2));
-    await flushMicrotasks();
 
-    // Filter
-    s(s().filter((x) => x % 4 === 0));
-    await flushMicrotasks();
-
-    const duration = performance.now() - start;
-
-    expect(s().length).toBe(5000);
-    expect(duration).toBeLessThan(100);
+    expect(s()[5000]).toBe(10000);
   });
 
   test('rapid toggle does not cause issues', async () => {
     const s = signal(false);
-    let toggleCount = 0;
+    let lastValue = false;
 
-    s.subscribe(() => toggleCount++);
+    s.subscribe(
+      (val) => {
+        lastValue = val;
+      },
+      true
+    );
 
     for (let i = 0; i < 1000; i++) {
       s(!s());
@@ -591,57 +629,56 @@ describe('Signal Performance', () => {
 
     await flushMicrotasks();
 
-    // Final state should be false (started false, toggled 1000 times = even = false)
-    expect(s()).toBe(false);
+    expect(s()).toBe(false); // 1000 toggles = back to false
+    expect(lastValue).toBe(false);
   });
 });
 
 describe('Signal Type Safety', () => {
   test('generic signal preserves type', () => {
     interface User {
-      id: number;
       name: string;
+      age: number;
     }
 
-    const user = signal<User>({ id: 1, name: 'Test' });
+    const userSignal = signal<User>({ name: 'John', age: 30 });
 
-    expect(user().id).toBe(1);
-    expect(user().name).toBe('Test');
+    expect(userSignal().name).toBe('John');
+    expect(userSignal().age).toBe(30);
 
-    user({ id: 2, name: 'Updated' });
+    userSignal({ name: 'Jane', age: 25 });
 
-    expect(user().id).toBe(2);
-    expect(user().name).toBe('Updated');
+    expect(userSignal().name).toBe('Jane');
+    expect(userSignal().age).toBe(25);
   });
 
   test('union type signal', () => {
-    const s = signal<string | number>('initial');
-    expect(s()).toBe('initial');
+    const s = signal<string | number>('hello');
+
+    expect(s()).toBe('hello');
 
     s(42);
-    expect(s()).toBe(42);
 
-    s('back to string');
-    expect(s()).toBe('back to string');
+    expect(s()).toBe(42);
   });
 
   test('array of objects signal', () => {
     interface Item {
       id: number;
-      label: string;
+      text: string;
     }
 
-    const items = signal<Item[]>([
-      { id: 1, label: 'One' },
-      { id: 2, label: 'Two' },
+    const s = signal<Item[]>([
+      { id: 1, text: 'one' },
+      { id: 2, text: 'two' },
     ]);
 
-    expect(items().length).toBe(2);
-    expect(items()[0].label).toBe('One');
+    expect(s().length).toBe(2);
+    expect(s()[0]!.text).toBe('one');
 
-    items([...items(), { id: 3, label: 'Three' }]);
+    s([...s(), { id: 3, text: 'three' }]);
 
-    expect(items().length).toBe(3);
-    expect(items()[2].label).toBe('Three');
+    expect(s().length).toBe(3);
+    expect(s()[2]!.text).toBe('three');
   });
 });

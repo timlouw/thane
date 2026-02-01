@@ -1,23 +1,8 @@
-export {
-  type PipelineConfig,
-  type PluginToggles,
-  type DebugTapConfig,
-  type Environment,
-  DEFAULT_PLUGIN_TOGGLES,
-  DEV_PLUGIN_TOGGLES,
-  DEFAULT_DEBUG_TAP,
-  PLUGIN_ORDER,
-  createPipelineConfig,
-  getEnabledPlugins,
-} from './pipeline-config.js';
+/**
+ * Pipeline index
+ * 
+ * Exports all pipeline-related functionality.
+ */
 
-export {
-  type TransformFn,
-  type PipelinePlugin,
-  type DebugTapOutput,
-  registerPipelinePlugin,
-  getRegisteredPlugins,
-  createPipelineRunner,
-  runPluginTransform,
-  runFullPipeline,
-} from './pipeline-runner.js';
+export * from './pipeline-config.js';
+export * from './pipeline-runner.js';

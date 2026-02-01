@@ -1,17 +1,23 @@
 import fs from 'fs';
 import type { Plugin } from 'esbuild';
-import { isProd } from '../../config.js';
 import { PLUGIN_NAME } from '../../utils/index.js';
 
 const NAME = PLUGIN_NAME.GLOBAL_CSS_BUNDLER;
 
-export const GlobalCSSBundlerPlugin: Plugin = {
+export interface GlobalCSSBundlerOptions {
+  /** Whether to minify CSS (default: false) */
+  minify?: boolean;
+}
+
+export const GlobalCSSBundlerPlugin = (options: GlobalCSSBundlerOptions = {}): Plugin => ({
   name: NAME,
   setup(build) {
+    const shouldMinify = options.minify ?? false;
+
     build.onLoad({ filter: /\.css$/ }, async (args) => {
       try {
         let cssContent = await fs.promises.readFile(args.path, 'utf8');
-        if (isProd) {
+        if (shouldMinify) {
           cssContent = minifyCSS(cssContent);
         }
         return {
@@ -27,7 +33,7 @@ export const GlobalCSSBundlerPlugin: Plugin = {
       }
     });
   },
-};
+});
 
 function minifyCSS(css: string): string {
   return (

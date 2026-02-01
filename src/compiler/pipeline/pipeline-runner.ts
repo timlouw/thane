@@ -1,14 +1,29 @@
+/**
+ * Pipeline Runner
+ * 
+ * Executes the build pipeline by running plugins in sequence.
+ */
+
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Plugin, OnLoadArgs, OnLoadResult, PluginBuild } from 'esbuild';
-import type { PipelineConfig, PluginToggles } from './pipeline-config.js';
-import { getEnabledPlugins, PLUGIN_ORDER } from './pipeline-config.js';
+import type { PipelineConfig, CompilationResult } from '../types.js';
+import type { PluginToggles, DebugTapConfig } from './pipeline-config.js';
+import { PLUGIN_ORDER } from './pipeline-config.js';
 import { logger } from '../utils/logger.js';
 
-const RUNNER_NAME = 'pipeline-runner';
+/**
+ * Transform function signature for pipeline plugins
+ */
+export type TransformFn = (
+  source: string, 
+  filePath: string, 
+  config: PipelineConfig
+) => Promise<string | null> | string | null;
 
-export type TransformFn = (source: string, filePath: string, config: PipelineConfig) => Promise<string | null> | string | null;
-
+/**
+ * Pipeline plugin definition
+ */
 export interface PipelinePlugin {
   name: keyof PluginToggles;
   transform: TransformFn;
@@ -16,15 +31,9 @@ export interface PipelinePlugin {
   parallel?: boolean;
 }
 
-export interface DebugTapOutput {
-  plugin: keyof PluginToggles;
-  filePath: string;
-  inputHash: string;
-  outputHash: string;
-  transformedCode: string;
-  timestamp: number;
-}
-
+/**
+ * Simple hash function for debug tap comparison
+ */
 function simpleHash(str: string): string {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
@@ -35,15 +44,24 @@ function simpleHash(str: string): string {
   return Math.abs(hash).toString(16).padStart(8, '0');
 }
 
-async function writeDebugTap(config: PipelineConfig, plugin: keyof PluginToggles, filePath: string, inputCode: string, outputCode: string, stepIndex: number): Promise<void> {
-  if (!config.debugTap.enabled) return;
+/**
+ * Write debug tap output for a plugin transformation
+ */
+async function writeDebugTap(
+  debugTap: DebugTapConfig,
+  plugin: keyof PluginToggles, 
+  filePath: string, 
+  inputCode: string, 
+  outputCode: string, 
+  stepIndex: number
+): Promise<void> {
+  if (!debugTap.enabled) return;
 
   // Check if we should tap this plugin
-  const shouldTap = config.debugTap.plugins.length === 0 || config.debugTap.plugins.includes(plugin);
-
+  const shouldTap = debugTap.plugins.length === 0 || debugTap.plugins.includes(plugin);
   if (!shouldTap) return;
 
-  const outputDir = config.debugTap.outputDir;
+  const outputDir = debugTap.outputDir;
   const fileName = path.basename(filePath, path.extname(filePath));
   const ext = path.extname(filePath);
 
@@ -61,27 +79,44 @@ async function writeDebugTap(config: PipelineConfig, plugin: keyof PluginToggles
   const outputHash = simpleHash(outputCode);
 
   if (inputHash !== outputHash) {
-    logger.info(RUNNER_NAME, `[debug-tap] ${plugin}: ${fileName}`, `${inputHash} → ${outputHash}`);
+    logger.verbose(`[debug-tap] ${plugin}: ${fileName} ${inputHash} → ${outputHash}`);
   }
 }
 
+// Plugin registry
 const pluginRegistry = new Map<keyof PluginToggles, PipelinePlugin>();
 
+/**
+ * Register a pipeline plugin
+ */
 export function registerPipelinePlugin(plugin: PipelinePlugin): void {
   pluginRegistry.set(plugin.name, plugin);
 }
 
+/**
+ * Get all registered plugins in execution order
+ */
 export function getRegisteredPlugins(): PipelinePlugin[] {
-  return PLUGIN_ORDER.filter((name) => pluginRegistry.has(name)).map((name) => pluginRegistry.get(name)!);
+  return PLUGIN_ORDER
+    .filter((name) => pluginRegistry.has(name))
+    .map((name) => pluginRegistry.get(name)!);
 }
 
-export function createPipelineRunner(config: PipelineConfig): Plugin {
-  const enabledPlugins = getEnabledPlugins(config);
+/**
+ * Create an esbuild plugin that runs the WCF pipeline
+ */
+export function createPipelineRunner(
+  config: PipelineConfig, 
+  toggles: PluginToggles,
+  debugTap: DebugTapConfig = { enabled: false, outputDir: './debug-output', plugins: [] }
+): Plugin {
+  const enabledPlugins = PLUGIN_ORDER.filter(name => toggles[name]);
 
   return {
     name: 'wcf-pipeline-runner',
     setup(build: PluginBuild) {
       build.onLoad({ filter: /\.tsx?$/ }, async (args: OnLoadArgs): Promise<OnLoadResult | null> => {
+        // Skip node_modules
         if (args.path.includes('node_modules')) {
           return null;
         }
@@ -109,14 +144,12 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
 
             if (result !== null) {
               currentCode = result;
-
-              await writeDebugTap(config, pluginName, args.path, inputCode, currentCode, stepIndex);
-
+              await writeDebugTap(debugTap, pluginName, args.path, inputCode, currentCode, stepIndex);
               stepIndex++;
             }
           } catch (err) {
             const error = err instanceof Error ? err : new Error(String(err));
-            logger.error(pluginName, `Error processing ${args.path}`, error);
+            logger.error(`[${pluginName}] Error processing ${args.path}: ${error.message}`);
             throw err;
           }
         }
@@ -134,7 +167,15 @@ export function createPipelineRunner(config: PipelineConfig): Plugin {
   };
 }
 
-export async function runPluginTransform(pluginName: keyof PluginToggles, source: string, filePath: string, config: PipelineConfig): Promise<string | null> {
+/**
+ * Run a single plugin transformation (for testing)
+ */
+export async function runPluginTransform(
+  pluginName: keyof PluginToggles, 
+  source: string, 
+  filePath: string, 
+  config: PipelineConfig
+): Promise<string | null> {
   const plugin = pluginRegistry.get(pluginName);
 
   if (!plugin) {
@@ -148,9 +189,19 @@ export async function runPluginTransform(pluginName: keyof PluginToggles, source
   return plugin.transform(source, filePath, config);
 }
 
-export async function runFullPipeline(source: string, filePath: string, config: PipelineConfig): Promise<string> {
-  const enabledPlugins = getEnabledPlugins(config);
+/**
+ * Run the full pipeline on source code (for testing)
+ */
+export async function runPipeline(
+  source: string, 
+  filePath: string, 
+  config: PipelineConfig,
+  toggles: PluginToggles
+): Promise<CompilationResult> {
+  const diagnostics: CompilationResult['diagnostics'] = [];
   let currentCode = source;
+
+  const enabledPlugins = PLUGIN_ORDER.filter(name => toggles[name]);
 
   for (const pluginName of enabledPlugins) {
     const plugin = pluginRegistry.get(pluginName);
@@ -159,12 +210,25 @@ export async function runFullPipeline(source: string, filePath: string, config: 
       continue;
     }
 
-    const result = await plugin.transform(currentCode, filePath, config);
-
-    if (result !== null) {
-      currentCode = result;
+    try {
+      const result = await plugin.transform(currentCode, filePath, config);
+      if (result !== null) {
+        currentCode = result;
+      }
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      diagnostics.push({
+        severity: 'error',
+        message: `[${pluginName}] ${error.message}`,
+        location: { file: filePath, line: 1, column: 1 },
+      });
+      return { success: false, diagnostics };
     }
   }
 
-  return currentCode;
+  return {
+    success: true,
+    diagnostics,
+    code: currentCode,
+  };
 }

@@ -856,7 +856,14 @@ function parseRepeatExpression(
   let trackByFn: string | undefined;
   const arg3 = filteredArgs[3];
   if (filteredArgs.length === 4 && arg3) {
-    trackByFn = arg3.trim();
+    const trimmed = arg3.trim();
+    // Validate trackBy function pattern - must be arrow function returning property access
+    // Valid: (item) => item.id, (item, idx) => item.key, item => item.id
+    const arrowPattern = /^\(?[\w,\s]+\)?\s*=>\s*[\w.[\]]+$/;
+    if (!arrowPattern.test(trimmed)) {
+      console.warn(`[wcf] trackBy function should be an arrow function returning a key property, e.g., (item) => item.id`);
+    }
+    trackByFn = trimmed;
   }
 
   const signalRegex = /this\.(\w+)\(\)/g;
