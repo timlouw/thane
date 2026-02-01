@@ -41,6 +41,7 @@ export const BIND_FN = {
   NESTED_REPEAT: '__bindNestedRepeat',
   EVENTS: '__setupEventDelegation',
   FIND_EL: '__findEl',
+  FIND_TEXT_NODE: '__findTextNode',
 } as const;
 
 export const generateSelectorHTML = (selector: string): string => `<${selector}></${selector}>`;

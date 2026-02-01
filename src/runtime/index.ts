@@ -78,5 +78,6 @@ export {
   __bindRepeatTpl,
   __bindNestedRepeat, 
   __setupEventDelegation, 
-  __findEl 
+  __findEl,
+  __findTextNode 
 } from './dom-binding.js';

@@ -92,6 +92,12 @@ interface ItemBinding {
   type: 'text' | 'attr' | 'style'; // Type of binding
   property?: string; // For attr/style: the property name
   expression: string; // The JS expression (e.g., 'item.label', 'item.count > 0')
+  /**
+   * For text bindings: how the binding is rendered in the DOM
+   * - 'textContent': Uses parent element's textContent (when binding is only child)
+   * - 'commentMarker': Uses <!--id--> comment marker to locate text node (for mixed content)
+   */
+  textBindingMode?: 'textContent' | 'commentMarker';
 }
 
 interface ItemEventBinding {
@@ -823,6 +829,129 @@ const generateStaticRepeatTemplate = (
   };
 };
 
+/**
+ * Analyze if a text binding at a given position is the sole content of its parent element.
+ * This determines whether we can use textContent (no wrapper needed) or need a comment marker.
+ * 
+ * @param templateContent The full template HTML
+ * @param bindingStart Start position of the ${...} expression
+ * @param bindingEnd End position of the ${...} expression  
+ * @returns Object with analysis results
+ */
+const analyzeTextBindingContext = (
+  templateContent: string,
+  bindingStart: number,
+  bindingEnd: number,
+): { 
+  isSoleContent: boolean; 
+  parentTagStart: number;
+  parentTagNameEnd: number;
+  parentCloseTagStart: number;
+} => {
+  // Find the opening tag before this binding
+  let parentTagStart = -1;
+  let parentTagNameEnd = -1;
+  let tagDepth = 0;
+  let i = bindingStart - 1;
+  
+  // Scan backwards to find the parent element's opening tag
+  while (i >= 0) {
+    if (templateContent[i] === '>') {
+      // Check if this is an opening tag end (not a closing tag)
+      let j = i - 1;
+      while (j >= 0 && templateContent[j] !== '<') {
+        j--;
+      }
+      if (j >= 0) {
+        const tagContent = templateContent.substring(j, i + 1);
+        if (tagContent.startsWith('</')) {
+          // Closing tag - go deeper
+          tagDepth++;
+        } else if (!tagContent.endsWith('/>')) {
+          // Opening tag (not self-closing)
+          if (tagDepth === 0) {
+            parentTagStart = j;
+            // Find end of tag name
+            let k = j + 1;
+            while (k < i && /[\w-]/.test(templateContent[k]!)) {
+              k++;
+            }
+            parentTagNameEnd = k;
+            break;
+          } else {
+            tagDepth--;
+          }
+        }
+      }
+    }
+    i--;
+  }
+  
+  if (parentTagStart === -1) {
+    return { isSoleContent: false, parentTagStart: -1, parentTagNameEnd: -1, parentCloseTagStart: -1 };
+  }
+  
+  // Find the closing tag after this binding
+  let parentCloseTagStart = -1;
+  tagDepth = 0;
+  i = bindingEnd;
+  
+  while (i < templateContent.length) {
+    if (templateContent[i] === '<') {
+      const remaining = templateContent.substring(i);
+      const closeMatch = remaining.match(/^<\/[\w-]+>/);
+      const openMatch = remaining.match(/^<[\w-][^>]*>/);
+      
+      if (closeMatch) {
+        if (tagDepth === 0) {
+          parentCloseTagStart = i;
+          break;
+        } else {
+          tagDepth--;
+          i += closeMatch[0].length;
+          continue;
+        }
+      } else if (openMatch && !openMatch[0].endsWith('/>')) {
+        // Opening tag (not self-closing) - go deeper
+        tagDepth++;
+        i += openMatch[0].length;
+        continue;
+      }
+    }
+    i++;
+  }
+  
+  if (parentCloseTagStart === -1) {
+    return { isSoleContent: false, parentTagStart, parentTagNameEnd, parentCloseTagStart: -1 };
+  }
+  
+  // Now check if the binding is the sole content
+  // Get content between parent open tag end and binding start
+  const parentOpenTagEnd = templateContent.indexOf('>', parentTagStart) + 1;
+  const contentBefore = templateContent.substring(parentOpenTagEnd, bindingStart);
+  const contentAfter = templateContent.substring(bindingEnd, parentCloseTagStart);
+  
+  // Check if there's only whitespace before and after
+  const onlyWhitespaceBefore = /^\s*$/.test(contentBefore);
+  const onlyWhitespaceAfter = /^\s*$/.test(contentAfter);
+  
+  // Also check that there are no other elements or bindings
+  const hasOtherElementsBefore = /<[^>]+>/.test(contentBefore);
+  const hasOtherElementsAfter = /<[^>]+>/.test(contentAfter);
+  const hasOtherBindingsBefore = /\$\{[^}]+\}/.test(contentBefore);
+  const hasOtherBindingsAfter = /\$\{[^}]+\}/.test(contentAfter);
+  
+  const isSoleContent = 
+    onlyWhitespaceBefore && 
+    onlyWhitespaceAfter && 
+    !hasOtherElementsBefore && 
+    !hasOtherElementsAfter &&
+    !hasOtherBindingsBefore &&
+    !hasOtherBindingsAfter;
+  
+  return { isSoleContent, parentTagStart, parentTagNameEnd, parentCloseTagStart };
+};
+
 const processItemTemplateRecursively = (
   templateContent: string,
   itemVar: string,
@@ -1094,7 +1223,15 @@ const processItemTemplateRecursively = (
     }
   }
   const itemExprRegex = new RegExp(`\\$\\{([^}]*\\b${itemVar}\\b[^}]*)\\}`, 'g');
-  const itemTextMatches: Array<{ start: number; end: number; expr: string; id: string }> = [];
+  const itemTextMatches: Array<{ 
+    start: number; 
+    end: number; 
+    expr: string; 
+    id: string;
+    isSoleContent: boolean;
+    parentTagStart: number;
+    parentTagNameEnd: number;
+  }> = [];
   let match: RegExpExecArray | null;
 
   while ((match = itemExprRegex.exec(templateContent)) !== null) {
@@ -1106,16 +1243,29 @@ const processItemTemplateRecursively = (
     const inAttr = /=["'][^"']*$/.test(beforeText);
 
     if (!inAttr) {
-      const id = `i${idCounter++}`;
       const expression = match[1]?.trim() ?? '';
-
+      
+      // Analyze if this binding is the sole content of its parent element
+      const context = analyzeTextBindingContext(templateContent, matchStart, matchEnd);
+      
+      const id = `i${idCounter++}`;
+      
       itemBindings.push({
         elementId: id,
         type: 'text',
         expression: expression,
+        textBindingMode: context.isSoleContent ? 'textContent' : 'commentMarker',
       });
 
-      itemTextMatches.push({ start: matchStart, end: matchEnd, expr: expression, id });
+      itemTextMatches.push({ 
+        start: matchStart, 
+        end: matchEnd, 
+        expr: expression, 
+        id,
+        isSoleContent: context.isSoleContent,
+        parentTagStart: context.parentTagStart,
+        parentTagNameEnd: context.parentTagNameEnd,
+      });
     }
   }
   const indexPattern = indexVar ? `|${indexVar}` : '';
@@ -1170,13 +1320,65 @@ const processItemTemplateRecursively = (
       });
     }
   }
-  for (const { start, end, expr, id } of itemTextMatches) {
+  
+  // Track which parent elements need IDs for sole-content text bindings
+  const parentElementIds = new Map<number, string>(); // tagStart -> id
+  
+  for (const textMatch of itemTextMatches) {
+    const { start, end, expr, id, isSoleContent, parentTagStart, parentTagNameEnd } = textMatch;
     const transformedExpr = expr.replace(new RegExp(`\\b${itemVar}\\b`, 'g'), `${itemVar}$()`);
-    edits.push({
-      start,
-      end,
-      replacement: `<span id="${id}">\${${transformedExpr}}</span>`,
-    });
+    
+    if (isSoleContent && parentTagStart >= 0) {
+      // For sole content: just output the expression (no wrapper)
+      // The parent element will get the ID
+      edits.push({
+        start,
+        end,
+        replacement: `\${${transformedExpr}}`,
+      });
+      
+      // Track that we need to add ID to parent element
+      if (!parentElementIds.has(parentTagStart)) {
+        parentElementIds.set(parentTagStart, id);
+      }
+    } else {
+      // For mixed content: use comment marker approach
+      // Insert <!--id--> before the expression, the runtime will find the next text node
+      edits.push({
+        start,
+        end,
+        replacement: `<!--${id}-->\${${transformedExpr}}`,
+      });
+    }
+  }
+  
+  // Add IDs to parent elements for sole-content text bindings
+  for (const [tagStart, id] of parentElementIds) {
+    // Find the end of the tag name to inject the ID attribute
+    let tagNameEnd = tagStart + 1;
+    while (tagNameEnd < templateContent.length && /[\w-]/.test(templateContent[tagNameEnd]!)) {
+      tagNameEnd++;
+    }
+    
+    // Check if element already has an id attribute
+    const openTagEnd = templateContent.indexOf('>', tagStart);
+    const tagContent = templateContent.substring(tagStart, openTagEnd + 1);
+    const hasExistingId = /\sid=["']/.test(tagContent);
+    
+    if (!hasExistingId) {
+      edits.push({
+        start: tagNameEnd,
+        end: tagNameEnd,
+        replacement: ` id="${id}"`,
+      });
+    } else {
+      // Element already has ID - use data-bind-id instead
+      edits.push({
+        start: tagNameEnd,
+        end: tagNameEnd,
+        replacement: ` data-bind-id="${id}"`,
+      });
+    }
   }
   const elementIdByTagStart = new Map<number, string>();
   
@@ -1994,9 +2196,13 @@ const generateInitBindingsFunction = (
       const nestedRepeatLines: string[] = [];
       const nestedConditionalLines: string[] = [];
       const findElCode = `const $ = (id) => ${BIND_FN.FIND_EL}(els, id);`;
+      const findTextNodeCode = `const $t = (id) => ${BIND_FN.FIND_TEXT_NODE}(els, id);`;
       if (hasItemBindings) {
         const pureItemBindings: ItemBinding[] = [];
         const mixedBindings: { binding: ItemBinding; componentSignals: Set<string> }[] = [];
+        
+        // Separate text bindings by mode
+        const hasCommentMarkerBindings = rep.itemBindings.some(b => b.type === 'text' && b.textBindingMode === 'commentMarker');
 
         for (const binding of rep.itemBindings) {
           const componentSignalRegex = /this\.(_\w+)\(\)/g;
@@ -2024,15 +2230,26 @@ const generateInitBindingsFunction = (
           
           // Generate optimized code that caches element references
           const elementIds = Array.from(bindingsByElement.keys());
-          const elementCacheDecls = elementIds.map((id, idx) => `_e${idx} = $('${id}')`).join(', ');
+          const elementCacheDecls: string[] = [];
           const updateStatements: string[] = [];
           
           let elIdx = 0;
           for (const [elementId, bindings] of bindingsByElement) {
             const cachedVar = `_e${elIdx}`;
+            // Check if any binding uses comment marker mode
+            const useTextNode = bindings.some(b => b.type === 'text' && b.textBindingMode === 'commentMarker');
+            
+            if (useTextNode) {
+              elementCacheDecls.push(`${cachedVar} = $t('${elementId}')`);
+            } else {
+              elementCacheDecls.push(`${cachedVar} = $('${elementId}')`);
+            }
+            
             for (const binding of bindings) {
               const signalExpr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), `v`);
               if (binding.type === 'text') {
+                // For commentMarker mode, we have a text node, so use textContent or nodeValue
+                // For textContent mode, we have the parent element, so use textContent
                 updateStatements.push(`${cachedVar}.textContent = ${signalExpr}`);
               } else if (binding.type === 'attr' && binding.property) {
                 updateStatements.push(`${cachedVar}.setAttribute('${binding.property}', ${signalExpr})`);
@@ -2044,14 +2261,18 @@ const generateInitBindingsFunction = (
           }
 
           if (updateStatements.length > 0) {
-            subscriptionLines.push(`((${elementCacheDecls}) => ${itemSignalVar}.subscribe(v => { ${updateStatements.join('; ')} }, true))()`);
+            subscriptionLines.push(`((${elementCacheDecls.join(', ')}) => ${itemSignalVar}.subscribe(v => { ${updateStatements.join('; ')} }, true))()`);
           }
         }
         for (const { binding, componentSignals } of mixedBindings) {
           const signalExpr = binding.expression.replace(new RegExp(`\\b${rep.itemVar}\\b`, 'g'), `${itemSignalVar}()`);
           let updateStmt: string;
           if (binding.type === 'text') {
-            updateStmt = `e = $('${binding.elementId}'); if (e) e.textContent = ${signalExpr};`;
+            if (binding.textBindingMode === 'commentMarker') {
+              updateStmt = `e = $t('${binding.elementId}'); if (e) e.textContent = ${signalExpr};`;
+            } else {
+              updateStmt = `e = $('${binding.elementId}'); if (e) e.textContent = ${signalExpr};`;
+            }
           } else if (binding.type === 'attr' && binding.property) {
             updateStmt = `e = $('${binding.elementId}'); if (e) e.setAttribute('${binding.property}', ${signalExpr});`;
           } else if (binding.type === 'style' && binding.property) {
@@ -2249,8 +2470,14 @@ const generateInitBindingsFunction = (
       }
       const allCleanupLines = [...subscriptionLines, ...nestedRepeatLines, ...nestedConditionalLines];
 
+      // Check if we need the $t (findTextNode) helper
+      const needsTextNodeHelper = rep.itemBindings.some(b => b.type === 'text' && b.textBindingMode === 'commentMarker');
+      const helperCode = needsTextNodeHelper 
+        ? `${findElCode} ${findTextNodeCode}` 
+        : findElCode;
+
       if (allCleanupLines.length > 0) {
-        initItemBindingsFn = `(els, ${itemSignalVar}, ${indexVar}) => { ${findElCode} return [\n      ${allCleanupLines.join(',\n      ')}\n    ]; }`;
+        initItemBindingsFn = `(els, ${itemSignalVar}, ${indexVar}) => { ${helperCode} return [\n      ${allCleanupLines.join(',\n      ')}\n    ]; }`;
       } else {
         initItemBindingsFn = `(els, ${itemSignalVar}, ${indexVar}) => []`;
       }

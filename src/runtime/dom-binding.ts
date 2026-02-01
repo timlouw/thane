@@ -162,6 +162,49 @@ export const __findEl = (elements: Element[], id: string): Element | null => {
 };
 
 /**
+ * Find a text node by comment marker ID within a set of elements
+ * Comment markers are inserted as <!--id--> before text nodes for mixed content scenarios
+ * 
+ * @param elements - Array of elements to search within
+ * @param id - The comment marker ID to find
+ * @returns The text node following the comment, or null if not found
+ */
+export const __findTextNode = (elements: Element[], id: string): Text | null => {
+  const searchComment = `${id}`;
+  
+  const walkNodes = (node: Node): Text | null => {
+    // Check if this is the comment we're looking for
+    if (node.nodeType === Node.COMMENT_NODE && node.textContent === searchComment) {
+      // The text node should be the next sibling
+      const nextSibling = node.nextSibling;
+      if (nextSibling && nextSibling.nodeType === Node.TEXT_NODE) {
+        return nextSibling as Text;
+      }
+      // If next sibling isn't a text node, create one
+      const textNode = document.createTextNode('');
+      node.parentNode?.insertBefore(textNode, node.nextSibling);
+      return textNode;
+    }
+    
+    // Search children
+    const children = node.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const result = walkNodes(children[i]!);
+      if (result) return result;
+    }
+    
+    return null;
+  };
+  
+  for (const el of elements) {
+    const result = walkNodes(el);
+    if (result) return result;
+  }
+  
+  return null;
+};
+
+/**
  * Internal helper for conditional binding (when/whenElse)
  * 
  * Manages showing/hiding content based on a condition, with lazy initialization
