@@ -1,19 +1,10 @@
 /**
- * WCF Compiler Type Definitions
+ * Thane Compiler Type Definitions
  * These types are used internally by the compiler.
  */
 
 import type ts from 'typescript';
-
-/**
- * Application type
- */
-export type Application = 'client' | 'admin';
-
-/**
- * Build environment
- */
-export type Environment = 'dev' | 'prod';
+import type { TemplateEditKind } from '../contracts/compiler/template-edits.js';
 
 /**
  * Log level for compiler output
@@ -41,60 +32,8 @@ export interface SourceLocation {
 export interface Diagnostic {
   severity: DiagnosticSeverity;
   message: string;
-  location?: SourceLocation;
-  code?: string;
-}
-
-/**
- * Result of a compilation step
- */
-export interface CompilationResult {
-  success: boolean;
-  diagnostics: Diagnostic[];
-  code?: string;
-  sourceMap?: string;
-}
-
-/**
- * Pipeline configuration
- */
-export interface PipelineConfig {
-  entry: string;
-  outDir: string;
-  environment: Environment;
-  minify: boolean;
-  sourceMap: boolean;
-  gzip: boolean;
-  verbose: boolean;
-  silent: boolean;
-  assetsDir?: string;
-  htmlTemplate?: string;
-}
-
-/**
- * Plugin interface
- */
-export interface Plugin {
-  name: string;
-  enabled?: boolean;
-  transform: (code: string, filePath: string, config: PipelineConfig) => CompilationResult;
-}
-
-/**
- * Plugin result
- */
-export interface PluginResult {
-  code: string;
-  diagnostics: Diagnostic[];
-}
-
-/**
- * File transformation context
- */
-export interface TransformContext {
-  filePath: string;
-  code: string;
-  config: PipelineConfig;
+  location?: SourceLocation | undefined;
+  code?: string | undefined;
 }
 
 /**
@@ -104,23 +43,6 @@ export interface ComponentDefinition {
   name: string;
   selector: string;
   filePath: string;
-}
-
-/**
- * Page selector info for routes
- */
-export interface PageSelectorInfo {
-  importPath: string;
-  selector: string;
-}
-
-/**
- * Route object for routes precompiler
- */
-export interface RouteObject {
-  importPath: string;
-  lastPropEnd: number;
-  needsComma: boolean;
 }
 
 /**
@@ -134,16 +56,6 @@ export interface TemplateInfo {
 }
 
 /**
- * Reactive binding info
- */
-export interface ReactiveBinding {
-  signalName: string;
-  elementSelector: string;
-  propertyType: 'style' | 'attribute' | 'innerText';
-  property?: string;
-}
-
-/**
  * Signal expression in template
  */
 export interface SignalExpression {
@@ -153,11 +65,17 @@ export interface SignalExpression {
   end: number;
 }
 
+/** A start/end character range for source positions and overlap checking. */
+export interface Range {
+  start: number;
+  end: number;
+}
+
 /**
  * Template edit operation
  */
 export interface TemplateEdit {
-  type: 'remove' | 'replace' | 'insertId';
+  type: TemplateEditKind;
   start: number;
   end: number;
   content?: string;
@@ -173,4 +91,20 @@ export interface ImportInfo {
   start: number;
   end: number;
   quoteChar: string;
+}
+
+/**
+ * Shared build context passed across plugins to avoid duplicate work.
+ * The filesystem scan results are populated once during onStart and
+ * shared by ComponentPrecompiler and HTMLBootstrapInjector.
+ */
+export interface BuildContext {
+  /** All .ts files discovered by the shared scan */
+  tsFiles: string[];
+  /** Component definitions found during the scan, keyed by component name */
+  componentsByName: Map<string, ComponentDefinition>;
+  /** Component definitions found during the scan, keyed by selector */
+  componentsBySelector: Map<string, ComponentDefinition>;
+  /** Selector minification map, populated by MinificationPlugin during onEnd */
+  selectorMap?: import('./plugins/minification/selector-minifier.js').SelectorMap;
 }

@@ -1,9 +1,15 @@
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 import ts from 'typescript';
 import type { Plugin } from 'esbuild';
-import { logger, collectFilesRecursively, sourceCache, extractComponentDefinitions } from '../../utils/index.js';
-import type { ComponentDefinition } from '../../types.js';
+import {
+  logger,
+  collectFilesRecursively,
+  sourceCache,
+  extractComponentDefinitions,
+  extractPageSelector,
+} from '../../utils/index.js';
+import type { ComponentDefinition, BuildContext } from '../../types.js';
 
 const NAME = 'html-bootstrap';
 type MountTarget = { type: 'body' } | { type: 'element'; id: string };
@@ -11,7 +17,7 @@ type MountTarget = { type: 'body' } | { type: 'element'; id: string };
 interface BootstrapConfig {
   selector: string;
   target: MountTarget;
-  componentDef?: ComponentDefinition;
+  componentDef?: ComponentDefinition | undefined;
 }
 
 const resolveImportPath = (fromFile: string, importPath: string): string => {
@@ -67,7 +73,12 @@ const parseMountTarget = (targetNode: ts.Node, sourceFile: ts.SourceFile): Mount
     const findDeclaration = (node: ts.Node): void => {
       if (foundId) return;
 
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === varName && node.initializer) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === varName &&
+        node.initializer
+      ) {
         let initExpr = node.initializer;
         if (ts.isAsExpression(initExpr)) {
           initExpr = initExpr.expression;
@@ -98,10 +109,11 @@ const parseMountTarget = (targetNode: ts.Node, sourceFile: ts.SourceFile): Mount
 const findMountCall = (
   sourceFile: ts.SourceFile,
 ): {
-  componentName: string;
+  componentName: string | null;
   target: MountTarget;
+  hasRouter: boolean;
 } | null => {
-  let result: { componentName: string; target: MountTarget } | null = null;
+  let result: { componentName: string | null; target: MountTarget; hasRouter: boolean } | null = null;
 
   const visit = (node: ts.Node): void => {
     if (result) return;
@@ -109,35 +121,63 @@ const findMountCall = (
     if (ts.isCallExpression(node)) {
       const expr = node.expression;
       if (ts.isIdentifier(expr) && expr.text === 'mount' && node.arguments.length >= 1) {
-        const componentArg = node.arguments[0];
-        if (!componentArg) return;
+        const firstArg = node.arguments[0];
+        if (!firstArg) return;
 
-        if (ts.isIdentifier(componentArg)) {
+        // New API: mount({ component?: X, target?: Y, router?: Z })
+        if (ts.isObjectLiteralExpression(firstArg)) {
+          let componentName: string | null = null;
+          let target: MountTarget = { type: 'body' };
+          let hasRouter = false;
+
+          for (const prop of firstArg.properties) {
+            if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
+
+            if (prop.name.text === 'component' && ts.isIdentifier(prop.initializer)) {
+              componentName = prop.initializer.text;
+            } else if (prop.name.text === 'target') {
+              const parsedTarget = parseMountTarget(prop.initializer, sourceFile);
+              if (parsedTarget) {
+                target = parsedTarget;
+              }
+            } else if (prop.name.text === 'router') {
+              hasRouter = true;
+            }
+          }
+
+          result = { componentName, target, hasRouter };
+          return;
+        }
+
+        // Legacy support: mount(Component) or mount(Component, target)
+        if (ts.isIdentifier(firstArg)) {
           let target: MountTarget = { type: 'body' };
 
           if (node.arguments.length >= 2) {
             const secondArg = node.arguments[1];
-            if (!secondArg) return;
-            if (ts.isObjectLiteralExpression(secondArg)) {
-              for (const prop of secondArg.properties) {
-                if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === 'target') {
-                  const parsedTarget = parseMountTarget(prop.initializer, sourceFile);
-                  if (parsedTarget) {
-                    target = parsedTarget;
+            if (secondArg) {
+              if (ts.isObjectLiteralExpression(secondArg)) {
+                for (const prop of secondArg.properties) {
+                  if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === 'target') {
+                    const parsedTarget = parseMountTarget(prop.initializer, sourceFile);
+                    if (parsedTarget) {
+                      target = parsedTarget;
+                    }
                   }
                 }
-              }
-            } else {
-              const parsedTarget = parseMountTarget(secondArg, sourceFile);
-              if (parsedTarget) {
-                target = parsedTarget;
+              } else {
+                const parsedTarget = parseMountTarget(secondArg, sourceFile);
+                if (parsedTarget) {
+                  target = parsedTarget;
+                }
               }
             }
           }
 
           result = {
-            componentName: componentArg.text,
+            componentName: firstArg.text,
             target,
+            hasRouter: false,
           };
         }
       }
@@ -169,43 +209,35 @@ const findImportPath = (sourceFile: ts.SourceFile, identifierName: string): stri
   return null;
 };
 
-const extractSelectorFromComponent = (sourceFile: ts.SourceFile): string | null => {
-  let selector: string | null = null;
-
-  const visit = (node: ts.Node): void => {
-    if (selector) return;
-
-    if (ts.isCallExpression(node)) {
-      const expr = node.expression;
-      if (ts.isIdentifier(expr) && expr.text === 'registerComponent' && node.arguments.length >= 1) {
-        const configArg = node.arguments[0];
-        if (configArg && ts.isObjectLiteralExpression(configArg)) {
-          for (const prop of configArg.properties) {
-            if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === 'selector' && ts.isStringLiteral(prop.initializer)) {
-              selector = prop.initializer.text;
-              return;
-            }
-          }
-        }
-      }
-    }
-
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
-  return selector;
-};
-
 const findBootstrapConfig = async (entryPointPath: string): Promise<Omit<BootstrapConfig, 'componentDef'> | null> => {
   try {
     const absolutePath = path.resolve(process.cwd(), entryPointPath);
     const source = await fs.promises.readFile(absolutePath, 'utf8');
     const sourceFile = ts.createSourceFile(absolutePath, source, ts.ScriptTarget.Latest, true);
+
     const mountInfo = findMountCall(sourceFile);
+
     if (!mountInfo) {
       return null;
     }
+
+    // Mode C: router-only, no shell component
+    if (!mountInfo.componentName && mountInfo.hasRouter) {
+      logger.info(NAME, 'Detected Mode C: mount({ router }) — router as root, no shell');
+      return null;
+    }
+
+    // No component found — nothing to bootstrap
+    if (!mountInfo.componentName) {
+      return null;
+    }
+
+    // Mode B: shell component + router
+    if (mountInfo.hasRouter) {
+      logger.info(NAME, 'Detected Mode B: mount({ component, router }) — shell with router');
+    }
+
+    // Mode A or B: resolve the component
     const importPath = findImportPath(sourceFile, mountInfo.componentName);
     if (!importPath) {
       logger.warn(NAME, `Could not find import for ${mountInfo.componentName}`);
@@ -214,9 +246,9 @@ const findBootstrapConfig = async (entryPointPath: string): Promise<Omit<Bootstr
     const componentFilePath = resolveImportPath(absolutePath, importPath);
     const componentSource = await fs.promises.readFile(componentFilePath, 'utf8');
     const componentSourceFile = ts.createSourceFile(componentFilePath, componentSource, ts.ScriptTarget.Latest, true);
-    const selector = extractSelectorFromComponent(componentSourceFile);
+    const selector = extractPageSelector(componentSourceFile);
     if (!selector) {
-      logger.warn(NAME, `Could not find registerComponent() selector in ${componentFilePath}`);
+      logger.warn(NAME, `Could not find component selector in ${componentFilePath}`);
       return null;
     }
 
@@ -230,10 +262,14 @@ const findBootstrapConfig = async (entryPointPath: string): Promise<Omit<Bootstr
   }
 };
 
-const collectComponentDefinitions = async (): Promise<Map<string, ComponentDefinition>> => {
+const collectComponentDefinitions = async (ctx?: BuildContext): Promise<Map<string, ComponentDefinition>> => {
+  if (ctx) {
+    return ctx.componentsBySelector;
+  }
+
   const componentDefinitions = new Map<string, ComponentDefinition>();
   const workspaceRoot = process.cwd();
-  const searchDirs = [path.join(workspaceRoot, 'libs', 'components'), path.join(workspaceRoot, 'apps')];
+  const searchDirs = [workspaceRoot];
 
   const tsFilter = (name: string) => name.endsWith('.ts') && !name.endsWith('.d.ts');
 
@@ -260,6 +296,7 @@ export const getBootstrapConfig = (): BootstrapConfig | null => bootstrapConfig;
 
 export interface HTMLBootstrapInjectorOptions {
   entryPoints: string[];
+  buildContext?: BuildContext;
 }
 
 export const HTMLBootstrapInjectorPlugin = (options: HTMLBootstrapInjectorOptions): Plugin => ({
@@ -268,18 +305,20 @@ export const HTMLBootstrapInjectorPlugin = (options: HTMLBootstrapInjectorOption
     build.onStart(async () => {
       bootstrapConfig = null;
       const { entryPoints } = options;
-      const mainEntry = entryPoints.find((ep: string) => ep.includes('main.ts') || ep.includes('main-')) 
-        ?? entryPoints.find((ep: string) => !ep.includes('router.ts'));
+      const mainEntry =
+        entryPoints.find((ep: string) => ep.includes('main.ts') || ep.includes('main-')) ??
+        entryPoints.find((ep: string) => !ep.includes('router.ts'));
       if (!mainEntry) {
         logger.info(NAME, 'No entry point found, skipping bootstrap injection');
         return;
       }
       const config = await findBootstrapConfig(mainEntry);
       if (!config) {
-        logger.info(NAME, 'No mount() call found in main.ts');
+        // findBootstrapConfig already logged if Mode C was detected
+        logger.info(NAME, 'No shell component to bootstrap (Mode A without mount, or Mode C router-as-root)');
         return;
       }
-      const components = await collectComponentDefinitions();
+      const components = await collectComponentDefinitions(options.buildContext);
       const componentDef = components.get(config.selector);
 
       bootstrapConfig = { ...config, componentDef };
@@ -289,7 +328,3 @@ export const HTMLBootstrapInjectorPlugin = (options: HTMLBootstrapInjectorOption
     });
   },
 });
-
-export const injectBootstrapHTML = (htmlContent: string): string => {
-  return htmlContent;
-};

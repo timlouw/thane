@@ -2,34 +2,30 @@ export const minifyHTML = (html: string): string => {
   return (
     html
       .replace(/\s+/g, ' ')
-      .replace(/>\s+</g, '> <')
-      .replace(
-        /(<\/(?:div|p|section|article|header|footer|main|nav|aside|ul|ol|li|table|tr|td|th|thead|tbody|tfoot|form|fieldset|h[1-6]|template)>) (<(?:div|p|section|article|header|footer|main|nav|aside|ul|ol|li|table|tr|td|th|thead|tbody|tfoot|form|fieldset|h[1-6]|template|!))/gi,
-        '$1$2',
-      )
-      .replace(/(<(?:div|p|section|article|header|footer|main|nav|aside|ul|ol|li|table|tr|td|th|thead|tbody|tfoot|form|fieldset|h[1-6])[^>]*>) /gi, '$1')
-      .replace(/ (<\/(?:div|p|section|article|header|footer|main|nav|aside|ul|ol|li|table|tr|td|th|thead|tbody|tfoot|form|fieldset|h[1-6])>)/gi, '$1')
+      .replace(/>\s+<(?![!-])/g, '><')
+      // Strip non-binding HTML comments (preserve <!--bN-->, <!--iN-->, <!--[if]-->, and <!----> boundary)
+      .replace(/<!--(?!b\d)(?!i\d)(?!\[)(?!--)[\s\S]*?-->/g, '')
+      // Repair: aggressive strip may have merged binding markers with boundary comments;
+      // re-insert the placeholder text node that nextSibling.data relies on
+      .replace(/(<!--[ib]\d+-->)(<!---->)/g, '$1 $2')
+      .replace(/\s+>/g, '>')
       .replace(/^\s+</g, '<')
       .replace(/>\s+$/g, '>')
-      .replace(/<!--(?!\[)[\s\S]*?-->/g, '')
-      .replace(/\s{2,}/g, ' ')
       .trim()
   );
 };
 
 export const minifyCSS = (css: string): string => {
-  return (
-    css
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/\s+/g, ' ')
-      .replace(/([{;:,])\s+/g, '$1')
-      .replace(/\s+([};:,])/g, '$1')
-      .replace(/\s*([>+~])\s*/g, '$1')
-      .replace(/\)\s+\{/g, '){')
-      .replace(/:\s+/g, ':')
-      .replace(/\s{2,}/g, ' ')
-      .trim()
-  );
+  return css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/([{;:,])\s+/g, '$1')
+    .replace(/\s+([};:,])/g, '$1')
+    .replace(/\s*([>+~])\s*/g, '$1')
+    .replace(/\)\s+\{/g, '){')
+    .replace(/:\s+/g, ':')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 };
 
 export const minifyTemplatesInSource = (source: string): string => {
@@ -120,7 +116,7 @@ const extractTemplateLiteral = (source: string, startIndex: number): { content: 
       braceDepth = 1;
       while (i < source.length && braceDepth > 0) {
         const innerChar = source[i]!;
-        
+
         if (innerChar === '\\' && i + 1 < source.length) {
           content += innerChar + source[i + 1]!;
           i += 2;

@@ -1,18 +1,20 @@
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Plugin } from 'esbuild';
 import { SelectorMap, applySelectorsToSource, extractSelectorsFromSource } from './selector-minifier.js';
 import { minifyTemplatesInSource } from './template-minifier.js';
 import { logger } from '../../utils/index.js';
+import type { BuildContext } from '../../types.js';
 
 const NAME = 'minification';
-const selectorMap = new SelectorMap();
 
-export const MinificationPlugin: Plugin = {
+export const MinificationPlugin = (ctx: BuildContext): Plugin => ({
   name: NAME,
   setup(build) {
+    const selectorMap = new SelectorMap();
     build.onStart(() => {
       selectorMap.clear();
+      ctx.selectorMap = selectorMap;
     });
     build.onEnd(async (result) => {
       if (!result.outputFiles || result.outputFiles.length === 0) {
@@ -73,7 +75,10 @@ export const MinificationPlugin: Plugin = {
       const savedKB = (totalSaved / 1024).toFixed(2);
 
       if (totalSaved > 0) {
-        logger.info(NAME, `Minified ${result.outputFiles.filter((f) => f.path.endsWith('.js')).length} file(s), saved ${savedKB} KB in ${elapsed}ms`);
+        logger.info(
+          NAME,
+          `Minified ${result.outputFiles.filter((f) => f.path.endsWith('.js')).length} file(s), saved ${savedKB} KB in ${elapsed}ms`,
+        );
       }
       if (selectorMap.size > 0) {
         const mappings: string[] = [];
@@ -84,11 +89,9 @@ export const MinificationPlugin: Plugin = {
       }
     });
   },
-};
+});
 
-export const getSelectorMap = (): SelectorMap => selectorMap;
-
-export const minifySelectorsInHTML = (html: string): string => {
-  if (selectorMap.size === 0) return html;
-  return applySelectorsToSource(html, selectorMap);
+export const minifySelectorsInHTML = (html: string, ctx: BuildContext): string => {
+  if (!ctx.selectorMap || ctx.selectorMap.size === 0) return html;
+  return applySelectorsToSource(html, ctx.selectorMap);
 };

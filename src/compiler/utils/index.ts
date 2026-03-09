@@ -2,48 +2,45 @@
  * Compiler utilities index
  */
 
-export { consoleColors, ansi } from './colors.js';
+export { consoleColors, ansi, supportsColor } from './colors.js';
 export { logger, Logger } from './logger.js';
 
-export { safeReadFile, collectFilesRecursively, directoryExists, getContentType } from './file-utils.js';
+export { safeReadFile, collectFilesRecursively, getContentType, createBuildContext } from './file-utils.js';
 
-export { applyEdits, removeCode, insertAt, replaceRange, getLineAndColumn, getPosition } from './source-editor.js';
+export { applyEdits, removeCode } from './source-editor.js';
 export type { SourceEdit, CodeRemoval } from './source-editor.js';
 
 export {
   createSourceFile,
   isFunctionCall,
-  isRegisterComponentCall,
+  isDefineComponentCall,
   isSignalCall,
-  getSignalGetterName,
-  extractRegisterComponentConfig,
+  getBareSignalGetterName,
   extractComponentDefinitions,
   extractPageSelector,
   findClassExtending,
-  findComponentClass,
   findEnclosingClass,
   extractStaticValue,
   findSignalInitializers,
   isHtmlTemplate,
   isCssTemplate,
   extractTemplateContent,
-  extendsComponent,
   hasHtmlTemplates,
-  findSignalReferences,
   toKebabCase,
   toCamelCase,
+  pascalToKebab,
   generateComponentHTML,
-  FN,
-  CLASS,
-  COMPONENT_TYPE,
-  PROP,
+  renameIdentifierInExpression,
+  expressionReferencesIdentifier,
+  findComponentSignalCalls,
+  parseArrowFunction,
+  isThisMethodReference,
 } from './ast-utils.js';
 
 export { sourceCache } from './cache.js';
 
-export { processFileWithAST, shouldSkipPath, hasSignalPatterns, createLoaderResult, extendsComponentQuick } from './plugin-helper.js';
-export type { ProcessResult, ProcessOptions } from './plugin-helper.js';
+export { shouldSkipPath, hasSignalPatterns, createLoaderResult, extendsComponentQuick } from './plugin-helper.js';
 
-export { PLUGIN_NAME, BIND_FN, generateSelectorHTML } from './constants.js';
+export { PLUGIN_NAME, BIND_FN, BROWSER_TARGETS, FN, PROP } from './constants.js';
 
-export * from './html-parser.js';
+export * from './html-parser/index.js';

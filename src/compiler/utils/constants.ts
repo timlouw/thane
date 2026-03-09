@@ -1,47 +1,24 @@
-export const FN = {
-  REGISTER_COMPONENT: 'registerComponent',
-  SIGNAL: 'signal',
-  HTML: 'html',
-  CSS: 'css',
-} as const;
-
-export const CLASS = {
-  COMPONENT: 'Component',
-} as const;
-
-export const COMPONENT_TYPE = {
-  COMPONENT: 'component',
-  PAGE: 'page',
-} as const;
+export { FRAMEWORK_FN as FN, COMPILER_BIND_FN as BIND_FN } from '../../contracts/index.js';
 
 export const PROP = {
-  SELECTOR: 'selector',
-  TYPE: 'type',
   COMPONENT_MODULE: 'componentModule',
+  /** New-style route property: directly resolves to the component factory. */
+  COMPONENT: 'component',
 } as const;
 
 export const PLUGIN_NAME = {
   TYPE_CHECK: 'type-check',
+  TYPES_SYNC: 'types-sync',
   ROUTES: 'routes-ctfe',
   COMPONENT: 'component-ctfe',
   REACTIVE: 'reactive-binding',
-  STRIPPER: 'stripper',
+  LINTER: 'thane-linter',
   GLOBAL_CSS_BUNDLER: 'global-css-bundler',
   POST_BUILD: 'post-build',
 } as const;
 
-export const BIND_FN = {
-  TEXT: '__bindText',
-  STYLE: '__bindStyle',
-  ATTR: '__bindAttr',
-  IF: '__bindIf',
-  IF_EXPR: '__bindIfExpr',
-  REPEAT: '__bindRepeat',
-  REPEAT_TPL: '__bindRepeatTpl',
-  NESTED_REPEAT: '__bindNestedRepeat',
-  EVENTS: '__setupEventDelegation',
-  FIND_EL: '__findEl',
-  FIND_TEXT_NODE: '__findTextNode',
-} as const;
-
-export const generateSelectorHTML = (selector: string): string => `<${selector}></${selector}>`;
+/** Shared browser targets used by the esbuild build runner.
+ * Minimum versions are set to support CSS Nesting (used by component scoped styles)
+ * and modern JS features (optional chaining, nullish coalescing, etc.).
+ */
+export const BROWSER_TARGETS = ['es2022', 'chrome120', 'firefox117', 'safari17.2', 'edge120'] as const;

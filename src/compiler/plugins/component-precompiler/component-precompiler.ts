@@ -1,14 +1,11 @@
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
 import type { Plugin } from 'esbuild';
 import ts from 'typescript';
-import vm from 'vm';
-import type { ComponentDefinition } from '../../types.js';
+import vm from 'node:vm';
+import type { ComponentDefinition, BuildContext } from '../../types.js';
 import {
-  extractComponentDefinitions,
   findEnclosingClass,
   isSignalCall,
-  collectFilesRecursively,
   sourceCache,
   logger,
   PLUGIN_NAME,
@@ -16,95 +13,16 @@ import {
   createLoaderResult,
   extendsComponentQuick,
   generateComponentHTML,
+  createBuildContext,
 } from '../../utils/index.js';
-import { transformComponentSource } from '../reactive-binding-compiler/reactive-binding-compiler.js';
+import { transformDefineComponentSource } from '../reactive-binding-compiler/index.js';
+import { ErrorCode, createError } from '../../errors.js';
 
-interface ComponentImportInfo {
-  importPath: string;
-  componentNames: Set<string>;
-  allNamedImports: string[];
-  importStart: number;
-  importEnd: number;
-  quoteChar: string;
-}
+/** Sentinel distinguishing "evaluation failed" from "evaluated to undefined". */
+const EVAL_FAILED = Symbol('EVAL_FAILED');
+type EvalResult<T = any> = T | typeof EVAL_FAILED;
 
 const NAME = PLUGIN_NAME.COMPONENT;
-
-const findComponentImports = (sourceFile: ts.SourceFile, knownComponents: Map<string, ComponentDefinition>): ComponentImportInfo[] => {
-  const imports: ComponentImportInfo[] = [];
-
-  const visit = (node: ts.Node) => {
-    if (ts.isImportDeclaration(node) && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
-      const moduleSpecifier = node.moduleSpecifier;
-      if (!ts.isStringLiteral(moduleSpecifier)) return;
-
-      const importPath = moduleSpecifier.text;
-      const componentNames = new Set<string>();
-      const allNamedImports: string[] = [];
-
-      for (const element of node.importClause.namedBindings.elements) {
-        const importedName = element.name.text;
-        const fullImportText = element.getText(sourceFile);
-        allNamedImports.push(fullImportText);
-
-        if (knownComponents.has(importedName)) {
-          componentNames.add(importedName);
-        }
-      }
-
-      if (componentNames.size > 0) {
-        const specifierText = moduleSpecifier.getFullText(sourceFile);
-        const quoteChar = specifierText.includes("'") ? "'" : '"';
-
-        imports.push({
-          importPath,
-          componentNames,
-          allNamedImports,
-          importStart: node.getStart(sourceFile),
-          importEnd: node.getEnd(),
-          quoteChar,
-        });
-      }
-    }
-
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sourceFile);
-  return imports;
-};
-
-const transformComponentImportsToSideEffects = (source: string, sourceFile: ts.SourceFile, componentImports: ComponentImportInfo[], ctfedComponents: Set<string>): string => {
-  const sortedImports = [...componentImports].sort((a, b) => b.importStart - a.importStart);
-
-  let modifiedSource = source;
-
-  for (const importInfo of sortedImports) {
-    const ctfedInThisImport = new Set([...importInfo.componentNames].filter((name) => ctfedComponents.has(name)));
-
-    if (ctfedInThisImport.size === 0) continue;
-
-    const { importPath, quoteChar, allNamedImports } = importInfo;
-
-    const remainingImports = allNamedImports.filter((imp) => {
-      const asIndex = imp.indexOf(' as ');
-      const name = asIndex >= 0 ? imp.substring(0, asIndex).trim() : imp.trim();
-      return !ctfedInThisImport.has(name);
-    });
-
-    let newImport = '';
-
-    newImport = `import ${quoteChar}${importPath}${quoteChar};`;
-
-    if (remainingImports.length > 0) {
-      newImport += `\nimport { ${remainingImports.join(', ')} } from ${quoteChar}${importPath}${quoteChar};`;
-    }
-
-    modifiedSource = modifiedSource.substring(0, importInfo.importStart) + newImport + modifiedSource.substring(importInfo.importEnd);
-  }
-
-  return modifiedSource;
-};
 
 const createCTFEContext = (classProperties: Map<string, any>) => {
   const sandbox: Record<string, any> = {
@@ -128,7 +46,42 @@ const createCTFEContext = (classProperties: Map<string, any>) => {
   return vm.createContext(sandbox);
 };
 
-const evaluateExpressionCTFE = (node: ts.Node, sourceFile: ts.SourceFile, classProperties: Map<string, any>): any => {
+/**
+ * Remove `this.` property accesses from an expression string using AST-aware rewriting.
+ * Only replaces `this.` in actual property accesses, not inside string literals.
+ */
+const stripThisAccessAST = (code: string): string => {
+  try {
+    const tempSource = ts.createSourceFile('__ctfe_temp.ts', code, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS);
+    const edits: { start: number; end: number }[] = [];
+
+    const visit = (node: ts.Node): void => {
+      if (ts.isPropertyAccessExpression(node) && node.expression.kind === ts.SyntaxKind.ThisKeyword) {
+        edits.push({
+          start: node.expression.getStart(tempSource),
+          end: node.expression.getEnd() + 1,
+        });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(tempSource);
+
+    let result = code;
+    for (let i = edits.length - 1; i >= 0; i--) {
+      const edit = edits[i]!;
+      result = result.substring(0, edit.start) + result.substring(edit.end);
+    }
+    return result;
+  } catch {
+    return code;
+  }
+};
+
+const evaluateExpressionCTFE = (
+  node: ts.Node,
+  sourceFile: ts.SourceFile,
+  classProperties: Map<string, any>,
+): EvalResult => {
   if (ts.isStringLiteral(node)) return node.text;
   if (ts.isNumericLiteral(node)) return Number(node.text);
   if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -141,7 +94,7 @@ const evaluateExpressionCTFE = (node: ts.Node, sourceFile: ts.SourceFile, classP
     if (classProperties.has(propName)) {
       return classProperties.get(propName);
     }
-    return undefined;
+    return EVAL_FAILED;
   }
 
   if (ts.isObjectLiteralExpression(node)) {
@@ -159,8 +112,8 @@ const evaluateExpressionCTFE = (node: ts.Node, sourceFile: ts.SourceFile, classP
           continue;
         }
         const value = evaluateExpressionCTFE(prop.initializer, sourceFile, classProperties);
-        if (value === undefined && prop.initializer.kind !== ts.SyntaxKind.UndefinedKeyword) {
-          return undefined;
+        if (value === EVAL_FAILED) {
+          return EVAL_FAILED;
         }
         obj[key] = value;
       } else if (ts.isShorthandPropertyAssignment(prop)) {
@@ -168,7 +121,7 @@ const evaluateExpressionCTFE = (node: ts.Node, sourceFile: ts.SourceFile, classP
         if (classProperties.has(key)) {
           obj[key] = classProperties.get(key);
         } else {
-          return undefined;
+          return EVAL_FAILED;
         }
       }
     }
@@ -179,11 +132,11 @@ const evaluateExpressionCTFE = (node: ts.Node, sourceFile: ts.SourceFile, classP
     const arr = [];
     for (const el of node.elements) {
       if (ts.isSpreadElement(el)) {
-        return undefined;
+        return EVAL_FAILED;
       }
       const value = evaluateExpressionCTFE(el, sourceFile, classProperties);
-      if (value === undefined && el.kind !== ts.SyntaxKind.UndefinedKeyword) {
-        return undefined;
+      if (value === EVAL_FAILED) {
+        return EVAL_FAILED;
       }
       arr.push(value);
     }
@@ -193,18 +146,21 @@ const evaluateExpressionCTFE = (node: ts.Node, sourceFile: ts.SourceFile, classP
   try {
     const context = createCTFEContext(classProperties);
     let code = node.getText(sourceFile);
-    code = code.replace(/this\./g, '');
+    code = stripThisAccessAST(code);
 
     const result = vm.runInContext(`(${code})`, context, {
-      timeout: 1000,
+      timeout: 50,
     });
     return result;
   } catch {
-    return undefined;
+    return EVAL_FAILED;
   }
 };
 
-const extractClassPropertiesCTFE = (classNode: ts.ClassExpression | ts.ClassDeclaration, sourceFile: ts.SourceFile): Map<string, any> => {
+const extractClassPropertiesCTFE = (
+  classNode: ts.ClassExpression | ts.ClassDeclaration,
+  sourceFile: ts.SourceFile,
+): Map<string, any> => {
   const resolvedProperties = new Map<string, any>();
   const unresolvedProperties = new Map<string, ts.Expression>();
 
@@ -229,7 +185,7 @@ const extractClassPropertiesCTFE = (classNode: ts.ClassExpression | ts.ClassDecl
 
     for (const [propName, initializer] of unresolvedProperties) {
       const value = evaluateExpressionCTFE(initializer, sourceFile, resolvedProperties);
-      if (value !== undefined) {
+      if (value !== EVAL_FAILED) {
         resolvedProperties.set(propName, value);
         unresolvedProperties.delete(propName);
         resolved = true;
@@ -240,22 +196,36 @@ const extractClassPropertiesCTFE = (classNode: ts.ClassExpression | ts.ClassDecl
   return resolvedProperties;
 };
 
+/** Child component mount point data, passed from CTFE to the binding compiler. */
+export interface ChildMountInfo {
+  /** Component class name, e.g. "MyElementComponent" */
+  componentName: string;
+  /** Kebab-case selector, e.g. "my-element-component" */
+  selector: string;
+  /** Raw source text of the props argument, e.g. "{ color: myColor }" */
+  propsExpression: string;
+  /** Pre-allocated anchor ID from the CTFE counter: "b0", "b1", … */
+  anchorId: string;
+  /** Byte offset of the ${Component(…)} interpolation in the template string */
+  templatePosition: number;
+}
+
+interface CTFECallInfo {
+  componentName: string;
+  propsExpression: string;
+  evaluatedProps?: Record<string, any> | undefined;
+  startIndex: number;
+  endIndex: number;
+  /** Byte offset inside the template literal text */
+  templatePosition: number;
+}
+
 const findComponentCallsCTFE = (
   source: string,
   sourceFile: ts.SourceFile,
   knownComponents: Map<string, ComponentDefinition>,
-): Array<{
-  componentName: string;
-  props: Record<string, any>;
-  startIndex: number;
-  endIndex: number;
-}> => {
-  const calls: Array<{
-    componentName: string;
-    props: Record<string, any>;
-    startIndex: number;
-    endIndex: number;
-  }> = [];
+): CTFECallInfo[] => {
+  const calls: CTFECallInfo[] = [];
 
   const visit = (node: ts.Node) => {
     if (ts.isTaggedTemplateExpression(node)) {
@@ -264,7 +234,9 @@ const findComponentCallsCTFE = (
         const template = node.template;
 
         const enclosingClass = findEnclosingClass(node);
-        const classProperties = enclosingClass ? extractClassPropertiesCTFE(enclosingClass, sourceFile) : new Map<string, any>();
+        const classProperties = enclosingClass
+          ? extractClassPropertiesCTFE(enclosingClass, sourceFile)
+          : new Map<string, any>();
 
         if (ts.isTemplateExpression(template)) {
           template.templateSpans.forEach((span) => {
@@ -274,35 +246,46 @@ const findComponentCallsCTFE = (
               const componentName = expr.expression.text;
               const componentDef = knownComponents.get(componentName);
 
-              if (componentDef && expr.arguments.length > 0) {
-                const propsArg = expr.arguments[0];
-                if (!propsArg) return;
+              if (componentDef) {
+                // Capture the raw props expression text (even for dynamic/signal props)
+                let propsExpression = '{}';
+                if (expr.arguments.length > 0 && expr.arguments[0]) {
+                  propsExpression = expr.arguments[0].getText(sourceFile);
+                }
 
-                const props = evaluateExpressionCTFE(propsArg, sourceFile, classProperties);
-
-                if (props !== undefined && typeof props === 'object' && props !== null) {
-                  const exprStart = expr.getStart(sourceFile);
-                  const exprEnd = expr.getEnd();
-
-                  let searchStart = exprStart - 1;
-                  while (searchStart >= 0 && source.substring(searchStart, searchStart + 2) !== '${') {
-                    searchStart--;
+                // Try to evaluate props statically (for optimisation hints)
+                let evaluatedProps: Record<string, any> | undefined;
+                if (expr.arguments.length > 0 && expr.arguments[0]) {
+                  const props = evaluateExpressionCTFE(expr.arguments[0]!, sourceFile, classProperties);
+                  if (props !== EVAL_FAILED && typeof props === 'object' && props !== null) {
+                    evaluatedProps = props as Record<string, any>;
                   }
+                }
 
-                  let searchEnd = exprEnd;
-                  while (searchEnd < source.length && source[searchEnd] !== '}') {
-                    searchEnd++;
-                  }
-                  searchEnd++;
+                // Compute ${…} range in source file
+                const spanIndex = template.templateSpans.indexOf(span);
+                let dollarBraceStart: number;
+                if (spanIndex === 0) {
+                  dollarBraceStart = template.head.getEnd() - 2;
+                } else {
+                  const prevSpan = template.templateSpans[spanIndex - 1]!;
+                  dollarBraceStart = prevSpan.literal.getEnd() - 2;
+                }
+                const closingBrace = span.literal.getStart(sourceFile) + 1;
 
-                  if (searchStart >= 0 && searchEnd <= source.length) {
-                    calls.push({
-                      componentName,
-                      props,
-                      startIndex: searchStart,
-                      endIndex: searchEnd,
-                    });
-                  }
+                // Compute the position inside the template literal text.
+                // This is the offset from the template head start to the ${…} start.
+                const templatePosition = dollarBraceStart - template.head.getStart();
+
+                if (dollarBraceStart >= 0 && closingBrace <= source.length) {
+                  calls.push({
+                    componentName,
+                    propsExpression,
+                    evaluatedProps,
+                    startIndex: dollarBraceStart,
+                    endIndex: closingBrace,
+                    templatePosition,
+                  });
                 }
               }
             }
@@ -318,33 +301,24 @@ const findComponentCallsCTFE = (
   return calls;
 };
 
-export const ComponentPrecompilerPlugin: Plugin = {
+export const ComponentPrecompilerPlugin = (ctx?: BuildContext): Plugin => ({
   name: NAME,
   setup(build) {
     const componentDefinitions = new Map<string, ComponentDefinition>();
 
-    const generateHTML = generateComponentHTML;
-
     build.onStart(async () => {
       componentDefinitions.clear();
-      sourceCache.clear();
 
-      const workspaceRoot = process.cwd();
-      const searchDirs = [path.join(workspaceRoot, 'libs', 'components'), path.join(workspaceRoot, 'apps')];
-
-      const tsFilter = (name: string) => name.endsWith('.ts') && !name.endsWith('.d.ts');
-
-      for (const dir of searchDirs) {
-        const files = await collectFilesRecursively(dir, tsFilter);
-
-        for (const filePath of files) {
-          const cached = await sourceCache.get(filePath);
-          if (cached) {
-            const definitions = extractComponentDefinitions(cached.sourceFile, filePath);
-            for (const def of definitions) {
-              componentDefinitions.set(def.name, def);
-            }
-          }
+      if (ctx) {
+        // Use shared context from BuildContext
+        for (const [name, def] of ctx.componentsByName) {
+          componentDefinitions.set(name, def);
+        }
+      } else {
+        // Fallback: reuse createBuildContext to avoid duplicating the scan logic
+        const fallbackCtx = await createBuildContext();
+        for (const [name, def] of fallbackCtx.componentsByName) {
+          componentDefinitions.set(name, def);
         }
       }
 
@@ -352,6 +326,142 @@ export const ComponentPrecompilerPlugin: Plugin = {
         logger.info(NAME, `Found ${componentDefinitions.size} component(s) for CTFE`);
       }
     });
+
+    // ── Mount-call optimiser (Mode A → mountComponent) ────────────────
+    // Rewrites `import { mount } from 'thane'` + `mount({ component: X, target?: T, props?: P })`
+    // into `import { mountComponent } from 'thane'` + `mountComponent(X, T, P)` when there is no
+    // `router` key, so the generic mount() wrapper, _routerMount hook, and __setRouterMount
+    // are all tree-shaken away for non-router apps.
+    const rewriteMountToMountComponent = (source: string): string | null => {
+      const sf = ts.createSourceFile('__mount.ts', source, ts.ScriptTarget.Latest, true);
+
+      // 1. Find the `mount(...)` call expression
+      let mountCall: ts.CallExpression | null = null;
+      const findMount = (node: ts.Node): void => {
+        if (mountCall) return;
+        if (
+          ts.isCallExpression(node) &&
+          ts.isIdentifier(node.expression) &&
+          node.expression.text === 'mount' &&
+          node.arguments.length >= 1
+        ) {
+          const arg = node.arguments[0];
+          if (arg && ts.isObjectLiteralExpression(arg)) {
+            // Ensure it has 'component' and does NOT have 'router'
+            let hasComponent = false;
+            let hasRouter = false;
+            for (const prop of arg.properties) {
+              if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+                if (prop.name.text === 'component') hasComponent = true;
+                if (prop.name.text === 'router') hasRouter = true;
+              }
+            }
+            if (hasComponent && !hasRouter) {
+              mountCall = node;
+            }
+          }
+        }
+        ts.forEachChild(node, findMount);
+      };
+      findMount(sf);
+
+      if (!mountCall) return null;
+      const mc = mountCall as ts.CallExpression;
+
+      // 2. Extract component, target, and props values from the object literal
+      const objArg = mc.arguments[0] as ts.ObjectLiteralExpression;
+      let componentText: string | null = null;
+      let targetText: string | null = null;
+      let propsText: string | null = null;
+
+      for (const prop of objArg.properties) {
+        if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+          const valueText = prop.initializer.getText(sf);
+          if (prop.name.text === 'component') componentText = valueText;
+          else if (prop.name.text === 'target') targetText = valueText;
+          else if (prop.name.text === 'props') propsText = valueText;
+        }
+      }
+
+      if (!componentText) return null;
+
+      // 3. Build the mountComponent(...) call arguments
+      const args: string[] = [componentText];
+      if (targetText || propsText) {
+        args.push(targetText ?? 'document.body');
+      }
+      if (propsText) {
+        args.push(propsText);
+      }
+
+      // 4. Replace the mount call text
+      const callStart = mc.getStart(sf);
+      const callEnd = mc.getEnd();
+      let result = source.substring(0, callStart) + `mountComponent(${args.join(', ')})` + source.substring(callEnd);
+
+      // 5. Fix the import: replace `mount` with `mountComponent` in the thane import
+      result = result.replace(/import\s*\{([^}]*)\}\s*from\s*['"]thane['"]/, (_match, specifiers: string) => {
+        const specs = specifiers
+          .split(',')
+          .map((s: string) => s.trim())
+          .filter(Boolean);
+        const updated = specs.map((s: string) => (s === 'mount' ? 'mountComponent' : s));
+        return `import { ${updated.join(', ')} } from 'thane'`;
+      });
+
+      return result;
+    };
+
+    /**
+     * Strip tagged template tags (css`...` → `...`, html`...` → `...`) using AST
+     * to avoid false positives from regex matching inside string literals.
+     */
+    const stripTemplateTags = (code: string): string => {
+      const sf = ts.createSourceFile('__strip.ts', code, ts.ScriptTarget.Latest, true);
+      // Collect positions to strip in reverse order (end → start)
+      const edits: { start: number; end: number }[] = [];
+      const walk = (node: ts.Node) => {
+        if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag)) {
+          const tagName = node.tag.text;
+          if (tagName === 'css' || tagName === 'html') {
+            // Remove the tag identifier — keep only the template literal
+            edits.push({ start: node.tag.getStart(sf), end: node.template.getStart(sf) });
+          }
+        }
+        ts.forEachChild(node, walk);
+      };
+      walk(sf);
+      // Apply in reverse to preserve positions
+      let result = code;
+      for (let i = edits.length - 1; i >= 0; i--) {
+        const edit = edits[i]!;
+        result = result.substring(0, edit.start) + result.substring(edit.end);
+      }
+      return result;
+    };
+
+    /**
+     * Apply reactive binding transformation, strip template tags, and produce loader result.
+     * When childMounts are present, passes them to the binding compiler so it can
+     * emit mount calls in __b and start its idCounter at the correct offset.
+     */
+    const buildTransformedResult = (
+      source: string,
+      modifiedSource: string,
+      filePath: string,
+      childMounts?: ChildMountInfo[],
+      childMountCount?: number,
+    ): { contents: string; loader: 'ts' } => {
+      let result = modifiedSource;
+      if (extendsComponentQuick(source)) {
+        const transformed = transformDefineComponentSource(result, filePath, childMounts, childMountCount);
+        if (transformed) {
+          result = transformed;
+        }
+      }
+      result = stripTemplateTags(result);
+      return createLoaderResult(result);
+    };
 
     build.onLoad({ filter: /\.ts$/ }, async (args) => {
       try {
@@ -361,10 +471,24 @@ export const ComponentPrecompilerPlugin: Plugin = {
 
         const source = await fs.promises.readFile(args.path, 'utf8');
 
+        // ── Mount-call optimiser ──
+        // For Mode A (component-only), rewrite mount({component: X}) → mountComponent(X)
+        // so the generic mount() wrapper + router hook are tree-shaken away entirely.
+        if (source.includes('mount(') && !source.includes('router') && !source.includes(FN.HTML + '`')) {
+          const rewritten = rewriteMountToMountComponent(source);
+          if (rewritten) {
+            logger.info(NAME, `Optimised mount() → mountComponent() in ${args.path}`);
+            return createLoaderResult(rewritten);
+          }
+          return undefined;
+        }
+
         if (!source.includes(FN.HTML + '`')) {
           return undefined;
         }
 
+        // ── CTFE: inline component calls if definitions are available ──
+        let modifiedSource = source;
         let hasComponentCalls = false;
         for (const [componentName] of componentDefinitions) {
           if (source.includes(componentName + '(')) {
@@ -373,77 +497,60 @@ export const ComponentPrecompilerPlugin: Plugin = {
           }
         }
 
-        if (!hasComponentCalls) {
-          let modifiedSource = source;
-          
-          if (extendsComponentQuick(source)) {
-            const transformed = transformComponentSource(modifiedSource, args.path);
-            if (transformed) {
-              modifiedSource = transformed;
+        // Child mount data to pass to the binding compiler
+        let childMounts: ChildMountInfo[] | undefined;
+        let childMountCount: number | undefined;
+
+        if (hasComponentCalls) {
+          const sourceFile = sourceCache.parse(args.path, source);
+          const componentCalls = findComponentCallsCTFE(source, sourceFile, componentDefinitions);
+
+          if (componentCalls.length > 0) {
+            // CTFE counter — allocates b0, b1, … for child component anchors.
+            // The binding compiler starts its idCounter at this offset.
+            let childIdCounter = 0;
+            const mounts: ChildMountInfo[] = [];
+
+            const sortedCalls = [...componentCalls].sort((a, b) => b.startIndex - a.startIndex);
+
+            for (const call of sortedCalls) {
+              const componentDef = componentDefinitions.get(call.componentName);
+              if (componentDef) {
+                const anchorId = `b${childIdCounter++}`;
+                const compiledHTML = generateComponentHTML({
+                  selector: componentDef.selector,
+                  props: {},
+                  anchorId,
+                });
+
+                modifiedSource =
+                  modifiedSource.substring(0, call.startIndex) + compiledHTML + modifiedSource.substring(call.endIndex);
+
+                mounts.push({
+                  componentName: call.componentName,
+                  selector: componentDef.selector,
+                  propsExpression: call.propsExpression,
+                  anchorId,
+                  templatePosition: call.templatePosition,
+                });
+              }
             }
-          }
-          
-          modifiedSource = modifiedSource.replace(/css`/g, '`');
-          modifiedSource = modifiedSource.replace(/html`/g, '`');
-          return createLoaderResult(modifiedSource);
-        }
 
-        const sourceFile = sourceCache.parse(args.path, source);
-        const componentCalls = findComponentCallsCTFE(source, sourceFile, componentDefinitions);
-
-        if (componentCalls.length === 0) {
-          let modifiedSource = source;
-          
-          if (extendsComponentQuick(source)) {
-            const transformed = transformComponentSource(modifiedSource, args.path);
-            if (transformed) {
-              modifiedSource = transformed;
-            }
-          }
-          
-          modifiedSource = modifiedSource.replace(/css`/g, '`');
-          modifiedSource = modifiedSource.replace(/html`/g, '`');
-          return createLoaderResult(modifiedSource);
-        }
-
-        const ctfedComponents = new Set<string>();
-
-        let modifiedSource = source;
-        const sortedCalls = [...componentCalls].sort((a, b) => b.startIndex - a.startIndex);
-
-        for (const call of sortedCalls) {
-          const componentDef = componentDefinitions.get(call.componentName);
-          if (componentDef) {
-            const compiledHTML = generateHTML({
-              selector: componentDef.selector,
-              props: call.props,
-            });
-
-            modifiedSource = modifiedSource.substring(0, call.startIndex) + compiledHTML + modifiedSource.substring(call.endIndex);
-            ctfedComponents.add(call.componentName);
+            childMounts = mounts;
+            childMountCount = childIdCounter;
           }
         }
 
-        const componentImports = findComponentImports(sourceFile, componentDefinitions);
-        if (componentImports.length > 0) {
-          modifiedSource = transformComponentImportsToSideEffects(modifiedSource, sourceFile, componentImports, ctfedComponents);
-        }
-
-        if (extendsComponentQuick(source)) {
-          const transformed = transformComponentSource(modifiedSource, args.path);
-          if (transformed) {
-            modifiedSource = transformed;
-          }
-        }
-
-        modifiedSource = modifiedSource.replace(/css`/g, '`');
-        modifiedSource = modifiedSource.replace(/html`/g, '`');
-
-        return createLoaderResult(modifiedSource);
+        return buildTransformedResult(source, modifiedSource, args.path, childMounts, childMountCount);
       } catch (error) {
-        logger.error(NAME, `Error processing ${args.path}`, error);
+        const diagnostic = createError(
+          `Error processing ${args.path}: ${error instanceof Error ? error.message : error}`,
+          { file: args.path, line: 0, column: 0 },
+          ErrorCode.PLUGIN_ERROR,
+        );
+        logger.diagnostic(diagnostic);
         return undefined;
       }
     });
   },
-};
+});
