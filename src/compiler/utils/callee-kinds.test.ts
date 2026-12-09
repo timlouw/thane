@@ -1,0 +1,235 @@
+/**
+ * What a called name is by its type (callee-kinds.ts), asked of the program the build's type check makes: a
+ * signal, a read-only signal and a plain function, each local and imported, under another name, and inside a
+ * template value the check rewrites; and the answers that stay 'unknown'.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { PluginBuild } from 'esbuild';
+import ts from 'typescript';
+import { TSCTypeCheckerPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
+import type { LintRuleDefinition } from '../plugins/thane-linter/rules/types.js';
+import { createTempProject, removeTempProject, type TempProject } from '../testing/build-project.js';
+import { UNTYPED, createTypeSource, type CalleeKind, type CalleeKinds } from './callee-kinds.js';
+
+const TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    target: 'ESNext',
+    module: 'ESNext',
+    moduleResolution: 'Bundler',
+    lib: ['ESNext', 'DOM'],
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+  },
+  include: ['./src/**/*.ts', './.thane/types/**/*.d.ts'],
+});
+
+const STORE = `import { signal, computed, type ReadonlySignal, type Signal } from 'thane';
+
+export const price = signal(10);
+export const doubled = computed(() => price() * 2);
+export const label: ReadonlySignal<string> = computed(() => 'x');
+export const format = (amount: number): string => '$' + amount;
+export function plain(): number {
+  return 1;
+}
+export const maybe: Signal<number> | undefined = price;
+export const either: Signal<number> | (() => number) = price;
+export const cart = { total: computed(() => price()), count: signal(0), clear: (): void => {} };
+export { price as cost };
+`;
+
+const MAIN = `import { defineComponent, html, signal, computed, type Signal } from 'thane';
+import { price, doubled, label, format, plain, maybe, either, cart, cost } from './store.js';
+import * as store from './store.js';
+
+declare const untyped: any;
+const lookalike = Object.assign(() => 1, { subscribe: (callback: (value: number) => void) => () => callback(1) });
+
+export const App = defineComponent<{ title?: Signal<string> }>(({ props }) => {
+  const count = signal(0);
+  const total = computed(() => count() + price());
+  const helper = () => count() * 2;
+  const alias = price;
+  const size = 3;
+  return {
+    template: html\`
+      <p title=\${format(price())} @click=\${() => (count(count() + 1), cart.clear())}>
+        \${count()} \${doubled()} \${label()} \${total()} \${helper()} \${plain()} \${untyped()} \${alias()}
+        \${cost()} \${store.price()} \${cart.total()} \${cart.count()} \${maybe?.()}
+        \${either()} \${props.title?.()} \${lookalike()} \${size}
+      </p>
+    \`,
+  };
+});
+`;
+
+/**
+ * The plugin's callbacks, as esbuild would call them: `start` runs the check and returns what it prints, `end`
+ * is the end of that build
+ */
+const typeCheck = (
+  projectRoot: string,
+  types: ReturnType<typeof createTypeSource>,
+): { start: () => Promise<string[]>; end: () => void } => {
+  let onStart: (() => unknown) | undefined;
+  let onEnd: (() => unknown) | undefined;
+  TSCTypeCheckerPlugin({ strict: false, projectRoot, types }).setup({
+    onStart: (cb: () => unknown) => (onStart = cb),
+    onEnd: (cb: () => unknown) => (onEnd = cb),
+  } as unknown as PluginBuild);
+  const start = async (): Promise<string[]> => {
+    const printed: string[] = [];
+    const saved = { log: console.log, warn: console.warn, error: console.error };
+    console.log = console.warn = console.error = (...args: unknown[]) => void printed.push(args.join(' '));
+    try {
+      await onStart?.();
+    } finally {
+      Object.assign(console, saved);
+    }
+    return printed;
+  };
+  return { start, end: () => void onEnd?.() };
+};
+
+let project: TempProject;
+const types = createTypeSource();
+let check: () => Promise<string[]>;
+let endBuild: () => void;
+let mainPath = '';
+
+/** The kind of `text`, where it stands after `before` in the file as it is on disk */
+const kind = (file: string, before: string, text: string, from: CalleeKinds = types): CalleeKind => {
+  const path = join(project.srcDir, file);
+  const source = readFileSync(path, 'utf8');
+  const at = source.indexOf(before + text);
+  if (at === -1) throw new Error(`${before}${text} is not in ${file}`);
+  const start = at + before.length;
+  return from.kindAt(path, start, start + text.length);
+};
+
+beforeAll(async () => {
+  project = await createTempProject(MAIN, { 'tsconfig.json': TSCONFIG, 'src/store.ts': STORE });
+  mainPath = project.entryPath;
+  ({ start: check, end: endBuild } = typeCheck(project.root, types));
+  // The fixture has no type error: only the line that says the check runs
+  expect(await check()).toHaveLength(1);
+}, 60000);
+
+afterAll(async () => {
+  await removeTempProject(project);
+});
+
+describe('what a called name is, by its type', () => {
+  test('a signal: local, imported, under another name, a member', () => {
+    expect(kind('main.ts', '${', 'count')).toBe('signal');
+    expect(kind('main.ts', 'format(', 'price')).toBe('signal');
+    expect(kind('main.ts', '${', 'alias')).toBe('signal');
+    expect(kind('main.ts', '${', 'cost')).toBe('signal');
+    expect(kind('main.ts', '${', 'store.price')).toBe('signal');
+    expect(kind('main.ts', '${', 'cart.count')).toBe('signal');
+    expect(kind('store.ts', 'computed(() => ', 'price')).toBe('signal');
+  });
+
+  test('a read-only signal: a computed, local and imported, one declared ReadonlySignal, a member', () => {
+    expect(kind('main.ts', '${', 'total')).toBe('readonly-signal');
+    expect(kind('main.ts', '${', 'doubled')).toBe('readonly-signal');
+    expect(kind('main.ts', '${', 'label')).toBe('readonly-signal');
+    expect(kind('main.ts', '${', 'cart.total')).toBe('readonly-signal');
+  });
+
+  test('a plain function: local, imported, a member, and one that only looks like a signal', () => {
+    expect(kind('main.ts', '${', 'helper')).toBe('function');
+    expect(kind('main.ts', 'title=${', 'format')).toBe('function');
+    expect(kind('main.ts', '${', 'plain')).toBe('function');
+    expect(kind('main.ts', '1), ', 'cart.clear')).toBe('function');
+    // Its subscribe is not the one thane declares
+    expect(kind('main.ts', '${', 'lookalike')).toBe('function');
+  });
+
+  test('a value that may be missing is what it is when it is there', () => {
+    expect(kind('main.ts', '${', 'maybe')).toBe('signal');
+    expect(kind('main.ts', '${', 'props.title')).toBe('signal');
+  });
+
+  test('inside a handler, which the check rewrites, a position is the same code', () => {
+    expect(kind('main.ts', '@click=${() => (', 'count')).toBe('signal');
+    expect(kind('main.ts', '@click=${() => (count(', 'count')).toBe('signal');
+  });
+
+  test("unknown: an untyped name, a value that is not called, two kinds in one type, a span that is no expression's", () => {
+    expect(kind('main.ts', '${', 'untyped')).toBe('unknown');
+    expect(kind('main.ts', '${', 'size')).toBe('unknown');
+    expect(kind('main.ts', '${', 'either')).toBe('unknown');
+    expect(kind('main.ts', '${', 'coun')).toBe('unknown');
+  });
+
+  test('unknown: a file the program does not have, and no program at all', () => {
+    expect(types.kindAt(join(project.srcDir, 'absent.ts'), 0, 5)).toBe('unknown');
+    expect(kind('main.ts', '${', 'count', UNTYPED)).toBe('unknown');
+    expect(kind('main.ts', '${', 'count', createTypeSource())).toBe('unknown');
+  });
+});
+
+describe('the program the answers come from', () => {
+  test('is the one of the last check: a source that changed is classified as it is now', async () => {
+    expect(kind('main.ts', '${', 'helper')).toBe('function');
+    writeFileSync(
+      mainPath,
+      MAIN.replace('const helper = () => count() * 2;', 'const helper = computed(() => count() * 2);'),
+    );
+    await check();
+    expect(kind('main.ts', '${', 'helper')).toBe('readonly-signal');
+    expect(kind('main.ts', '${', 'count')).toBe('signal');
+    writeFileSync(mainPath, MAIN);
+    await check();
+    expect(kind('main.ts', '${', 'helper')).toBe('function');
+  }, 60000);
+
+  test('is gone when a check makes none: a project whose tsconfig.json is removed answers unknown', async () => {
+    const bare = await createTempProject(MAIN, { 'src/store.ts': STORE });
+    try {
+      const own = createTypeSource();
+      own.use({ program: ts.createProgram({ rootNames: [], options: {} }), toChecked: (_file, position) => position });
+      await typeCheck(bare.root, own).start();
+      expect(own.kindAt(bare.entryPath, MAIN.indexOf('${count()}') + 2, MAIN.indexOf('${count()}') + 7)).toBe(
+        'unknown',
+      );
+    } finally {
+      await removeTempProject(bare);
+    }
+  }, 60000);
+
+  test('is gone when the build ends, and the next build has its own', async () => {
+    expect(kind('main.ts', '${', 'count')).toBe('signal');
+    endBuild();
+    expect(kind('main.ts', '${', 'count')).toBe('unknown');
+    await check();
+    expect(kind('main.ts', '${', 'count')).toBe('signal');
+  }, 60000);
+});
+
+describe('the linter gives each rule the kinds', () => {
+  test('a rule reads the kind of a name in the file it checks', async () => {
+    const seen: CalleeKind[] = [];
+    const rule: LintRuleDefinition = {
+      meta: { code: 'THANE499', name: 'probe', severity: 'warning', description: 'records what it is given' },
+      check: (sourceFile, filePath, kinds) => {
+        for (const name of ['count', 'doubled', 'helper']) {
+          const start = sourceFile.text.indexOf('${' + name) + 2;
+          seen.push(kinds?.kindAt(filePath, start, start + name.length) ?? 'unknown');
+        }
+        return [];
+      },
+    };
+    let onLoad: ((args: { path: string }) => Promise<unknown>) | undefined;
+    ThaneLinterPlugin({ extraRules: [rule], types }).setup({
+      onLoad: (_options: unknown, callback: (args: { path: string }) => Promise<unknown>) => (onLoad = callback),
+    } as unknown as PluginBuild);
+    await onLoad?.({ path: mainPath });
+    expect(seen).toEqual(['signal', 'readonly-signal', 'function']);
+  });
+});

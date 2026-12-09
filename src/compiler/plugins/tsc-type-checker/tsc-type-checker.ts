@@ -5,6 +5,7 @@ import { syncProjectTypes } from '../router-typegen/router-typegen.js';
 import { collectFilesRecursively, logger, PLUGIN_NAME, sourceCache } from '../../utils/index.js';
 import { ErrorCode, createDiagnostic, displayPath, snippet } from '../../errors.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
+import type { TypeSource } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
 
@@ -23,8 +24,11 @@ export async function runProjectTypeCheck(options?: {
   await checkProject(options?.strict ?? true, projectRoot);
 }
 
-/** The type check itself, once the generated types are in place. */
-async function checkProject(strict: boolean, projectRoot: string): Promise<void> {
+/**
+ * The type check itself, once the generated types are in place. Its program is given to `types`, which answers
+ * the build's other plugins from it (utils/callee-kinds.ts).
+ */
+async function checkProject(strict: boolean, projectRoot: string, types?: TypeSource): Promise<void> {
   const configPath = path.join(projectRoot, 'tsconfig.json');
   if (!ts.sys.fileExists(configPath)) {
     if (strict) {
@@ -70,11 +74,13 @@ async function checkProject(strict: boolean, projectRoot: string): Promise<void>
     host,
     rootNames: templateTypesRoots,
     mapDiagnostic,
+    toChecked,
     ownFile,
   } = templateTypedHost(options, generatedTypesRoot);
   const rootNames = Array.from(new Set([...parsedConfig.fileNames, ...generatedTypeFiles, ...templateTypesRoots]));
 
   const program = ts.createProgram({ rootNames, options, host });
+  types?.use({ program, toChecked });
   // The declaration of the template types is the check's own: in a project where `thane` does not resolve, its
   // `Fragment` is `any`, and nothing there is the project's to fix
   const diagnostics = ts
@@ -158,8 +164,9 @@ const keptParse = (fileName: string, key: string, version: string, parse: () => 
 
 /**
  * A compiler host that serves each project source with its template values typed (template-types.ts), the
- * declaration of their types as one more root file (`ownFile`), and the way to map a diagnostic in a rewritten
- * source back to the source as written. A program without the DOM library has no event types, so nothing is
+ * declaration of their types as one more root file (`ownFile`), the way to map a diagnostic in a rewritten
+ * source back to the source as written, and the way from a position in a source as written to the text that
+ * was checked (`toChecked`). A program without the DOM library has no event types, so nothing is
  * rewritten. A project source as written is the build's parse when the options agree (sourceCache), so the
  * build does not parse it again; every other parse is kept for the next check (`kept`).
  */
@@ -170,6 +177,7 @@ const templateTypedHost = (
   host: ts.CompilerHost;
   rootNames: string[];
   mapDiagnostic: (d: ts.Diagnostic) => ts.Diagnostic;
+  toChecked: (fileName: string, position: number) => number;
   ownFile?: string;
 } => {
   const host = ts.createCompilerHost(options);
@@ -202,7 +210,7 @@ const templateTypedHost = (
       getSourceFile.call(host, fileName, request, onError, shouldCreateNewSourceFile),
     );
   };
-  if (!hasDom) return { host, rootNames: [], mapDiagnostic: (d) => d };
+  if (!hasDom) return { host, rootNames: [], mapDiagnostic: (d) => d, toChecked: (_fileName, position) => position };
 
   /** A diagnostic's file and span, moved from a rewritten source to the source as written. */
   const mapLocation = <
@@ -220,14 +228,23 @@ const templateTypedHost = (
       ? { ...mapped, relatedInformation: diagnostic.relatedInformation.map(mapLocation) }
       : mapped;
   };
-  return { host, rootNames: [declarationFile], mapDiagnostic, ownFile: declarationFile };
+  const toChecked = (fileName: string, position: number): number =>
+    rewritten.get(fileName)?.rewrite.toRewritten(position) ?? position;
+  return { host, rootNames: [declarationFile], mapDiagnostic, toChecked, ownFile: declarationFile };
 };
 
-export const TSCTypeCheckerPlugin = (options?: { strict?: boolean; projectRoot?: string | undefined }): Plugin => {
+export const TSCTypeCheckerPlugin = (options?: {
+  strict?: boolean;
+  projectRoot?: string | undefined;
+  /** Given the program of each check, for the build's other plugins to ask (utils/callee-kinds.ts) */
+  types?: TypeSource | undefined;
+}): Plugin => {
   const strict = options?.strict ?? true;
 
   /** Runs in onStart: esbuild waits for it, and never overlaps two builds of one context. */
   const runTypeCheck = async (): Promise<OnStartResult | undefined> => {
+    // A build that makes no program (a failed sync, no tsconfig.json) has no types to ask
+    options?.types?.use(null);
     const projectRoot = path.resolve(options?.projectRoot ?? process.cwd());
     // The build's only type sync, before the check reads its files. A sync that fails still fails
     // the build, reported under the sync's name as when it was a plugin of its own.
@@ -242,7 +259,7 @@ export const TSCTypeCheckerPlugin = (options?: { strict?: boolean; projectRoot?:
       logger.info(PLUGIN_NAME.TYPES_SYNC, `Generated hidden type file(s) for ${generatedCount} route table(s)`);
     }
     try {
-      await checkProject(strict, projectRoot);
+      await checkProject(strict, projectRoot, options?.types);
     } catch (error) {
       if (strict && error instanceof Error && error.message.includes('type check failed')) {
         throw error;
@@ -256,6 +273,8 @@ export const TSCTypeCheckerPlugin = (options?: { strict?: boolean; projectRoot?:
     name: NAME,
     setup(build) {
       build.onStart(() => runTypeCheck());
+      // Every file is loaded by now: `thane dev` holds no program, and no checker, from one build to the next
+      build.onEnd(() => options?.types?.use(null));
     },
   };
 };

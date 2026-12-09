@@ -1,0 +1,133 @@
+/**
+ * What a called name is, by its type: a signal, a read-only signal (a computed), or a plain function.
+ *
+ * The compiler tells them apart by syntax where it has nothing else. The type check has the real answer, and
+ * this is how the other plugins of a build ask for it. The check builds one program a build
+ * (tsc-type-checker.ts) and hands it over with `use()`, for as long as that build loads files; an answer reads
+ * that program's checker, which has checked every file by then, so nothing is checked a second time. The
+ * program checks sources whose template values are rewritten (template-types.ts): a position in a source as
+ * written is mapped to the checked text first.
+ *
+ * A kind is decided by where the type's members are declared, not by a name: a signal has the brand that the
+ * `Signal` type `thane` exports declares, and a read-only signal (a `ReadonlySignal`, or the
+ * `ReadonlySignal & { dispose }` that `computed()` returns) has that file's `subscribe` without the brand. So
+ * an import, a re-export under another name and an alias are what they refer to.
+ */
+import ts from 'typescript';
+
+/**
+ * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
+ * - `readonly-signal`: a `ReadonlySignal` (a computed), which is read
+ * - `function`: anything else that can be called
+ * - `unknown`: no program, a file or a span the program does not have, a value that cannot be called, `any`,
+ *   or a union of different kinds. A caller keeps what it decides from syntax.
+ */
+export type CalleeKind = 'signal' | 'readonly-signal' | 'function' | 'unknown';
+
+/** The kinds of what the files of one build call */
+export interface CalleeKinds {
+  /**
+   * The kind of the expression that spans `start` to `end` in the file as written: the callee of a call
+   * (`count` in `count()`, `cart.total` in `cart.total()`), or any other expression (`name` in
+   * `bind:value=${name}`).
+   */
+  kindAt(fileName: string, start: number, end: number): CalleeKind;
+}
+
+/** The program of a type check, and the way from a position in a source as written to the text it checked */
+export interface CheckedProgram {
+  program: ts.Program;
+  toChecked: (fileName: string, position: number) => number;
+}
+
+/** The kinds for one build, which the build's type check gives its program */
+export interface TypeSource extends CalleeKinds {
+  /**
+   * The program of the type check that has just run, or null when there is none. The check's plugin gives null
+   * as a build starts, so that a program of the sources as they were is never asked (a project without a
+   * tsconfig.json then has none), and as it ends, so that `thane dev` holds no program between two builds.
+   */
+  use(checked: CheckedProgram | null): void;
+}
+
+/** The kinds without a program: every answer is 'unknown' */
+export const UNTYPED: CalleeKinds = { kindAt: () => 'unknown' };
+
+const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
+
+/** The innermost node that spans exactly `start` to `end` */
+const nodeAt = (sourceFile: ts.SourceFile, start: number, end: number): ts.Node | undefined => {
+  let found: ts.Node | undefined;
+  const visit = (node: ts.Node): void => {
+    if (node.pos > start || node.end < end) return;
+    if (node.end === end && node.getStart(sourceFile) === start) found = node;
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+};
+
+/**
+ * The file that declares the `Signal` type `thane` exports, as the program's own files resolve the package;
+ * undefined when it does not resolve, or the program holds no file that imports it.
+ */
+const signalDeclarations = (program: ts.Program, checker: ts.TypeChecker): ts.SourceFile | undefined => {
+  const from = program.getRootFileNames().find((name) => !name.endsWith('.d.ts')) ?? program.getRootFileNames()[0];
+  if (!from) return undefined;
+  const resolved = ts.resolveModuleName('thane', from, program.getCompilerOptions(), ts.sys).resolvedModule;
+  const entry = resolved && program.getSourceFile(resolved.resolvedFileName);
+  const module = entry && checker.getSymbolAtLocation(entry);
+  const exported = module && checker.getExportsOfModule(module).find((symbol) => symbol.name === 'Signal');
+  const declared = exported && exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+  return declared?.declarations?.[0]?.getSourceFile();
+};
+
+export const createTypeSource = (): TypeSource => {
+  let checked: CheckedProgram | null = null;
+  let checker: ts.TypeChecker | undefined;
+  // undefined until it is looked for, null when `thane` has no Signal for this program
+  let signals: ts.SourceFile | null | undefined;
+
+  /** Whether the type has a member, declared in thane's signal types, whose name passes `named` */
+  const declares = (type: ts.Type, named: (name: string) => boolean): boolean =>
+    type
+      .getProperties()
+      .some(
+        (member) =>
+          named(String(member.escapedName)) &&
+          !!member.declarations?.some((declaration) => declaration.getSourceFile() === signals),
+      );
+
+  const kindOf = (type: ts.Type): CalleeKind => {
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return 'unknown';
+    const apparent = checker!.getApparentType(type);
+    if (apparent.getCallSignatures().length === 0) return 'unknown';
+    // The brand is a unique symbol: its member's name starts with the symbol's own
+    if (declares(apparent, (name) => name.startsWith('__@writable'))) return 'signal';
+    if (declares(apparent, (name) => name === 'subscribe')) return 'readonly-signal';
+    return 'function';
+  };
+
+  return {
+    use(next) {
+      checked = next;
+      checker = undefined;
+      signals = undefined;
+    },
+    kindAt(fileName, start, end) {
+      if (!checked) return 'unknown';
+      const name = slashes(fileName);
+      const sourceFile = checked.program.getSourceFile(name);
+      if (!sourceFile) return 'unknown';
+      const node = nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
+      if (!node) return 'unknown';
+      checker ??= checked.program.getTypeChecker();
+      if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
+      if (!signals) return 'unknown';
+      // A value that may be missing (`props.label?.()`) is what it is when it is there
+      const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
+      const kinds = new Set((type.isUnion() ? type.types : [type]).map(kindOf));
+      return kinds.size === 1 ? [...kinds][0]! : 'unknown';
+    },
+  };
+};

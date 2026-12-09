@@ -63,7 +63,10 @@ const capture = async (fn: () => Promise<void>) => {
 /** The plugin's onStart callback, as esbuild would call it. */
 const onStartOf = (options: { strict?: boolean; projectRoot?: string }): (() => Promise<void>) => {
   let callback: (() => unknown) | undefined;
-  TSCTypeCheckerPlugin(options).setup({ onStart: (cb: () => unknown) => (callback = cb) } as unknown as PluginBuild);
+  TSCTypeCheckerPlugin(options).setup({
+    onStart: (cb: () => unknown) => (callback = cb),
+    onEnd: () => {},
+  } as unknown as PluginBuild);
   return async () => {
     await callback?.();
   };
