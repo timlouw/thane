@@ -93,20 +93,34 @@ The build is then an **esbuild plugin pipeline**, registered in this order. esbu
   `registerGlobalStyles(…)` call becomes `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`, with its
   module's key (`keyGlobalStyles`), imported from `thane/runtime/hot`. That entry holds what only a development
   build calls: a built app's bundle has none of its files, so a change to it changes no built app, not even the
-  names its minifier picks.
+  names its minifier picks. The module also registers the `import()` of each project module it imports that way
+  (`lazy:src/page.ts`; `lazyImports`), and its last line tells the page that it has loaded (`__thaneHot.loaded`).
 - **What the build records.** Which inputs changed, each module's imports at run time (`recordHotModule`), and which
   modules are component files that export nothing else (`isSwappable`).
 - **The update.** `hotUpdatePlan` runs each changed module and every module that imports one, up to those component
   files, each after the modules it imports; a changed stylesheet runs the modules that import it. Each is bundled on
   its own as CommonJS, with every other import left to the page (`require('__thane_module__:src/store.ts')`), and sent
-  with the package bindings it reads. A change that reaches a module nothing imports (the entry) reloads the page.
-- **The page.** It checks that it has every module and binding an update reads, runs the updates in order, and
-  replaces each module's exports with the new ones. Each component registers again: the runtime (only while the page
-  script's `__thaneHot` flag is set) mounts every live instance again with the new factory, each setup's signals
-  starting from the old instance's of their names and its children's from the old children's, and replaces its
-  stylesheet. The page tells the runtime which module runs (`__thaneHot.running`) and that it has run
+  with the package bindings it reads. Its `import()` of a project module is asked of the page
+  (`globalThis.__thaneHot.import('src/page.ts')`; `pageLazyImports`), and the update names those modules. A change
+  that reaches a module nothing imports (the entry) reloads the page.
+- **The page.** It runs, in order, the updates of the modules it has loaded, when it has every package binding they
+  read and, for each module they import with `import()`, the module or the `import()` of it that some module
+  registered; it replaces each module's exports with the new ones. The update of a module it has not loaded (a lazy
+  route's page) waits: when the page loads the module, from the build the page itself came from, the module's last
+  line says so and its update runs then, reading the page's modules as they are by then. `__thaneHot.import` gives
+  the module the page has, or loads it with the registered `import()` first. Each component registers again: the
+  runtime (only while the page script's `__thaneHot` flag is set) mounts every live instance again with the new
+  factory, each setup's signals starting from the old instance's of their names and its children's from the old
+  children's, and replaces its stylesheet. The page tells the runtime which module runs (`__thaneHot.running`) and that it has run
   (`__thaneHot.ran`): the global stylesheets the module registers meanwhile take the place of the ones it registered
   before, in order, and the ones it no longer registers are removed (`hotGlobalStyles`).
+- **The files of earlier builds.** esbuild removes, on each rebuild, the output files that the new build did not
+  write again, and a page that hot updates left open still imports its lazy chunks by the names its own build gave
+  them. The development server therefore gives every build a name (`DevServer.built`), which the page script holds
+  and sends as it connects, and keeps each build's output files (hard links in `.thane/dev/<a name of the output
+  folder>`, copies where that is another volume) for as long as a page that loaded from that build is connected; a
+  request for a file that is gone from the output folder is answered from there. A page that connects from a build
+  whose files are no longer kept, or that has not run the last update (it was away), is told to reload.
 
 ### One Component File
 

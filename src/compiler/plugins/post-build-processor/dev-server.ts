@@ -2,7 +2,8 @@
  * Post-Build Processor — HTTP dev server
  */
 
-import { basename, join, extname, relative, resolve, sep } from 'node:path';
+import { copyFileSync, linkSync, mkdirSync, rmSync } from 'node:fs';
+import { basename, dirname, join, extname, relative, resolve, sep } from 'node:path';
 import type { Server } from 'bun';
 import { consoleColors, ansi, getContentType, logger } from '../../utils/index.js';
 import { compress } from './compression.js';
@@ -32,6 +33,19 @@ export interface DevServerOptions {
   port?: number | undefined;
   open?: boolean | undefined;
   host?: string | undefined;
+  /**
+   * Development: a folder outside `distDir` where the output files of earlier builds are kept for the open pages
+   * that loaded from them (see `built`). Without it none are kept.
+   */
+  keptDir?: string | undefined;
+}
+
+/** What a page's socket says of the page: the build it loaded from, and the build of the last update it ran */
+interface PageSocket {
+  build: string;
+  at: string;
+  /** Set once the page is counted among its build's open pages */
+  counted?: boolean;
 }
 
 const BROWSER_ERROR_SENTINEL = 'THANE_BROWSER_ERROR';
@@ -77,11 +91,21 @@ type BrowserRelayMessage = {
 
 export class DevServer {
   private serverStarted = false;
-  private server: Server<undefined> | null = null;
+  private server: Server<PageSocket> | null = null;
   private readonly serverPort: number;
   private readonly serverHost: string;
   private readonly autoOpen: boolean;
   private readonly options: DevServerOptions;
+  /** The build the server serves now: `<this run of the server>.<its number>` */
+  private build = '';
+  private builds = 0;
+  private readonly run = Date.now().toString(36);
+  /** The output files of the current build and of each build an open page loaded from, by build */
+  private readonly outputs = new Map<string, string[]>();
+  /** How many open pages loaded from each build */
+  private readonly pages = new Map<string, number>();
+  /** The files in `keptDir` */
+  private readonly kept = new Set<string>();
 
   constructor(options: DevServerOptions) {
     this.options = options;
@@ -94,10 +118,65 @@ export class DevServer {
     return this.serverStarted;
   }
 
-  /** Sends a rebuild's hot updates to every open page, which swaps the changed components (see runtime/hot.ts) */
+  /** The build the server serves now, which the page script is written with (injectBrowserRelayScript) */
+  get currentBuild(): string {
+    return this.build;
+  }
+
+  /**
+   * A build has written its output: `files` are their paths inside `distDir`. esbuild removes the files of the
+   * build before that the new one did not write again, and a page that hot updates left open still loads from
+   * them: a lazy route's chunk, by the name its build gave it. So each file is kept in `keptDir` (a hard link, or
+   * a copy where that is another volume) for as long as a page that loaded from its build is open, and served
+   * from there once it is gone from `distDir`.
+   */
+  built(files: readonly string[]): void {
+    this.build = `${this.run}.${++this.builds}`;
+    const { keptDir, distDir, isProd } = this.options;
+    if (!keptDir || isProd) return;
+    if (this.builds === 1) rmSync(keptDir, { recursive: true, force: true });
+    this.outputs.set(this.build, [...files]);
+    for (const file of files) {
+      if (this.kept.has(file)) continue;
+      const kept = join(keptDir, file);
+      try {
+        mkdirSync(dirname(kept), { recursive: true });
+        try {
+          linkSync(join(distDir, file), kept);
+        } catch {
+          copyFileSync(join(distDir, file), kept);
+        }
+        this.kept.add(file);
+      } catch (error) {
+        logger.verbose(`[dev-server] Could not keep ${file}: ${error instanceof Error ? error.message : error}`);
+      }
+    }
+    this.prune();
+  }
+
+  /** Removes the kept files that neither the current build nor a build with an open page wrote */
+  private prune(): void {
+    const { keptDir } = this.options;
+    if (!keptDir) return;
+    const needed = new Set<string>();
+    for (const [build, files] of this.outputs) {
+      if (build === this.build || this.pages.has(build)) for (const file of files) needed.add(file);
+      else this.outputs.delete(build);
+    }
+    for (const file of this.kept) {
+      if (needed.has(file)) continue;
+      this.kept.delete(file);
+      rmSync(join(keptDir, file), { force: true });
+    }
+  }
+
+  /**
+   * Sends a rebuild's hot updates to every open page, which swaps the changed components (see runtime/hot.ts),
+   * with the build they bring the page to
+   */
   hotUpdate(updates: HotUpdate[]): void {
     if (!this.server || this.options.isProd) return;
-    this.server.publish(RELOAD_TOPIC, JSON.stringify({ hot: updates }));
+    this.server.publish(RELOAD_TOPIC, JSON.stringify({ hot: updates, build: this.build }));
   }
 
   /** Reloads every page open on the development server (after a rebuild, or a changed asset or index.html) */
@@ -114,6 +193,7 @@ export class DevServer {
       this.server.stop(true);
       this.server = null;
     }
+    if (this.options.keptDir && this.builds > 0) rmSync(this.options.keptDir, { recursive: true, force: true });
 
     this.serverStarted = false;
   }
@@ -272,52 +352,90 @@ export class DevServer {
     return relativePath.replace(/\\/gu, '/');
   }
 
-  static injectBrowserRelayScript(html: string): string {
+  /** `build`: the build the page loads from (currentBuild), which it names when it connects */
+  static injectBrowserRelayScript(html: string, build = ''): string {
     const script = `<script>
 (() => {
   if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
   // Components register for hot swapping (runtime/hot.ts); a hot update runs changed modules again, in
   // order, their imports read from the modules the page has loaded, and each one's new exports replace its
   // old ones for the modules run after it. Each update names the bindings it reads of each package, which
-  // the page's modules must have registered ('*': the whole namespace). False: the page reloads instead.
-  // The runtime is told which module runs, and when it has run: the global stylesheets a module registers
-  // again replace the ones it registered before.
+  // the page's modules must have registered ('*': the whole namespace), and the modules it imports with
+  // import(), which the page must have loaded or hold the import of ('lazy:'). False: the page reloads instead.
+  // The update of a module the page has not loaded (a page behind a lazy route) waits for it: the module tells
+  // the page when it has loaded (hot.loaded), and its update runs then, reading the page's modules as they are
+  // by then. The runtime is told which module runs, and when it has run: the global stylesheets a module
+  // registers again replace the ones it registered before.
   const hot = (window.__thaneHot = {});
+  const waiting = new Map();
+  const lacks = (update, modules) =>
+    Object.entries(update.needs || {}).some(([specifier, names]) => {
+      const bindings = modules.get('pkg:' + specifier);
+      return !bindings || names.some((name) => (name === '*' ? !modules.has('pkg*:' + specifier) : !(name in bindings)));
+    }) || (update.lazy || []).some((key) => !modules.has(key) && !modules.has('lazy:' + key));
+  const run = (update, modules) => {
+    const require = (id) => {
+      const key = id.startsWith('${HOT_PACKAGE_PREFIX}')
+        ? 'pkg:' + id.slice(${HOT_PACKAGE_PREFIX.length})
+        : id.slice(${HOT_MODULE_PREFIX.length});
+      if (!modules.has(key)) throw new Error('not loaded in the page: ' + key);
+      return modules.get(key);
+    };
+    const module = { exports: {} };
+    hot.running = update.key;
+    try {
+      new Function('require', 'module', 'exports', update.code)(require, module, module.exports);
+    } finally {
+      hot.running = undefined;
+    }
+    if (hot.ran) hot.ran(update.key);
+    modules.set(update.key, module.exports);
+  };
+  const failed = (error) => console.error('[thane] a hot update failed, so the page reloads:', error);
+  // What a module that ran again imports with import(): the module as the page has it now, loaded first, with
+  // the import its first run registered, when the page does not have it yet
+  hot.import = (key) => {
+    const modules = window.__thaneModules;
+    if (modules.has(key)) return Promise.resolve(modules.get(key));
+    const load = modules.get('lazy:' + key);
+    return load
+      ? load().then((loaded) => modules.get(key) || loaded)
+      : Promise.reject(new Error('not loaded in the page: ' + key));
+  };
+  hot.loaded = (key) => {
+    const update = waiting.get(key);
+    if (!update) return;
+    waiting.delete(key);
+    try {
+      if (lacks(update, window.__thaneModules)) throw new Error('the page lacks what ' + key + ' reads');
+      run(update, window.__thaneModules);
+    } catch (error) {
+      failed(error);
+      location.reload();
+    }
+  };
   const applyHotUpdates = (updates) => {
     const modules = window.__thaneModules;
-    const missing = (update) =>
-      !modules.has(update.key) ||
-      Object.entries(update.needs || {}).some(([specifier, names]) => {
-        const bindings = modules.get('pkg:' + specifier);
-        return !bindings || names.some((name) => (name === '*' ? !modules.has('pkg*:' + specifier) : !(name in bindings)));
-      });
-    if (!Array.isArray(updates) || !modules || updates.some(missing)) return false;
+    if (!Array.isArray(updates) || !modules) return false;
+    const loaded = [];
+    for (const update of updates) {
+      if (modules.has(update.key)) loaded.push(update);
+      else waiting.set(update.key, update);
+    }
+    if (loaded.some((update) => lacks(update, modules))) return false;
     try {
-      for (const update of updates) {
-        const require = (id) => {
-          const key = id.startsWith('${HOT_PACKAGE_PREFIX}')
-            ? 'pkg:' + id.slice(${HOT_PACKAGE_PREFIX.length})
-            : id.slice(${HOT_MODULE_PREFIX.length});
-          if (!modules.has(key)) throw new Error('not loaded in the page: ' + key);
-          return modules.get(key);
-        };
-        const module = { exports: {} };
-        hot.running = update.key;
-        try {
-          new Function('require', 'module', 'exports', update.code)(require, module, module.exports);
-        } finally {
-          hot.running = undefined;
-        }
-        if (hot.ran) hot.ran(update.key);
-        modules.set(update.key, module.exports);
-      }
+      for (const update of loaded) run(update, modules);
       return true;
     } catch (error) {
-      console.error('[thane] a hot update failed, so the page reloads:', error);
+      failed(error);
       return false;
     }
   };
   const queue = [];
+  // The page names the build it loaded from, and the build of the last update it ran: the server keeps the
+  // files of the first for it, and reloads a page that left before an update
+  const built = ${JSON.stringify(build)};
+  let at = built;
   const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/__thane-browser-events';
   let socket;
 
@@ -343,7 +461,7 @@ export class DevServer {
   };
 
   const connect = () => {
-    socket = new WebSocket(url);
+    socket = new WebSocket(url + '?build=' + encodeURIComponent(built) + '&at=' + encodeURIComponent(at));
     socket.addEventListener('open', () => {
       while (queue.length > 0) {
         const message = queue.shift();
@@ -351,8 +469,10 @@ export class DevServer {
       }
     });
     socket.addEventListener('message', (event) => {
-      if (event.data === 'reload') location.reload();
-      else if (!applyHotUpdates(JSON.parse(event.data).hot)) location.reload();
+      if (event.data === 'reload') return location.reload();
+      const message = JSON.parse(event.data);
+      if (applyHotUpdates(message.hot)) at = message.build;
+      else location.reload();
     });
     socket.addEventListener('close', () => {
       setTimeout(connect, 500);
@@ -395,7 +515,7 @@ export class DevServer {
     return `${script}${html}`;
   }
 
-  private createServeOptions(port: number): Bun.Serve.Options<undefined> {
+  private createServeOptions(port: number): Bun.Serve.Options<PageSocket> {
     const { distDir, isProd, useGzip } = this.options;
 
     // Pre-resolve the canonical dist root for path-traversal checks
@@ -455,7 +575,11 @@ export class DevServer {
         const requestedUrl = url.pathname;
 
         if (!isProd && requestedUrl === '/__thane-browser-events') {
-          if (server.upgrade(req)) {
+          const data: PageSocket = {
+            build: url.searchParams.get('build') ?? '',
+            at: url.searchParams.get('at') ?? '',
+          };
+          if (server.upgrade(req, { data })) {
             return undefined;
           }
           return new Response('WebSocket upgrade failed', { status: 400 });
@@ -488,6 +612,17 @@ export class DevServer {
           // Not a readable file: answered below like a missing one
         }
 
+        // A file of an earlier build, which a page that loaded from that build asks for
+        const keptFile = relative(canonicalDistDir, requestedPath).replace(/\\/gu, '/');
+        if (this.options.keptDir && this.kept.has(keptFile)) {
+          return compressAndRespond(
+            join(this.options.keptDir, keptFile),
+            req,
+            getContentType(requestedUrl),
+            'no-cache',
+          );
+        }
+
         // A static route's own page, which a production build writes with the route's head in it
         if (!hasFileExtension) {
           const routePage = join(requestedPath, 'index.html');
@@ -502,7 +637,22 @@ export class DevServer {
       },
       websocket: {
         open: (ws) => {
+          const { build, at } = ws.data;
+          // A page that left before the last update, or whose build's files are no longer kept, starts again
+          if (at !== this.build || (this.options.keptDir && !this.outputs.has(build))) {
+            ws.send('reload');
+            return;
+          }
           ws.subscribe(RELOAD_TOPIC);
+          ws.data.counted = true;
+          this.pages.set(build, (this.pages.get(build) ?? 0) + 1);
+        },
+        close: (ws) => {
+          if (!ws.data.counted) return;
+          const open = (this.pages.get(ws.data.build) ?? 1) - 1;
+          if (open > 0) this.pages.set(ws.data.build, open);
+          else this.pages.delete(ws.data.build);
+          this.prune();
         },
         message: (_ws, rawMessage) => {
           try {
@@ -525,7 +675,7 @@ export class DevServer {
       if (!this.options.isProd) {
         console.info(
           consoleColors.cyan,
-          'Development server: open pages reload after each rebuild; browser errors are relayed here',
+          'Development server: open pages update after each rebuild; browser errors are relayed here',
         );
         console.info(consoleColors.cyan, `Watch terminal for ${BROWSER_ERROR_SENTINEL}`);
       }

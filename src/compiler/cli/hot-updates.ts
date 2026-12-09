@@ -14,13 +14,15 @@ import { HotExternalsPlugin, hotModuleKey, hotUpdatePlan } from '../plugins/comp
 import { logger } from '../utils/index.js';
 
 /**
- * One module to run again, compiled for the page: its module key, its code, and the bindings it reads of each
- * package (`*`: the whole namespace), which the page must have registered
+ * One module to run again, compiled for the page: its module key, its code, the bindings it reads of each
+ * package (`*`: the whole namespace), which the page must have registered, and the keys of the project modules
+ * it imports with `import()`, which the page must have loaded or be able to load
  */
 export interface HotUpdate {
   key: string;
   code: string;
   needs: Record<string, string[]>;
+  lazy: string[];
 }
 
 export interface HotUpdateOptions {
@@ -38,6 +40,7 @@ export const buildHotUpdates = async (options: HotUpdateOptions): Promise<HotUpd
     const updates: HotUpdate[] = [];
     for (const file of plan) {
       const packages = new Map<string, Map<string, Set<string>>>();
+      const lazy = new Map<string, string[]>();
       const result = await build({
         absWorkingDir: process.cwd(),
         entryPoints: [file],
@@ -49,7 +52,7 @@ export const buildHotUpdates = async (options: HotUpdateOptions): Promise<HotUpd
         define: options.define,
         logLevel: 'silent',
         plugins: [
-          ComponentPrecompilerPlugin(buildContext, { hotUpdate: true, packages }),
+          ComponentPrecompilerPlugin(buildContext, { hotUpdate: true, packages, lazy }),
           GlobalCSSBundlerPlugin(),
           HotExternalsPlugin(buildContext.projectRoot),
         ],
@@ -59,6 +62,7 @@ export const buildHotUpdates = async (options: HotUpdateOptions): Promise<HotUpd
         key: hotModuleKey(file, buildContext.projectRoot),
         code: result.outputFiles[0]!.text,
         needs: Object.fromEntries(needs),
+        lazy: lazy.get(path.resolve(file)) ?? [],
       });
     }
     logger.info('hot', `Updated ${updates.map((update) => update.key).join(', ')}`);

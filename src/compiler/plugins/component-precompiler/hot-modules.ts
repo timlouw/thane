@@ -15,6 +15,10 @@
  *   When that reaches the entry, the page reloads instead.
  * - In the page, the runtime swaps the components of each file it runs (runtime/hot.ts), and each module's
  *   new exports replace its old ones for the modules run after it.
+ * - A module the page has not loaded (a lazy route's page) is left out of an update, which waits for it: each
+ *   module's last line tells the page that it has loaded (hotRegistration), and its update runs then. A module
+ *   that runs again asks the page for what it imports with `import()` (pageLazyImports); the page gives the
+ *   module it has, or loads it with the `import()` that a module registered as it loaded (lazyImports).
  */
 import path from 'node:path';
 import ts from 'typescript';
@@ -242,6 +246,62 @@ export const keyGlobalStyles = (code: string, key: string): string => {
   return `import { ${HOT_RUNTIME_HELPER.GLOBAL_STYLES} } from '${HOT_RUNTIME_SPECIFIER}';\n${applyEdits(code, edits)}`;
 };
 
+/** A project module that a module imports with `import('…')`: the call, its specifier as written, the module's key */
+export interface LazyImport {
+  call: ts.CallExpression;
+  specifier: string;
+  key: string;
+}
+
+/** The project modules `sourceFile` (the module `file`) imports with `import('…')` */
+export const lazyImports = (
+  sourceFile: ts.SourceFile,
+  file: string,
+  resolveImport: ModuleResolver,
+  projectRoot: string,
+): LazyImport[] => {
+  const found: LazyImport[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+      const [specifier] = node.arguments;
+      const target = specifier && ts.isStringLiteralLike(specifier) ? resolveImport(specifier.text, file) : null;
+      if (target) {
+        found.push({
+          call: node,
+          specifier: (specifier as ts.StringLiteralLike).text,
+          key: hotModuleKey(target, projectRoot),
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+};
+
+/**
+ * `code` (a module as a hot update runs it) with each `import('./page.js')` of a project module asked of the
+ * page: `globalThis.__thaneHot.import('src/page.ts')`. The page gives the module it has loaded, or loads it
+ * with the import that the module registered when the page loaded it (hotRegistration). Returns the keys too:
+ * the page reloads for an update that imports a module it can neither give nor load.
+ */
+export const pageLazyImports = (
+  code: string,
+  file: string,
+  resolveImport: ModuleResolver,
+  projectRoot: string,
+): { code: string; keys: string[] } => {
+  if (!/\bimport\s*\(/.test(code)) return { code, keys: [] };
+  const sourceFile = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const lazy = lazyImports(sourceFile, file, resolveImport, projectRoot);
+  const edits = lazy.map(({ call, key }) => ({
+    start: call.getStart(sourceFile),
+    end: call.getEnd(),
+    replacement: `globalThis.__thaneHot.import(${JSON.stringify(key)})`,
+  }));
+  return { code: applyEdits(code, edits), keys: [...new Set(lazy.map(({ key }) => key))] };
+};
+
 /** Every binding a module may read of a package: its whole namespace (`import * as`, `export *`, `import()`) */
 export const WHOLE_PACKAGE = '*';
 
@@ -315,9 +375,18 @@ const bindingName = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ?
  * `code` (the module as the build compiled it) with the lines that register, in the page, the module's
  * namespace and the bindings it reads of each package, for a hot update to import them from. A package's
  * whole namespace is marked `pkg*:` as well. A package the module only imports with `import()` is not
- * registered (it would be imported up front); a hot update that reads it reloads the page.
+ * registered (it would be imported up front); a hot update that reads it reloads the page. Each project module
+ * it imports with `import()` (`lazy`) is registered as that import, `lazy:src/page.ts`, for a hot update of this
+ * module to load it with. Last, the module tells the page that it has loaded: one the page loads after a hot
+ * update that held it then runs its part of that update.
  */
-export const hotRegistration = (file: string, code: string, sourceFile: ts.SourceFile, projectRoot: string): string => {
+export const hotRegistration = (
+  file: string,
+  code: string,
+  sourceFile: ts.SourceFile,
+  projectRoot: string,
+  lazy: readonly Pick<LazyImport, 'specifier' | 'key'>[] = [],
+): string => {
   const self = './' + path.basename(file).replace(/\.ts$/, '.js');
   const imports: string[] = [];
   const registrations: string[] = [];
@@ -335,6 +404,10 @@ export const hotRegistration = (file: string, code: string, sourceFile: ts.Sourc
     imports.push(`import { ${bindings.map(([name, local]) => `${name} as ${local}`).join(', ')} } from ${from};`);
     registrations.push(`register(${key}, { ${bindings.map(([name, local]) => `${name}: ${local}`).join(', ')} });`);
   }
+  for (const { specifier, key } of lazy) {
+    registrations.push(`modules.set(${JSON.stringify('lazy:' + key)}, () => import(${JSON.stringify(specifier)}));`);
+  }
+  const ownKey = JSON.stringify(hotModuleKey(file, projectRoot));
   return [
     code,
     '',
@@ -343,8 +416,9 @@ export const hotRegistration = (file: string, code: string, sourceFile: ts.Sourc
     '{',
     '  const modules = (globalThis.__thaneModules ??= new Map());',
     '  const register = (key, bindings) => modules.set(key, Object.assign(modules.get(key) ?? {}, bindings));',
-    `  modules.set(${JSON.stringify(hotModuleKey(file, projectRoot))}, __thane_hot_self);`,
+    `  modules.set(${ownKey}, __thane_hot_self);`,
     ...registrations.map((line) => '  ' + line),
+    `  globalThis.__thaneHot?.loaded?.(${ownKey});`,
     '}',
     '',
   ].join('\n');

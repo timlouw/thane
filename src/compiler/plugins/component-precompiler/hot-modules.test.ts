@@ -15,6 +15,8 @@ import {
   isSwappable,
   keepModuleSignals,
   keyGlobalStyles,
+  lazyImports,
+  pageLazyImports,
   recordHotModule,
   trackHotInput,
   type HotState,
@@ -227,7 +229,8 @@ describe('the package bindings a module reads, and registers in the page', () =>
   });
 
   test("the module registers its namespace, each binding into its package's, and a whole namespace marked", () => {
-    const lines = hotRegistration('/p/src/label.ts', code, parse(text), '/p').split('\n');
+    const lazy = [{ specifier: './dialog.js', key: 'src/dialog.ts' }];
+    const lines = hotRegistration('/p/src/label.ts', code, parse(text), '/p', lazy).split('\n');
     expect(lines.slice(lines.indexOf('import * as __thane_hot_self from "./label.js";'))).toEqual([
       'import * as __thane_hot_self from "./label.js";',
       'import { defineComponent as __thane_hot_0, html as __thane_hot_1 } from "thane";',
@@ -252,6 +255,10 @@ describe('the package bindings a module reads, and registers in the page', () =>
       '  register("pkg:formats", { format: __thane_hot_7 });',
       '  register("pkg:thane/runtime", { __registerComponentLean: __thane_hot_8, __bindIf: __thane_hot_9 });',
       '  register("pkg:thane/runtime/dom", { _cloneNode: __thane_hot_10, _insertBefore: __thane_hot_11 });',
+      // The import of each project module it imports with import(), for a hot update of it to load the module with
+      '  modules.set("lazy:src/dialog.ts", () => import("./dialog.js"));',
+      // Last: a module the page loads after a hot update that held it runs its part of the update then
+      '  globalThis.__thaneHot?.loaded?.("src/label.ts");',
       '}',
       '',
     ]);
@@ -276,12 +283,50 @@ describe('the package bindings a module reads, and registers in the page', () =>
   });
 });
 
+describe("a module's imports of project modules with `import()`", () => {
+  const resolveImport = (specifier: string): string | null =>
+    specifier.startsWith('./') ? `/p/src/${specifier.slice(2).replace(/\.js$/, '.ts')}` : null;
+  const text = [
+    "import { defineComponent } from 'thane';",
+    "const open = () => import('./dialog.js').then((m) => m.open());",
+    "const chart = () => import('charts');",
+    'const named = (name: string) => import(name);',
+    '',
+  ].join('\n');
+
+  test('are the ones the resolver knows as modules of the project, by key', () => {
+    const found = lazyImports(parse(text), '/p/src/shell.ts', resolveImport, '/p');
+    expect(found.map(({ specifier, key }) => [specifier, key])).toEqual([['./dialog.js', 'src/dialog.ts']]);
+  });
+
+  test('a hot update asks the page for each, and names them', () => {
+    expect(pageLazyImports(text, '/p/src/shell.ts', resolveImport, '/p')).toEqual({
+      code: text.replace("import('./dialog.js')", 'globalThis.__thaneHot.import("src/dialog.ts")'),
+      keys: ['src/dialog.ts'],
+    });
+    const plain = 'export const step = 1;\n';
+    expect(pageLazyImports(plain, '/p/src/step.ts', resolveImport, '/p')).toEqual({ code: plain, keys: [] });
+  });
+});
+
 describe('the updates of a change', () => {
   let root = '';
   const FILES: Record<string, string> = {
     'package.json': '{ "name": "hot-fixture", "type": "module" }',
-    'src/main.ts': "import { mount } from 'thane';\nimport { HotLabel } from './label.js';\nmount(HotLabel);\n",
+    'src/main.ts':
+      "import { mount } from 'thane';\nimport { HotLabel } from './label.js';\nmount(HotLabel);\n" +
+      "export const open = () => import('./page.js');\n",
     'src/store.ts': "import { signal } from 'thane';\nexport const clicks = signal(0);\n",
+    // A page the entry loads when asked, which loads a part of its own in turn
+    'src/page.ts': [
+      "import { defineComponent, html } from 'thane';",
+      "const more = () => import('./more.js');",
+      "export const HotPage = defineComponent('hot-page', () => ({",
+      '  template: html`<i @click=${more}>page</i>`,',
+      '}));',
+      '',
+    ].join('\n'),
+    'src/more.ts': 'export const more = 1;\n',
     'src/label.css': 'b { color: red; }\n',
     'src/theme.css': 'body { margin: 0; }\n',
     'src/theme.ts': [
@@ -369,6 +414,17 @@ describe('the updates of a change', () => {
     const [theme] = (await updatesFor(['src/theme.ts']))!;
     expect(theme!.code).toMatch(/__hotSignal\)\(\(0, import_thane\d*\.signal\)\(false\), "dark", "src\/theme.ts"\)/);
     expect(theme!.code).toContain('`a { color: red; }`');
+  });
+
+  test("a module's that imports a project module with `import()` asks the page for it, and names it", async () => {
+    const [update, ...rest] = (await updatesFor(['src/page.ts']))!;
+    expect(rest).toEqual([]);
+    expect(update!.key).toBe('src/page.ts');
+    expect(update!.lazy).toEqual(['src/more.ts']);
+    expect(update!.code).toContain('globalThis.__thaneHot.import("src/more.ts")');
+    expect(update!.code).not.toContain('__thane_module__:src/more.ts');
+    // A module without one names none
+    expect((await updatesFor(['src/label.ts']))![0]!.lazy).toEqual([]);
   });
 
   test("a stylesheet's runs the component file that imports it", async () => {

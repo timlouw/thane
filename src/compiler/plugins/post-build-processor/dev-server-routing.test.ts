@@ -6,7 +6,7 @@
  * compression may change the compressed bytes but not what they decode to).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
@@ -233,17 +233,18 @@ describe('page reloads', () => {
 
   test('development: a hot update goes to every open page', async () => {
     await withSocket(async (server, messages) => {
-      const update = { key: 'src/card.ts', code: 'module.exports = 1;', needs: { thane: ['signal'] } };
+      const update = { key: 'src/card.ts', code: 'module.exports = 1;', needs: { thane: ['signal'] }, lazy: [] };
       server.hotUpdate([update]);
       await waitFor(() => messages.length > 0);
-      expect(messages.map((message) => JSON.parse(message))).toEqual([{ hot: [update] }]);
+      // With the build it brings the page to (none was built here)
+      expect(messages.map((message) => JSON.parse(message))).toEqual([{ hot: [update], build: '' }]);
     });
   });
 
   test('the page script reloads when told to, and when a hot update does not apply', () => {
     const html = DevServer.injectBrowserRelayScript('<head></head>');
-    expect(html).toContain("if (event.data === 'reload') location.reload();");
-    expect(html).toContain('else if (!applyHotUpdates(JSON.parse(event.data).hot)) location.reload();');
+    expect(html).toContain("if (event.data === 'reload') return location.reload();");
+    expect(html).toContain('if (applyHotUpdates(message.hot)) at = message.build;\n      else location.reload();');
     // Components register for swapping before the app's module runs
     expect(html).toContain('const hot = (window.__thaneHot = {});');
     expect(html).toContain("id.startsWith('__thane_package__:')");
@@ -268,7 +269,12 @@ describe('page reloads', () => {
     const location = { protocol: 'http:', host: 'x', href: 'http://x/', reload: () => reloads.count++ };
     const window: {
       __thaneModules: Map<string, unknown>;
-      __thaneHot?: { running?: string; ran?: (module: string) => void };
+      __thaneHot?: {
+        running?: string;
+        ran?: (module: string) => void;
+        loaded?: (module: string) => void;
+        import?: (module: string) => Promise<unknown>;
+      };
       addEventListener(): void;
     } = { __thaneModules: modules, addEventListener() {} };
     const console = { error() {} };
@@ -279,8 +285,9 @@ describe('page reloads', () => {
       console,
       () => {},
     );
-    const send = (update: object) => listeners.get('message')!({ data: JSON.stringify({ hot: [update] }) });
-    return { send, reloads, hot: window.__thaneHot! };
+    const sendAll = (updates: object[]) => listeners.get('message')!({ data: JSON.stringify({ hot: updates }) });
+    const send = (update: object) => sendAll([update]);
+    return { send, sendAll, reloads, hot: window.__thaneHot! };
   };
   const CODE = 'module.exports = { made: require("__thane_package__:thane").signal(2) };';
 
@@ -295,7 +302,7 @@ describe('page reloads', () => {
     expect(modules.get('src/card.ts')).toEqual({ made: 4 });
   });
 
-  test('the page reloads for an update that reads a binding no module registered, or a module it has not loaded', () => {
+  test('the page reloads for an update that reads a binding no module registered', () => {
     const modules = new Map<string, unknown>([
       ['src/card.ts', {}],
       ['pkg:thane', { signal: () => 0 }],
@@ -303,13 +310,84 @@ describe('page reloads', () => {
     const { send, reloads } = page(modules);
     send({ key: 'src/card.ts', code: CODE, needs: { thane: ['signal', 'effect'] } });
     send({ key: 'src/card.ts', code: CODE, needs: { 'thane/router': ['navigate'] } });
-    send({ key: 'src/other.ts', code: CODE, needs: {} });
     // A whole namespace is there when a module registered it whole
     send({ key: 'src/card.ts', code: CODE, needs: { thane: ['*'] } });
-    expect(reloads.count).toBe(4);
+    expect(reloads.count).toBe(3);
     modules.set('pkg*:thane', true);
     send({ key: 'src/card.ts', code: CODE, needs: { thane: ['*'] } });
-    expect(reloads.count).toBe(4);
+    expect(reloads.count).toBe(3);
+  });
+
+  test('the update of a module the page has not loaded waits for it, and runs when it has loaded', () => {
+    const modules = new Map<string, unknown>([
+      ['src/store.ts', { step: 1 }],
+      ['pkg:thane', { signal: (n: number) => n * 2 }],
+    ]);
+    const { sendAll, reloads, hot } = page(modules);
+    const PAGE = 'module.exports = { step: require("__thane_module__:src/store.ts").step };';
+    sendAll([
+      { key: 'src/store.ts', code: 'module.exports = { step: 5 };', needs: {} },
+      { key: 'src/page.ts', code: PAGE, needs: {} },
+    ]);
+    // The store ran again; the page's module is not there to run
+    expect(reloads.count).toBe(0);
+    expect(modules.get('src/store.ts')).toEqual({ step: 5 });
+    expect(modules.has('src/page.ts')).toBe(false);
+    // A later update of the same module takes the first one's place
+    sendAll([{ key: 'src/store.ts', code: 'module.exports = { step: 7 };', needs: {} }]);
+    sendAll([{ key: 'src/page.ts', code: PAGE.replace('step:', 'now:'), needs: {} }]);
+    // The page loads the module, as the build bundled it at first: it registers, tells the page, and its update
+    // runs with the store as it is now
+    modules.set('src/page.ts', { step: 1 });
+    hot.loaded!('src/page.ts');
+    expect(modules.get('src/page.ts')).toEqual({ now: 7 });
+    expect(reloads.count).toBe(0);
+    // Once: a module that tells the page again has no update waiting
+    modules.set('src/page.ts', { step: 1 });
+    hot.loaded!('src/page.ts');
+    expect(modules.get('src/page.ts')).toEqual({ step: 1 });
+  });
+
+  test('a waiting update that the page cannot run reloads it when its module loads', () => {
+    for (const update of [
+      { key: 'src/page.ts', code: CODE, needs: { thane: ['effect'] } },
+      { key: 'src/page.ts', code: 'require("__thane_module__:src/new.ts");', needs: {} },
+    ]) {
+      const modules = new Map<string, unknown>([['pkg:thane', { signal: () => 0 }]]);
+      const { sendAll, reloads, hot } = page(modules);
+      sendAll([update]);
+      expect(reloads.count).toBe(0);
+      modules.set('src/page.ts', {});
+      hot.loaded!('src/page.ts');
+      expect(reloads.count).toBe(1);
+    }
+  });
+
+  test('a module that ran again imports lazily from the page: the module it has, or the import it holds', async () => {
+    const lazy = { name: 'as first loaded' };
+    const modules = new Map<string, unknown>([['src/shell.ts', {}]]);
+    const { sendAll, reloads, hot } = page(modules);
+    // The page can neither give nor load the module: it reloads
+    sendAll([{ key: 'src/shell.ts', code: '', needs: {}, lazy: ['src/dialog.ts'] }]);
+    expect(reloads.count).toBe(1);
+    await expect(hot.import!('src/dialog.ts')).rejects.toThrow('not loaded in the page: src/dialog.ts');
+    // It holds the import the module registered when it loaded: the update runs, and the import loads it
+    let loads = 0;
+    modules.set('lazy:src/dialog.ts', async () => {
+      loads++;
+      modules.set('src/dialog.ts', lazy);
+      return lazy;
+    });
+    sendAll([
+      { key: 'src/dialog.ts', code: 'module.exports = { name: "updated" };', needs: {} },
+      { key: 'src/shell.ts', code: '', needs: {}, lazy: ['src/dialog.ts'] },
+    ]);
+    expect(reloads.count).toBe(1);
+    expect(await hot.import!('src/dialog.ts')).toBe(lazy);
+    // Loaded: the page gives the module as it has it now, and does not load it again
+    modules.set('src/dialog.ts', { name: 'updated' });
+    expect(await hot.import!('src/dialog.ts')).toEqual({ name: 'updated' });
+    expect(loads).toBe(1);
   });
 
   test('the page tells the runtime which module runs, while it runs, and that it has run', () => {
@@ -331,6 +409,104 @@ describe('page reloads', () => {
     expect(seen).toEqual([]);
     expect(hot.running).toBeUndefined();
     expect(reloads.count).toBe(1);
+  });
+});
+
+describe('development: the files of earlier builds, for the pages still open on them', () => {
+  let out = '';
+  let keptDir = '';
+  let server: DevServer;
+  let base = '';
+  const sockets: WebSocket[] = [];
+  const text = async (path: string): Promise<string> => {
+    const response = await fetch(base + path);
+    return response.status === 200 ? response.text() : String(response.status);
+  };
+  /** A build: esbuild writes its files, and removes the ones of the build before that it did not write again */
+  const build = (files: Record<string, string>): string => {
+    for (const name of readdirSync(out)) rmSync(join(out, name));
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(out, name), content);
+    server.built(Object.keys(files));
+    return server.currentBuild;
+  };
+  /** A page that loaded from `from` and ran its last update at `at` connects: its socket, and what it is told */
+  const page = async (from: string, at = from): Promise<{ socket: WebSocket; messages: string[] }> => {
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/__thane-browser-events?build=${from}&at=${at}`);
+    sockets.push(socket);
+    const messages: string[] = [];
+    socket.addEventListener('message', (event) => messages.push(String(event.data)));
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve);
+      socket.addEventListener('error', reject);
+    });
+    await Bun.sleep(30);
+    return { socket, messages };
+  };
+  const closed = async (socket: WebSocket): Promise<void> => {
+    socket.close();
+    await Bun.sleep(50);
+  };
+
+  beforeAll(() => {
+    out = join(root, 'dev-out');
+    keptDir = join(root, 'dev-kept');
+    mkdirSync(out);
+    // A folder left by a server that was stopped without a word is emptied by the first build
+    mkdirSync(keptDir);
+    writeFileSync(join(keptDir, 'left-over.js'), 'old');
+    const info = console.info;
+    console.info = () => {};
+    server = new DevServer({ distDir: out, host: 'localhost', port: 0, isProd: false, keptDir });
+    try {
+      server.start(0);
+    } finally {
+      console.info = info;
+    }
+    base = (server as unknown as { server: { url: URL } }).server.url.href.replace(/\/$/, '');
+  });
+  afterAll(() => {
+    for (const socket of sockets) socket.close();
+    server.stop();
+  });
+
+  test('a file that a later build removed is served while a page that loaded from its build is open', async () => {
+    const first = build({ 'main-1.js': 'main 1', 'page-1.js': 'page 1', 'shared.js': 'shared' });
+    expect(readdirSync(keptDir).sort()).toEqual(['main-1.js', 'page-1.js', 'shared.js']);
+    const open = await page(first);
+    expect(open.messages).toEqual([]);
+
+    const second = build({ 'main-2.js': 'main 2', 'page-2.js': 'page 2', 'shared.js': 'shared' });
+    expect(second).not.toBe(first);
+    expect(await text('/page-1.js')).toBe('page 1');
+    expect(await text('/page-2.js')).toBe('page 2');
+    expect(await text('/shared.js')).toBe('shared');
+    // A build no page is open on is not kept beyond the next one
+    build({ 'main-3.js': 'main 3', 'page-3.js': 'page 3', 'shared.js': 'shared' });
+    expect(await text('/page-1.js')).toBe('page 1');
+    expect(await text('/page-2.js')).toBe('404');
+    expect(readdirSync(keptDir).sort()).toEqual(['main-1.js', 'main-3.js', 'page-1.js', 'page-3.js', 'shared.js']);
+
+    // The page closes: its build's files go
+    await closed(open.socket);
+    expect(await text('/page-1.js')).toBe('404');
+    expect(readdirSync(keptDir).sort()).toEqual(['main-3.js', 'page-3.js', 'shared.js']);
+  });
+
+  test('a page whose build is no longer kept, or that left before the last update, reloads as it connects', async () => {
+    const current = build({ 'main-4.js': 'main 4' });
+    expect((await page(current)).messages).toEqual([]);
+    // It loaded from a build whose files are gone
+    expect((await page('gone.1', current)).messages).toEqual(['reload']);
+    // It was away while an update went out
+    const next = build({ 'main-5.js': 'main 5' });
+    expect((await page(current, current)).messages).toEqual(['reload']);
+    // It ran every update: it stays, and its build's files with it
+    expect((await page(current, next)).messages).toEqual([]);
+  });
+
+  test('stopping the server removes the folder', () => {
+    server.stop();
+    expect(existsSync(keptDir)).toBe(false);
   });
 });
 

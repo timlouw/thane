@@ -220,5 +220,8 @@ A `thane dev` build adds what hot updates need, and a production build has none 
 - The build records each module's imports. When files change, it compiles the changed modules and every module that
   imports them, up to the component files, each on its own with its imports left to the page, and sends them; the
   page runs them and swaps the components. A change that reaches the entry reloads the page ([CLI](cli.md#thane-dev)).
+- Each module registers the `import()` of every project module it imports that way, and tells the page when it has
+  loaded. A module that runs again asks the page for what it imports with `import()`, and the update of a module the
+  page has not loaded waits until the module loads.
 
 ← [Back to Docs](README.md)

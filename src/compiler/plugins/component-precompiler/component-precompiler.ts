@@ -39,7 +39,9 @@ import {
   hotRegistration,
   keepModuleSignals,
   keyGlobalStyles,
+  lazyImports,
   packageImports,
+  pageLazyImports,
   recordHotModule,
   trackHotInput,
 } from './hot-modules.js';
@@ -54,11 +56,16 @@ const EXPORTED_FRAGMENT = /\bexport\s+const\s+[\w$]+\s*=\s*html`/;
 /**
  * @param ctx - the build's shared context
  * @param mode - `hotUpdate` for the build of one module that `thane dev` sends to the page; `packages` receives
- *   the bindings it reads of each package (packageImports)
+ *   the bindings it reads of each package (packageImports), and `lazy` the keys of the project modules it
+ *   imports with `import()` (pageLazyImports)
  */
 export const ComponentPrecompilerPlugin = (
   ctx?: BuildContext,
-  mode: { hotUpdate?: boolean; packages?: Map<string, Map<string, Set<string>>> } = {},
+  mode: {
+    hotUpdate?: boolean;
+    packages?: Map<string, Map<string, Set<string>>>;
+    lazy?: Map<string, string[]>;
+  } = {},
 ): Plugin => ({
   name: NAME,
   setup(build) {
@@ -94,7 +101,7 @@ export const ComponentPrecompilerPlugin = (
     build.onStart(async () => {
       selectorOwners = new Map();
       if (!mode.hotUpdate) ctx?.hot?.changed.clear();
-      if (ctx?.hot && !mode.hotUpdate) resolveImport = createModuleResolver(ctx.projectRoot);
+      if (ctx?.hot) resolveImport = createModuleResolver(ctx.projectRoot);
       // A rebuild in watch mode scans again, so that a component file added meanwhile is found
       if (ctx && scanned) await refreshBuildContext(ctx);
       scanned = true;
@@ -376,12 +383,18 @@ export const ComponentPrecompilerPlugin = (
             : keepModuleSignals(compiled, sourceCache.parse(args.path, compiled), key);
       const code = keyGlobalStyles(kept, key);
       if (mode.hotUpdate) {
+        // Its `import()` of a project module is asked of the page, which has the module or the import of it
+        const asked = resolveImport
+          ? pageLazyImports(code, args.path, resolveImport, ctx.projectRoot)
+          : { code, keys: [] };
         mode.packages?.set(path.resolve(args.path), packageImports(cached.sourceFile, code));
-        return code === cached.source ? result : createLoaderResult(code);
+        mode.lazy?.set(path.resolve(args.path), asked.keys);
+        return asked.code === cached.source ? result : createLoaderResult(asked.code);
       }
       trackHotInput(hot, args.path, cached.source);
       if (resolveImport) recordHotModule(hot, args.path, cached.sourceFile, resolveImport);
-      return createLoaderResult(hotRegistration(args.path, code, cached.sourceFile, ctx.projectRoot));
+      const lazy = resolveImport ? lazyImports(cached.sourceFile, args.path, resolveImport, ctx.projectRoot) : [];
+      return createLoaderResult(hotRegistration(args.path, code, cached.sourceFile, ctx.projectRoot, lazy));
     });
   },
 });
