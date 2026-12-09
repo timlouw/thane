@@ -5,9 +5,9 @@
  *
  * The fixtures make the compiler report from every place it can: each lint rule's messages, each template error,
  * and the build errors that have a code. The places are read from the compiler's own source (every
- * `new TemplateError(…)`, `report(…)`, `problem(…)`, `fail(…)` and `createDiagnostic(…)`), so a new one that no
- * fixture reaches fails here. The compiler's own faults (THANE202), which no source should reach, are checked as
- * they are written.
+ * `new TemplateError(…)`, `report(…)`, `problem(…)`, `fail(…)`, `drop(…)` and `createDiagnostic(…)`), so a new
+ * one that no fixture reaches fails here. The compiler's own faults (THANE202), which no source should reach,
+ * are checked as they are written.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -116,6 +116,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<a href="/one"><a href="/two">${open()}</a></a>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<b><i>${open()}</b>after</i>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<!--b0--><p>${open()}</p>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<button>Home</button><tr @click=${go}><td>x</td></tr>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<col /><div title=${open()}>x</div>'],
   [ErrorCode.REPEAT_OPTIONS, list(LONG_CALL)],
   [ErrorCode.REPEAT_OPTIONS, list('{ ...options }')],
   [ErrorCode.REPEAT_OPTIONS, list(`{ key: ${LONG_CALL} }`)],
@@ -393,6 +397,7 @@ const reportOf = (
   if (name === 'createDiagnostic' && args.length >= 4) return { code: args[1], message: args[2]!, fix: args[3]! };
   if (name === 'report' && args.length === 3) return { message: args[1]!, fix: args[2]! };
   if ((name === 'problem' || name === 'fail') && args.length === 2) return { message: args[0]!, fix: args[1]! };
+  if (name === 'drop' && args.length === 4) return { message: args[2]!, fix: args[3]! };
   return null;
 };
 

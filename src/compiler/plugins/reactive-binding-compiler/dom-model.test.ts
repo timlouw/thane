@@ -197,6 +197,68 @@ describe('markup the model reports instead of guessing', () => {
   });
 });
 
+describe('start tags the browser drops', () => {
+  const dropped = (html: string): string[] =>
+    buildDomModel(html).dropped.map((element) => `${element.tag} ${[...element.attrs.keys()].join(',')}`);
+  const lost = (html: string): MarkupProblem[] =>
+    buildDomModel(html).dropped.map(({ problem, fix }) => ({ problem, fix }));
+
+  test('each is kept with its attributes, and is no problem of the tree: its content stays where it is', () => {
+    const html = '<div><tr class="a" data-x="1"><td>x</td></tr></div>';
+    expect(tree(html)).toBe('div("x")');
+    expect(problems(html)).toEqual([]);
+    expect(dropped(html)).toEqual(['tr class,data-x', 'td ']);
+  });
+
+  test('a tree that drops nothing has none', () => {
+    expect(dropped('<table><tbody><tr><td>x</td></tr></tbody></table><form><p>a</p></form>')).toEqual([]);
+  });
+
+  const rows: [name: string, html: string, tag: string, problem: string, fix: string][] = [
+    [
+      'a table part outside a table',
+      '<div><tr id="a"><td>x</td></tr></div>',
+      'tr',
+      'The browser drops `<tr>` because it is not inside a table, so what is bound to it has no element.',
+      'Put `<tr>` inside a `<table>`, or write an element that can stand here.',
+    ],
+    [
+      "a row after a template's top-level cell",
+      '<td>a</td><tr id="a"><td>b</td></tr>',
+      'tr',
+      'The browser drops `<tr>` because it is not inside a table, so what is bound to it has no element.',
+      'Put `<tr>` inside a `<table>`, or write an element that can stand here.',
+    ],
+    [
+      'a document-level tag',
+      '<body id="a"><p>x</p></body>',
+      'body',
+      'The browser drops `<body>` inside a template, so what is bound to it has no element.',
+      "Bind an element of the template: `<body>` is the page's own.",
+    ],
+    [
+      'a form inside another',
+      '<form><form id="a"><input></form></form>',
+      'form',
+      'The browser drops a `<form>` inside another `<form>`, so what is bound to it has no element.',
+      'Close the first `<form>` before the second, or keep one form.',
+    ],
+    [
+      "an element beside a template's top-level <col>",
+      '<col><div id="a">x</div>',
+      'div',
+      'The browser drops `<div>` beside a `<col>` at the top of a template, so what is bound to it has no element.',
+      'Keep only `<col>` elements beside a `<col>` at the top of a template.',
+    ],
+  ];
+  for (const [name, html, tag, problem, fix] of rows) {
+    test(name, () => {
+      expect(dropped(html)[0]).toBe(`${tag} id`);
+      expect(lost(html)[0]).toEqual({ problem, fix });
+    });
+  }
+});
+
 describe('cookTemplateText', () => {
   test('escape sequences read as the template literal means them', () => {
     expect(cookTemplateText('a\\nb\\tc\\\\d\\`e\\${f}\\x41\\u0042\\u{43}\\q')).toBe('a\nb\tc\\d`e${f}ABCq');

@@ -507,18 +507,27 @@ where the element around it ends, end tags that cross, an `<a>` inside an `<a>`,
 `<optgroup>` and `<hr>` in a `<select>`. A comment written like one of the compiler's own markers (`<!--b0-->`) is
 reported too: change or remove it.
 
+An element the parser drops is reported when something is bound to it (an attribute, an event, a ref): a table
+part (`<tr>`, `<td>`, `<tbody>`, …) that is not inside a table, `<html>`, `<head>` or `<body>` in a template, and
+a `<form>` inside another `<form>`. The browser keeps what is inside such an element and leaves the element out,
+so the binding would have nothing to go on. A row of a list in a `<tbody>` is fine: `<tr>` stands at the top of
+its own template.
+
 <!-- fails: THANE009 -->
 ```typescript
 // ❌ BAD — the browser moves the <div> out of the table
 html`<table><div>${status()}</div></table>`;
 // ❌ BAD — <b> is still open where the <p> ends
 html`<p><b>${status()}</p>`;
+// ❌ BAD — the browser drops a <tr> that is not in a table, and the click has no element
+html`<button>Home</button><tr @click=${open}><td>Orders</td></tr>`;
 ```
 
 ```typescript
 // ✅ GOOD
 html`<table><tr><td>${status()}</td></tr></table>`;
 html`<p><b>${status()}</b></p>`;
+html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
 
 <a id="thane010"></a>

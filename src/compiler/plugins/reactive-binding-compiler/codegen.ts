@@ -138,8 +138,16 @@ interface NavScope {
   head: string[];
 }
 
-/** The tree the browser builds of a template as it is emitted (see dom-model.ts). */
-const modelOf = (html: string, emit: EmitOptions): DomModel => buildDomModel(cookTemplateText(emit.html(html)));
+/**
+ * The tree the browser builds of a template as it is emitted (see dom-model.ts). An element the browser
+ * drops is not in it: one that something is bound to (it carries the mark) is the template's fault.
+ */
+const modelOf = (html: string, emit: EmitOptions): DomModel => {
+  const model = buildDomModel(cookTemplateText(emit.html(html)));
+  const lost = model.dropped.find((element) => element.attrs.has(BOUND_MARK));
+  if (lost) throw new TemplateError(ErrorCode.TEMPLATE_STRUCTURE, lost.problem, lost.fix, `<${lost.tag}`);
+  return model;
+};
 
 function* nodesOf(nodes: DomNode[]): Generator<DomNode> {
   for (const n of nodes) {

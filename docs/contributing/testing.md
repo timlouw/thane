@@ -40,9 +40,9 @@ when a page and the compiler disagree:
 `src/compiler/testing/diagnostic-shape.test.ts` holds a fixture for every place the compiler reports from, and
 fails when a diagnostic has no `fix`, when its message or its fix is not one sentence of at most 160 characters,
 or when a place has no fixture. It finds the places by reading the compiler's source for `new TemplateError(…)`,
-`report(…)`, `problem(…)`, `fail(…)` and `createDiagnostic(…)`, so a new one needs a fixture there. A diagnostic
-says what is wrong in one sentence that names what it is about as the file writes it, and what to write instead
-in another; source text it quotes goes through `snippet()`, which cuts it short.
+`report(…)`, `problem(…)`, `fail(…)`, `drop(…)` and `createDiagnostic(…)`, so a new one needs a fixture there. A
+diagnostic says what is wrong in one sentence that names what it is about as the file writes it, and what to
+write instead in another; source text it quotes goes through `snippet()`, which cuts it short.
 
 ## E2E Browser Tests
 
