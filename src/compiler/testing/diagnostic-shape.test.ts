@@ -141,6 +141,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<col /><div title=${open()}>x</div>'],
+  // A template that ends inside a quoted value, a tag and a comment
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p ${'data-label'.repeat(8)}="one>\${open()}</p>`],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><section class="${'wide '.repeat(40)}" @click=\${go}`],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><!-- ${'a note '.repeat(40)}`],
   [ErrorCode.REPEAT_ARGUMENTS, list(LONG_CALL)],
   [ErrorCode.REPEAT_ARGUMENTS, list('{ ...options }')],
   [ErrorCode.REPEAT_ARGUMENTS, list(`{ key: ${LONG_CALL} }`)],
@@ -378,6 +382,7 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.NO_WRITE_TO_COMPUTED,
+        ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,

@@ -207,6 +207,96 @@ describe('void and self-closing tags', () => {
   ]);
 });
 
+describe('a template that ends inside a tag, a quoted value or a comment is THANE009', () => {
+  // A browser drops a tag that is not finished, and the bindings in what was left were never found: the build
+  // passed, and the page showed nothing, or the expression as it is written
+  const refused = (html: string): { code: string; problem: string; fix: string; near: string | undefined } => {
+    try {
+      parseHtmlTemplate(html);
+    } catch (error) {
+      if (error instanceof TemplateError) {
+        return { code: error.code, problem: error.problem, fix: error.fix, near: error.near };
+      }
+      throw error;
+    }
+    throw new Error(`parsed: ${html}`);
+  };
+  const VALUE = ' opens with a quote that is never closed, so the rest of the template is read as the value.';
+  const TAG = ' is never closed: the template ends inside it.';
+
+  for (const [what, html, problem, fix, near] of [
+    [
+      'a value without its closing quote',
+      '<p class="a>${label()}</p>',
+      'The value of `class` on `<p>`' + VALUE,
+      'Close the value where it ends: `class="…"`.',
+      'class="a>${label()}</p>',
+    ],
+    [
+      'a value in single quotes, after a bound attribute',
+      "<p class=${on()}\n  title='x>${label()}</p>",
+      'The value of `title` on `<p>`' + VALUE,
+      "Close the value where it ends: `title='…'`.",
+      "title='x>${label()}</p>",
+    ],
+    [
+      'a tag without its >',
+      '<div><input value=${label()}',
+      'The tag `<input value=${label()}`' + TAG,
+      'End the tag with `>`.',
+      '<input value=${label()}',
+    ],
+    [
+      'a tag that holds only a ${…}',
+      '<p ${label()}',
+      'The tag `<p ${label()}`' + TAG,
+      'End the tag with `>`.',
+      '<p ${label()}',
+    ],
+    [
+      'a tag that ends after its name',
+      '<p>a</p><section',
+      'The tag `<section`' + TAG,
+      'End the tag with `>`.',
+      '<section',
+    ],
+    [
+      'a closing tag without its >',
+      '<div><p>${label()}</p></div',
+      'The tag `</div`' + TAG,
+      'End the tag with `>`.',
+      '</div',
+    ],
+    [
+      'a long tag, cut short',
+      '<button type="button" class="primary large" @click=${save}',
+      'The tag `<button type="button" class="primary la…`' + TAG,
+      'End the tag with `>`.',
+      '<button type="button" class="primary large" @click=${save}',
+    ],
+    [
+      'a comment without its end',
+      '<p>a<!-- x ${y()}</p>',
+      'The comment `<!-- x ${y()}</p>` is never closed, so the rest of the template is inside it.',
+      'End the comment with `-->`.',
+      '<!-- x ${y()}</p>',
+    ],
+  ] as const) {
+    test(what, () => expect(refused(html)).toEqual({ code: 'THANE009', problem, fix, near }));
+  }
+
+  tree('a < that starts no tag is text, at the end too', '<p>a < b</p><', [
+    '<p> tag 0-2 open-end 3 close 8-12',
+    '  text "a " 3-5',
+    '  text "< b" 5-8',
+  ]);
+  tree('a quote in text, and a value that holds a >, close nothing early', '<p title="a > b">it\'s</p>', [
+    '<p> tag 0-2 open-end 17 close 21-25',
+    '  attr title="a > b" 3-16 value 10-15',
+    '  text "it\'s" 17-21',
+  ]);
+});
+
 describe('unclosed and orphaned tags', () => {
   tree('implicitly closed and unclosed at the end', '<div><span>text</div><p>open', [
     '<div> tag 0-4 open-end 5 close 15-21',
@@ -338,11 +428,7 @@ describe('more tag and attribute paths', () => {
     '<b> tag 9-11 open-end 12 close 13-18',
     '  text "y" 12-13',
   ]);
-  tree('an unterminated comment swallows the rest', '<p>a<!-- x ${y()}</p>', [
-    '<p> tag 0-2 open-end 3 close 0-0',
-    '  text "a" 3-4',
-    'error @0: Unclosed tag <p> (reached end of template)',
-  ]);
+
   tree('an unterminated text expression swallows the rest', '<p>${a() + 1</p><b>x</b>', [
     '<p> tag 0-2 open-end 3 close 0-0',
     '  text "${a() + 1</p><b>x</b>" 3-24',

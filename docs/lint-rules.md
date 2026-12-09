@@ -596,7 +596,7 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a `:` prefix (`:src=${url()}`). Write `src=${url()}` instead                                                                                                                                                        |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), or a comment written like one of the compiler's own markers (`<!--b0-->`) |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
@@ -704,6 +704,28 @@ html`<button>Home</button><tr @click=${open}><td>Orders</td></tr>`;
 html`<table><tr><td>${status()}</td></tr></table>`;
 html`<p><b>${status()}</b></p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
+```
+
+A template that ends inside a tag, a quoted value or a comment is reported too. The browser drops a tag that is
+not finished, and reads a value without its closing quote, or a comment without its `-->`, to the end of the
+template, so nothing after it is shown and no `${…}` in it is bound.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — the value of class has no closing quote, so the rest of the template is the value
+html`<p class="note>${status()}</p>`;
+```
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — the comment has no end, so the paragraph is inside it
+html`<!-- the status <p>${status()}</p>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<p class="note">${status()}</p>`;
+html`<!-- the status --><p>${status()}</p>`;
 ```
 
 <a id="thane010"></a>

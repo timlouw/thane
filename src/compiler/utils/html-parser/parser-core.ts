@@ -14,6 +14,10 @@ import {
   type BindingDetectionOptions,
 } from './binding-detection.js';
 import { PARSER_STATE } from '../../../contracts/index.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
+
+/** The start of `text` as its file has it on one line: what an error is located by */
+const firstLine = (text: string): string => /^[^\r\n]{0,60}/.exec(text)![0];
 
 /**
  * Mutable builder type used during parsing. All discriminant fields are writable.
@@ -77,6 +81,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   let textContent = '';
 
   let commentBuffer = '';
+  let commentStart = 0;
 
   /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
   let whenInTag: { element: HtmlElement; value: { text: string; start: number; end: number } } | undefined;
@@ -206,6 +211,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
             if (html.substring(pos, pos + 4) === '<!--') {
               state = PARSER_STATE.COMMENT;
               commentBuffer = '';
+              commentStart = pos;
               pos += 4;
               continue;
             }
@@ -381,6 +387,33 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
     }
 
     pos++;
+  }
+
+  // The template ends inside a tag, a quoted value or a comment: a browser drops what is left unfinished, and
+  // the bindings in it were never found
+  if (state === PARSER_STATE.ATTR_VALUE_Q) {
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `The value of \`${snippet(attrName, 30)}\` on \`<${snippet(tagName, 30)}>\` opens with a quote that is never closed, so the rest of the template is read as the value.`,
+      `Close the value where it ends: \`${snippet(attrName, 30)}=${quoteChar}…${quoteChar}\`.`,
+      firstLine(html.slice(attrStart)),
+    );
+  }
+  if (state === PARSER_STATE.COMMENT) {
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `The comment \`${snippet(html.slice(commentStart), 40)}\` is never closed, so the rest of the template is inside it.`,
+      'End the comment with `-->`.',
+      firstLine(html.slice(commentStart)),
+    );
+  }
+  if (state !== PARSER_STATE.TEXT && state !== PARSER_STATE.TAG_OPEN) {
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `The tag \`${snippet(html.slice(tagStart), 40)}\` is never closed: the template ends inside it.`,
+      'End the tag with `>`.',
+      firstLine(html.slice(tagStart)),
+    );
   }
 
   flushText();
