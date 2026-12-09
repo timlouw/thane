@@ -83,7 +83,8 @@ export interface RepeatOptions<T> {
 }
 
 /**
- * A list: one row per item, `${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}`.
+ * A list: one row per item, `${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}`. The row
+ * is an arrow function written in the call, of the item and its index, that returns the row's template.
  */
 export function repeat<T>(
   _items: readonly T[],

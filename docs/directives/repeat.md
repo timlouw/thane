@@ -5,8 +5,10 @@
 ## Syntax
 
 ```typescript
-${repeat(items, row, { key, empty })}
+${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id', empty: html`<li>None</li>` })}
 ```
+
+The three arguments are the items, the row and the options, `repeat(items, row, { key, empty })`:
 
 | Parameter | Type | Description |
 |:----------|:-----|:------------|
@@ -14,6 +16,12 @@ ${repeat(items, row, { key, empty })}
 | `row` | `(item: T, index: number) => html` | The template of each row, or a child component call |
 | `key` | `keyof T \| (item: T, index: number) => string \| number` | *(Optional)* What identifies a row's item: the name of one of its properties (`'id'`), or a function of the item |
 | `empty` | `html` | *(Optional)* Shown while the array is empty |
+
+The row is an arrow function written in the call, `(item) => html`…`` or `(item, index) => html`…``, that
+returns its template directly: the compiler reads the template there. Its parameters are plain names, and the
+item has the type of the list's items. A function passed by its name, a body in braces, an item taken apart
+(`({ id, name }) => …`) and a parameter with a type or a default value are build errors (THANE010), each with
+what to write. A row that reads nothing of its item takes no parameter: `() => html`<li>…</li>``.
 
 The options are written in the call, as an object literal: the compiler reads them there. Anything else as the
 third argument, an option `repeat()` does not have, or a fourth argument is a build error (THANE010). The key's

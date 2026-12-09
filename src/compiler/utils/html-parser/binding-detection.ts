@@ -433,12 +433,61 @@ const REPEAT_OPTIONS_FIX =
   "Write the options in the call: `repeat(items, row, { key: 'id', empty: html`<li>None</li>` })`.";
 
 /**
+ * A repeat()'s row: an arrow function of the item and its index, written in the call, that returns the row's
+ * template. The compiler reads the template there and names the row's code by the two parameters, so any other
+ * way of writing the row is THANE010.
+ */
+function parseRepeatRow(
+  row: string,
+  written: string,
+): { itemVar: string; indexVar?: string | undefined; body: string } {
+  const fail = (problem: string, fix: string): never => {
+    throw new TemplateError(ErrorCode.REPEAT_ARGUMENTS, problem, fix, written);
+  };
+  const arrow = parseArrowFunction(row);
+  if (!arrow) {
+    return fail(
+      `\`repeat()\`'s row, \`${snippet(row)}\`, is not an arrow function, and the compiler reads a row's template in the call.`,
+      'Write the row in the call: `repeat(items(), (item) => html`<li>${item.name}</li>`)`.',
+    );
+  }
+  if (arrow.isBlockBody) {
+    return fail(
+      `\`repeat()\`'s row has a body in braces, \`${snippet(arrow.body)}\`, and a row returns its template directly.`,
+      'Write the template after the arrow, `(item) => html`…``, and work a value out in a function the template calls.',
+    );
+  }
+  if (arrow.parameters.length > 2) {
+    return fail(
+      `\`repeat()\`'s row has ${arrow.parameters.length} parameters, \`(${snippet(arrow.params)})\`, and a row is given two: the item and its index.`,
+      'Write `(item, index) => …`.',
+    );
+  }
+  for (const parameter of arrow.parameters) {
+    if (parameter.name) continue;
+    if (parameter.property) {
+      fail(
+        `\`${snippet(parameter.text)}\` takes the item of a \`repeat()\` row apart, and a row's parameters are plain names: the item, then its index.`,
+        `Write \`(item) => …\` and read \`item.${snippet(parameter.property, 40)}\` in the row.`,
+      );
+    }
+    fail(
+      `\`${snippet(parameter.text)}\` is a parameter of a \`repeat()\` row, and a row's parameters are plain names: the item, then its index.`,
+      "Write `(item) => …` or `(item, index) => …`: the item has the type of the list's items.",
+    );
+  }
+  const [item, index] = arrow.parameters;
+  // A row function without a parameter reads no item: its rows are given a name no template can read
+  return { itemVar: item?.name ?? '_item', indexVar: index?.name, body: arrow.body.trim() };
+}
+
+/**
  * A repeat()'s options, `{ key, empty }`: the key as a function of the item (a property name becomes
  * `(_k) => _k.name`), and the empty template's markup. Anything else in the third argument is THANE010.
  */
 function parseRepeatOptions(options: string, written: string): { trackByFn?: string; emptyTemplate?: string } {
   const fail = (problem: string, fix: string): never => {
-    throw new TemplateError(ErrorCode.REPEAT_OPTIONS, problem, fix, written);
+    throw new TemplateError(ErrorCode.REPEAT_ARGUMENTS, problem, fix, written);
   };
   const file = ts.createSourceFile(
     '__repeat_options.ts',
@@ -523,38 +572,32 @@ function parseRepeatExpression(
 
   const filteredArgs = parsed.args.filter((a) => a.trim() !== '');
 
-  if (filteredArgs.length < 2) return null;
+  const written = text.slice(startPos, parsed.end);
+  if (filteredArgs.length < 2) {
+    throw new TemplateError(
+      ErrorCode.REPEAT_ARGUMENTS,
+      `\`${snippet(written)}\` has no row to show for each item.`,
+      'Give it the list and the row: `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.',
+      written,
+    );
+  }
   if (filteredArgs.length > 3) {
     throw new TemplateError(
-      ErrorCode.REPEAT_OPTIONS,
+      ErrorCode.REPEAT_ARGUMENTS,
       `\`repeat()\` is given ${filteredArgs.length} arguments, and it takes three: the items, the row and its options.`,
       REPEAT_OPTIONS_FIX,
-      text.slice(startPos, parsed.end),
+      written,
     );
   }
 
-  const itemsExpression = filteredArgs[0];
-  const templateFn = filteredArgs[1];
-  if (!itemsExpression || !templateFn) {
-    return null;
-  }
-
-  const arrowParsed = parseArrowFunction(templateFn);
-  if (!arrowParsed) {
-    return null;
-  }
-
-  // A row function without a parameter reads no item: its rows are given a name no template can read
-  const params = arrowParsed.params.split(',').map((p) => p.trim());
-  const itemVar = params[0] || '_item';
-  const indexVar = params[1];
+  const itemsExpression = filteredArgs[0]!;
+  const { itemVar, indexVar, body } = parseRepeatRow(filteredArgs[1]!, written);
 
   // A row that is a template, or a child component call (read as one: `(item) => Card({ item })`)
-  const templateBody = arrowParsed.body.trim();
-  const itemTemplate = templateContent(templateBody) ?? templateBody;
+  const itemTemplate = templateContent(body) ?? body;
 
   const { emptyTemplate, trackByFn } = filteredArgs[2]
-    ? parseRepeatOptions(filteredArgs[2], text.slice(startPos, parsed.end))
+    ? parseRepeatOptions(filteredArgs[2], written)
     : { emptyTemplate: undefined, trackByFn: undefined };
 
   const signals = extractSignalsFromExpression(itemsExpression);

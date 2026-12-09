@@ -52,7 +52,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | `repeat`   | `<T>(items: readonly T[], row: (item: T, index: number) => Fragment, options?: { key?: keyof T \| ((item: T, index: number) => string \| number); empty?: Fragment }) => Fragment` | List rendering with keyed reconciliation     |
 
 A condition is not a value that is always a function: pass a signal's value, `when(open(), …)`, not the signal. A value that
-may be missing is a condition, a `Signal | undefined` among them, and the narrowed branch reads it. `repeat()`'s options are written in the call (THANE010); its key is the name of a property whose values are strings or numbers, or a function of the item. A directive's templates may also be plain template literals of markup; a component's `template` is an `html` template.
+may be missing is a condition, a `Signal | undefined` among them, and the narrowed branch reads it. `repeat()`'s row and options are written in the call (THANE010): the row is an arrow function of the item and its index, plain names both, that returns its template. The key is the name of a property whose values are strings or numbers, or a function of the item. A directive's templates may also be plain template literals of markup; a component's `template` is an `html` template.
 
 ### `thane/router` (subpath export)
 

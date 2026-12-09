@@ -16,7 +16,7 @@ export enum ErrorCode {
   // THANE008 (a conditional on a row's root element) is retired and not reused: a `when()` goes in content, and
   // one that is a row's whole content is THANE007
   TEMPLATE_STRUCTURE = 'THANE009',
-  REPEAT_OPTIONS = 'THANE010',
+  REPEAT_ARGUMENTS = 'THANE010',
   REPEAT_EMPTY_TEMPLATE_SHAPE = 'THANE011',
   BINDING_NAME_COLLISION = 'THANE012',
   SHARED_SELECTOR = 'THANE013',

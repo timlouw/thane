@@ -597,7 +597,7 @@ otherwise.
 | THANE006 | An attribute written with a `:` prefix (`:src=${url()}`). Write `src=${url()}` instead                                                                                                                                                        |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), or a comment written like one of the compiler's own markers (`<!--b0-->`) |
-| THANE010 | `repeat()` options that the compiler cannot read: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
+| THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own |
@@ -708,7 +708,34 @@ html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>
 
 <a id="thane010"></a>
 
-### THANE010 — repeat()'s options are an object
+### THANE010 — repeat()'s row and options are written in the call
+
+The compiler reads a list where it is written: the row's template in the row function, and the options in the
+object after it. The row is an arrow function that returns its template directly, and its parameters are two
+plain names, the item and its index.
+
+<!-- fails: THANE010 -->
+```typescript
+// ❌ BAD — a row function by its name, and a row with a body in braces
+html`<ul>${repeat(items(), renderRow)}</ul>`;
+html`<ul>${repeat(items(), (item) => { return html`<li>${item.name}</li>`; })}</ul>`;
+```
+
+<!-- fails: THANE010 -->
+```typescript
+// ❌ BAD — an item taken apart, and a parameter with a type
+html`<ul>${repeat(items(), ({ id, name }) => html`<li data-id=${id}>${name}</li>`)}</ul>`;
+html`<ul>${repeat(items(), (item: Item) => html`<li>${item.name}</li>`)}</ul>`;
+```
+
+```typescript
+// ✅ GOOD — an arrow function of the item, and of its index, that returns the row's template
+html`<ul>${repeat(items(), (item) => html`<li data-id=${item.id}>${item.name}</li>`)}</ul>`;
+html`<ul>${repeat(items(), (item, index) => html`<li>${index + 1}. ${item.name}</li>`)}</ul>`;
+```
+
+The item has the type of the list's items, so its parameter needs none. A row that reads nothing of its item
+takes no parameter: `() => html`<li>…</li>``.
 
 <!-- fails: THANE010 -->
 ```typescript
