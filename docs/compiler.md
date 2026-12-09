@@ -61,7 +61,6 @@ export const Counter = __registerComponentLean('counter', () => {
       const _subs = [];
       // Each bound node is reached by a path computed at build time
       const _b0 = _ns[0].lastChild.previousSibling;
-      _b0.data = count() ?? '';
       // Signal subscription — updates only the text node
       _subs.push(count.subscribe(v => { _b0.data = v ?? ''; }, true));
       // Direct event binding: the call runs on the event
@@ -74,8 +73,9 @@ export const Counter = __registerComponentLean('counter', () => {
 
 Key points:
 
-- The HTML string becomes a static `<template>` that is cloned (not parsed) for each component instance. The signal's initial value (`0`) is already in it.
+- The HTML string becomes a static `<template>` that is cloned (not parsed) for each component instance. The signal's initial value (`0`) is already in it, written as text: for `signal('<b> & "c"')` the template holds `&lt;b&gt; &amp; "c"`, and the page shows the value as it is.
 - An empty comment on each side of a text binding marks where it goes; the binding writes the text node between them.
+- A binding writes its value as it starts, except a value the template already holds. Here the template says `0`, and nothing in the setup can have written `count` before the bindings start, so the code has no `_b0.data = count()`. The compiler leaves the write out only when the setup's text shows that: the signal is a `const` of the setup with a literal value, and every use of its name is a read (`count()`), or is in the template, in a function of the returned object (`onMount`), or in a function of the setup that is named only in those places. Anything else keeps the write: a signal the setup writes, passes on, keeps under another name or subscribes to, a handler the setup also calls or hands on, a module's signal, a `when()` branch and a list row (made later, when the signal may have changed), and `thane dev`, which gives a signal the value it had before a hot update.
 - The compiler knows the shape of the DOM the browser builds from the template, so every bound element, text node and directive anchor is reached by a short path of DOM properties (`firstElementChild`, `nextSibling`, …) from the elements of the clone. Nothing is looked up by id or searched for at runtime, and compiled templates carry no generated ids.
 - Each signal gets a direct subscription to the exact DOM node it affects — no diffing.
 - What a binding subscribes to is decided here, from the calls in its expression. A signal or a function the file declares is read from the source. Any other call is what the type check says it is: a signal or a `computed` (`price()` from a store, `cart.count()`, `form.name()`) is subscribed to, a function of the language (`title.trim()`) reads no signal, and any other function, or a signal reached through a value that can change, makes the binding an effect that follows what is read as it runs (`__track`). [Signals, Functions and Their Types](templates.md#signals-functions-and-their-types) has the rules, and what happens without a type check.

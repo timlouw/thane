@@ -28,7 +28,8 @@ describe('names in templates and the compiled bindings', () => {
     );
     // The component root is the compiler's `_r`, the binding function's context `_ctx`
     expect(js).toMatch(/__b: \(_ctx, _ns\) =>/);
-    expect(js).toMatch(/\.data = r\(\) \?\? ""/);
+    // The template holds `R`: the binding has no first write, and its subscription is to the setup's `r`
+    expect(js).toMatch(/\br\.subscribe\(\((\w+)\) => \{\s+_b\d+\.data = \1 \?\? ""/);
     expect(js).toMatch(/_pv_b\d+_0 = ctx\.props\.x \?\? i\(\)/);
     expect(js).not.toMatch(/\bconst r = \w*ctx\.root/);
   });
@@ -43,8 +44,9 @@ describe('names in templates and the compiled bindings', () => {
 
   test('a setup variable named like a bound element, b0, is read as the setup declares it', async () => {
     const js = await build('  const b0 = signal(1);', '<p title=${b0()}>${b0()}</p>');
-    expect(js).toMatch(/\.data = b0\(\) \?\? ""/);
-    expect(js).toMatch(/_b\d+\.setAttribute\("title", b0\(\)\)/);
+    expect(js).toMatch(
+      /\bb0\.subscribe\(\((\w+)\) => \{\s+_b\d+\.setAttribute\("title", \1\);\s+_b\d+\.data = \1 \?\? ""/,
+    );
   });
 
   test("setup variables named e and item, read in row handlers, are the setup's", async () => {

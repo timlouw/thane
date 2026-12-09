@@ -14,7 +14,7 @@ import { logger, PLUGIN_NAME } from '../../utils/index.js';
 import {
   parseHtmlTemplate,
   attributeDomProperty,
-  escapeRawTemplateLiteral,
+  initialValueMarkup,
   type HtmlElement,
   type ParsedTemplate,
   type BindingInfo as ParsedBindingInfo,
@@ -296,7 +296,7 @@ const processTemplate = (
       });
     } else {
       const initialValue = signalInitializers.get(binding.signalName);
-      const raw = initialValue !== undefined ? escapeRawTemplateLiteral(String(initialValue)) : '';
+      const raw = (initialValue !== undefined && initialValueMarkup(initialValue, true)) || '';
       inlineExpressionReplacements.set(binding.expressionStart, {
         exprEnd: binding.expressionEnd,
         replacement: isUnquotedAttrValue ? `"${raw}"` : raw,

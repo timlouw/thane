@@ -27,7 +27,9 @@ describe('Developer ids are kept on bound elements and not used to find them', (
     expect(componentTemplate(js)).toMatch(/<p id="panel" title="[^"]*">x<\/p>/);
     expect(componentTemplate(js)).not.toMatch(/id="b\d+"|data-thane-ref/);
     // <div> is element 0, <p> element 1
-    expect(js).toMatch(/const (_b\d+) = _ns\[1\];\s+\1\.setAttribute\("title", /);
+    expect(js).toMatch(
+      /const (_b\d+) = _ns\[1\];\s+_subs\.push\(kind\.subscribe\(\((\w+)\) => \{\s+\1\.setAttribute\("title", \2\)/,
+    );
     expect(js).not.toMatch(/querySelector\("#|_gid|_u_panel/);
   });
 

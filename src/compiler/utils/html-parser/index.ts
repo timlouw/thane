@@ -23,4 +23,4 @@ export {
 } from './binding-detection.js';
 
 // Utilities
-export { walkElements, attributeDomProperty, escapeTemplateLiteral, escapeRawTemplateLiteral } from './html-utils.js';
+export { walkElements, attributeDomProperty, escapeTemplateLiteral, initialValueMarkup } from './html-utils.js';

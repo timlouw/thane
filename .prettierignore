@@ -6,6 +6,7 @@ e2e/test-results
 bench/.build
 bench/results
 bench/traces
+bench/css
 README.md
 .prettierignore
 .gitignore

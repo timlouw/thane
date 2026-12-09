@@ -12,6 +12,15 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { geometricMean, mannWhitneyP, type Stats } from './stats.ts';
 
+/**
+ * Under this total time, in ms, an operation is short. Total time runs from the click to the frame that shows the
+ * result, so a short operation's total can move by a whole frame with no change in the work: its script time is
+ * the figure to read first.
+ */
+export const SHORT_OPERATION_MS = 60;
+/** One frame of the 60 a second that Chrome draws */
+const FRAME_MS = 1000 / 60;
+
 export type Metric = 'script' | 'total' | 'paint' | 'memory';
 const ALL_METRICS: Metric[] = ['script', 'total', 'paint', 'memory'];
 const DEFAULT_METRICS: Metric[] = ['script', 'total', 'memory'];
@@ -82,6 +91,29 @@ function verdict(ratio: number, p: number): string {
   return ratio < 1 ? 'faster' : 'slower';
 }
 
+/** The medians of one CPU benchmark, in ms */
+export interface Times {
+  total: number;
+  script: number;
+  paint: number;
+}
+
+function timesOf(result: ResultFile | undefined): Times | undefined {
+  const { total, script, paint } = result?.values ?? {};
+  return total && script && paint ? { total: total.median, script: script.median, paint: paint.median } : undefined;
+}
+
+/**
+ * Whether the totals of a short operation differ by the wait for a frame and not by work: by half a frame or
+ * more, where script and paint together differ by less than half of that.
+ */
+export function movedByFrames(base: Times, other: Times): boolean {
+  if (base.total >= SHORT_OPERATION_MS || other.total >= SHORT_OPERATION_MS) return false;
+  const moved = Math.abs(other.total - base.total);
+  const work = Math.abs(other.script + other.paint - (base.script + base.paint));
+  return moved >= FRAME_MS / 2 && work < moved / 2;
+}
+
 export function renderComparison(loaded: LoadedLabel[], metrics: Metric[] = DEFAULT_METRICS): string {
   if (loaded.length < 2) throw new Error('renderComparison needs at least two labels');
   const base = loaded[0]!;
@@ -123,8 +155,10 @@ export function renderComparison(loaded: LoadedLabel[], metrics: Metric[] = DEFA
     lines.push('-'.repeat(header.length));
 
     const ratios = new Map<string, number[]>(others.map((l) => [l.label, []]));
+    let frames = false;
     for (const id of ids) {
       const baseStats = base.results.get(id)!.values[metric]!;
+      const baseTimes = timesOf(base.results.get(id));
       let row = pad(id, NAME_W);
       for (const l of loaded) {
         const s = l.results.get(id)?.values[metric];
@@ -139,7 +173,11 @@ export function renderComparison(loaded: LoadedLabel[], metrics: Metric[] = DEFA
         const ratio = s.median / baseStats.median;
         ratios.get(l.label)!.push(ratio);
         const p = mannWhitneyP(baseStats.values, s.values);
-        row += padStart(`${ratio.toFixed(2)}x ${verdict(ratio, p)}`, RATIO_W);
+        const times = timesOf(l.results.get(id));
+        // A difference the test calls real, that is a frame's wait and no work
+        const byFrames = metric === 'total' && p < 0.05 && !!baseTimes && !!times && movedByFrames(baseTimes, times);
+        frames ||= byFrames;
+        row += padStart(`${ratio.toFixed(2)}x ${byFrames ? 'frame?' : verdict(ratio, p)}`, RATIO_W);
       }
       lines.push(row);
     }
@@ -152,11 +190,23 @@ export function renderComparison(loaded: LoadedLabel[], metrics: Metric[] = DEFA
       }
       lines.push(row);
     }
+    if (frames) {
+      lines.push(
+        `"frame?": the totals differ by half a frame (${(FRAME_MS / 2).toFixed(1)} ms) or more, and script and paint together by`,
+        'less than half of that. The rest is the wait for the frame that shows the result, which is not work.',
+      );
+    }
     lines.push('');
   }
 
   lines.push('ratio < 1 is an improvement. "faster"/"slower" means p < 0.05 on a Mann-Whitney U test over the');
   lines.push('raw iterations; "same" means the difference is within run-to-run noise. Medians are shown.');
+  if (metrics.includes('total')) {
+    lines.push(
+      `For an operation under about ${SHORT_OPERATION_MS} ms, read script time first: its total ends at the frame that`,
+      'shows the result, and can move by a frame with the same work.',
+    );
+  }
   return lines.join('\n');
 }
 

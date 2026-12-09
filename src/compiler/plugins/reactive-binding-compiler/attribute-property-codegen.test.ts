@@ -30,8 +30,8 @@ export const App = defineComponent('test-app', () => {
 mount(App);
 `;
     const js = await buildAndReadJs(source);
-    // Component-level signal binding: el.className = tone()
-    expect(js).toMatch(/\.className\s*=\s*[\w$]+\(\)/);
+    // Component-level signal binding: el.className = value in the subscription (the template holds the first value)
+    expect(js).toMatch(/subscribe\(\(?([\w$]+)\)?\s*=>\s*\{\s*[\w$]+\.className\s*=\s*\1\b/);
     // Row binding: the guarded write `… && (el.className = _p)` (the guard variable holds the
     // evaluated `selected() === item.id ? 'danger' : ''`)
     expect(js).toMatch(/\.className\s*=\s*[\w$]+\)/);

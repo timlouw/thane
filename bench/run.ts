@@ -22,7 +22,8 @@ import {
   type CpuBenchmark,
   type MemBenchmark,
 } from './benchmarks.ts';
-import { loadLabel, renderComparison, type ResultFile, type Summary } from './compare.ts';
+import { defaultChromePath } from './chrome.ts';
+import { loadLabel, renderComparison, SHORT_OPERATION_MS, type ResultFile, type Summary } from './compare.ts';
 import { stats } from './stats.ts';
 import { analyseTrace, type CpuResult, type TraceEvent } from './trace.ts';
 import { startServer } from './server.ts';
@@ -252,20 +253,6 @@ function buildVariant(label: string, app: AppName): BuildInfo {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-function defaultChromePath(): string | undefined {
-  if (process.env['BENCH_CHROME']) return process.env['BENCH_CHROME'];
-  const candidates =
-    process.platform === 'win32'
-      ? [
-          'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-          'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        ]
-      : process.platform === 'darwin'
-        ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
-        : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/snap/bin/chromium'];
-  return candidates.find((p) => existsSync(p));
-}
-
 async function launchBrowser(options: Options): Promise<Browser> {
   const executablePath = options.chrome ?? defaultChromePath();
   if (options.chrome && !existsSync(options.chrome)) throw new Error(`Chrome not found at ${options.chrome}`);
@@ -347,15 +334,31 @@ type Samples = Map<string, CpuResult[] | number[]>;
 
 const fmt = (n: number) => n.toFixed(2).padStart(7);
 
+/**
+ * An operation's three times. Total time ends at the frame that shows the result, so under about 60 ms it can
+ * move by a whole frame with no change in the work: a short operation has its script time first, the figure to
+ * read.
+ */
+const times = (short: boolean, total: number, script: number, paint: number): string =>
+  short
+    ? `script ${fmt(script)}  total ${fmt(total)}  paint ${fmt(paint)}`
+    : `total ${fmt(total)}  script ${fmt(script)}  paint ${fmt(paint)}`;
+
 function medianOf(values: number[]): number {
   return stats(values).median;
 }
 
-function printMedians(label: string, bench: Benchmark, samples: CpuResult[] | number[]): void {
+function printMedians(label: string, bench: Benchmark, samples: CpuResult[] | number[], short: boolean): void {
   if (bench.type === 'cpu') {
     const cpu = samples as CpuResult[];
+    const of = (pick: (r: CpuResult) => number): number => medianOf(cpu.map(pick));
     console.log(
-      `  ${bench.id.padEnd(24)} ${label.padEnd(14)} median of ${cpu.length}:  total ${fmt(medianOf(cpu.map((r) => r.total)))}  script ${fmt(medianOf(cpu.map((r) => r.script)))}  paint ${fmt(medianOf(cpu.map((r) => r.paint)))}`,
+      `  ${bench.id.padEnd(24)} ${label.padEnd(14)} median of ${cpu.length}:  ${times(
+        short,
+        of((r) => r.total),
+        of((r) => r.script),
+        of((r) => r.paint),
+      )}`,
     );
   } else {
     const mem = samples as number[];
@@ -481,6 +484,8 @@ async function main(): Promise<void> {
         bench.type === 'cpu'
           ? options.iterations + (options.extraIterations ? bench.extraIterations : 0)
           : options.memIterations;
+      // Whether the operation is a short one, from its first measurement: every line of it has one order
+      let short: boolean | undefined;
       for (let i = 0; i < iterations; i++) {
         for (const label of labels) {
           const url = `http://127.0.0.1:${server.port}/${label}/index.html`;
@@ -490,7 +495,8 @@ async function main(): Promise<void> {
             mkdirSync(traceDir, { recursive: true });
             const r = await runCpuIteration(browser, bench, url, join(traceDir, `${bench.id}_${i}.json`));
             collect(label, bench.id, r);
-            console.log(`${progress}  total ${fmt(r.total)}  script ${fmt(r.script)}  paint ${fmt(r.paint)}`);
+            short ??= r.total < SHORT_OPERATION_MS;
+            console.log(`${progress}  ${times(short, r.total, r.script, r.paint)}`);
           } else {
             const mb = await runMemIteration(browser, bench, url);
             collect(label, bench.id, mb);
@@ -498,7 +504,7 @@ async function main(): Promise<void> {
           }
         }
       }
-      for (const label of labels) printMedians(label, bench, samples.get(label)!.get(bench.id)!);
+      for (const label of labels) printMedians(label, bench, samples.get(label)!.get(bench.id)!, short ?? false);
       console.log('');
     }
   } finally {

@@ -44,9 +44,10 @@ import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
 import { itemRowSignals, refInRow } from './repeat-analysis.js';
 import { childProps } from './child-props.js';
-import { PROPS, setTemplateScope } from '../../utils/html-parser/index.js';
+import { PROPS, initialValueMarkup, setTemplateScope } from '../../utils/html-parser/index.js';
 import { BIND_ATTRIBUTE } from '../../utils/template-markup.js';
 import { templateScopeOf, type KindAt } from './template-scope.js';
+import { signalsHeldAtBind } from './held-signals.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { asyncWhen, controlFlowError, narrowing, substituteInTemplate, type BranchKinds } from './control-flow.js';
 
@@ -1130,7 +1131,8 @@ interface CompiledTemplates {
  * Compile templates: inline their fragments, process them, place their children's hosts and generate the
  * binding code. `scopeRoot` is where fragments are looked for before the module. The template, when there
  * is one, is declared as `templateName`. For an exported fragment (`fragment`), the binding code places the
- * copy it binds (see generateInitBindingsFunction).
+ * copy it binds (see generateInitBindingsFunction). `held` names the signals whose first value the template
+ * holds and needs no write of (see held-signals.ts): a component's own template has them.
  */
 const compileTemplatesOf = (
   file: FileCompilation,
@@ -1140,6 +1142,7 @@ const compileTemplatesOf = (
   templateName: string,
   fragment = false,
   slotProps: ReadonlySet<string> = new Set(),
+  held: ReadonlySet<string> = new Set(),
 ): CompiledTemplates => {
   const { sourceFile, emit } = file;
   // The templates passed to children as props, each compiled here, in this scope, into the value the child mounts
@@ -1289,6 +1292,7 @@ const compileTemplatesOf = (
     lastProcessedTemplateContent,
     childHosts,
     fragment,
+    held,
   );
 
   let staticTemplateCode = '';
@@ -1381,6 +1385,17 @@ const compileComponent = (
       ? findHtmlTemplates(sourceFile, setupArg, returnObjects)
       : [];
 
+  // The setup's signals that still hold their declared value when the bindings start, where the template holds
+  // that value: a binding does not write it again. `thane dev` gives a signal the value it had before a hot
+  // update, so there every first write stays.
+  const held = new Set<string>();
+  if (setupArg && options.hotModule === undefined && htmlTemplates.length === 1) {
+    for (const name of signalsHeldAtBind(setupArg, htmlTemplates[0]!.node, returnObj)) {
+      const value = signalInitializers.get(name);
+      if (value !== undefined && initialValueMarkup(value)) held.add(name);
+    }
+  }
+
   // htmlTemplates is empty without a setup function
   const compiled = compileTemplates(
     file,
@@ -1390,6 +1405,7 @@ const compileComponent = (
     templateName,
     false,
     slotPropsOf(dcCall, sourceFile),
+    held,
   );
   if (scope?.unsure.size)
     compiled.bindingsBody = unsureGuards(scope.unsure, component.name) + compiled.bindingsBody.trim();

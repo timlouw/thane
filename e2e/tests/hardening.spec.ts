@@ -2646,3 +2646,66 @@ test.describe('a signal written while a computed works out its value', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 });
+
+test.describe("a signal's literal first value", () => {
+  /** An element as the page holds it: its text, every attribute it has, and how many elements are in it */
+  const held = (page: Page, name: string) =>
+    page.locator(`.fv-${name}`).evaluate((el) => ({
+      text: el.textContent,
+      attributes: Object.fromEntries(
+        el.getAttributeNames().map((attribute) => [attribute, el.getAttribute(attribute)]),
+      ),
+      elements: el.children.length,
+    }));
+
+  test('markup characters, quotes and whitespace in a value show as the value, and update', async ({ page }) => {
+    const probe = await mountProbe(page, 'firstValues');
+    const shows = async (name: string, text: string, attributes: Record<string, string>) =>
+      expect(await held(page, name)).toEqual({ text, attributes: { class: `fv-${name}`, ...attributes }, elements: 0 });
+
+    await shows('tag', '<b>x</b> & more', { title: '<b>x</b> & more' });
+    await shows('said', 'say "hi" now it\'s', { 'title': 'say "hi" now', 'data-a': 'say "hi" now', 'data-b': "it's" });
+    await shows('wide', 'a  b', { title: 'a  b' });
+    await shows('lines', 'one\ntwo', {});
+    await shows('pad', '[ x ]', { title: ' x ' });
+    await shows('ent', '&lt; &amp;', { title: '&lt; &amp;' });
+    await shows('tick', '`${1}` C:\\dir', { title: '`${1}` C:\\dir' });
+    await shows('count', '0', { 'data-n': '0' });
+
+    await page.locator('.fv-change').click();
+    await shows('tag', '<i>y</i>', { title: '<i>y</i>' });
+    await shows('said', '" \'', { 'title': '"', 'data-a': '"', 'data-b': "'" });
+    await shows('wide', 'c   d', { title: 'c   d' });
+    await shows('lines', '1\n2', {});
+    await shows('pad', '[  ]', { title: '  ' });
+    await shows('ent', '&gt;', { title: '&gt;' });
+    await shows('tick', '`', { title: '`' });
+    await shows('count', '1', { 'data-n': '1' });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a signal written before the bindings start, or as they do, shows what was written', async ({ page }) => {
+    const probe = await mountProbe(page, 'heldFirstValues');
+    // Nothing wrote it: the page shows what the template holds
+    await expect(page.locator('.hf-held')).toHaveText('first');
+    await expect(page.locator('.hf-held')).toHaveAttribute('title', 'first');
+    // Written by the setup, by an effect, and by a function the setup calls
+    await expect(page.locator('.hf-early')).toHaveText('setup');
+    await expect(page.locator('.hf-early')).toHaveAttribute('title', 'setup');
+    await expect(page.locator('.hf-effect')).toHaveText('effect after setup');
+    await expect(page.locator('.hf-call')).toHaveText('call');
+    // Written by onMount, and by a child's setup as the child mounts
+    await expect(page.locator('.hf-mount')).toHaveText('mount');
+    await expect(page.locator('.hf-mount')).toHaveAttribute('title', 'mount');
+    await expect(page.locator('.hf-child')).toHaveText('child');
+
+    await page.locator('.hf-change').click();
+    await page.locator('.hf-write').click();
+    await expect(page.locator('.hf-held')).toHaveText('next');
+    await expect(page.locator('.hf-held')).toHaveAttribute('title', 'next');
+    await expect(page.locator('.hf-mount')).toHaveText('click');
+    await expect(page.locator('.hf-mount')).toHaveAttribute('title', 'click');
+    await expect(page.locator('.hf-call')).toHaveText('click');
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
