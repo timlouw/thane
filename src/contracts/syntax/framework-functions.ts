@@ -5,4 +5,5 @@ export const FRAMEWORK_FN = {
   REPEAT: 'repeat',
   HTML: 'html',
   CSS: 'css',
+  REGISTER_GLOBAL_STYLES: 'registerGlobalStyles',
 } as const;

@@ -64,6 +64,11 @@
       "import": "./dist/runtime/dom-prototype.js",
       "default": "./dist/runtime/dom-prototype.js"
     },
+    "./runtime/hot": {
+      "types": "./dist/runtime/hot-exports.d.ts",
+      "import": "./dist/runtime/hot-exports.js",
+      "default": "./dist/runtime/hot-exports.js"
+    },
     "./ts-plugin": {
       "require": "./dist/ts-plugin/index.cjs",
       "default": "./dist/ts-plugin/index.cjs"

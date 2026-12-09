@@ -100,6 +100,10 @@ test.describe('hot updates', () => {
       await state('4', '4', '1');
       expect(output).toContain('Updated .build/hot-src/label.ts');
 
+      // The label, which ran again, loads a module the page has not loaded: the page loads it for the label
+      await page.locator('.hot-more').click();
+      await expect(page.locator('.hot-more-text')).toHaveText('m1');
+
       // The parent's file changes: it is mounted again from its state, and the label it mounts from the label's
       change('app.ts', '>a1<', '>a2<');
       await expect(page.locator('.hot-title')).toHaveText('a2', { timeout: 15_000 });
@@ -110,21 +114,62 @@ test.describe('hot updates', () => {
       await expect(page.locator('.hot-clicks')).toHaveText('3');
 
       // The store changes: it runs again, keeping its signals' values, and so does the component file that
-      // imports it, which reads the new step
+      // imports it, which reads the new step. The file of the page that is not loaded yet imports it too: that
+      // one is left out, and the open page stays
       change('store.ts', 'step = 1', 'step = 5');
       await expect
         .poll(() => output, { timeout: 15_000 })
-        .toContain('Updated .build/hot-src/store.ts, .build/hot-src/app.ts');
+        .toContain('Updated .build/hot-src/store.ts, .build/hot-src/app.ts, .build/hot-src/page.ts');
       await state('4', '4', '1', '3');
       await page.locator('.hot-click').click();
       await state('4', '4', '1', '8');
       expect(await marker(page)).toBe('kept');
+
+      // That page's own file changes before the page has loaded it: nothing runs, and the open page stays
+      change('page.ts', '>p1 ', '>p2 ');
+      await expect.poll(() => output, { timeout: 15_000 }).toMatch(/Updated \.build\/hot-src\/page\.ts\s/);
 
       // The app's stylesheet file changes: the app's sheet is replaced, and the app keeps its state
       await expect(page.locator('.hot-title')).toHaveCSS('color', 'rgb(0, 128, 0)');
       change('app.css', 'rgb(0, 128, 0)', 'rgb(128, 0, 128)');
       await expect(page.locator('.hot-title')).toHaveCSS('color', 'rgb(128, 0, 128)', { timeout: 15_000 });
       await state('4', '4', '1', '8');
+      expect(await marker(page)).toBe('kept');
+
+      // The stylesheet of a module that registers global styles changes: the module runs again and its sheet
+      // is replaced, so the rule it no longer has is gone, and the page has as many sheets as it had
+      const sheets = () => page.evaluate(() => document.adoptedStyleSheets.length);
+      const sheetsAtFirst = await sheets();
+      await expect(page.locator('.hot-clicks')).toHaveCSS('letter-spacing', '2px');
+      await expect(page.locator('.hot-total')).toHaveCSS('letter-spacing', '1px');
+      change('theme.css', '.hot-clicks', '.hot-opened');
+      await expect(page.locator('.hot-opened')).toHaveCSS('letter-spacing', '2px', { timeout: 15_000 });
+      await expect(page.locator('.hot-clicks')).toHaveCSS('letter-spacing', 'normal');
+      await expect(page.locator('.hot-total')).toHaveCSS('letter-spacing', '1px');
+      expect(await sheets()).toBe(sheetsAtFirst);
+      await state('4', '4', '1', '8');
+      expect(await marker(page)).toBe('kept');
+
+      // The module changes, and registers one sheet where it registered two: the second one is gone
+      change('theme.ts', '.hot-total {', '.hot-title {', ['  theme,\n', '']);
+      await expect(page.locator('.hot-title')).toHaveCSS('letter-spacing', '1px', { timeout: 15_000 });
+      await expect(page.locator('.hot-total')).toHaveCSS('letter-spacing', 'normal');
+      await expect(page.locator('.hot-opened')).toHaveCSS('letter-spacing', 'normal');
+      expect(await sheets()).toBe(sheetsAtFirst - 1);
+      await state('4', '4', '1', '8');
+      expect(await marker(page)).toBe('kept');
+
+      // The page loads now, from the build the open page came from, and takes its part of the updates that
+      // passed it by: it shows its new text, and reads the store the rest of the page reads (its count, its step)
+      await page.locator('#load-page').click();
+      await expect(page.locator('.hot-page-text')).toHaveText('p2 8 by 5');
+      await page.locator('.hot-page-click').click();
+      await expect(page.locator('.hot-page-text')).toHaveText('p2 13 by 5');
+      await state('4', '4', '1', '13');
+      expect(await marker(page)).toBe('kept');
+      // Loaded, it is swapped as any component file is
+      change('page.ts', '>p2 ', '>p3 ');
+      await expect(page.locator('.hot-page-text')).toHaveText('p3 13 by 5', { timeout: 15_000 });
       expect(await marker(page)).toBe('kept');
 
       // The label now reads a binding of thane that no module of the page imported, which the page does not

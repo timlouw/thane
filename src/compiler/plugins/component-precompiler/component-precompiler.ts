@@ -38,7 +38,10 @@ import {
   hotModuleKey,
   hotRegistration,
   keepModuleSignals,
+  keyGlobalStyles,
+  lazyImports,
   packageImports,
+  pageLazyImports,
   recordHotModule,
   trackHotInput,
 } from './hot-modules.js';
@@ -53,11 +56,16 @@ const EXPORTED_FRAGMENT = /\bexport\s+const\s+[\w$]+\s*=\s*html`/;
 /**
  * @param ctx - the build's shared context
  * @param mode - `hotUpdate` for the build of one module that `thane dev` sends to the page; `packages` receives
- *   the bindings it reads of each package (packageImports)
+ *   the bindings it reads of each package (packageImports), and `lazy` the keys of the project modules it
+ *   imports with `import()` (pageLazyImports)
  */
 export const ComponentPrecompilerPlugin = (
   ctx?: BuildContext,
-  mode: { hotUpdate?: boolean; packages?: Map<string, Map<string, Set<string>>> } = {},
+  mode: {
+    hotUpdate?: boolean;
+    packages?: Map<string, Map<string, Set<string>>>;
+    lazy?: Map<string, string[]>;
+  } = {},
 ): Plugin => ({
   name: NAME,
   setup(build) {
@@ -93,7 +101,7 @@ export const ComponentPrecompilerPlugin = (
     build.onStart(async () => {
       selectorOwners = new Map();
       if (!mode.hotUpdate) ctx?.hot?.changed.clear();
-      if (ctx?.hot && !mode.hotUpdate) resolveImport = createModuleResolver(ctx.projectRoot);
+      if (ctx?.hot) resolveImport = createModuleResolver(ctx.projectRoot);
       // A rebuild in watch mode scans again, so that a component file added meanwhile is found
       if (ctx && scanned) await refreshBuildContext(ctx);
       scanned = true;
@@ -358,22 +366,35 @@ export const ComponentPrecompilerPlugin = (
       // `thane dev`: every project module registers itself in the page, for hot updates to import, and
       // the build records whether it changed, what it imports, and whether the page can swap it (see
       // hot-modules.ts). A module the compiler leaves as it is keeps its signals through hot updates, as a
-      // component file does.
+      // component file does, and the global stylesheets a module registers are its own to replace.
       const hot = ctx?.hot;
       if (!hot || args.path.includes('node_modules') || result?.errors) return result;
       const cached = await sourceCache.get(args.path);
       if (!cached) return result;
-      const code =
-        typeof result?.contents === 'string'
-          ? result.contents
-          : keepModuleSignals(cached.source, cached.sourceFile, hotModuleKey(args.path, ctx.projectRoot));
+      const key = hotModuleKey(args.path, ctx.projectRoot);
+      const compiled = typeof result?.contents === 'string' ? result.contents : undefined;
+      // A file with templates keeps its signals in its compiled code. Any other module's are wrapped here: in
+      // its source, or in what the compiler made of it (a `css` template, a `mount()` call)
+      const kept =
+        compiled === undefined
+          ? keepModuleSignals(cached.source, cached.sourceFile, key)
+          : cached.source.includes(FN.HTML + '`')
+            ? compiled
+            : keepModuleSignals(compiled, sourceCache.parse(args.path, compiled), key);
+      const code = keyGlobalStyles(kept, key);
       if (mode.hotUpdate) {
+        // Its `import()` of a project module is asked of the page, which has the module or the import of it
+        const asked = resolveImport
+          ? pageLazyImports(code, args.path, resolveImport, ctx.projectRoot)
+          : { code, keys: [] };
         mode.packages?.set(path.resolve(args.path), packageImports(cached.sourceFile, code));
-        return code === cached.source ? result : createLoaderResult(code);
+        mode.lazy?.set(path.resolve(args.path), asked.keys);
+        return asked.code === cached.source ? result : createLoaderResult(asked.code);
       }
       trackHotInput(hot, args.path, cached.source);
       if (resolveImport) recordHotModule(hot, args.path, cached.sourceFile, resolveImport);
-      return createLoaderResult(hotRegistration(args.path, code, cached.sourceFile, ctx.projectRoot));
+      const lazy = resolveImport ? lazyImports(cached.sourceFile, args.path, resolveImport, ctx.projectRoot) : [];
+      return createLoaderResult(hotRegistration(args.path, code, cached.sourceFile, ctx.projectRoot, lazy));
     });
   },
 });

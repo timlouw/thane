@@ -53,9 +53,9 @@ because it changed keeps its top-level `const` signals the same way.
 What starts again: a signal declared with `let`, or inside a function or a block; a signal whose value is now of
 another type (`signal(0)` changed to `signal('')`); and a child that is new, or that moved before another of its
 selector. A `computed()` computes again, an `effect()` runs again, and `onMount` is called again; so does
-whatever else a module that runs again does at its top level (a listener it adds to `window` is added again). To start
-a signal again, rename it, or reload the page. A change that reaches the entry reloads the page
-([CLI](cli.md#thane-dev)).
+whatever else a module that runs again does at its top level (a listener it adds to `window` is added again), except
+`registerGlobalStyles()`, whose sheets replace the ones the module registered before. To start a signal again, rename
+it, or reload the page. A change that reaches the entry reloads the page ([CLI](cli.md#thane-dev)).
 
 ### `const` Required for Components and Templates
 

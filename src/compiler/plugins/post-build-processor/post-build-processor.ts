@@ -3,6 +3,7 @@
  * dev server, page reloads, and console reporting after esbuild completes.
  */
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Metafile, Plugin } from 'esbuild';
@@ -56,6 +57,18 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
   let fileSizeLog: { fileName: string; sizeInBytes: number }[] = [];
   const cleanupCallbacks = new Set<() => void>();
 
+  // `thane dev`: the output files of earlier builds are kept, for the pages still open on them, in the project's
+  // generated folder, under a name of the output folder's own
+  const keptDir =
+    config.hotUpdates && config.buildContext
+      ? path.join(
+          config.buildContext.projectRoot,
+          '.thane',
+          'dev',
+          createHash('sha1').update(path.resolve(config.distDir)).digest('hex').slice(0, 12),
+        )
+      : undefined;
+
   const devServer = new DevServer({
     distDir: config.distDir,
     isProd: config.isProd,
@@ -63,6 +76,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
     port: config.port,
     open: config.open,
     host: config.host,
+    keptDir,
   });
 
   let watchersStarted = false;
@@ -90,7 +104,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
   const renderIndexHtml = async (hashedFileNames: Record<string, string | undefined>): Promise<string> => {
     let data = await fs.promises.readFile(config.inputHTMLFilePath, 'utf8');
     if (config.serve && !config.isProd) {
-      data = DevServer.injectBrowserRelayScript(data);
+      data = DevServer.injectBrowserRelayScript(data, devServer.currentBuild);
     }
     data = injectEntryScripts(data, hashedFileNames);
     if (config.buildContext) {
@@ -196,6 +210,9 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
     }
 
     cachedHashedFileNames = { ...hashedFileNames };
+    if (config.serve && !config.isProd) {
+      devServer.built(Object.keys(outputs).map((output) => path.relative(distDir, output).replaceAll('\\', '/')));
+    }
     await copyIndexHTMLIntoDistAndStartServer(hashedFileNames);
   };
 
@@ -206,9 +223,10 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
       let emptiedOnce = false;
 
       build.onStart(async () => {
-        const keepChunks = config.hotUpdates !== undefined && emptiedOnce;
+        // A development build empties the folder once: its later builds leave the assets and the public files
+        const keepFolder = config.hotUpdates !== undefined && emptiedOnce;
         emptiedOnce = true;
-        if (config.emptyOutDir !== false && fs.existsSync(distDir) && !keepChunks) {
+        if (config.emptyOutDir !== false && fs.existsSync(distDir) && !keepFolder) {
           // Resolve to an absolute path: Bun 1.4.x on Windows fails recursive rm on "./"-prefixed paths.
           await fs.promises.rm(path.resolve(distDir), { recursive: true });
         }

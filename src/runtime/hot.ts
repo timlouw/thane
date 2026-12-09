@@ -59,6 +59,14 @@ interface Mounting {
   seed: Seed | undefined;
 }
 
+/** The global stylesheets a module registered (`registerGlobalStyles`), in the order it registered them */
+interface ModuleSheets {
+  sheets: CSSStyleSheet[];
+  texts: string[];
+  /** While a hot update runs the module again: how many of them it has registered again */
+  again?: number | undefined;
+}
+
 /** The page's hot state, `globalThis.__thaneHot` */
 export interface HotRuntime {
   components?: Map<string, Entry>;
@@ -66,6 +74,12 @@ export interface HotRuntime {
   mounting?: Mounting | undefined;
   /** The signals at the top level of component files, by module key and name */
   moduleSignals?: Map<string, Signal<unknown>>;
+  /** The global stylesheets, by the key of the module that registered them */
+  globalSheets?: Map<string, ModuleSheets>;
+  /** The key of the module a hot update runs again now: the page sets it around each one */
+  running?: string | undefined;
+  /** Called by the page when it has run a module again: the global sheets the module no longer registers go */
+  ran?: ((module: string) => void) | undefined;
 }
 
 /** The hot state of a page the development server serves, or undefined */
@@ -218,6 +232,57 @@ export const hotRegister = (hot: HotRuntime, selector: string, factory: Factory)
     adopt(existing, live, fresh);
   }
   return existing.handle;
+};
+
+/**
+ * `thane dev` compiles `registerGlobalStyles(…)` in a module into
+ * `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`, so that a hot update that runs the module again
+ * replaces its sheets. In a page the development server does not serve, it is the `registerGlobalStyles` it is
+ * given. Compiled code imports it from `thane/runtime/hot` (hot-exports.ts).
+ * @internal
+ */
+export const __hotGlobalStyles = (
+  module: string,
+  register: (...styles: string[]) => void,
+  ...styles: string[]
+): void => {
+  const hot = hotRuntime();
+  if (hot) hotGlobalStyles(hot, module, styles);
+  else register(...styles);
+};
+
+/**
+ * A module's global stylesheets (`thane dev` compiles `registerGlobalStyles(…)` with the module's key, see
+ * `__hotGlobalStyles`). As in a built app, each text is added once. When a hot update runs the module again,
+ * the sheets it registers take the places of the ones it registered before, in order, so each keeps its
+ * place among the page's sheets, and the ones it no longer registers are removed when it has run (`ran`).
+ * A sheet the module added later than its own run (from a handler) is one of those until the handler runs again.
+ */
+export const hotGlobalStyles = (hot: HotRuntime, module: string, styles: string[]): void => {
+  const all = (hot.globalSheets ??= new Map());
+  hot.ran ??= (ranModule) => {
+    const ran = all.get(ranModule);
+    if (!ran) return;
+    const gone = new Set(ran.sheets.splice(ran.again ?? 0));
+    ran.texts.length = ran.sheets.length;
+    ran.again = undefined;
+    if (gone.size > 0) document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => !gone.has(sheet));
+  };
+  let own = all.get(module);
+  if (!own) all.set(module, (own = { sheets: [], texts: [] }));
+  if (hot.running === module) own.again ??= 0;
+  for (const cssText of styles) {
+    const registered = own.again === undefined ? own.texts : own.texts.slice(0, own.again);
+    if (registered.includes(cssText)) continue;
+    const at = own.again === undefined ? own.sheets.length : own.again++;
+    let sheet = own.sheets[at];
+    if (!sheet) {
+      sheet = own.sheets[at] = new CSSStyleSheet();
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    }
+    if (own.texts[at] !== cssText) sheet.replaceSync(cssText);
+    own.texts[at] = cssText;
+  }
 };
 
 /** A selector's stylesheet: added once, and replaced when the component's file changes */

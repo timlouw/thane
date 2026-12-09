@@ -49,14 +49,21 @@ The build reruns when a source file changes, and the open pages update in place 
   [Known Limitations](known-limitations.md#hot-updates-keep-signals-by-name)).
 - A changed store, helper or stylesheet file, or a component file that exports something else too, runs again with
   every module that imports it, up to the component files, which are swapped. A store keeps the values of its `const`
-  signals; the modules that import it read its new code.
+  signals; the modules that import it read its new code. The global stylesheets a module registers
+  (`registerGlobalStyles()`) are its own: the ones it registers as it runs again replace the ones it registered before.
+- A module the page has not loaded yet, such as the page of a lazy route nobody has opened, is left out. It takes its
+  part of the update when the page loads it, so it reads the same stores as the rest of the page.
 - The rest of the page keeps its state: its other components, its stores, the route.
 
+A page that stays open through updates still loads its lazy routes: the server keeps the files of the build a page
+loaded from, in `.thane/dev`, for as long as that page is open.
+
 The pages reload when a change reaches the entry (the entry itself, or a module it imports other than through a
-component file), when a module to run again is one the page has not loaded yet, or reads a binding of a package
-that no module of the page imports yet (the app's first `untrack`), and for an asset, `index.html`, or a file the
-compiler does not read (a JSON file). A development bundle holds of each package only the bindings the app's modules
-import.
+component file), when a module that runs again reads a binding of a package that no module of the page imports yet
+(the app's first `untrack`) or imports with `import()` a module that nothing in the page imported that way, and for an
+asset, `index.html`, or a file the compiler does not read (a JSON file). A page that was away while an update went
+out (the computer slept, or `thane dev` was started again) reloads when it comes back. A development bundle holds of
+each package only the bindings the app's modules import.
 
 Errors in the browser (`console.error`, uncaught errors and unhandled promise rejections) are printed in the terminal, with their locations in the built files.
 
