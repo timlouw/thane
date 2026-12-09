@@ -4,14 +4,15 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import type { CLIOptions, BuildConfig, ThaneBuildOptions, ThaneConfigFile } from './types.js';
 import { runBuild } from './build.js';
+import { formatCheck, runCheck } from './check.js';
+import { ReportedFailure } from '../errors.js';
 import { syncProjectTypes } from '../plugins/router-typegen/router-typegen.js';
-import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { logger } from '../utils/index.js';
 import { closestName } from '../utils/closest-name.js';
 import { generateComponent, initProject } from './scaffold.js';
 
 /** The commands that build or check, which thane.config.json's `commands` can set options for */
-const BUILD_COMMANDS = new Set(['build', 'dev', 'serve', 'types', 'typecheck']);
+const BUILD_COMMANDS = new Set(['build', 'dev', 'serve', 'types', 'check']);
 const COMMANDS = new Set([...BUILD_COMMANDS, 'init', 'generate']);
 
 const DEFAULT_OPTIONS: CLIOptions = {
@@ -61,7 +62,7 @@ const OPTIONS: OptionSpec[] = [
   toggle('dropConsole', 'drop-console'),
   toggle('dropDebugger', 'drop-debugger'),
   toggle('sourcemap', 'sourcemap'),
-  { key: 'strictTypeCheck', set: { '--strict-type-check': true }, config: true },
+  toggle('strictTypeCheck', 'strict-type-check'),
   { key: 'port', flag: '--port', parse: (v) => (v ? parsePort(v) : 4200), config: true },
   toggle('open', 'open'),
   { key: 'host', flag: '--host', parse: (v) => v || '0.0.0.0', config: true },
@@ -84,6 +85,7 @@ const OPTIONS: OptionSpec[] = [
   { key: 'legalComments', flag: '--legal-comments', parse: (v) => v || 'none', config: true },
   toggle('analyze', 'analyze'),
   { key: 'lint', config: true },
+  { key: 'json', set: { '--json': true } },
   { key: 'exitRequested', set: { '--help': 'help', '-h': 'help', '--version': 'version', '-v': 'version' } },
 ];
 
@@ -304,7 +306,7 @@ Commands:
   dev         Start development server with watch mode
   serve       Build and serve the application
   types       Generate hidden .thane types without building
-  typecheck   Run Thane-aware TypeScript checking without building
+  check       Report every type error, lint error and template error, without building
   init [dir]  Create a new project in dir (default: the current directory)
   generate component <name>
               Create name/name.component.ts and .css (<folder>/<name> puts it in folder)
@@ -324,7 +326,8 @@ Options:
   --no-drop-debugger  Keep debugger statements (even in prod)
   --sourcemap         Generate source maps (default: on in dev)
   --no-sourcemap      Disable source maps (even in dev)
-  --strict-type-check Fail build on TypeScript type errors (default: warn only)
+  --strict-type-check Fail the build on a TypeScript type error (default: on)
+  --no-strict-type-check  Print type errors as warnings, and build anyway
   --port <number>     Dev server port (default: 4200)
   --open              Auto-open browser on dev server start
   --no-open           Do not auto-open browser
@@ -341,6 +344,7 @@ Options:
   --legal-comments <mode>  Handle license comments: none, eof, linked, external (default: none)
   --analyze           Write esbuild metafile to dist for bundle analysis
   --no-analyze        Do not write metafile (default)
+  --json              check: print each diagnostic as one JSON object on a line
   --verbose, -V       Verbose output (show debug info)
   --quiet, -q         Suppress all non-error output
   --help, -h          Show this help message
@@ -351,7 +355,8 @@ Examples:
   thane build --prod           Production build
   thane serve --prod --gzip    Production build with gzip and server
   thane types                  Generate hidden project types only
-  thane typecheck              Run typecheck with generated .thane types included
+  thane check                  Check types, lint rules and templates; exits with 1 on an error
+  thane check --json           The same, one JSON object for each diagnostic
   thane build --verbose        Build with detailed logging
   thane init my-app            Create a project in ./my-app
   thane generate component ui/user-card
@@ -406,7 +411,7 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     dropConsole: options.dropConsole ?? options.prod,
     dropDebugger: options.dropDebugger ?? options.prod,
     sourcemap: options.sourcemap ?? !options.prod,
-    strictTypeCheck: options.strictTypeCheck ?? false,
+    strictTypeCheck: options.strictTypeCheck ?? true,
     port: options.port ?? 4200,
     open: options.open ?? false,
     host: typeof options.host === 'boolean' ? (options.host ? '0.0.0.0' : 'localhost') : (options.host ?? 'localhost'),
@@ -452,7 +457,8 @@ export async function cliMain(): Promise<void> {
     const dir = cliOptions.positionals?.[0] ?? '.';
     const written = initProject(dir);
     console.log(
-      `Created ${written.length} files in ${dir}:\n  ${written.join('\n  ')}\nNext: bun install, then bun run dev.`,
+      `Created ${written.length} files in ${dir}:\n  ${written.join('\n  ')}\n` +
+        'Next: bun install, then bun run dev. AGENTS.md is the guide to Thane for coding agents.',
     );
     return;
   }
@@ -477,8 +483,14 @@ export async function cliMain(): Promise<void> {
     return;
   }
 
-  if (cliOptions.command === 'typecheck') {
-    await runProjectTypeCheck({ strict: true, projectRoot: process.cwd() });
+  if (cliOptions.command === 'check') {
+    // With --json the output is the diagnostics and nothing else
+    if (cliOptions.json) logger.setLevel('silent');
+    const diagnostics = await runCheck(createBuildConfig({ ...cliOptions, prod: false, serve: false }));
+    if (cliOptions.json) for (const diagnostic of diagnostics) console.log(JSON.stringify(diagnostic));
+    else console.log(formatCheck(diagnostics));
+    const errors = diagnostics.filter((diagnostic) => diagnostic.severity === 'error').length;
+    if (errors > 0) throw new ReportedFailure(`Check failed with ${errors} error(s)`, errors);
     return;
   }
 

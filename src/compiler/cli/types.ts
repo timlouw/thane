@@ -4,7 +4,7 @@
 
 export interface CLIOptions {
   /** Command to execute */
-  command: 'build' | 'dev' | 'serve' | 'types' | 'typecheck' | 'init' | 'generate';
+  command: 'build' | 'dev' | 'serve' | 'types' | 'check' | 'init' | 'generate';
   /** The words after `init` and `generate`: the folder, or what to generate and its path */
   positionals?: string[] | undefined;
   /** Production mode */
@@ -33,7 +33,7 @@ export interface CLIOptions {
   dropDebugger?: boolean | undefined;
   /** Generate source maps (default: true in dev, false in prod) */
   sourcemap?: boolean | undefined;
-  /** Fail build on TypeScript type errors (default: false — warn only) */
+  /** Fail the build on a TypeScript type error (default: true; false prints them as warnings) */
   strictTypeCheck?: boolean | undefined;
   /** Dev server port (default: 4200) */
   port?: number | undefined;
@@ -61,6 +61,8 @@ export interface CLIOptions {
   analyze?: boolean | undefined;
   /** The severity of each lint rule and compiler warning, by code (config file only) */
   lint?: import('../errors.js').LintSeverities | undefined;
+  /** `thane check --json`: each diagnostic as one JSON object on a line, and nothing else */
+  json?: boolean | undefined;
   /** Set when --help or --version is passed; caller should print and exit */
   exitRequested?: 'help' | 'version' | undefined;
 }
@@ -89,7 +91,7 @@ export interface ThaneBuildOptions {
   dropDebugger?: boolean | undefined;
   /** Generate source maps (default: true in dev, false in prod) */
   sourcemap?: boolean | undefined;
-  /** Fail build on TypeScript type errors (default: false — warn only) */
+  /** Fail the build on a TypeScript type error (default: true; false prints them as warnings) */
   strictTypeCheck?: boolean | undefined;
   /** Dev server port (default: 4200) */
   port?: number | undefined;
@@ -138,7 +140,7 @@ export interface ThaneConfigFile extends ThaneBuildOptions {
         dev?: ThaneBuildOptions | undefined;
         serve?: ThaneBuildOptions | undefined;
         types?: ThaneBuildOptions | undefined;
-        typecheck?: ThaneBuildOptions | undefined;
+        check?: ThaneBuildOptions | undefined;
       }
     | undefined;
 }
@@ -175,7 +177,7 @@ export interface BuildConfig {
   dropDebugger: boolean;
   /** Whether to generate source maps */
   sourcemap: boolean;
-  /** Whether to fail the build on type errors (default: false = warn only) */
+  /** Whether a type error fails the build; when false, type errors are printed as warnings */
   strictTypeCheck: boolean;
   /** Dev server port */
   port: number;

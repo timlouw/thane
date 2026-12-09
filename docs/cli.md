@@ -1,6 +1,6 @@
 # CLI Reference
 
-The Thane CLI is the build tool for compiling, serving, and type-checking Thane applications. It requires the **Bun** runtime.
+The Thane CLI is the build tool for compiling, serving and checking Thane applications. It requires the **Bun** runtime.
 
 ## Commands
 
@@ -13,9 +13,17 @@ thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-It writes `package.json` (with the `dev`, `build`, `serve` and `typecheck` scripts), a `tsconfig.json` that extends
-`thane/tsconfig.json`, `.gitignore`, `index.html`, `src/main.ts`, and the app component, `src/app/app.component.ts` with its
-`app.component.css`. It writes over nothing: when one of those files exists, it stops and writes none.
+It writes `package.json` (with the `dev`, `build`, `serve` and `check` scripts), a `tsconfig.json` that extends
+`thane/tsconfig.json`, `.gitignore`, `index.html`, `src/main.ts`, the app component, `src/app/app.component.ts` with its
+`app.component.css`, the store that holds its state, `src/app/app.store.ts`, and `AGENTS.md`. It writes over nothing:
+when one of those files exists, it stops and writes none.
+
+`AGENTS.md` is the guide to Thane for coding agents, at the root of the project, where an agent that works on the
+app reads it before it looks anywhere else: a few examples that between them use every form the compiler accepts,
+each diagnostic code with what to write instead, what differs from React, Solid and Lit, and `thane check` as the
+way to verify work. It is the guide the package ships, `node_modules/thane/AGENTS.md` (and the same text as
+`llms.txt`, the other name tools look for), under a first line that names the Thane version it was written from.
+The copy stays as it is when the app moves to a later Thane: copy the package's over it then.
 
 ### `thane generate component`
 
@@ -85,6 +93,28 @@ Production mode (`--prod`) enables:
 
 Output file names carry content hashes in every build, unless `--no-hash-file-names` is set.
 
+Every build runs the project's type check before it compiles, and **a type error fails the build**: the errors are
+printed, no bundle is written, and the exit status is 1. `--no-strict-type-check`, or `"strictTypeCheck": false` in
+the config file, prints them as warnings and builds anyway. Three things stop a build with or without it, because
+the compiler follows signals by their types:
+
+- a computed called with an argument ([THANE419](lint-rules.md#thane419));
+- a project without a `tsconfig.json`, or with one that cannot be read ([THANE200](lint-rules.md#thane200));
+- a source of the project that the build compiles and the type check did not read, because `tsconfig.json` does
+  not include it ([THANE203](lint-rules.md#thane203)).
+
+A build that fails prints each diagnostic once, as [`thane check`](#thane-check) prints it, and ends with one line
+that counts the errors. It exits with status 1:
+
+```text
+src/pages/cart.ts:14:3 - error THANE419: `doubled` is a computed and cannot be written.
+  fix: Write the signal it reads (`count`) instead.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+Build failed with 1 error.
+```
+
+`thane dev` and `thane serve` print the same after each build that fails, and keep watching.
+
 ### `thane serve`
 
 Build the application and serve the output directory, rebuilding on changes. Unlike `dev`, it keeps `--prod`, so it serves a production build when asked to.
@@ -94,15 +124,60 @@ thane serve
 thane serve --prod --port 8080
 ```
 
-### `thane typecheck`
+### `thane check`
 
-Run TypeScript type checking without building. Type errors fail the command.
+Report everything a build would, without building: the type errors, the [lint rules](lint-rules.md) and the template
+compiler's errors. Nothing is written to the output directory.
 
 ```bash
-thane typecheck
+thane check
+thane check --json
 ```
 
-`thane build`, `dev` and `serve` run the same check before they compile: there, type errors are printed as warnings, unless `--strict-type-check` makes them fail the build. A computed called with an argument is reported as [THANE419](lint-rules.md#thane419) by every one of them, and fails the build without `--strict-type-check` too.
+Each diagnostic is printed once: where it is, what is wrong, what to write instead and the page that documents it.
+The last line says how the check ended:
+
+```text
+src/pages/cart.ts:9:20 - error THANE417: `double` was read once from `count()` in setup and will not update.
+  fix: Read `count() * 2` in the template, or make `double` a `computed`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+src/pages/cart.ts:12:9 - error TS2322: Type 'string' is not assignable to type 'number'.
+Check failed with 2 errors.
+```
+
+It exits with status 1 when it found an error, and with 0 otherwise: `Check passed.`, or `Check passed with 1 warning.`
+
+The type check reads every file the project's `tsconfig.json` includes. The lint rules and the compiler read the
+files the entry imports (`--entry`), as a development build does, and a file with an error does not hide the
+errors of the files it imports. For a project with more than one entry, run it once for each.
+
+A type error always fails a check: `--no-strict-type-check` is a flag of the builds. `thane build`, `dev` and
+`serve` run the same type check before they compile, and stop on what a check reports as an error
+([`thane build`](#thane-build)).
+
+#### `--json`
+
+With `--json`, `thane check` prints one JSON object on a line for each diagnostic, and nothing else: a project
+without one prints nothing. The exit status is the same. It is what a script, a CI step or an AI agent reads:
+
+```jsonl
+{"code":"THANE417","severity":"error","file":"src/pages/cart.ts","line":9,"column":20,"message":"`double` was read once from `count()` in setup and will not update.","fix":"Read `count() * 2` in the template, or make `double` a `computed`.","docs":"https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417"}
+{"code":"TS2322","severity":"error","file":"src/pages/cart.ts","line":12,"column":9,"message":"Type 'string' is not assignable to type 'number'.","fix":null,"docs":null}
+```
+
+Every object has the same eight keys:
+
+| Key              | Value                                                                                                              |
+| :--------------- | :----------------------------------------------------------------------------------------------------------------- |
+| `code`           | A Thane code (`THANE417`), a type error's TypeScript code (`TS2322`), or `BUILD` for an error of the bundler's own |
+| `severity`       | `"error"` or `"warning"`, as [`lint`](#lint-severities) sets it. Only an error fails the check                     |
+| `file`           | The file, from the working directory, with forward slashes. `null` when the diagnostic is about no file            |
+| `line`, `column` | Where in the file as written, both counted from 1. `null` when the diagnostic is about the file as a whole         |
+| `message`        | What is wrong                                                                                                      |
+| `fix`            | What to write instead. `null` for a type error and for a `BUILD` error                                             |
+| `docs`           | The link to the code's entry in [Lint Rules](lint-rules.md). `null` for a type error and for a `BUILD` error       |
+
+A `BUILD` error is one the bundler reports itself, such as an import of a file that is not there.
 
 ### `thane types`
 
@@ -114,33 +189,34 @@ thane types
 
 ## CLI Options
 
-| Flag                                         | Type            | Default                       | Description                                                   |
-| :------------------------------------------- | :-------------- | :---------------------------- | :------------------------------------------------------------ |
-| `--prod`, `-p`                               | boolean         | `false`                       | Production mode                                               |
-| `--gzip`                                     | boolean         | `false`                       | Enable gzip/brotli compression                                |
-| `--entry <path>`                             | string          | `./src/main.ts`               | Entry point file                                              |
-| `--out <dir>`                                | string          | `./dist`                      | Output directory                                              |
-| `--assets <dir>`                             | string          | `./src/assets`                | Static assets directory copied into the output                |
-| `--public <dir>`                             | string          | `./public`                    | Folder copied to the root of the output (see below)           |
-| `--html <path>`                              | string          | `./index.html`                | Root HTML file                                                |
-| `--config <path>`                            | string          | `./thane.config.json`         | Config file path (see below)                                  |
-| `--port <number>`                            | number          | `4200`                        | Dev server port                                               |
-| `--open` / `--no-open`                       | boolean         | `false`                       | Auto-open browser on dev start                                |
-| `--host <addr>`                              | string          | `localhost`                   | Dev server host (`0.0.0.0` for LAN access)                    |
-| `--sourcemap` / `--no-sourcemap`             | boolean         | `true` (dev) / `false` (prod) | Generate source maps                                          |
-| `--analyze` / `--no-analyze`                 | boolean         | `false`                       | Write esbuild metafile for bundle analysis                    |
-| `--target <targets>`                         | comma-separated | Thane defaults                | Override esbuild browser/JS targets (e.g. `es2022,chrome120`) |
-| `--env-prefix <prefix>`                      | string          | `THANE_`                      | Env var prefix for automatic define injection                 |
-| `--splitting` / `--no-splitting`             | boolean         | `true`                        | Enable code splitting                                         |
-| `--hash-file-names` / `--no-hash-file-names` | boolean         | `true`                        | Content hashes in output filenames                            |
-| `--drop-console` / `--no-drop-console`       | boolean         | `true` (prod) / `false` (dev) | Strip `console.*` calls                                       |
-| `--drop-debugger` / `--no-drop-debugger`     | boolean         | `true` (prod) / `false` (dev) | Strip `debugger` statements                                   |
-| `--base <path>`                              | string          | `/`                           | Public base path for deployed assets                          |
-| `--strict-type-check`                        | boolean         | `false`                       | Fail build on TypeScript type errors                          |
-| `--empty-out-dir` / `--no-empty-out-dir`     | boolean         | `true`                        | Clear output directory before building                        |
-| `--legal-comments <mode>`                    | string          | `none`                        | Legal comment handling: `none`, `eof`, `linked`, `external`   |
-| `--verbose`, `-V` / `--quiet`, `-q`          | boolean         | normal                        | Logging verbosity                                             |
-| `--help`, `-h` / `--version`, `-v`           | boolean         |                               | Print the help text or the version, and exit                  |
+| Flag                                             | Type            | Default                       | Description                                                   |
+| :----------------------------------------------- | :-------------- | :---------------------------- | :------------------------------------------------------------ |
+| `--prod`, `-p`                                   | boolean         | `false`                       | Production mode                                               |
+| `--gzip`                                         | boolean         | `false`                       | Enable gzip/brotli compression                                |
+| `--entry <path>`                                 | string          | `./src/main.ts`               | Entry point file                                              |
+| `--out <dir>`                                    | string          | `./dist`                      | Output directory                                              |
+| `--assets <dir>`                                 | string          | `./src/assets`                | Static assets directory copied into the output                |
+| `--public <dir>`                                 | string          | `./public`                    | Folder copied to the root of the output (see below)           |
+| `--html <path>`                                  | string          | `./index.html`                | Root HTML file                                                |
+| `--config <path>`                                | string          | `./thane.config.json`         | Config file path (see below)                                  |
+| `--port <number>`                                | number          | `4200`                        | Dev server port                                               |
+| `--open` / `--no-open`                           | boolean         | `false`                       | Auto-open browser on dev start                                |
+| `--host <addr>`                                  | string          | `localhost`                   | Dev server host (`0.0.0.0` for LAN access)                    |
+| `--sourcemap` / `--no-sourcemap`                 | boolean         | `true` (dev) / `false` (prod) | Generate source maps                                          |
+| `--analyze` / `--no-analyze`                     | boolean         | `false`                       | Write esbuild metafile for bundle analysis                    |
+| `--target <targets>`                             | comma-separated | Thane defaults                | Override esbuild browser/JS targets (e.g. `es2022,chrome120`) |
+| `--env-prefix <prefix>`                          | string          | `THANE_`                      | Env var prefix for automatic define injection                 |
+| `--splitting` / `--no-splitting`                 | boolean         | `true`                        | Enable code splitting                                         |
+| `--hash-file-names` / `--no-hash-file-names`     | boolean         | `true`                        | Content hashes in output filenames                            |
+| `--drop-console` / `--no-drop-console`           | boolean         | `true` (prod) / `false` (dev) | Strip `console.*` calls                                       |
+| `--drop-debugger` / `--no-drop-debugger`         | boolean         | `true` (prod) / `false` (dev) | Strip `debugger` statements                                   |
+| `--base <path>`                                  | string          | `/`                           | Public base path for deployed assets                          |
+| `--strict-type-check` / `--no-strict-type-check` | boolean         | `true`                        | Fail the build on a TypeScript type error                     |
+| `--json`                                         | boolean         | `false`                       | `check`: one JSON object on a line for each diagnostic        |
+| `--empty-out-dir` / `--no-empty-out-dir`         | boolean         | `true`                        | Clear output directory before building                        |
+| `--legal-comments <mode>`                        | string          | `none`                        | Legal comment handling: `none`, `eof`, `linked`, `external`   |
+| `--verbose`, `-V` / `--quiet`, `-q`              | boolean         | normal                        | Logging verbosity                                             |
+| `--help`, `-h` / `--version`, `-v`               | boolean         |                               | Print the help text or the version, and exit                  |
 
 Compile-time constant replacements (`define`) can only be set in the config file.
 
@@ -201,7 +277,8 @@ A key that is not in the table below prints a warning and is ignored, with the k
 ### Lint Severities
 
 `lint` sets how each [lint rule](lint-rules.md), compiler warning and [THANE419](lint-rules.md#thane419) is reported, by its code: `"off"` leaves it
-out, `"warning"` shows it without stopping the build, and `"error"` stops the build.
+out, `"warning"` shows it without stopping the build, and `"error"` stops the build. [`thane check`](#thane-check)
+reads it as a build does: a warning does not fail the check, and an error does.
 
 ```jsonc
 {
@@ -230,7 +307,7 @@ Options are resolved in this order (highest wins):
 
 ### Per-Command Overrides
 
-The `commands` object lets you set different options for each CLI command (`build`, `dev`, `serve`, `types`, `typecheck`):
+The `commands` object lets you set different options for each CLI command (`build`, `dev`, `serve`, `types`, `check`):
 
 ```jsonc
 {

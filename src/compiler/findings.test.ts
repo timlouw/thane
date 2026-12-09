@@ -8,7 +8,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { runBuild } from './cli/build.js';
 import {
-  TEST_TSCONFIG,
   createTempProject,
   createTestBuildConfig,
   removeTempProject,
@@ -84,7 +83,6 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
         '',
       ].join('\n'),
       {
-        'tsconfig.json': TEST_TSCONFIG,
         'src/store.ts': "import { signal } from 'thane';\nexport const user = signal({ name: 'Ada' });\n",
       },
     );
@@ -109,7 +107,6 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
         MOUNT,
         '',
       ].join('\n'),
-      { 'tsconfig.json': TEST_TSCONFIG },
     );
     expect(output).not.toStartWith('resolved');
     expect(output).toContain('`size` was read once from `props.size()` in setup and will not update.');
@@ -130,7 +127,6 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
         MOUNT,
         '',
       ].join('\n'),
-      { 'tsconfig.json': TEST_TSCONFIG },
     );
     expect(output).toStartWith('resolved');
     expect(output).not.toContain('THANE417');
@@ -146,7 +142,6 @@ describe('Finding 11: a write to a computed', () => {
         'dbl(5);',
         'return html`<p>${dbl()}</p>`;',
       ]),
-      { 'tsconfig.json': TEST_TSCONFIG },
     );
     expect(output).not.toStartWith('resolved');
     expect(output).toContain('src/main.ts:5:3 - error THANE419: `dbl` is a computed and cannot be written.');
@@ -187,7 +182,6 @@ describe('Finding 12: a write inside a computed', () => {
         '',
       ].join('\n'),
       {
-        'tsconfig.json': TEST_TSCONFIG,
         'src/store.ts': [
           "import { signal, computed } from 'thane';",
           'export const count = signal(1);',

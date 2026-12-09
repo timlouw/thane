@@ -17,20 +17,21 @@ import ts from 'typescript';
 import {
   ErrorCode,
   REPORT_IT,
+  ReportedFailure,
   TemplateError,
   createDiagnostic,
   docsFor,
   formatDiagnostic,
+  reportedCount,
   snippet,
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
-import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
-import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject } from './build-project.js';
+import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject, runTypeCheck } from './build-project.js';
 
 /** The longest a diagnostic's sentence may be */
 const MAX = 160;
@@ -121,6 +122,8 @@ const list = [computed(() => count(1))];`,
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
 const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: string])[] = [
   [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<input .value=${label()} />'],
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<button ?disabled=${open()}>Save</button>'],
   [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
   [
     ErrorCode.REPEAT_ROW_ROOT,
@@ -224,6 +227,17 @@ more(3);
 exposed(4);
 `;
 
+/**
+ * A component the type check reports as the build's own (THANE414), in each wording it has: a value, the
+ * condition of a `when()` and the list of a `repeat()`, each a signal that only its type makes one
+ */
+const UNCALLED = `import { defineComponent, signal, when, repeat, html } from 'thane';
+const store = { ${'total'.repeat(20)}: signal(1), open: signal(false), names: signal<string[]>([]) };
+export const App = defineComponent(
+  () => html\`<p>\${store.${'total'.repeat(20)}}</p>\${when(store.open, html\`<b>x</b>\`)}<ul>\${repeat(store.names, (name) => html\`<li>\${name}</li>\`)}</ul>\`,
+);
+`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -233,7 +247,7 @@ const missed: string[] = [];
 const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
 /** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
-const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true };
+const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true, reportedUncalled: () => false };
 
 const lint = (source: string): Diagnostic[] => {
   const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -318,24 +332,43 @@ beforeAll(async () => {
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
 
-  // The type check without a tsconfig.json, and with one that cannot be read
+  // The type check without a tsconfig.json, and with one that cannot be read: both stop the build
   scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));
   const unreadable = join(scratch, 'unreadable');
   mkdirSync(unreadable);
   writeFileSync(join(unreadable, 'tsconfig.json'), '{ "compilerOptions": ');
   for (const projectRoot of [join(scratch, 'none'), unreadable]) {
     mkdirSync(projectRoot, { recursive: true });
-    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot });
-    take(ErrorCode.FILE_NOT_FOUND, await logged(run, false), [reported]);
+    const run = (): Promise<void> => runTypeCheck({ strict: false, projectRoot });
+    take(ErrorCode.FILE_NOT_FOUND, await logged(run, true), [reported]);
   }
 
+  // A build whose entry the type check did not read: its tsconfig.json includes another folder
+  const unread = (): Promise<unknown> =>
+    buildAndReadJs('export const n = 1;\n', {
+      extraFiles: {
+        'tsconfig.json': TEST_TSCONFIG.replace('./src/**/*.ts', './lib/**/*.ts'),
+        'lib/a.ts': 'export const a = 1;\n',
+      },
+    });
+  take(ErrorCode.UNCHECKED_SOURCE, await logged(unread, true), [reported]);
+
   // The type check of a project that writes its computeds
-  const writes = await createTempProject(WRITES, { 'tsconfig.json': TEST_TSCONFIG });
+  const writes = await createTempProject(WRITES);
   try {
-    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot: writes.root });
+    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot: writes.root });
     take(ErrorCode.NO_WRITE_TO_COMPUTED, await logged(run, true), [reported, located]);
   } finally {
     await removeTempProject(writes);
+  }
+
+  // The type check of a project whose template is given signals without their calls
+  const uncalled = await createTempProject(UNCALLED);
+  try {
+    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot: uncalled.root });
+    take(ErrorCode.NO_UNCALLED_SIGNAL, await logged(run, true), [reported, located]);
+  } finally {
+    await removeTempProject(uncalled);
   }
 }, 120_000);
 
@@ -378,6 +411,7 @@ describe('every diagnostic', () => {
       new Set([
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
+        ErrorCode.NO_UNCALLED_SIGNAL,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
@@ -608,7 +642,16 @@ describe('a diagnostic as it is printed', () => {
       text: 'THANE403: What is wrong.',
       notes: [{ text: 'fix: What to write instead.' }, { text: `docs: ${DOCS}` }],
       location: { file: FILE, line: 12, column: 8 },
+      detail: { reported: true },
     });
+    // The plugin that returns it has printed it: at the build's end it is counted, and not printed again
+    expect(reportedCount(toBuildMessage(diagnostic).detail)).toBe(1);
+    expect(reportedCount(new ReportedFailure('TypeScript type check failed with 3 error(s)', 3))).toBe(3);
+    expect([reportedCount(undefined), reportedCount({ reported: true }), reportedCount(new Error('x'))]).toEqual([
+      null,
+      null,
+      null,
+    ]);
     expect(toBuildMessage({ ...diagnostic, location: { ...at, line: 0 } }).location).toEqual({ file: FILE });
     expect(toBuildMessage({ ...diagnostic, location: undefined }).location).toBeNull();
   });

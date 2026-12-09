@@ -11,6 +11,7 @@ import { ansi } from './colors.js';
  */
 export class Logger {
   private level: LogLevel;
+  private sink: ((diagnostic: Diagnostic) => void) | null = null;
 
   constructor(level: LogLevel = 'normal') {
     this.level = level;
@@ -88,9 +89,18 @@ export class Logger {
   }
 
   /**
+   * Hand every diagnostic to `sink` instead of printing it, until it is called with null: `thane check` collects
+   * what the plugins report, and prints it once itself
+   */
+  collect(sink: ((diagnostic: Diagnostic) => void) | null): void {
+    this.sink = sink;
+  }
+
+  /**
    * Log a diagnostic
    */
   diagnostic(diagnostic: Diagnostic): void {
+    if (this.sink) return this.sink(diagnostic);
     const formatted = formatDiagnostic(diagnostic);
 
     if (diagnostic.severity === 'error') {

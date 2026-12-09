@@ -37,6 +37,11 @@ export interface CalleeKinds {
   kindAt(fileName: string, start: number, end: number, members?: readonly string[]): CalleeKind;
   /** Whether the type check read the file. Where it did not, every answer about the file is 'unknown'. */
   has(fileName: string): boolean;
+  /**
+   * Whether the type check has itself reported the expression that starts at `start` in the file as written:
+   * a signal a template is given without its call (THANE414), which the lint rule then leaves to it.
+   */
+  reportedUncalled(fileName: string, start: number): boolean;
 }
 
 /** The program of a type check, and the way from a position in a source as written to the text it checked */
@@ -59,10 +64,12 @@ export interface TypeSource extends CalleeKinds {
    * when it is declared in another way (a `ReadonlySignal` a module exposes, a prop), or there is no program.
    */
   computedReads(fileName: string, start: number, end: number): readonly string[] | undefined;
+  /** The type check's note that it has reported the expression that starts at `start` (see `reportedUncalled`) */
+  reportUncalled(fileName: string, start: number): void;
 }
 
 /** The kinds without a program: every answer is 'unknown' */
-export const UNTYPED: CalleeKinds = { kindAt: () => 'unknown', has: () => false };
+export const UNTYPED: CalleeKinds = { kindAt: () => 'unknown', has: () => false, reportedUncalled: () => false };
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
 
@@ -98,6 +105,8 @@ export const createTypeSource = (): TypeSource => {
   let checker: ts.TypeChecker | undefined;
   // undefined until it is looked for, null when `thane` has no Signal for this program
   let signals: ts.SourceFile | null | undefined;
+  // The uncalled signals the type check has reported, each as `file:start`
+  const uncalled = new Set<string>();
 
   /** Whether the type has a member, declared in thane's signal types, whose name passes `named` */
   const declares = (type: ts.Type, named: (name: string) => boolean): boolean =>
@@ -130,8 +139,11 @@ export const createTypeSource = (): TypeSource => {
       checked = next;
       checker = undefined;
       signals = undefined;
+      uncalled.clear();
     },
     has: (fileName) => !!checked?.program.getSourceFile(slashes(fileName)),
+    reportedUncalled: (fileName, start) => uncalled.has(`${slashes(fileName)}:${start}`),
+    reportUncalled: (fileName, start) => void uncalled.add(`${slashes(fileName)}:${start}`),
     kindAt(fileName, start, end, members = []) {
       if (!checked) return 'unknown';
       const name = slashes(fileName);

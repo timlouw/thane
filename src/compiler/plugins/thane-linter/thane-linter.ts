@@ -42,6 +42,9 @@ export interface ThaneLinterOptions {
 
   /** What a called name is by its type, from the build's type check; without it every answer is 'unknown' */
   types?: CalleeKinds | undefined;
+
+  /** `thane check`: a file's errors are reported and the build goes on, to the compiler and the files it imports */
+  keepGoing?: boolean | undefined;
 }
 
 export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
@@ -89,7 +92,7 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
           logger.diagnostics(diagnostics);
 
           // If any rule produced an error, fail the build for this file
-          if (hasErrors(diagnostics)) {
+          if (hasErrors(diagnostics) && !options.keepGoing) {
             return { errors: diagnostics.filter((d) => d.severity === 'error').map(toBuildMessage) };
           }
         }

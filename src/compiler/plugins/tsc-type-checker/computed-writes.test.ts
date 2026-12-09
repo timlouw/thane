@@ -7,11 +7,17 @@
  * src/compiler/findings.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { OnStartResult, PluginBuild } from 'esbuild';
+import type { OnStartResult } from 'esbuild';
 import type { LintSeverities } from '../../errors.js';
-import { TEST_TSCONFIG, createTempProject, removeTempProject, type TempProject } from '../../testing/build-project.js';
+import {
+  createTempProject,
+  createTestBuildConfig,
+  removeTempProject,
+  typeCheckHooks,
+  type TempProject,
+} from '../../testing/build-project.js';
+import { runCheck } from '../../cli/check.js';
 import { createTypeSource } from '../../utils/callee-kinds.js';
-import { TSCTypeCheckerPlugin, runProjectTypeCheck } from './tsc-type-checker.js';
 
 const STORE = `import { signal, computed, type ReadonlySignal } from 'thane';
 
@@ -88,19 +94,18 @@ const check = async (
   root: string,
   options: { strict?: boolean; severities?: LintSeverities } = {},
 ): Promise<{ printed: string[]; errors: string[]; outcome: string }> => {
-  let onStart: (() => Promise<OnStartResult | undefined>) | undefined;
   const types = createTypeSource();
-  TSCTypeCheckerPlugin({
+  const { start } = typeCheckHooks({
     strict: options.strict ?? false,
     projectRoot: root,
     types,
     severities: options.severities,
-  }).setup({ onStart: (callback: typeof onStart) => (onStart = callback) } as unknown as PluginBuild);
+  });
   let result: OnStartResult | undefined;
   let outcome = 'resolved';
   const printed = await printedBy(async () => {
     try {
-      result = await onStart?.();
+      result = await start();
     } catch (error) {
       outcome = `rejected: ${(error as Error).message}`;
     }
@@ -125,11 +130,10 @@ let other: TempProject;
 
 beforeAll(async () => {
   project = await createTempProject(MAIN, {
-    'tsconfig.json': TEST_TSCONFIG,
     'src/store.ts': STORE,
     'src/plain.ts': PLAIN,
   });
-  other = await createTempProject(OTHER, { 'tsconfig.json': TEST_TSCONFIG, 'src/store.ts': STORE });
+  other = await createTempProject(OTHER, { 'src/store.ts': STORE });
 }, 60000);
 
 afterAll(async () => {
@@ -184,18 +188,25 @@ describe('THANE419: a read-only signal called with an argument', () => {
     }
   }, 60000);
 
-  test('`thane typecheck` reports it the same way, and fails', async () => {
-    let outcome = 'resolved';
-    const printed = await printedBy(async () => {
-      try {
-        await runProjectTypeCheck({ strict: true, projectRoot: project.root });
-      } catch (error) {
-        outcome = `rejected: ${(error as Error).message}`;
-      }
+  test('`thane check` gives each as a diagnostic, with no type error for the call', async () => {
+    let found: Awaited<ReturnType<typeof runCheck>> = [];
+    await printedBy(async () => {
+      found = await runCheck(createTestBuildConfig(project));
     });
-    expect(outcome).toBe('rejected: TypeScript type check failed with 11 error(s)');
-    expect(reported(printed, project.root)).toHaveLength(11);
-    expect(printed.filter((line) => /TS\d+/.test(line))).toEqual([]);
+    expect(found.map(({ code, severity }) => `${code} ${severity}`)).toEqual(Array(11).fill('THANE419 error'));
+    expect(found.map(({ file, line, column }) => `${file?.split('/').at(-1)}:${line}:${column}`)).toEqual([
+      'main.ts:8:3',
+      'main.ts:9:3',
+      'main.ts:10:3',
+      'main.ts:11:3',
+      'main.ts:12:3',
+      'main.ts:13:3',
+      'main.ts:14:3',
+      'main.ts:15:3',
+      'main.ts:16:22',
+      'main.ts:17:38',
+      'plain.ts:6:3',
+    ]);
   }, 60000);
 });
 

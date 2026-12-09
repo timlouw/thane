@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runProjectTypeCheck } from './tsc-type-checker.js';
+import { runTypeCheck } from '../../testing/build-project.js';
 import { logger, sourceCache } from '../../utils/index.js';
 
 const TSCONFIG = JSON.stringify({
@@ -47,7 +47,7 @@ const check = async (): Promise<string[]> => {
   logger.warn = () => {};
   logger.info = () => {};
   try {
-    await runProjectTypeCheck({ strict: false, projectRoot: root });
+    await runTypeCheck({ strict: false, projectRoot: root });
   } finally {
     Object.assign(console, { error: saved.error });
     Object.assign(logger, { warn: saved.warn, info: saved.info });

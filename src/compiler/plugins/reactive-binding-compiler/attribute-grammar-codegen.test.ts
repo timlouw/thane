@@ -73,4 +73,19 @@ describe('One attribute grammar', () => {
   test('a ":"-prefixed attribute is rejected at build time', async () => {
     await expect(buildAndReadJs(componentApp('<img :src=${url()} />'))).rejects.toThrow(/THANE006/);
   });
+
+  test("so are Lit's `.` and `?` prefixes, in a component's template, a row and a branch", async () => {
+    await expect(buildAndReadJs(componentApp('<input .value=${kind()} />'))).rejects.toThrow(
+      /THANE006: `\.value` is not a binding/,
+    );
+    await expect(buildAndReadJs(componentApp('<button ?disabled=${kind() === ""}>Go</button>'))).rejects.toThrow(
+      /THANE006: `\?disabled` is not a binding/,
+    );
+    await expect(
+      buildAndReadJs(componentApp('<ul>${repeat([1, 2], (n) => html`<li ?hidden=${n > 1}>${n}</li>`)}</ul>')),
+    ).rejects.toThrow(/THANE006: `\?hidden` is not a binding/);
+    await expect(buildAndReadJs(componentApp('${when(kind(), html`<input .value=${size()} />`)}'))).rejects.toThrow(
+      /THANE006: `\.value` is not a binding/,
+    );
+  });
 });

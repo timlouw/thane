@@ -49,6 +49,7 @@ export const App = defineComponent<Props>((${parameter}) => {
 `;
   const types = kinds && {
     has: () => true,
+    reportedUncalled: () => false,
     kindAt: (_file: string, start: number, end: number, members: readonly string[] = []) =>
       kinds[[source.slice(start, end), ...members].join('.')] ?? 'unknown',
   };

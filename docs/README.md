@@ -150,7 +150,7 @@ export const doubled = computed(() => count() * 2);
 
 ## CLI
 
-`thane init`, `thane generate component`, `thane dev` with hot updates, `thane build`, `thane serve`, `thane typecheck`,
+`thane init`, `thane generate component`, `thane dev` with hot updates, `thane build`, `thane serve`, `thane check`,
 `thane types` — plus configuration file support.
 
 ```bash
@@ -167,6 +167,21 @@ thane build --prod --gzip --analyze
 How the build pipeline works — esbuild plugins, template compilation, binding generation, and optimizations.
 
 **→ [Compiler](compiler.md)**
+
+---
+
+## Reactivity Rules
+
+What an app has to get right for the page to follow its state, as numbered rules: signals, bindings, props,
+conditionals and lists. Each rule has an example that builds and one the build refuses, with what the build prints,
+and every example is run by the test suite.
+
+```typescript
+const double = count() * 2;               // read once in the setup: `${double}` is a build error (SG-2)
+const live = computed(() => count() * 2); // follows count
+```
+
+**→ [Reactivity Rules](reactivity-rules.md)**
 
 ---
 

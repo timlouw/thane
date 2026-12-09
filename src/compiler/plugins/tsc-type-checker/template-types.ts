@@ -14,7 +14,8 @@
  * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, an element ref for that kind
  *   of element;
  * - a two-way binding, `<input bind:value=${name}>`: `(name) satisfies ThaneBind<'value'>`, a writable signal of a
- *   string (of a boolean for `bind:checked`);
+ *   string (of a boolean for `bind:checked`). Any other `bind:` is left as it is: the compiler reports it, with
+ *   the two there are (THANE017);
  * - an event attribute's handler, as follows.
  *
  * Each handler the compiler registers as the listener (an arrow function, a function expression, or a reference
@@ -36,6 +37,7 @@
 import ts from 'typescript';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
+import { BIND_ATTRIBUTE, inAttributeValue, inTag } from '../../utils/template-markup.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
@@ -125,17 +127,6 @@ const isInRow = (node: ts.Node): boolean => {
   return false;
 };
 
-/** Whether `markup` (a template's text so far) ends inside an element's tag */
-const inTag = (markup: string): boolean => /<[a-zA-Z][\w-]*[^<>]*$/.test(markup);
-
-/** Whether `markup`, which ends inside a tag, ends where an attribute's value goes: after `=`, or in quotes */
-const inAttributeValue = (markup: string): boolean => {
-  const tag = /<[a-zA-Z][\w-]*[^<>]*$/.exec(markup)?.[0] ?? '';
-  const quotes = (quote: string): number => tag.split(quote).length - 1;
-  // After `=`, past other substitutions of the same value (`=${a}${b}`, each `_` in the markup)
-  return /=\s*_*$/.test(tag) || quotes('"') % 2 === 1 || quotes("'") % 2 === 1;
-};
-
 const isHtmlTemplate = (node: ts.Node): node is ts.TaggedTemplateExpression & { template: ts.TemplateExpression } =>
   ts.isTaggedTemplateExpression(node) &&
   ts.isIdentifier(node.tag) &&
@@ -180,8 +171,10 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         }
         if (!inTag(markup)) return wrap('(', ') satisfies ThaneContent');
         // bind:value=${name}: a signal the binding writes, of the property's type
-        const bound = /\sbind:(value|checked)=["']?$/.exec(before);
+        const bound = BIND_ATTRIBUTE.exec(before);
         if (bound) return wrap('(', `) satisfies ThaneBind<'${bound[1]!}'>`);
+        // Any other bind: is the compiler's to report (THANE017), which names the two there are
+        if (/\sbind:[\w-]*=["']?$/.test(before)) return;
         if (inAttributeValue(markup)) return wrap('(', ') satisfies ThaneAttribute');
         wrap(`__thaneTag<'${openTagName(markup)}'>()(`, ')');
       });

@@ -198,7 +198,7 @@ describe('createBuildConfig', () => {
     expect(config.dropConsole).toBe(false);
     expect(config.dropDebugger).toBe(false);
     expect(config.sourcemap).toBe(true);
-    expect(config.strictTypeCheck).toBe(false);
+    expect(config.strictTypeCheck).toBe(true);
     expect(config.port).toBe(4200);
     expect(config.open).toBe(false);
     expect(config.host).toBe('localhost');
@@ -284,14 +284,16 @@ describe('createBuildConfig', () => {
     expect(config.sourcemap).toBe(false);
   });
 
-  test('strictTypeCheck defaults to false', () => {
+  test('strictTypeCheck defaults to true: a type error fails the build', () => {
     const config = createBuildConfig(baseOptions);
-    expect(config.strictTypeCheck).toBe(false);
+    expect(config.strictTypeCheck).toBe(true);
   });
 
-  test('strictTypeCheck can be enabled', () => {
-    const config = createBuildConfig({ ...baseOptions, strictTypeCheck: true });
-    expect(config.strictTypeCheck).toBe(true);
+  test('strictTypeCheck can be turned off, by the flag and by the config file', () => {
+    expect(createBuildConfig({ ...baseOptions, strictTypeCheck: false }).strictTypeCheck).toBe(false);
+    expect(parseArgs(['--no-strict-type-check']).strictTypeCheck).toBe(false);
+    expect(parseArgs(['--strict-type-check']).strictTypeCheck).toBe(true);
+    expect(parseArgs([]).strictTypeCheck).toBeUndefined();
   });
 
   test('port defaults to 4200 and can be overridden', () => {

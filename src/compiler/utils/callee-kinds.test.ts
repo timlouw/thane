@@ -8,10 +8,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PluginBuild } from 'esbuild';
 import ts from 'typescript';
-import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import { TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
 import type { LintRuleDefinition } from '../plugins/thane-linter/rules/types.js';
-import { createTempProject, removeTempProject, type TempProject } from '../testing/build-project.js';
+import { createTempProject, removeTempProject, typeCheckHooks, type TempProject } from '../testing/build-project.js';
 import { UNTYPED, createTypeSource, type CalleeKind, type CalleeKinds } from './callee-kinds.js';
 
 const TSCONFIG = JSON.stringify({
@@ -79,18 +79,15 @@ const typeCheck = (
   projectRoot: string,
   types: ReturnType<typeof createTypeSource>,
 ): { start: () => Promise<string[]>; end: () => void } => {
-  let onStart: (() => unknown) | undefined;
   let onEnd: (() => unknown) | undefined;
-  TSCTypeCheckerPlugin({ strict: false, projectRoot, types }).setup({
-    onStart: (cb: () => unknown) => (onStart = cb),
-  } as unknown as PluginBuild);
+  const { start: onStart } = typeCheckHooks({ strict: false, projectRoot, types });
   TypesEndPlugin(types).setup({ onEnd: (cb: () => unknown) => (onEnd = cb) } as unknown as PluginBuild);
   const start = async (): Promise<string[]> => {
     const printed: string[] = [];
     const saved = { log: console.log, warn: console.warn, error: console.error };
     console.log = console.warn = console.error = (...args: unknown[]) => void printed.push(args.join(' '));
     try {
-      await onStart?.();
+      await onStart();
     } finally {
       Object.assign(console, saved);
     }
@@ -275,7 +272,7 @@ describe('the program the answers come from', () => {
   }, 60000);
 
   test('is gone when a check makes none: a project whose tsconfig.json is removed answers unknown', async () => {
-    const bare = await createTempProject(MAIN, { 'src/store.ts': STORE });
+    const bare = await createTempProject(MAIN, { 'src/store.ts': STORE, 'tsconfig.json': null });
     try {
       const own = createTypeSource();
       own.use({ program: ts.createProgram({ rootNames: [], options: {} }), toChecked: (_file, position) => position });

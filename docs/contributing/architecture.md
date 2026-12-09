@@ -18,7 +18,7 @@ src/
       tsc-type-checker/        # Type sync and TypeScript type checking at build start
     testing/                   # Shared helpers for build-through tests (not published)
     utils/                     # Shared compiler utilities (HTML parser, AST helpers, file scan, logger, what a called name is by its type)
-    errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE400–THANE419)
+    errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE203, THANE400–THANE419)
   contracts/                   # Names shared by the compiler and the runtime's compiled-output contract
     compiler/                  # Binding kinds, parser states, the code generator's result type
     runtime/                   # Runtime helper names, package entry specifiers
@@ -58,6 +58,8 @@ example-apps/
   store/react/                 # The same app built with React, for comparison
 
 bench/                         # In-repo benchmark harness (bench/README.md)
+
+AGENTS.md, llms.txt            # The guide the package ships for coding agents: one text under two names
 
 docs/                          # Developer documentation
   contributing/                # This guide: setup, testing, architecture, contracts

@@ -43,6 +43,7 @@ import { walkDirectives } from './directive-tree.js';
 import { itemRowSignals, refInRow } from './repeat-analysis.js';
 import { childProps } from './child-props.js';
 import { PROPS, setTemplateScope } from '../../utils/html-parser/index.js';
+import { BIND_ATTRIBUTE } from '../../utils/template-markup.js';
 import { templateScopeOf, type KindAt } from './template-scope.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { controlFlowError, narrowing, substituteInTemplate, type BranchKinds } from './control-flow.js';
@@ -395,9 +396,6 @@ const placeholderOf = (node: ts.Expression, scope: InlineScope): string | null =
   }
   return null;
 };
-
-/** `bind:value=` or `bind:checked="` at the end of a template's text: the two-way bindings */
-const BIND_ATTRIBUTE = /\sbind:(value|checked)=(["']?)$/;
 
 /** `props.body`, where `body` is a prop of the component typed Fragment */
 const isSlotRead = (node: ts.Expression, scope: InlineScope): node is ts.PropertyAccessExpression =>

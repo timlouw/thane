@@ -3,7 +3,10 @@
 Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
-The two codes of the build itself are under [Build Errors](#build-errors).
+The three codes of the build itself are under [Build Errors](#build-errors).
+
+The codes that are about what changes on a page (signals, bindings, props, conditionals and lists) are also the
+failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the form that builds.
 
 A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)).
@@ -23,6 +26,10 @@ src/pages/home.ts:12:5 - error THANE403: `header` holds an `html` template and i
 What is wrong and what to write instead are one sentence each, of at most 160 characters. They name what they are
 about as the file writes it (`header`, `@click.prevnet`, `<div>`), and source text they quote is cut short with `…`.
 Every entry below is under an anchor of its code's name, in lower case: `#thane403`.
+
+A diagnostic is printed once, by `thane build`, `thane dev` and [`thane check`](cli.md#thane-check), which reports
+everything a build would without building. `thane check --json` gives each as one JSON object with the same parts:
+`code`, `severity`, `file`, `line`, `column`, `message`, `fix` and `docs`.
 
 ## Summary
 
@@ -380,9 +387,30 @@ html`<input @input=${(e) => query(e.currentTarget.value)} />`;
 html`${when(open(), html`<p>…</p>`)}`;
 ```
 
-It reports a name the file declares as `signal(…)` or `computed(…)`, in the scope the template reads it from: a row's
-parameter or a local of the same name is not the signal. A signal imported from another module is not visible to
-it; the type check reports that one, since a function is not a value a template shows.
+It reports every signal, whatever it comes from: a name the file declares as `signal(…)` or `computed(…)`, and what
+the build's type check knows for one, which is a store's signal, a member of an object (`cart.count`) and a signal
+prop (`props.count`). A row's parameter or a local of the same name is not the signal.
+
+```text
+src/pages/cart.ts:9:14 - error THANE414: `${cart.count}` is the signal `cart.count` itself, a function, and not its value.
+  fix: Call it: `${cart.count()}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
+```
+
+Each is reported once. TypeScript has an error of its own for a function where a template takes a value
+(`TS1360: Type 'Signal<number>' does not satisfy the expected type 'ThaneContent'`), which names neither the mistake
+nor the call that mends it: the type check reports THANE414 in its place. A signal as the handler of an event
+type-checks, since a signal is a function, so the lint rule reports that one. With
+[`lint`](cli.md#lint-severities) set to `"off"` for the code, the type errors are left as TypeScript words them.
+
+Not reported, because the template takes the signal itself there:
+
+- a two-way binding, `bind:value=${name}`;
+- a child's prop, `Badge({ count })`, for a child that calls it;
+- `when(found, (item) => html`…`)` and `when(props.label, html`…`)`, for a signal that may be missing: the
+  condition is whether there is one ([THANE018](#thane018)).
+
+A `${…}` alone in a tag is the place of an element ref, and anything else there is [THANE016](#thane016).
 
 ---
 
@@ -566,8 +594,8 @@ count(5);
 ```
 
 It is reported by the build's type check, in every file the check reads, in place of the type error TypeScript has
-for the call (`TS2554: Expected 0 arguments, but got 1`), which says nothing of signals. It fails the build whether
-or not type errors do ([`--strict-type-check`](cli.md#thane-typecheck)). The fix names the signals the computed
+for the call (`TS2554: Expected 0 arguments, but got 1`), which says nothing of signals. It fails the build with
+[`--no-strict-type-check`](cli.md#thane-build) too. The fix names the signals the computed
 reads, where the computed is declared with `computed()` in the project:
 
 ```text
@@ -580,9 +608,9 @@ A read-only signal that is no computed, such as a `ReadonlySignal` a store expos
 reported the same way: write the signal behind it where that one is declared, or call what its owner exports to
 change it ([Read-Only Signals](signals.md#read-only-signals)).
 
-[`lint`](cli.md#lint-severities) sets its severity like a rule's: `"warning"` lets the build go on, and `"off"`
-leaves the type error as TypeScript words it. `thane typecheck` reports THANE419 as an error whatever `lint`
-says: the call is a type error either way.
+[`lint`](cli.md#lint-severities) sets its severity like a rule's, in a build and in
+[`thane check`](cli.md#thane-check): `"warning"` lets the build go on and the check pass, and `"off"` leaves the
+type error as TypeScript words it, which fails a check and a build as every type error does.
 
 ---
 
@@ -594,7 +622,7 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a `:` prefix (`:src=${url()}`). Write `src=${url()}` instead                                                                                                                                                        |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
@@ -609,9 +637,12 @@ otherwise.
 
 <a id="thane006"></a>
 
-### THANE006 — an attribute with a `:` prefix
+### THANE006 — an attribute with a prefix
 
-The `:` prefix of other frameworks means nothing in a template: an attribute is bound by its value.
+The prefixes other frameworks bind with mean nothing in a template: Vue's `:src`, and Lit's `.value` for a
+property and `?disabled` for an attribute that is there or not. An attribute is bound by its value, and the
+compiler writes it the way the attribute needs: `value`, `checked`, `disabled` and the other form and state
+attributes as DOM properties ([Attribute Bindings](templates.md#attribute-bindings)).
 
 <!-- fails: THANE006 -->
 ```typescript
@@ -619,9 +650,21 @@ The `:` prefix of other frameworks means nothing in a template: an attribute is 
 html`<img :src=${url()} />`;
 ```
 
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD — `.value` is not a binding: the `.` prefix means nothing in a template. fix: Write `value=${…}`.
+html`<input .value=${name()} />`;
+```
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD
+html`<button ?disabled=${busy()}>Save</button>`;
+```
+
 ```typescript
 // ✅ GOOD
-html`<img src=${url()} />`;
+html`<img src=${url()} /><input value=${name()} /><button disabled=${busy()}>Save</button>`;
 ```
 
 <a id="thane007"></a>
@@ -891,8 +934,9 @@ export const Search = defineComponent(() => {
 ```
 
 A `${…}` alone in a tag would otherwise be left in the markup as text. For a `when()` there, the message is the
-line to write: the element as it is, inside the `when()`. In a row, read the element in a handler
-(`e.currentTarget`), or give the row a component of its own that holds the ref.
+line to write: the element as it is, inside the `when()`. In a row, read the element the event happened on in a
+handler (`e.target`), or give the row a component of its own that holds the ref. A row's `e.currentTarget` is the
+list's element, which holds the one listener of every row.
 
 <a id="thane017"></a>
 
@@ -948,9 +992,10 @@ A signal the component declares (`const count = signal(0)`) or imports is always
 
 ### THANE200 — no tsconfig.json for the type check
 
-The type check reads the project's own `tsconfig.json`. Where it has to pass (`thane typecheck`, and a build with
-`--strict-type-check`), a project without one, or with one that cannot be read as JSON, is reported: the check cannot
-run. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
+Every build and every [`thane check`](cli.md#thane-check) runs the type check, which reads the project's own
+`tsconfig.json`. A project without one, or with one that cannot be read as JSON, stops the build: the check cannot
+run, and without the types the compiler cannot tell which values are signals. `--no-strict-type-check` does not
+change this. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
 
 <a id="thane202"></a>
 
@@ -958,5 +1003,32 @@ run. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
 
 The compiler stopped on something it should have handled. Whatever the source that led to it, this is a bug in Thane:
 report it, with the template it stopped on, at https://github.com/timlouw/thane/issues.
+
+<a id="thane203"></a>
+
+### THANE203 — a source the type check did not read
+
+The build compiles a file of the project that the type check did not read: the project's `tsconfig.json` does not
+include it. It is most often the entry, in a folder that `include` leaves out. A file that an included file imports
+is read wherever it is.
+
+```text
+app/main.ts - error THANE203: The build compiles this file, and the type check did not read it: `tsconfig.json` does not include it.
+  fix: Add the file's folder to `include` in `tsconfig.json`: the compiler follows signals by their types.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane203
+```
+
+Without its types the compiler would tell the file's signals from its functions by how they are written, and a
+signal that an object or a list's item holds would not be followed. Add the folder to `include`, beside the two
+entries `thane/tsconfig.json` has:
+
+```jsonc
+{
+  "extends": "thane/tsconfig.json",
+  "include": ["src/**/*.ts", "app/**/*.ts", ".thane/types/**/*.d.ts"],
+}
+```
+
+It stops the build with `--no-strict-type-check` too, and [`thane check`](cli.md#thane-check) reports it.
 
 ← [Back to Docs](README.md)

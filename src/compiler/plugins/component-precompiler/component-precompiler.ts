@@ -360,8 +360,9 @@ export const ComponentPrecompilerPlugin = (
                 { file: args.path, line: 0, column: 0 },
               );
         logger.diagnostic(diagnostic);
-        // A component the compiler cannot process must fail the build rather than ship uncompiled
-        return { errors: [toBuildMessage(diagnostic)] };
+        // A component the compiler cannot process must fail the build rather than ship uncompiled. A check
+        // builds nothing, and reads the file as it is written for the files it imports
+        return ctx?.keepGoing ? undefined : { errors: [toBuildMessage(diagnostic)] };
       }
     };
 

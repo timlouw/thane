@@ -2,6 +2,10 @@
  * `thane init` and `thane generate component`: the files of a new project, and of a new component, in the layout
  * an Angular project has (`name.component.ts` and `name.component.css` side by side). Neither writes over a file
  * that exists.
+ *
+ * A new project has one of each thing an app is made of, so that the next one has a place: a component with its
+ * styles, a store that holds its state, the `check` script, and the guide for agents (AGENTS.md) at its root,
+ * where an agent that works on the app reads it before it looks anywhere else.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -18,14 +22,33 @@ const pascalCase = (name: string): string =>
 /** Lowercase words joined by hyphens: a component's file name, and the selector derived from its export */
 const COMPONENT_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
+/** The root of the installed package: this file is three folders below it, in `dist` as in `src` */
+const packageRoot = (): string => join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+
 /** The installed thane's version, for the new project's dependency */
 const thaneVersion = (): string => {
   try {
-    const here = dirname(fileURLToPath(import.meta.url));
-    return JSON.parse(readFileSync(join(here, '..', '..', '..', 'package.json'), 'utf8')).version as string;
+    return JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8')).version as string;
   } catch {
     return '0.0.0';
   }
+};
+
+/**
+ * The guide for agents as the new project gets it: the package's AGENTS.md under a first line that names the
+ * version it was written from, since the copy stays as it is when the app moves to a later thane.
+ */
+export const projectGuide = (): string => {
+  const path = join(packageRoot(), 'AGENTS.md');
+  if (!existsSync(path)) {
+    throw new Error(`[thane] The guide a new project gets, AGENTS.md, is missing from the installed package: ${path}`);
+  }
+  const version = thaneVersion();
+  return (
+    `This guide is for Thane ${version}, the version \`thane init\` wrote it from; if the app uses a later one, ` +
+    '`node_modules/thane/AGENTS.md` is its guide.\n\n' +
+    readFileSync(path, 'utf8').replace(/\r\n/g, '\n')
+  );
 };
 
 /** Writes `files` under `root`: none may exist yet. Returns the paths written, relative to `root` */
@@ -88,7 +111,7 @@ export const initProject = (dir: string): string[] => {
             dev: 'thane dev',
             build: 'thane build --prod',
             serve: 'thane serve --prod',
-            typecheck: 'thane typecheck',
+            check: 'thane check',
           },
           devDependencies: { thane: `^${thaneVersion()}` },
         },
@@ -110,23 +133,33 @@ export const initProject = (dir: string): string[] => {
       '',
     ].join('\n'),
     'src/main.ts': "import { mount } from 'thane';\nimport { App } from './app/app.component.js';\n\nmount(App);\n",
-    // The app component counts its clicks: a signal, a binding and a handler
+    // The app component counts its clicks: the store holds the count, and the template shows and changes it
     [join('src/app', 'app.component.ts')]: [
-      "import { defineComponent, html, signal } from 'thane';",
+      "import { defineComponent, html } from 'thane';",
+      "import { count, doubled, increment } from './app.store.js';",
       "import styles from './app.component.css';",
       '',
-      'export const App = defineComponent(() => {',
-      '  const count = signal(0);',
-      '  return {',
-      '    template: html`<main>',
-      `      <h1>${name}</h1>`,
-      '      <button @click=${() => count(count() + 1)}>Clicked ${count()} times</button>',
-      '    </main>`,',
-      '    styles,',
-      '  };',
-      '});',
+      'export const App = defineComponent(() => ({',
+      '  template: html`<main>',
+      `    <h1>${name}</h1>`,
+      '    <button @click=${increment}>Clicked ${count()} times</button>',
+      '    <p>Twice that is ${doubled()}</p>',
+      '  </main>`,',
+      '  styles,',
+      '}));',
       '',
     ].join('\n'),
     [join('src/app', 'app.component.css')]: 'main {\n  font-family: system-ui, sans-serif;\n  padding: 2rem;\n}\n',
+    [join('src/app', 'app.store.ts')]: [
+      "import { computed, signal } from 'thane';",
+      '',
+      '// A store is a module of signals. Every component that imports one follows it, and the functions that',
+      '// change the state are here with it.',
+      'export const count = signal(0);',
+      'export const doubled = computed(() => count() * 2);',
+      'export const increment = () => count(count() + 1);',
+      '',
+    ].join('\n'),
+    'AGENTS.md': projectGuide(),
   });
 };

@@ -8,12 +8,14 @@
  *  - types: a file importing every kept value and type from each entry type-checks, and a file
  *    per removed name or entry fails with "no exported member" / "cannot find module";
  *  - the tarball still ships the CLI binary and client.d.ts (the js-framework-benchmark projects
- *    include `node_modules/thane/client.d.ts` by path).
+ *    include `node_modules/thane/client.d.ts` by path);
+ *  - the tarball ships the guide for agents under both its names, AGENTS.md and llms.txt, with one
+ *    text, and `thane init` of the installed package writes that guide into a new project.
  *
  * The lists below are the public surface; change them together with the package exports. --no-build skips `bun run build`; --keep leaves the temporary project in place.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
@@ -168,7 +170,7 @@ const REMOVED: Record<string, string[]> = {
 const REMOVED_ENTRIES = ['thane/compiler', 'thane/compiler/cli'];
 
 /** Files the tarball must still contain. */
-const SHIPPED_FILES = ['dist/compiler/cli/thane.js', 'client.d.ts'];
+const SHIPPED_FILES = ['dist/compiler/cli/thane.js', 'client.d.ts', 'AGENTS.md', 'llms.txt'];
 
 const failures: string[] = [];
 const fail = (message: string) => failures.push(message);
@@ -202,6 +204,17 @@ try {
 
   for (const file of SHIPPED_FILES) {
     if (!existsSync(join(installed, file))) fail(`the tarball does not contain ${file}`);
+  }
+
+  // The guide for agents: one text under both names, and the text a new project gets
+  const shipped = (file: string): string =>
+    existsSync(join(installed, file)) ? readFileSync(join(installed, file), 'utf8').replaceAll('\r\n', '\n') : '';
+  const guide = shipped('AGENTS.md');
+  if (guide !== shipped('llms.txt')) fail('AGENTS.md and llms.txt in the tarball do not hold the same text');
+  bun([join(installed, 'dist', 'compiler', 'cli', 'thane.js'), 'init', 'scaffolded'], project);
+  const copy = join(project, 'scaffolded', 'AGENTS.md');
+  if (guide === '' || !existsSync(copy) || !readFileSync(copy, 'utf8').endsWith(`\n\n${guide}`)) {
+    fail("thane init of the installed package does not write the package's AGENTS.md into the new project");
   }
 
   // Runtime: the value exports of each entry, exactly

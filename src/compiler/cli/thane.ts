@@ -22,6 +22,7 @@ if (typeof globalThis.Bun === 'undefined') {
 const { cliMain } = await import('./cli-common.js');
 
 cliMain().catch((err: unknown) => {
-  console.error('CLI Error:', err);
+  // A failed build or check has printed its diagnostics and what failed: nothing is added to it
+  if (!(err instanceof Error && err.name === 'ReportedFailure')) console.error('CLI Error:', err);
   process.exit(1);
 });

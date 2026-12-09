@@ -29,6 +29,7 @@ export enum ErrorCode {
   // Build errors
   FILE_NOT_FOUND = 'THANE200',
   PLUGIN_ERROR = 'THANE202',
+  UNCHECKED_SOURCE = 'THANE203',
 
   // Lint rules
   NO_DEFAULT_EXPORT_COMPONENT = 'THANE400',
@@ -169,7 +170,34 @@ export function formatDiagnostic(diagnostic: Diagnostic): string {
   return `${where}${severity} ${code}: ${message}\n  fix: ${fix}\n  docs: ${docs}`;
 }
 
-/** A diagnostic as a plugin returns it to esbuild, which prints it and lists it in the failed build's error */
+/**
+ * A failure that has been printed: its diagnostics, or one line that says what failed. Whoever catches it adds
+ * nothing (the CLI exits with 1). `count` is the number of errors it stands for.
+ */
+export class ReportedFailure extends Error {
+  constructor(
+    message: string,
+    readonly count = 1,
+  ) {
+    super(message);
+    this.name = 'ReportedFailure';
+  }
+}
+
+/** What a build message carries in `detail` when the compiler has printed it as a diagnostic already */
+const REPORTED = { reported: true } as const;
+
+/**
+ * The number of errors a failed build's message stands for when the compiler has printed them itself (a
+ * diagnostic a plugin returned, a failed type check), and null for a message that nothing has printed yet.
+ */
+export const reportedCount = (detail: unknown): number | null =>
+  detail === REPORTED ? 1 : detail instanceof ReportedFailure ? detail.count : null;
+
+/**
+ * A diagnostic as a plugin returns it to esbuild, which lists it in the failed build's error. The plugin has
+ * printed it, and `detail` says so.
+ */
 export const toBuildMessage = ({ code, message, fix, docs, location }: Diagnostic): PartialMessage => ({
   text: `${code}: ${message}`,
   notes: [{ text: `fix: ${fix}` }, { text: `docs: ${docs}` }],
@@ -178,6 +206,7 @@ export const toBuildMessage = ({ code, message, fix, docs, location }: Diagnosti
       ? { file: location.file, line: location.line, column: location.column - 1 } // esbuild's columns start at 0
       : { file: location.file }
     : null,
+  detail: REPORTED,
 });
 
 /**

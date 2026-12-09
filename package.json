@@ -35,7 +35,9 @@
     "dist/runtime",
     "dist/ts-plugin/index.cjs",
     "client.d.ts",
-    "tsconfig.base.json"
+    "tsconfig.base.json",
+    "AGENTS.md",
+    "llms.txt"
   ],
   "bin": {
     "thane": "./dist/compiler/cli/thane.js"
@@ -85,7 +87,7 @@
     "format": "prettier --write \"**/*.{ts,json,html}\"",
     "format:check": "prettier --check \"**/*.{ts,json,html}\"",
     "types:apps": "bun scripts/apps.ts types",
-    "test:apps": "bun scripts/apps.ts typecheck",
+    "test:apps": "bun scripts/apps.ts check",
     "test:benchmark": "bun pm pack --filename example-apps/benchmark/thane.tgz && cd example-apps/benchmark && rm -rf bun.lock node_modules/thane && bun install && bun run build",
     "bench": "bun bench/run.ts",
     "bench:compare": "bun bench/compare.ts",

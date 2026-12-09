@@ -1,0 +1,254 @@
+# Thane
+
+Thane is a TypeScript UI framework compiled at build time: signals for state, and `html` templates that the compiler
+turns into direct DOM updates. There is no virtual DOM and no re-render: a component's setup runs once. It is not
+React, Solid or Lit. Write what this page shows, and run `thane check` after every change.
+
+The examples are one app, a file each. Between them they use every form the compiler accepts; a form that is not
+here is most likely a build error.
+
+```ts
+// app/todos.store.ts
+// A store is a module that exports signals; any file imports them
+import { batch, computed, effect, signal, untrack, type ReadonlySignal, type Signal } from 'thane';
+
+export type Todo = { id: number; title: string; done: Signal<boolean> };
+
+const list = signal<Todo[]>([]); // list() reads, list(next) writes; a write notifies when the value is another one (Object.is)
+export const todos: ReadonlySignal<Todo[]> = list; // read anywhere, written only here
+export const openOnly = signal(false);
+// computed: follows the signals it reads, cannot be written, and writes no signal
+export const shown = computed(() => todos().filter((todo) => !openOnly() || !todo.done()));
+export const left = computed(() => todos().filter((todo) => !todo.done()).length);
+export const firstDone = computed(() => todos().find((todo) => todo.done()));
+export const summary = () => `${left()} of ${todos().length} left`; // a plain function: a binding that calls it follows what it reads
+
+let nextId = 1;
+export const add = (title: string) => list([...list(), { id: nextId++, title, done: signal(false) }]);
+export const clearDone = () =>
+  batch(() => {
+    // subscribers are notified once, after both writes
+    list(list().filter((todo) => !todo.done()));
+    openOnly(false);
+  });
+
+// effect: runs now, and again when a signal it read changes; untrack() reads without following
+effect(() => localStorage.setItem('todos', `${left()} left of ${untrack(() => todos().length)}`));
+```
+
+```ts
+// app/todo-list.component.ts
+import { defineComponent, html, onCleanup, ref, repeat, signal, when, type Fragment, type ReadonlySignal } from 'thane';
+import { add, clearDone, firstDone, left, openOnly, shown, summary } from './todos.store.js';
+import styles from './todo-list.component.css'; // or styles: css`…` in the file; both are scoped to the component
+
+// A signal prop is typed Signal or ReadonlySignal, passed without its call and read with it
+const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
+
+// `export const Name`: the selector (todo-list) comes from the name. Props are the generic; a Fragment prop is a slot
+export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(({ props }) => {
+  const draft = signal('');
+  const input = ref<HTMLInputElement>();
+  const save = () => {
+    if (draft().trim()) add(draft().trim());
+    draft('');
+  };
+  const empty = html`<li class="empty">Nothing here</li>`; // a fragment: a const (a module can export one), placed as ${empty}
+
+  // One return: a template, or this object. Read signals and props in the template, not into setup variables
+  return {
+    template: html`
+      <h1 title="${props.heading}: ${summary()}">${props.heading} ${Badge({ count: left })}</h1>
+      <form @submit.prevent=${save}>
+        <input ${input} bind:value=${draft} @keydown.esc=${draft('')} />
+        <button disabled=${draft().trim() === ''}>Add</button>
+        <label><input type="checkbox" bind:checked=${openOnly} /> Open only</label>
+      </form>
+      <ul>
+        ${repeat(
+          shown(),
+          (todo, index) => html`
+            <li class:done=${todo.done()} style="opacity: ${todo.done() ? 0.5 : 1}" @click=${todo.done(!todo.done())}>
+              ${index + 1}. ${todo.title}
+            </li>
+          `,
+          { key: 'id', empty },
+        )}
+      </ul>
+      ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} to go</p>`)}
+      ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" and the rest</button>`)}
+      ${props.footer}
+    `,
+    styles,
+    onMount: () => {
+      const focus = () => input.el.focus(); // a ref's element is there from onMount on
+      focus();
+      window.addEventListener('focus', focus);
+      onCleanup(() => window.removeEventListener('focus', focus)); // runs on destroy, as the object's onDestroy does
+    },
+  };
+});
+```
+
+```css
+/* app/todo-list.component.css */
+.done {
+  text-decoration: line-through;
+}
+```
+
+In a template:
+
+- Content `${…}` takes text, a number, a template, a child component call, `when()` or `repeat()`. A ternary or `??`
+  of text is a value; between templates the conditional is `when()` and the list is `repeat()`.
+- `name=${…}` binds an attribute, `class:name=${condition}` toggles a class, and `bind:value` and `bind:checked` take
+  a writable signal itself. `style=${…}` writes the whole style.
+- `@event=${…}` takes a handler (`${save}`, `${(e) => …}`) or an expression that runs on the event (`${draft('')}`).
+  Modifiers chain (`@keydown.enter.prevent`): `.prevent`, `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the
+  keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
+- A `repeat()` row is one element or one child component call, written in the call; `key` is a property's name or
+  `(item) => id`; `empty` is one static element. In `` when(value, (v) => html`…`) `` the branch reads the value
+  without `null`.
+
+```ts
+// app/routes.ts
+import { defineRoutes, searchNumber } from 'thane/router';
+import { NotFound } from './shell.component.js';
+import { todos } from './todos.store.js';
+
+// navigate(), href(), isActive() and route.params are typed from this table
+export default defineRoutes({
+  '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
+  '/todos/:id': {
+    component: () => import('./todo.page.js').then((m) => m.TodoPage), // lazy: a chunk of its own
+    meta: (route) => ({ title: `Todo ${route.params.id}` }),
+    search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchString, searchFlag, searchOneOf
+    canEnter: () => todos().length > 0 || '/', // true, false, or the path to go to instead
+  },
+  '/all': { redirectTo: '/' },
+  notFound: { component: NotFound }, // required; an `error` route is optional
+});
+```
+
+```ts
+// app/todo.page.ts
+import { computed, defineComponent, html, when } from 'thane';
+import { navigateBack } from 'thane/router';
+import { TodoList } from './todo-list.component.js';
+import { todos } from './todos.store.js';
+
+export const HomePage = defineComponent(
+  () => html`${TodoList({ heading: 'Todos', footer: html`<small>Click a todo to finish it</small>` })}`,
+);
+
+// The explicit selector is what types route.params for a page
+export const TodoPage = defineComponent('todo-page', ({ route }) => {
+  const todo = computed(() => todos().find((todo) => String(todo.id) === route!.params.id));
+  return html`
+    ${when(todo(), (found) => html`<h1 class:done=${found.done()}>${found.title}</h1>`, html`<p>No such todo</p>`)}
+    <button @click=${navigateBack}>Back</button>
+  `;
+});
+```
+
+```ts
+// app/shell.component.ts
+import { css, defineComponent, html } from 'thane';
+import { currentPath, href, isActive, navigate } from 'thane/router';
+
+// A plain <a href> to a route navigates in the app; pages go into <router-outlet>
+export const Shell = defineComponent(() => ({
+  template: html`
+    <nav>
+      <a href="/" class:active=${isActive('/')}>Todos</a>
+      <a href=${href('/todos/:id', { id: 1 })}>First</a>
+      <button @click=${navigate('/todos/:id', { id: 1, page: 2 })}>Its second page</button>
+      <small>${currentPath()}</small>
+    </nav>
+    <router-outlet></router-outlet>
+  `,
+  styles: css`
+    :host {
+      display: block; /* the component's own element */
+    }
+    .active {
+      font-weight: bold;
+    }
+  `,
+}));
+
+export const NotFound = defineComponent(() => html`<p>Not found</p>`);
+```
+
+```ts
+// main.ts
+import { css, mount, registerGlobalStyles } from 'thane';
+import { markActiveLinks } from 'thane/router';
+import routes from './app/routes.js';
+import { Shell } from './app/shell.component.js';
+
+registerGlobalStyles(css`
+  body {
+    margin: 0;
+  }
+`);
+markActiveLinks(); // aria-current="page" on the links to the current path
+mount(Shell, { routes }); // mount(App) without a router, mount(routes) without a shell; other options: target, props
+```
+
+`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it too. A setup's argument is its
+`ComponentContext`: `props`, `route`, and `root`, the host element. The other types are `Ref` (what `ref()` returns),
+`RoutePaths` (a path of the route table) and `ComponentHTMLSelector` (a component). `thane/router` also has
+`setMeta()`, for a head that depends on loaded data, and `metaName()`, `metaProperty()` and `linkTag()`, for head
+fields of the app's own.
+
+## `thane check`
+
+`thane check` (`bun run check` in an app `thane init` made) prints everything a build would, type errors included,
+and builds nothing. Work is done when it ends with `Check passed.` Each diagnostic is
+`file:line:col - error CODE: what is wrong` with a `fix:` line under it: do what the fix says. `--json` prints them
+as JSON. `thane dev` serves the app with hot updates, `thane build --prod` builds it, and
+`thane generate component ui/user-card` writes a component's two files. Each code, and what to write instead:
+
+- THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
+- THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
+- THANE009 markup the browser's parser moves or drops (a `<div>` in a `<table>`, an `<a>` in an `<a>`): valid HTML.
+- THANE010 a row or options not written in the `repeat()` call (a function's name, a body in braces, a destructured item): write both there.
+- THANE011 `empty` with a `${…}` or two roots: one static element.
+- THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
+- THANE013 two components with one selector: rename one.
+- THANE014 a `when()` branch that is missing or no template: `` when(c, html`…`) ``.
+- THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
+- THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; in a row, `e.target`.
+- THANE017 `bind:text`, or `class:name` without a condition: only `bind:value`, `bind:checked` and `class:name=${…}` exist.
+- THANE018 `found?.()` in a binding: `` when(found, (s) => html`${s()}`) ``.
+- THANE200 no `tsconfig.json`: one that extends `thane/tsconfig.json`.
+- THANE202 a bug in the compiler: report it.
+- THANE203 a source `tsconfig.json` leaves out: add its folder to `include`.
+- THANE400 `export default defineComponent(…)`: `export const Name = defineComponent(…)`.
+- THANE403 a template in a `let` or `var`: `const`.
+- THANE404 `` c ? html`…` : html`…` ``, `` c && html`…` `` or `` items.map(() => html`…`) ``: `when(c, A, B)`, `when(c, A)`, `repeat(items, (item) => A)`.
+- THANE405 `` const t = c ? html`…` : html`…` ``: one template with `when()`.
+- THANE408 a component in a `let` or `var`: `const`.
+- THANE409 `export { Local as Name }`: export the component where it is declared.
+- THANE411 two `mount()` calls on one target: a `target` each.
+- THANE412 a setup with two `return`s: one, with `when()` in the template.
+- THANE413 `import { html as h }` or `import * as thane`: thane's names as they are.
+- THANE414 a signal without its call (`${count}`, `@click=${open}`): `${count()}`, `@click=${open(true)}`.
+- THANE415 an unknown key in the setup's object: `template`, `styles`, `onMount`, `onDestroy`.
+- THANE417 a setup variable filled from a signal or a prop (`const n = count() * 2`) and shown in the template never changes: read it in the template, or make it a `computed()`; `untrack()` when once is meant.
+- THANE418 a `computed()` that writes a signal: a `computed()` of its own, or the write in an `effect()`.
+- THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads, where it is declared.
+
+A `TS1360` that names `ThaneContent`, `ThaneAttribute` or `ThaneEventListener` is a `${…}` that holds what its
+position does not take: an object, a promise, a function, or a handler written for another event.
+
+## Not React, Solid or Lit
+
+- **React:** no JSX, no hooks, no dependency arrays and no re-render: state is a `signal()`, derived state a
+  `computed()`, and only the bindings that read a signal update. `class`, not `className`; `@click`, not `onClick`.
+- **Solid:** no JSX, and a signal is one function, `count()` to read and `count(1)` to write, not a pair. `when()`
+  and `repeat()` stand for `<Show>` and `<For>`; `signal`, `computed` and `effect` for the `create…` functions.
+- **Lit:** no classes, decorators, custom elements or shadow DOM: a component is a function, and its styles are
+  scoped by a class on its host element. No `.prop=` or `?attr=`. A ternary of templates is `when()`, and
+  `repeat()` takes its key in the options, after the row.

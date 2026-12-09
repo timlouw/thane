@@ -109,6 +109,11 @@ export interface BuildContext {
   lint?: import('./errors.js').LintSeverities | undefined;
   /** What a called name is by its type, from the build's type check (utils/callee-kinds.ts) */
   types?: import('./utils/callee-kinds.js').CalleeKinds;
+  /**
+   * `thane check`: a file with an error is reported and then left as it is written, so the build goes on to the
+   * files it imports and one run finds every file's errors
+   */
+  keepGoing?: boolean;
   /** `thane dev`: what hot updates need (see plugins/component-precompiler/hot-modules.ts) */
   hot?: import('./plugins/component-precompiler/hot-modules.js').HotState;
 }

@@ -33,7 +33,7 @@ html`<button @click=${count(count() + 1)}>+1</button>`; // the same
 ## Event Object
 
 Handlers receive the standard DOM event object. The type check that `thane build`, `thane dev` and
-`thane typecheck` run gives it the event's type, as lib.dom defines it: in `@click=${(e) => …}`, `e` is a
+`thane check` run gives it the event's type, as lib.dom defines it: in `@click=${(e) => …}`, `e` is a
 `PointerEvent`, and in `@keydown=${(e) => …}` a `KeyboardEvent`. A handler written for another event is a
 type error there:
 
@@ -42,7 +42,7 @@ html`<button @click=${(e: KeyboardEvent) => e.key}>Go</button>`;
 // error TS1360: Type '(e: KeyboardEvent) => string' does not satisfy the expected type 'ThaneEventListener<"click">'.
 ```
 
-Outside a list row the handler is the element's own listener, so `e.currentTarget` is typed as the element: in `<input @input=${(e) => query(e.currentTarget.value)} />` it is an `HTMLInputElement`. A handler in a `repeat()` row is delegated to the list container, so there it stays `EventTarget | null`, unless a modifier gives the row's element a listener of its own (`.self`, `.once`, `.passive`, `.capture`; see [Modifiers](#modifiers)). An event that lib.dom does not know, such as a custom event, is typed `any`.
+Outside a list row the handler is the element's own listener, so `e.currentTarget` is typed as the element: in `<input @input=${(e) => query(e.currentTarget.value)} />` it is an `HTMLInputElement`. A handler in a `repeat()` row is delegated to the list container, so there `e.currentTarget` is the container and stays `EventTarget | null` (`e.target` is the element the event happened on), unless a modifier gives the row's element a listener of its own (`.self`, `.once`, `.passive`, `.capture`; see [Modifiers](#modifiers)). An event that lib.dom does not know, such as a custom event, is typed `any`.
 
 ### In the Editor
 

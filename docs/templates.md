@@ -166,8 +166,9 @@ Static text around an expression is kept: `class="btn ${kind()}"` writes `btn pr
 attributes are written with `setAttribute`. Form and state attributes are written as DOM
 properties, so their values keep their JavaScript meaning: `value`, `checked`, `selected`,
 `disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate` and `muted`
-(`checked=${false}` unchecks; `value=${name()}` moves the field's live value). A `:`-prefixed
-attribute name is rejected at build time (THANE006).
+(`checked=${false}` unchecks; `value=${name()}` moves the field's live value). A prefix on the
+name means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are
+written `src`, `value` and `disabled`.
 
 ### Class Toggles
 
@@ -278,7 +279,7 @@ html`<code>\${price}</code>`; // renders "${price}"
 
 ## What a `${…}` Takes
 
-The type check that `thane build`, `thane dev` and `thane typecheck` run (and the editor, with
+The type check that `thane build`, `thane dev` and `thane check` run (and the editor, with
 [the plugin](event-handling.md#in-the-editor)) checks each value against what its position takes:
 
 | Position | Takes |
@@ -318,8 +319,8 @@ The compiled template assigns the element to `input.el` when it binds, from the 
 is hidden. In the setup itself, before the template is bound, `el` is `null`: read it in `onMount` or a handler. The type
 check checks the ref's type against the tag: a `ref<HTMLCanvasElement>()` on an `<input>` is a type error.
 
-A ref names one element, so one in a list row is a build error (THANE016): read the element from the event in a handler
-(`e.currentTarget`), or give the row a component that holds the ref. Any other `${…}` alone in a tag is a build error too:
+A ref names one element, so one in a list row is a build error (THANE016): read the element the event happened on in a
+handler (`e.target`), or give the row a component that holds the ref. Any other `${…}` alone in a tag is a build error too:
 in a tag, a value is an attribute's (`name=${…}`) or a ref.
 
 ## Child Components in Templates
