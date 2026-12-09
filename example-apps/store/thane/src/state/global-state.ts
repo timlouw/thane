@@ -25,10 +25,11 @@ const saved = loadState();
 
 // The catalogue, as a signal for each product: what was saved, with the cart as it was left, or what the API
 // gives when nothing was saved. It loads when something first reads it, and a page shows its loading() and its
-// error(). The signals are made here, once for a load: a card follows its own product, and the cart writes it
-export const catalogue = computed(async () => {
+// error(). The signals are made here, once for a load: a card follows its own product, and the cart writes it.
+// `abort` is the run's AbortSignal, which cancels the request with the run
+export const catalogue = computed(async (abort) => {
   const loaded: AppStateProduct[] =
-    saved.length > 0 ? saved : (await getAllProducts()).map((product) => ({ ...product, cartCount: 0 }));
+    saved.length > 0 ? saved : (await getAllProducts(abort)).map((product) => ({ ...product, cartCount: 0 }));
   return loaded.map((product) => signal(product));
 });
 

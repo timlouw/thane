@@ -95,6 +95,8 @@ HTML templates become static `<template>` elements with direct DOM path navigati
 
 ### ⚡ Fine-Grained Reactivity
 Signal subscriptions at individual binding level. Only the exact text node, attribute, or style that changed gets updated.
+Data that is loaded is a signal too: `computed(async …)` drops an answer that arrives late and has `loading()` and
+`error()`, and `action()` saves a change.
 
 </td>
 <td width="33%" valign="top">

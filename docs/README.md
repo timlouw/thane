@@ -40,6 +40,21 @@ name('Thane');                          // logs: "Hello, Thane!"
 
 ---
 
+## Async Data
+
+Values that are loaded and changes that are saved — `computed(async …)` with `loading()`, `error()` and
+`reload()`, `when()` over its states, `action()` with `pending()` and `error()`, optimistic values, and data that
+keeps arriving.
+
+```typescript
+export const user = computed(async (signal) => api.user(id(), signal)); // the newest run wins
+export const rename = action(async (name: string) => api.rename(id(), name)); // a call never rejects
+```
+
+**→ [Async Data](async.md)**
+
+---
+
 ## Components
 
 Define components with `defineComponent()`, receive typed props, pass templates as slots, use lifecycle hooks and
@@ -136,7 +151,7 @@ return {
 
 ## State Management
 
-Patterns for shared state — module-level signals, nested signals for lists, computed aggregations, localStorage persistence.
+Patterns for shared state — module-level signals, nested signals for lists, a list loaded from an API, computed aggregations, localStorage persistence.
 
 ```typescript
 // state/global.ts

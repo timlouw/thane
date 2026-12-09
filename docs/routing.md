@@ -381,15 +381,33 @@ An app whose routes set nothing but titles gets the title alone, as before: no o
 
 ### Data that arrives later
 
-A page whose head depends on data it fetches sets it with `setMeta()` once the data is there. The fields go
-over the route's own and hold until the next route loads:
+A page whose head depends on data it loads sets it with `setMeta()` once the data is there. The fields go
+over the route's own and hold until the next route loads. The data is an [async computed](async.md), and an
+effect that reads it sets the head when it has loaded:
 
 ```typescript
+import { computed, defineComponent, effect, html, when } from 'thane';
 import { setMeta } from 'thane/router';
 
-const product = await loadProduct(route.params.id);
-setMeta({ title: product.name, description: product.summary, image: product.photo });
+export const ProductPage = defineComponent('product-page', ({ route }) => {
+  const product = computed(async (signal) => api.product(route!.params.id, signal));
+
+  effect(() => {
+    const loaded = product();
+    if (loaded) setMeta({ title: loaded.name, description: loaded.summary, image: loaded.photo });
+  });
+
+  return html`
+    ${when(product, (p) => html`<h1>${p().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>The product could not be loaded.</p>`,
+    })}
+  `;
+});
 ```
+
+The computed and the effect belong to the page: when the router leaves it, the request is aborted and the effect
+is disposed, so a late answer does not set the head of the next page.
 
 ### Custom Fields
 

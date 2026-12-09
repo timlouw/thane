@@ -148,7 +148,7 @@ Thane targets modern browsers and uses APIs without polyfills:
 
 ### No Async Component Setup
 
-The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. What a component loads is an async computed, which its setup creates and its template reads ([Async Computeds](api-reference.md#async-computeds)):
+The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. What a component loads is an async computed, which its setup creates and its template reads ([Async Data](async.md)):
 
 ```typescript
 // ❌ Not allowed
@@ -194,6 +194,15 @@ Only one router instance is supported. Calling `mount()` with `routes` a second 
 ### Circular Signal Dependencies
 
 Cycles are detected in development builds only: when subscribers keep setting each other's signals, a development build stops the cycle with an error after 500 rounds. A production build has no check, so there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and afterwards later writes may never be notified. See [Signals](signals.md#circular-dependencies).
+
+### Signals Made in a Computed Are Made Again
+
+A computed's function can run again without a change in what it reads: a read while subscribers run computes
+again when any signal was written since. A signal made in that function is then made again with its first value,
+and a write to the one before it is lost, with nothing reported:
+`computed(() => items().map((item) => signal(item)))` is the form to avoid. Signals are made once, where their
+values arrive: in a setup, in a store module, or in the function of the async computed that loads them. See
+[A Computed Makes No Signals](signals.md#a-computed-makes-no-signals).
 
 ### A Signal Notified Twice in One Cascade
 

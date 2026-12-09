@@ -31,8 +31,9 @@ Complete API surface for the Thane framework, covering all public exports, the t
 
 #### Async Computeds
 
-`computed()` with an `async` function is an async computed: a value that is loaded. The rules it follows, each with
-an example that runs, are [AS-1 to AS-8](reactivity-rules.md#async-computeds).
+`computed()` with an `async` function is an async computed: a value that is loaded. [Async Data](async.md) shows
+how it is used, and the rules it follows, each with an example that runs, are
+[AS-1 to AS-8](reactivity-rules.md#async-computeds).
 
 ```typescript
 const id = signal(1);
@@ -104,8 +105,9 @@ any file of the build, a store module among them. What that leaves out:
 
 #### Actions
 
-`action()` is given an `async` function that changes something and saves it. The rules it follows, each with an
-example that runs, are [AC-1 to AC-6](reactivity-rules.md#actions).
+`action()` is given an `async` function that changes something and saves it. [Async Data](async.md#saving-a-change)
+shows how it is used, and the rules it follows, each with an example that runs, are
+[AC-1 to AC-6](reactivity-rules.md#actions).
 
 ```typescript
 const user = computed(async (signal) => api.user(id(), signal));

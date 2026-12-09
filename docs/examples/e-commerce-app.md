@@ -185,21 +185,24 @@ app from then on.
 ```ts
 const saved = loadState();
 
-export const catalogue = computed(async () => {
+export const catalogue = computed(async (abort) => {
   const loaded: AppStateProduct[] =
-    saved.length > 0 ? saved : (await getAllProducts()).map((product) => ({ ...product, cartCount: 0 }));
+    saved.length > 0 ? saved : (await getAllProducts(abort)).map((product) => ({ ...product, cartCount: 0 }));
   return loaded.map((product) => signal(product));
 });
 ```
 
-`catalogue` is an async computed, a value that is loaded
-([Async Computeds](../api-reference.md#async-computeds)). It starts when something first reads it,
-`catalogue()` is `undefined` until it has loaded, and `catalogue.loading()` and `catalogue.error()` say how the
-load went. What was saved last time is the catalogue when there is any, so the API is asked on a first visit only.
+`catalogue` is an async computed, a value that is loaded ([Async Data](../async.md)). It starts when something
+first reads it, `catalogue()` is `undefined` until it has loaded, and `catalogue.loading()` and
+`catalogue.error()` say how the load went. What was saved last time is the catalogue when there is any, so the API
+is asked on a first visit only. The function's argument is the run's `AbortSignal`, which the request is given. It
+is named `abort` here because the function also calls `signal()`.
 
 Its value is an array of signals, one for each product, made once for a load. Adding a product to the cart writes
 that product's signal alone: the bindings that read it (its card's button and counter, the navbar's count) update,
-and the list is not touched.
+and the list is not touched. The signals are made in the async computed's function, which runs once for a load,
+and not in a plain `computed()`, which may run again whenever it is read
+([A Computed Makes No Signals](../signals.md#a-computed-makes-no-signals)).
 
 ### Computed Values
 
@@ -273,20 +276,29 @@ export const addToCart = (productId: number) => {
 ```ts
 const apiBaseURL = env?.THANE_API_BASE_URL ?? 'https://fakestoreapi.com';
 
-const sendRequest = <TRequest, TResponse>(method: HttpMethod, endpoint: string, body?: TRequest) => {
-  return new Promise<TResponse>((resolve, reject: (reason?: unknown) => void) => {
-    const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
-    fetch(`${apiBaseURL}${endpoint}`, { method, headers, body: body ? JSON.stringify(body) : null })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP error ${res.status.toString()}`);
-        return res.json().then((data: TResponse) => resolve(data));
-      })
-      .catch((error: unknown) => reject(new Error(error instanceof Error ? error.message : 'An unknown error occurred')));
+const sendRequest = async <TRequest, TResponse>(
+  method: HttpMethod,
+  endpoint: string,
+  body?: TRequest,
+  signal?: AbortSignal,
+): Promise<TResponse> => {
+  const response = await fetch(`${apiBaseURL}${endpoint}`, {
+    method,
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : null,
+    signal: signal ?? null,
   });
+  if (!response.ok) throw new Error(`HTTP error ${response.status.toString()}`);
+  return (await response.json()) as TResponse;
 };
 
-export const GET = <TResponse>(endpoint: string) => sendRequest<never, TResponse>('GET', endpoint);
+export const GET = <TResponse>(endpoint: string, signal?: AbortSignal) =>
+  sendRequest<never, TResponse>('GET', endpoint, undefined, signal);
 ```
+
+A request that fails rejects, with the error `fetch` gave or one for a status that is not ok, and the async
+computed that asked has it in its `error()`. The `signal` is the `AbortSignal` of that computed's run: the request
+is cancelled when the run is overtaken, or when what owns the computed is destroyed.
 
 `THANE_API_BASE_URL` is read at build time: variables with the `THANE_` prefix are compiled in
 ([CLI](../cli.md)).
@@ -296,8 +308,8 @@ export const GET = <TResponse>(endpoint: string) => sendRequest<never, TResponse
 **`utils/endpoints.ts`**:
 
 ```ts
-export const getAllProducts = () => {
-  return GET<ProductListApiResponse>('/products');
+export const getAllProducts = (signal?: AbortSignal) => {
+  return GET<ProductListApiResponse>('/products', signal);
 };
 ```
 
@@ -640,6 +652,7 @@ The `notFound` route's page, for every path no route matches. `navigate('/')` ta
 
 - [Getting Started](../getting-started.md): a project of your own.
 - [Signals](../signals.md): the reactivity system.
+- [Async Data](../async.md): loading values and saving changes.
 - [Routing](../routing.md): lazy pages, guards, heads, search values.
 - [State Management](../state-management.md): more ways to hold an app's state.
 - [API Reference](../api-reference.md): every export.

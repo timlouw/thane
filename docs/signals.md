@@ -147,6 +147,9 @@ batch(() => {
 
 Its subscribers are still notified once, with the final value, after the batch or the cascade.
 
+With an `async` function, `computed()` is an async computed: a value that is loaded, with `loading()` and
+`error()` ([Async Data](async.md)).
+
 ### A Computed Writes No Signal
 
 A computed works out its value from the signals it reads, and writes none: a write there would happen whenever
@@ -177,6 +180,33 @@ effect(() => {
   document.title = `Count: ${count()}`;
 });
 ```
+
+### A Computed Makes No Signals
+
+A computed's function can run more often than the signals it reads change: a read while subscribers run computes
+again when any signal was written since ([above](#computed-signals)). For the same signals it gives an equal value
+each time, so nothing shows, unless it makes something that is meant to be kept. A signal made in the function is
+made again, with its first value, and what was written to the one before it is lost:
+
+```typescript
+// ❌ a write to a row's signal is lost when `rows` computes again, which nothing reports
+const items = signal([{ id: 1, done: false }]);
+const rows = computed(() => items().map((item) => signal(item)));
+```
+
+Signals are made once, where their values arrive: in a setup, in a store module, or in the function of the
+[async computed](async.md) that loads them, which runs once for a load.
+
+```typescript
+// ✅ made once, with the list
+const rows = signal([{ id: 1, done: false }].map((item) => signal(item)));
+
+// ✅ made once for a load
+export const loaded = computed(async (abort) => (await api.items(abort)).map((item) => signal(item)));
+```
+
+The same holds for anything else whose identity matters, such as an object that a later write changes in place: a
+computed gives values, worked out from signals.
 
 ### Disposing a Computed
 
@@ -390,6 +420,8 @@ The same holds for a `computed` whose subscriber sets the computed's own source;
 | :---------------- | :----------------------------------- | :-------------------------------- |
 | `signal(initial)` | Create a read/write reactive value   | `Signal<T>`                       |
 | `computed(fn)`    | Derived value, auto-tracked, lazy    | `ReadonlySignal<T> & { dispose }` |
+| `computed(async fn)` | A value that is loaded ([Async Data](async.md)) | `AsyncComputed<T>`       |
+| `action(async fn)` | A change that is saved ([Async Data](async.md#saving-a-change)) | `Action<A>`  |
 | `effect(fn)`      | Side effect, auto-tracked, immediate | `() => void` (dispose)            |
 | `batch(fn)`       | Defer notifications until complete   | `void`                            |
 | `untrack(fn)`     | Read signals without tracking        | `T` (return value of fn)          |
