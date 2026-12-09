@@ -174,15 +174,17 @@ test.describe('reactivity findings', () => {
 
   test('Finding 10: a load that fails shows as failed', async ({ page }) => {
     const probe = await mountProbe(page, 'finding10');
-    await expect(page.locator('.f10-status')).toHaveText('loading');
-    // The rejection has happened by the time two timers have run
-    await page.evaluate(() => new Promise<void>((done) => setTimeout(() => setTimeout(done, 20), 20)));
+    // As the mount left the page: the load is on its way
+    const atMount: string = await page.evaluate(() => (window as any).__atMount);
+    expect(atMount.trim()).toBe('loading');
 
-    test.fail(true, 'Finding 10 is open: the page stays on "loading" with an uncaught error (tasks 18 and 21)');
-    expect(await textNow(page, '.f10-status')).toBe('failed');
+    await expect(page.locator('.f10-status')).toHaveText('failed');
+    await expect(page.locator('.f10-status')).toHaveCount(1);
+    await expect(page.locator('.f10-error')).toHaveText('Error: boom');
+    // The failure is shown, so it is not reported as an error nothing caught
+    await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 20)));
     expect(probe.pageErrors).toEqual([]);
   });
-
   test('a keyed list changes only the row whose item was replaced', async ({ page }) => {
     const probe = await mountProbe(page, 'keyedList');
     await expect(page.locator('.kl-row')).toHaveText(['one', 'two', 'three']);
@@ -204,6 +206,134 @@ test.describe('reactivity findings', () => {
     });
     expect(result).toEqual({ sameRows: true, changes: ['characterData in row 1'] });
     await expect(page.locator('.kl-row')).toHaveText(['one', 'TWO', 'three']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
+test.describe('when() over an async computed', () => {
+  /** Calls what the probe exposed under `window.__probe.whenStates`, without waiting for anything after it */
+  const call = (page: Page, name: 'id' | 'fail', value: unknown): Promise<void> =>
+    page.evaluate(([key, next]) => void (window as any).__probe.whenStates[key as string](next), [
+      name,
+      value,
+    ] as const);
+
+  /** Marks the element that shows the user, and says later whether it is still the one on screen */
+  const mark = (page: Page): Promise<void> =>
+    page.evaluate(() => void ((window as any).__ready1 = document.querySelector('.ws-ready')));
+  const sameElement = (page: Page): Promise<boolean> =>
+    page.evaluate(() => (window as any).__ready1 === document.querySelector('.ws-ready'));
+
+  test('loading shows until the first value is in, then ready', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    // As the mount left the page: every one that has a loading state shows it, and nothing else
+    const atMount: string = await page.evaluate(() => (window as any).__atMount);
+    expect(atMount.replace(/\s+/g, '')).toBe('Loading…Loading…Loading………Loading…');
+
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await expect(page.locator('.ws-loading')).toHaveCount(0);
+    await expect(page.locator('.ws-failed')).toHaveCount(0);
+    // Ready alone: the section was empty until the value was in
+    await expect(page.locator('.ws-plain')).toHaveText('plain');
+    // In each row of a list, and in a child that was given the computed
+    await expect(page.locator('.ws-rows b')).toHaveText(['row 1', 'row 2']);
+    await expect(page.locator('.ws-rows i')).toHaveCount(0);
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 1');
+    await expect(page.locator('.ws-card-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a loaded null shows ready: whether it has loaded comes from the run', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-null-ready')).toHaveText('loaded null');
+    await expect(page.locator('.ws-null-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('ready stays on screen through a reload, with its value until the next one is in', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await mark(page);
+
+    // Another id loads another user. While it loads, the same element shows the user it has
+    const during = await page.evaluate(async () => {
+      (window as any).__probe.whenStates.id(2);
+      // The run for the new id starts when the write has been notified
+      await Promise.resolve();
+      const ready = document.querySelector('.ws-ready');
+      return {
+        text: ready?.textContent,
+        stale: ready?.classList.contains('stale'),
+        loading: document.querySelectorAll('.ws-loading').length,
+      };
+    });
+    expect(during).toEqual({ text: 'user 1', stale: true, loading: 0 });
+
+    await expect(page.locator('.ws-ready')).toHaveText('user 2');
+    await expect(page.locator('.ws-ready')).not.toHaveClass(/stale/);
+    expect(await sameElement(page)).toBe(true);
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 2');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('failed shows while the latest run has failed, and a retry that loads shows ready again', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+
+    await call(page, 'fail', true);
+    await call(page, 'id', 2);
+    await expect(page.locator('.ws-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+    await expect(page.locator('.ws-loading')).toHaveCount(0);
+    await expect(page.locator('.ws-card-failed')).toHaveText('Failed');
+    await expect(page.locator('.ws-card-ready')).toHaveCount(0);
+
+    // A retry that fails again: the value it has shows while it loads, then the failure
+    const retried = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.ws-retry')!.click();
+      return {
+        ready: document.querySelector('.ws-ready')?.textContent,
+        failed: document.querySelectorAll('.ws-failed').length,
+      };
+    });
+    expect(retried).toEqual({ ready: 'user 1', failed: 0 });
+    await expect(page.locator('.ws-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+
+    await call(page, 'fail', false);
+    await page.locator('.ws-retry').click();
+    await expect(page.locator('.ws-ready')).toHaveText('user 2');
+    await expect(page.locator('.ws-failed')).toHaveCount(0);
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 2');
+    // Each failure was shown, so none was reported as an error nothing caught
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a first load that fails shows failed, and loading again while a retry is on its way', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-flaky-retry')).toHaveCount(1);
+    await expect(page.locator('.ws-flaky-loading')).toHaveCount(0);
+
+    const retried = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.ws-flaky-retry')!.click();
+      return document.querySelector('.ws-flaky')!.textContent!.trim();
+    });
+    // Nothing has loaded yet, so there is no value to show while it loads
+    expect(retried).toBe('Loading…');
+    await expect(page.locator('.ws-flaky-ready')).toHaveText('attempt 2');
+    await expect(page.locator('.ws-flaky-retry')).toHaveCount(0);
+    await expect(page.locator('.ws-flaky-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('destroying the component leaves nothing of the three states behind', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await page.evaluate(() => (window as any).__handle.destroy());
+    await call(page, 'id', 3);
+    await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 40)));
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+    await expect(page.locator('.ws-loading')).toHaveCount(0);
     expect(probe.pageErrors).toEqual([]);
   });
 });

@@ -31,7 +31,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 #### Async Computeds
 
 `computed()` with an `async` function is an async computed: a value that is loaded. The rules it follows, each with
-an example that runs, are [AS-1 to AS-6](reactivity-rules.md#async-computeds).
+an example that runs, are [AS-1 to AS-7](reactivity-rules.md#async-computeds).
 
 ```typescript
 const id = signal(1);
@@ -74,6 +74,12 @@ await user.load(); // the value, for other async code
   `unknown`: a template shows it through `String()`, or after a check of what it is. A failure that no binding,
   effect or computed follows through `error()`, and no `load()` waits for, is reported as an uncaught error, so
   that none is lost.
+- **In a template** it is shown by its state: `when(user, ready, { loading, failed })` is given the computed
+  itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`
+  until then, and `failed` while the latest run has failed
+  ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, reads `u()` as
+  a `T`, without the `undefined`. Such a `when()` follows `error()`: give it a `failed` template, since without
+  one a failure shows nothing and is not reported.
 - **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
   its run and so cancels a request that was given `signal`. It cannot be written
   ([THANE419](lint-rules.md#thane419)), and its function writes no signal
@@ -115,10 +121,11 @@ any file of the build, a store module among them. What that leaves out:
 | `html`     | `(strings: TemplateStringsArray, ...values: any[]) => Fragment`                                                                                                                   | Tagged template for HTML content             |
 | `css`      | `(strings: TemplateStringsArray, ...values: any[]) => string`                                                                                                                     | Tagged template for CSS content              |
 | `when`     | `<T>(value: T, then: Fragment \| ((value: Truthy<T>) => Fragment), otherwise?: Fragment) => Fragment`                                                                             | Show `then` while the value is truthy, `otherwise` (or nothing) while it is not |
+| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: AsyncComputed<T>) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed |
 | `repeat`   | `<T>(items: readonly T[], row: (item: T, index: number) => Fragment, options?: { key?: keyof T \| ((item: T, index: number) => string \| number); empty?: Fragment }) => Fragment` | List rendering with keyed reconciliation     |
 
 A condition is not a value that is always a function: pass a signal's value, `when(open(), …)`, not the signal. A value that
-may be missing is a condition, a `Signal | undefined` among them, and the narrowed branch reads it. `repeat()`'s row and options are written in the call (THANE010): the row is an arrow function of the item and its index, plain names both, that returns its template. The key is the name of a property whose values are strings or numbers, or a function of the item. A directive's templates may also be plain template literals of markup; a component's `template` is an `html` template.
+may be missing is a condition, a `Signal | undefined` among them, and the narrowed branch reads it. The one signal `when()` is given itself is an async computed ([An Async Computed](directives/when.md#an-async-computed)): its options are written in the call, and in a function as `ready` the computed's value is typed without `undefined`. `repeat()`'s row and options are written in the call (THANE010): the row is an arrow function of the item and its index, plain names both, that returns its template. The key is the name of a property whose values are strings or numbers, or a function of the item. A directive's templates may also be plain template literals of markup; a component's `template` is an `html` template.
 
 ### `thane/router` (subpath export)
 

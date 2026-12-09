@@ -23,11 +23,12 @@
  * syntax decides. A name called without arguments is a signal read in a template, checked the same way, and
  * followed as it runs in a helper. A call with arguments is followed as it runs when it is of an import or a
  * member of one, of a value the file makes, or of a function prop, and so is a member of an import called
- * without arguments.
+ * without arguments. And `user.loading()` and `user.error()` are the signals of an async computed the file
+ * declares, `const user = computed(async …)`.
  */
 
 import ts from 'typescript';
-import { isNameOnly, propsNames } from '../../utils/ast-utils.js';
+import { isAsyncComputedCall, isNameOnly, propsNames } from '../../utils/ast-utils.js';
 import { isSignalKind, type CalleeKind } from '../../utils/callee-kinds.js';
 import { PROPS, TRACKED, type TemplateScope } from '../../utils/html-parser/index.js';
 
@@ -63,7 +64,8 @@ const rootOf = (callee: ts.Expression): { root: string | undefined; member: bool
 const STABLE = /^[\w$]+(?:\.[\w$]+)*$/;
 
 type Declared =
-  | { kind: 'signal' }
+  /** `async`: declared as `computed(async …)`, whose `loading` and `error` are signals too */
+  | { kind: 'signal'; async?: boolean }
   | { kind: 'ref' }
   | { kind: 'function'; node: ts.FunctionLikeDeclaration }
   /** A function that is its own signal: `isActive` from thane/router, which a binding subscribes to */
@@ -90,7 +92,7 @@ const declareFrom = (statements: readonly ts.Statement[], into: Map<string, Decl
           ts.isIdentifier(init.expression) &&
           SIGNAL_FACTORIES.has(init.expression.text)
         ) {
-          into.set(name, { kind: 'signal' });
+          into.set(name, { kind: 'signal', async: isAsyncComputedCall(init) });
         } else if (
           init &&
           ts.isCallExpression(init) &&
@@ -335,8 +337,14 @@ export const templateScopeOf = (
     }
     if (kind === 'function') return TRACKED;
     if (kind === 'builtin') return null;
-    // What the type check cannot place may be a function. Without one, a member of an import may be.
-    return kindAt || (root !== undefined && !local && imported.has(root)) ? TRACKED : undefined;
+    // What the type check cannot place may be a function. Without one, a member of an import may be, and the
+    // state of an async computed the file declares is a signal of it
+    if (kindAt || (root !== undefined && !local && imported.has(root))) return TRACKED;
+    const entry = root !== undefined && !local ? declared.get(root) : undefined;
+    const state = ts.isPropertyAccessExpression(called) && ts.isIdentifier(bare(called.expression)) && called.name.text;
+    return entry?.kind === 'signal' && entry.async && (state === 'loading' || state === 'error')
+      ? `${root}.${state}`
+      : undefined;
   };
 
   /**

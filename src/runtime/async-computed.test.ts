@@ -5,6 +5,7 @@
  * that form by hand. The browser tests are e2e/tests/findings.spec.ts.
  */
 import { describe, expect, test } from 'bun:test';
+import { ASYNC_LOADED } from '../contracts/index.js';
 import { __ac } from './async-computed.js';
 import { __owning, batch, computed, effect, signal, type Owner } from './signal.js';
 
@@ -462,6 +463,75 @@ describe('an async computed that fails', () => {
       await settled();
     });
     expect(awaited).toEqual([]);
+  });
+});
+
+describe('whether a value has loaded comes from the run, not from the value', () => {
+  /** What the compiled `when(user, ready, { loading, failed })` reads: the three conditions, as it writes them */
+  const shown = (user: ReturnType<typeof __ac<unknown>>): string => {
+    const loaded = (user as unknown as Record<string, unknown>)[ASYNC_LOADED];
+    if (user.error() !== undefined) return 'failed';
+    return !user.loading() || loaded ? 'ready' : 'loading';
+  };
+
+  test('it is set before the first value is written, and a loaded null, 0 or empty string is a value', async () => {
+    for (const value of [null, 0, '', false, undefined]) {
+      const request = deferred<unknown>();
+      const user = __ac(() => () => request.promise);
+      // What a subscriber of the value sees as the value arrives
+      const seen: string[] = [];
+      user.subscribe(() => seen.push(shown(user)), true);
+      expect(shown(user)).toBe('loading');
+      request.resolve(value);
+      await settled();
+      expect(shown(user)).toBe('ready');
+      if (value !== undefined) expect(seen).toEqual(['ready']);
+    }
+  });
+
+  test('ready stays through a reload, a failure is failed, and a reload after one is ready again', async () => {
+    let request = deferred<string>();
+    const user = __ac(() => () => request.promise);
+    const states: string[] = [];
+    const note = (): void => void (states.at(-1) !== shown(user) && states.push(shown(user)));
+    user.loading.subscribe(note);
+    user.error.subscribe(note, true);
+    request.resolve('Ada');
+    await settled();
+
+    request = deferred();
+    user.reload();
+    expect(shown(user)).toBe('ready');
+    request.reject(new Error('down'));
+    await settled();
+    expect(shown(user)).toBe('failed');
+
+    request = deferred();
+    user.reload();
+    expect(shown(user)).toBe('ready');
+    request.resolve('Grace');
+    await settled();
+    expect(states).toEqual(['loading', 'ready', 'failed', 'ready']);
+    expect(user()).toBe('Grace');
+  });
+
+  test('a first run that fails has loaded nothing: a reload after it is loading', async () => {
+    let request = deferred<string>();
+    const user = __ac(() => () => request.promise);
+    const states: string[] = [];
+    const note = (): void => void (states.at(-1) !== shown(user) && states.push(shown(user)));
+    user.loading.subscribe(note);
+    user.error.subscribe(note, true);
+    request.reject(new Error('down'));
+    await settled();
+    expect(shown(user)).toBe('failed');
+
+    request = deferred();
+    user.reload();
+    expect(shown(user)).toBe('loading');
+    request.resolve('Ada');
+    await settled();
+    expect(states).toEqual(['loading', 'failed', 'loading', 'ready']);
   });
 });
 

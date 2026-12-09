@@ -9,6 +9,7 @@ import {
   findExportedFragments,
   type FragmentDeclaration,
   isHtmlTemplate,
+  isAsyncComputedCall,
   constSignalDeclarations,
   hotSignalEdits,
   applyEdits,
@@ -20,7 +21,8 @@ import {
   FN,
 } from '../../utils/index.js';
 import { getSetupFunction, unwrapParens } from '../../utils/component-ast.js';
-import { TemplateError } from '../../errors.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
+import { ASYNC_LOADED } from '../../../contracts/index.js';
 import { checkBindingNames } from './binding-names.js';
 import type {
   BindingInfo,
@@ -46,7 +48,7 @@ import { PROPS, setTemplateScope } from '../../utils/html-parser/index.js';
 import { BIND_ATTRIBUTE } from '../../utils/template-markup.js';
 import { templateScopeOf, type KindAt } from './template-scope.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
-import { controlFlowError, narrowing, substituteInTemplate, type BranchKinds } from './control-flow.js';
+import { asyncWhen, controlFlowError, narrowing, substituteInTemplate, type BranchKinds } from './control-flow.js';
 
 // ============================================================================
 // Lifecycle hook stripping
@@ -484,7 +486,8 @@ const slotPropsOf = (call: ts.CallExpression, sourceFile: ts.SourceFile): Set<st
  * other `${}`, a fragment named where a directive takes a template (`when(open(), details, summary)`)
  * and the html templates written in it. A child component call and an imported fragment get their placeholder
  * (placeholderOf), as a whole `${}` and where a directive takes a template. when()'s narrowing form becomes the
- * branch it means, and JavaScript's control flow of templates in content, a ternary of templates,
+ * branch it means, its form for an async computed becomes the conditionals it means (asyncStates), and
+ * JavaScript's control flow of templates in content, a ternary of templates,
  * `cond && html\`…\`` and `items.map((item) => html\`…\`)`, is a build error that prints the directive to write
  * (THANE404, see control-flow.ts). The text is taken as written
  * (raw), like every directive template the parser cuts from it: the escape sequences stay in place until the
@@ -545,6 +548,11 @@ const extractAndInlineFragment = (
     }
     const flow = inTag ? null : controlFlowError(expr, sourceFile, kinds);
     if (flow) throw flow;
+    const states = inTag ? null : asyncStates(expr, fragment, template, scope);
+    if (states !== null) {
+      content += states + span.literal.rawText!;
+      continue;
+    }
     const inlined = ts.isIdentifier(expr)
       ? (fragment(expr) ?? placeholderOf(expr, scope))
       : ts.isTaggedTemplateExpression(expr) && isHtmlTemplate(expr)
@@ -554,6 +562,116 @@ const extractAndInlineFragment = (
     content += span.literal.rawText!;
   }
   return content;
+};
+
+/**
+ * The branch that the function a `when()` takes means, `(value) => html\`…\``: its template, which reads the value
+ * again wherever the function reads its parameter, and so do the props of the children in it. `loaded` is for the
+ * function an async computed's `when()` takes.
+ */
+const narrowedBranch = (
+  call: ts.CallExpression,
+  fn: ts.ArrowFunction | ts.FunctionExpression,
+  template: (node: ts.TaggedTemplateExpression) => string,
+  scope: InlineScope,
+  loaded = false,
+): string => {
+  const { param, value, body } = narrowing(call, fn, scope.sourceFile, loaded);
+  const before = scope.mounts.length;
+  const text = substituteInTemplate(template(body), param, value);
+  for (const mount of scope.mounts.slice(before)) {
+    mount.cm.propsExpression = replaceReferences(mount.cm.propsExpression, param, value);
+  }
+  return text;
+};
+
+/**
+ * Whether the first argument of a `when()` is an async computed, which the call then shows the state of. The
+ * type check says so where it read the file: an `AsyncComputed` that may not be missing (one that may be is a
+ * condition, `when(found, …)`). Without it, a name the component or the module declares as `computed(async …)`
+ * is one, and of anything else nothing is known (undefined).
+ */
+const isAsyncComputed = (node: ts.Expression, scope: InlineScope): boolean | undefined => {
+  const { sourceFile, file } = scope;
+  const types = file.options.types;
+  const [start, end] = [node.getStart(sourceFile), node.end];
+  if (types?.has(file.filePath)) {
+    return (
+      types.kindAt(file.filePath, start, end) === 'async-computed' && !types.mayBeMissing(file.filePath, start, end)
+    );
+  }
+  const name = unwrapParens(node);
+  if (!ts.isIdentifier(name)) return undefined;
+  let declared: boolean | undefined;
+  const visit = (inner: ts.Node): void => {
+    if (declared !== undefined) return;
+    if (ts.isVariableDeclaration(inner) && ts.isIdentifier(inner.name) && inner.name.text === name.text) {
+      declared = isAsyncComputedCall(inner.initializer);
+    } else ts.forEachChild(inner, visit);
+  };
+  visit(scope.scopeRoot);
+  visit(sourceFile);
+  return declared || undefined;
+};
+
+/**
+ * `${when(user, ready, { loading, failed })}`, the form `when()` has for an async computed (control-flow.ts), as the
+ * conditionals it means, each between anchors of its own; null for any other expression. A function as `ready`
+ * reads the computed wherever it reads its parameter. Throws THANE014 for what is not a template where one goes.
+ */
+const asyncStates = (
+  expr: ts.Expression,
+  fragment: (name: ts.Identifier) => string | null,
+  template: (node: ts.TaggedTemplateExpression) => string,
+  scope: InlineScope,
+): string | null => {
+  const { sourceFile } = scope;
+  if (!ts.isCallExpression(expr) || !ts.isIdentifier(expr.expression) || expr.expression.text !== FN.WHEN) return null;
+  const first = expr.arguments[0];
+  const parts = first ? asyncWhen(expr, sourceFile, isAsyncComputed(first, scope)) : null;
+  if (!parts) return null;
+
+  /** The text of a template where one is given: an html template, a fragment or a child component call; null for anything else */
+  const templateOf = (node: ts.Expression): string | null =>
+    ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node)
+      ? template(node)
+      : ((ts.isIdentifier(node) ? fragment(node) : null) ?? placeholderOf(node, scope));
+  const state = (name: 'loading' | 'failed'): string | undefined => {
+    const node = parts[name];
+    const text = node && templateOf(node);
+    if (node && text === null) {
+      throw new TemplateError(
+        ErrorCode.WHEN_ARGUMENTS,
+        `\`when()\`'s \`${name}\` option, \`${snippet(node.getText(sourceFile))}\`, is not a template.`,
+        `Make it an \`html\` template, a fragment or a component call: \`${name}: html\`<p>…</p>\`\`.`,
+      ).at(node.getStart(sourceFile));
+    }
+    return text ?? undefined;
+  };
+  const show = (condition: string, text: string | undefined): string =>
+    text === undefined ? '' : `\${${FN.WHEN}(${condition}, html\`${text}\`)}`;
+
+  const { value, ready } = parts;
+  // In the order they are written out, which is the order their children's placeholders are numbered in
+  const loading = state('loading');
+  const loaded =
+    ts.isArrowFunction(ready) || ts.isFunctionExpression(ready)
+      ? narrowedBranch(expr, ready, template, scope, true)
+      : templateOf(ready);
+  if (loaded === null) {
+    throw new TemplateError(
+      ErrorCode.WHEN_ARGUMENTS,
+      `\`when()\`'s second argument, \`${snippet(ready.getText(sourceFile))}\`, is not a template.`,
+      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the computed.',
+    ).at(ready.getStart(sourceFile));
+  }
+  const failed = state('failed');
+  const settled = `${value}.error() === undefined`;
+  return (
+    show(`${settled} && ${value}.loading() && !${value}.${ASYNC_LOADED}`, loading) +
+    show(`${settled} && (!${value}.loading() || ${value}.${ASYNC_LOADED})`, loaded) +
+    show(`${value}.error() !== undefined`, failed)
+  );
 };
 
 /**
@@ -592,17 +710,10 @@ const inlineInExpression = (
         fn &&
         (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn))
       ) {
-        const { param, value, body } = narrowing(node, fn, sourceFile);
-        const before = scope.mounts.length;
-        const text = substituteInTemplate(template(body), param, value);
-        // The children in the branch read it in their props too
-        for (const mount of scope.mounts.slice(before)) {
-          mount.cm.propsExpression = replaceReferences(mount.cm.propsExpression, param, value);
-        }
         edits.push({
           start: fn.getStart(sourceFile) - start,
           end: fn.getEnd() - start,
-          replacement: `html\`${text}\``,
+          replacement: `html\`${narrowedBranch(node, fn, template, scope)}\``,
         });
         for (const arg of node.arguments) if (arg !== fn) visit(arg);
         return;

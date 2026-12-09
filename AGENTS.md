@@ -4,8 +4,8 @@ Thane is a TypeScript UI framework compiled at build time: signals for state, an
 turns into direct DOM updates. There is no virtual DOM and no re-render: a component's setup runs once. It is not
 React, Solid or Lit. Write what this page shows, and run `thane check` after every change.
 
-The examples are one app, a file each. Between them they use every form the compiler accepts; a form that is not
-here is most likely a build error.
+The examples are one app, a file each, and use every form the compiler accepts: a form that is not here is most
+likely a build error.
 
 ```ts
 // app/todos.store.ts
@@ -14,7 +14,7 @@ import { batch, computed, effect, signal, untrack, type ReadonlySignal, type Sig
 
 export type Todo = { id: number; title: string; done: Signal<boolean> };
 
-const list = signal<Todo[]>([]); // list() reads, list(next) writes; a write notifies when the value is another one (Object.is)
+const list = signal<Todo[]>([]); // list() reads, list(next) writes, and notifies when the value differs (Object.is)
 export const todos: ReadonlySignal<Todo[]> = list; // read anywhere, written only here
 export const openOnly = signal(false);
 // computed: follows the signals it reads, cannot be written, and writes no signal
@@ -23,7 +23,7 @@ export const left = computed(() => todos().filter((todo) => !todo.done()).length
 export const firstDone = computed(() => todos().find((todo) => todo.done()));
 export const summary = () => `${left()} of ${todos().length} left`; // a plain function: a binding that calls it follows what it reads
 // An async computed loads its value: tip() is undefined until then; tip.loading(), tip.error(), tip.reload(), and
-// await tip.load() in another one. It follows reads before and after an await, and the newest run wins
+// await tip.load() in another one. It follows reads before and after an await; when(tip, …) shows each state
 export const tip = computed(async (signal) => {
   const response = await fetch(`/api/tip?left=${left()}`, { signal }); // aborted when a newer run starts
   return (await response.json()) as string;
@@ -83,8 +83,10 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       </ul>
       ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} to go</p>`)}
       ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" and the rest</button>`)}
-      <p class:busy=${tip.loading()}>${tip()}</p>
-      ${when(tip.error(), html`<button @click=${tip.reload()}>Try again</button>`)}
+      ${when(tip, (loaded) => html`<p class:busy=${loaded.loading()}>${loaded()}</p>`, {
+        loading: html`<p>Loading</p>`,
+        failed: html`<button @click=${tip.reload()}>Try again</button>`,
+      })}
       ${props.footer}
     `,
     styles,
@@ -116,7 +118,7 @@ In a template:
   keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
 - A `repeat()` row is one element or one child component call, written in the call; `key` is a property's name or
   `(item) => id`; `empty` is one static element. In `` when(value, (v) => html`…`) `` the branch reads the value
-  without `null`.
+  without `null`, or the async computed, loaded.
 
 ```ts
 // app/routes.ts
@@ -128,7 +130,7 @@ import { todos } from './todos.store.js';
 export default defineRoutes({
   '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
   '/todos/:id': {
-    component: () => import('./todo.page.js').then((m) => m.TodoPage), // lazy: a chunk of its own
+    component: () => import('./todo.page.js').then((m) => m.TodoPage), // lazy: its own chunk
     meta: (route) => ({ title: `Todo ${route.params.id}` }),
     search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchString, searchFlag, searchOneOf
     canEnter: () => todos().length > 0 || '/', // true, false, or the path to go to instead
@@ -225,7 +227,7 @@ as JSON. `thane dev` serves the app with hot updates, `thane build --prod` build
 - THANE011 `empty` with a `${…}` or two roots: one static element.
 - THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
 - THANE013 two components with one selector: rename one.
-- THANE014 a `when()` branch that is missing or no template: `` when(c, html`…`) ``.
+- THANE014 a `when()` branch that is missing or no template, or options without an async computed: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
 - THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; in a row, `e.target`.
 - THANE017 `bind:text`, or `class:name` without a condition: only `bind:value`, `bind:checked` and `class:name=${…}` exist.
@@ -260,5 +262,5 @@ position does not take: an object, a promise, a function, or a handler written f
 - **Solid:** no JSX, and a signal is one function, `count()` to read and `count(1)` to write, not a pair. `when()`
   and `repeat()` stand for `<Show>` and `<For>`; `signal`, `computed` and `effect` for the `create…` functions.
 - **Lit:** no classes, decorators, custom elements or shadow DOM: a component is a function, and its styles are
-  scoped by a class on its host element. No `.prop=` or `?attr=`. A ternary of templates is `when()`, and
-  `repeat()` takes its key in the options, after the row.
+  scoped by a class on its host element. No `.prop=` or `?attr=`. `repeat()` takes its key in the options, after
+  the row.

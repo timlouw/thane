@@ -44,3 +44,10 @@ export const HOT_RUNTIME_HELPER = {
 } as const;
 
 export type HotRuntimeHelperName = (typeof HOT_RUNTIME_HELPER)[keyof typeof HOT_RUNTIME_HELPER];
+
+/**
+ * The property of an async computed that its runtime sets once a run has given a value (runtime/async-computed.ts).
+ * The compiled `when(user, ready, { loading, failed })` reads it: `ready` shows for a value that has loaded,
+ * whatever the value is
+ */
+export const ASYNC_LOADED = '_l';

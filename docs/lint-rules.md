@@ -410,7 +410,10 @@ Not reported, because the template takes the signal itself there:
 - a two-way binding, `bind:value=${name}`;
 - a child's prop, `Badge({ count })`, for a child that calls it;
 - `when(found, (item) => html`…`)` and `when(props.label, html`…`)`, for a signal that may be missing: the
-  condition is whether there is one ([THANE018](#thane018)).
+  condition is whether there is one ([THANE018](#thane018));
+- `when(user, …)`, for an async computed: `when()` shows what it has to show
+  ([An Async Computed](directives/when.md#an-async-computed)). Anywhere else an async computed is a signal like
+  any other: `${user}` and `repeat(user, …)` are reported.
 
 A `${…}` alone in a tag is the place of an element ref, and anything else there is [THANE016](#thane016).
 
@@ -677,7 +680,7 @@ otherwise.
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own |
-| THANE014 | A `when()` that is not a conditional: a condition without a template, more than three arguments, or a branch that is not a template |
+| THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
@@ -937,6 +940,37 @@ html`<div>${when(open(), props.label)}</div>`;
 // ✅ GOOD
 html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
+```
+
+For an async computed, `when()` is given the computed itself, what shows once it has loaded, and its options,
+written in the call ([An Async Computed](directives/when.md#an-async-computed)):
+
+<!-- fails: THANE014 -->
+```typescript
+const user = computed(async (signal) => api.user(id(), signal));
+
+// ❌ BAD — an option `when()` does not have. fix: Write `{ loading: html`…`, failed: html`…` }`: either can be left out, and shows nothing then.
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, { pending: html`<p>Loading…</p>` })}`;
+// ❌ BAD — an else-branch, where an async computed has options
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, html`<p>Loading…</p>`)}`;
+// ❌ BAD — a state that is not a template
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, { failed: () => html`<p>Failed</p>` })}`;
+```
+
+```typescript
+const user = computed(async (signal) => api.user(id(), signal));
+
+// ✅ GOOD
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
+```
+
+Options given with a condition are the same error, which the type of the condition tells:
+`when(user(), …, { loading })` is a conditional on the value, and `when(user, …, { loading })` shows the computed.
+
+```text
+src/pages/profile.ts:11:63 - error THANE014: `when()` is given the options `{ loading: html`<p>Loading…</p>` }` with `user()`, which is not an async computed.
+  fix: Give it the async computed itself, `when(user, …)`, or a template as the else-branch: `when(c, html`…`, html`…`)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane014
 ```
 
 <a id="thane015"></a>

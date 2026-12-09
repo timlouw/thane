@@ -445,6 +445,7 @@ describe('the updates of a change', () => {
     const source = FILES['src/typed.ts']!;
     const types: CalleeKinds = {
       has: () => true,
+      mayBeMissing: () => false,
       reportedUncalled: () => false,
       kindAt: (file, start, end) =>
         file.endsWith('typed.ts') && source.slice(start, end) === 'clicksLabel' ? 'function' : 'unknown',

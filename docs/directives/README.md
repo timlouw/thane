@@ -8,6 +8,7 @@ Directives extend Thane's template syntax with conditional rendering and list re
 |:----------|:--------|:-------|
 | [`when()`](when.md) | Show a template while a condition is truthy, or one of two | `${when(cond(), thenHtml, elseHtml?)}` |
 | [`when()`](when.md#narrowing) | Show a template about a value that may be missing | `${when(user(), (u) => html`…${u.name}…`)}` |
+| [`when()`](when.md#an-async-computed) | Show what an async computed loaded, and what shows until then and when it fails | `${when(user, (u) => html`…${u().name}…`, { loading: loadingHtml, failed: failedHtml })}` |
 | [`repeat()`](repeat.md) | Render a list with keyed reconciliation | `${repeat(items(), (item) => html`…`, { key: 'id', empty: emptyHtml })}` |
 
 These are the one conditional and the one list. JavaScript's own control flow of templates, a ternary, an `&&` or a `.map()`, is a build error (THANE404) that prints the `when()` or `repeat()` to write ([Coming from React or Lit](../templates.md#coming-from-react-or-lit)).
@@ -16,7 +17,7 @@ These are the one conditional and the one list. JavaScript's own control flow of
 
 Unlike frameworks that use a virtual DOM to diff entire trees, Thane directives operate at the DOM level:
 
-- **`when`** keeps its content between invisible comment anchors: two around one branch, three between two branches. It inserts cloned content on show and removes it on hide; a branch may have any number of root nodes, text included. Bindings are initialized on show and disposed on hide, so only the content on screen has live bindings.
+- **`when`** keeps its content between invisible comment anchors: two around one branch, three between two branches, and two around each state of an async computed. It inserts cloned content on show and removes it on hide; a branch may have any number of root nodes, text included. Bindings are initialized on show and disposed on hide, so only the content on screen has live bindings.
 - **`repeat`** uses a keyed reconciler that tracks item identity. It adds, removes, reorders, and updates DOM nodes directly — no diffing of the full list.
 
 ## Nesting

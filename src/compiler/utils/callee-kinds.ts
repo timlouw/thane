@@ -45,6 +45,11 @@ export interface CalleeKinds {
    * `['cart', 'total']` of the span of a `store` is what `store.cart.total` is.
    */
   kindAt(fileName: string, start: number, end: number, members?: readonly string[]): CalleeKind;
+  /**
+   * Whether the expression that spans `start` to `end` in the file as written may be `null` or `undefined`, by
+   * its type. `kindAt` says what a value is when it is there, and `when(found, …)` asks whether it is.
+   */
+  mayBeMissing(fileName: string, start: number, end: number): boolean;
   /** Whether the type check read the file. Where it did not, every answer about the file is 'unknown'. */
   has(fileName: string): boolean;
   /**
@@ -79,7 +84,12 @@ export interface TypeSource extends CalleeKinds {
 }
 
 /** The kinds without a program: every answer is 'unknown' */
-export const UNTYPED: CalleeKinds = { kindAt: () => 'unknown', has: () => false, reportedUncalled: () => false };
+export const UNTYPED: CalleeKinds = {
+  kindAt: () => 'unknown',
+  mayBeMissing: () => false,
+  has: () => false,
+  reportedUncalled: () => false,
+};
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
 
@@ -145,6 +155,18 @@ export const createTypeSource = (): TypeSource => {
     return builtin ? 'builtin' : 'function';
   };
 
+  /** The node that spans `start` to `end` in the file as written, in the program; undefined without one to ask */
+  const located = (fileName: string, start: number, end: number): ts.Node | undefined => {
+    if (!checked) return undefined;
+    const name = slashes(fileName);
+    const sourceFile = checked.program.getSourceFile(name);
+    const node = sourceFile && nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
+    if (!node) return undefined;
+    checker ??= checked.program.getTypeChecker();
+    if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
+    return signals ? node : undefined;
+  };
+
   return {
     use(next) {
       checked = next;
@@ -156,15 +178,8 @@ export const createTypeSource = (): TypeSource => {
     reportedUncalled: (fileName, start) => uncalled.has(`${slashes(fileName)}:${start}`),
     reportUncalled: (fileName, start) => void uncalled.add(`${slashes(fileName)}:${start}`),
     kindAt(fileName, start, end, members = []) {
-      if (!checked) return 'unknown';
-      const name = slashes(fileName);
-      const sourceFile = checked.program.getSourceFile(name);
-      if (!sourceFile) return 'unknown';
-      const node = nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
-      if (!node) return 'unknown';
-      checker ??= checked.program.getTypeChecker();
-      if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
-      if (!signals) return 'unknown';
+      const node = located(fileName, start, end);
+      if (!node || !checker) return 'unknown';
       // A value that may be missing (`props.label?.()`) is what it is when it is there
       let type = checker.getNonNullableType(checker.getTypeAtLocation(node));
       for (const member of members) {
@@ -175,16 +190,17 @@ export const createTypeSource = (): TypeSource => {
       const kinds = new Set((type.isUnion() ? type.types : [type]).map(kindOf));
       return kinds.size === 1 ? [...kinds][0]! : 'unknown';
     },
+    mayBeMissing(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker) return false;
+      const type = checker.getTypeAtLocation(node);
+      return (type.isUnion() ? type.types : [type]).some(
+        (part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
+      );
+    },
     computedReads(fileName, start, end) {
-      if (!checked) return undefined;
-      const name = slashes(fileName);
-      const sourceFile = checked.program.getSourceFile(name);
-      const node = sourceFile && nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
-      if (!node) return undefined;
-      checker ??= checked.program.getTypeChecker();
-      if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
-      if (!signals) return undefined;
-
+      const node = located(fileName, start, end);
+      if (!node || !checker) return undefined;
       // The declaration behind the name: through an import, and through `{ total }` in an object
       let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
       if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);

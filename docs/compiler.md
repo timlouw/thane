@@ -98,10 +98,11 @@ The compiler detects and generates different binding types from the contracts:
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
 | Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signal, template, initNested)`             |
 | Branches    | `${when(c, a, b)}`               | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
+| States      | `${when(user, a, { loading, failed })}` | `__bindIfExpr(…)`, once per state, over the async computed's `loading()` and `error()` |
 | Repeat      | `${repeat(...)}`                 | `createKeyedReconciler(container, anchor, ...)`                  |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 
-A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
+A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them, and each state of an async computed's `when()` has two of its own. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
 
 ## Component Registration
 

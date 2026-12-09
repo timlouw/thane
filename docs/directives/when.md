@@ -11,6 +11,9 @@ html`${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`;
 
 // Narrowing: the branch is a function of the condition's value, typed without null
 html`${when(user(), (u) => html`<p>${u.name}</p>`)}`;
+
+// An async computed, given itself: what it loaded, and what shows until then and when it fails
+html`${when(profile, (p) => html`<p>${p().name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
 ```
 
 Hidden content is not in the DOM: its nodes are removed and its bindings disposed. Showing it again clones
@@ -113,6 +116,65 @@ The function takes one parameter, a name, and its body is an `html` template (``
 else is a build error (THANE014). In a `repeat()` row the condition can read the row's item:
 ``when(row.owner, (owner) => html`<b>${owner.name}</b>`)``.
 
+## An Async Computed
+
+An [async computed](../api-reference.md#async-computeds) is shown by its state. `when()` is given the computed
+itself, not its value, then what to show once a value has loaded, and the templates for the two states that have
+no value to show:
+
+```typescript
+import { computed, defineComponent, html, signal, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    if (!response.ok) throw new Error(`No user ${id()}`);
+    return (await response.json()) as User;
+  });
+  return html`
+    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+    })}
+  `;
+});
+```
+
+One of the three shows at a time:
+
+| What shows          | While                                                                               |
+| :------------------ | :---------------------------------------------------------------------------------- |
+| `loading`           | No run has given a value yet, and the latest run has not failed                     |
+| The second argument | A run has given a value, and the latest run has not failed: also while it loads again |
+| `failed`            | The latest run has failed; a new run clears it                                      |
+
+- **Whether a value has loaded comes from the run, not from the value.** A computed that loads `null`, `0` or
+  `''` shows the second argument with that value, and not `loading`.
+- **What loaded stays on screen through a reload.** While the computed loads again, the same elements show the
+  value they have until the next one is in. `loading()` is `true` meanwhile, which is how the example dims the
+  heading. A first load that fails has no value: a reload after it shows `loading`.
+- **A function as the second argument receives the computed with its value loaded.** In it `u()` is a `User`,
+  where `user()` is a `User | undefined` anywhere else; `u.loading()`, `u.error()` and `u.reload()` are the
+  computed's own. Like the narrowing function, it is not called at run time: the compiler reads its body as the
+  template, with each use of the parameter replaced by the computed. A template works as well, and reads
+  `user()` as any other template does.
+- **Either option can be left out, and shows nothing then.** Each is an `html` template, a fragment or a child
+  component call, as a branch is; `{ loading }` names a fragment `const loading = html`…``. A `when()` without a
+  `failed` template shows nothing while the latest run has failed, and that failure is not reported either: give
+  it one.
+
+The computed can be a store's, a member of an object, a prop (`when(props.user, …)`) or a row's
+(`when(row.user, …)`): whatever has the type `AsyncComputed`. Given its value, `when(user(), …)` is a conditional
+on that value, and has no options. An async computed that may be missing, an `AsyncComputed<User> | undefined`, is
+a condition as any signal that may be missing is ([Narrowing](#narrowing)): `when(found, (u) => …)` shows the
+branch while there is one, and a `when()` in that branch shows its state.
+
+What is wrong with the form is a build error (THANE014): options given with a condition, a third argument that is
+not the options written in the call, an option other than `loading` and `failed`, and a template that is not one.
+
 ## Conditions
 
 A condition is any expression; it is read for its truthiness, as in JavaScript:
@@ -126,23 +188,27 @@ html`
 ```
 
 Pass the value, not the signal: `when(open(), …)`. A signal is a function, which is always truthy and never
-changes, so `when(open, …)` is a type error.
+changes, so `when(open, …)` is a type error. The one signal `when()` is given itself is an
+[async computed](#an-async-computed).
 
 ## How It Works
 
 1. At **build time**, the compiler compiles each branch as a template of its own, and puts comment anchors in
-   its place: two around a `when()` with one branch, three between two branches.
+   its place: two around a `when()` with one branch, three between two branches, and two around each state of an
+   async computed's.
 2. At **runtime**, the binding code subscribes to the signals the condition reads.
 3. When the condition changes, the content of the branch that hides is removed and its subscriptions disposed;
    the branch that shows is cloned between its anchors and bound.
 
 The compiler pre-renders the branch the signals' initial values select into the static template. When the
 condition cannot be evaluated at build time (it reads a plain local variable, not a signal), nothing is
-pre-rendered and the runtime decides at mount.
+pre-rendered and the runtime decides at mount. The states of an async computed are decided at mount too: the
+compiler writes each as a conditional over the computed's `loading()` and `error()`.
 
 A `when()` goes in content, around what it shows. In an element's tag, `<p ${when(open())}>`, it is a build error
 (THANE016), and the message is the line to write. A `when()` with only a condition, more than three arguments,
-or a branch that is not a template is a build error too (THANE014).
+or a branch that is not a template is a build error too (THANE014), and so is what is wrong with the form for an
+[async computed](#an-async-computed).
 
 A `repeat()` row is one element, so a row cannot be only a `when()` (THANE007): filter the list instead, or put
 the `when()` inside the row's element.

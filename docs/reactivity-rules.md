@@ -949,6 +949,60 @@ export const Profile = defineComponent(() => html`<p>${user()?.name} of ${team()
 src/store.ts:12:46 - error TS2532: Object is possibly 'undefined'.
 ```
 
+<a id="as-7"></a>
+
+### AS-7. `when()` is given an async computed itself, and shows `loading`, then what loaded, or `failed`
+
+`when(user, ready, { loading, failed })` shows what the computed has to show. `loading` shows until the first value
+is in. `ready` shows from then on, whatever the value is, and stays on screen through every reload: it is a
+template, or a function of the computed, `(u) => …`, in which `u()` is the value without the `undefined` of AS-1.
+`failed` shows while the latest run has failed (AS-4). Either option can be left out, and shows nothing then.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    if (!response.ok) throw new Error(`No user ${id()}`);
+    return (await response.json()) as User;
+  });
+  return html`
+    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+    })}
+  `;
+});
+```
+
+Given its value, `user()`, `when()` is a conditional on that value (WH-1), which has no states to show:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`${when(user(), (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>` })}`;
+});
+```
+
+```text
+src/main.ts:11:63 - error THANE014: `when()` is given the options `{ loading: html`<p>Loading…</p>` }` with `user()`, which is not an async computed.
+  fix: Give it the async computed itself, `when(user, …)`, or a template as the else-branch: `when(c, html`…`, html`…`)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane014
+src/main.ts:11:65 - error TS2353: Object literal may only specify known properties, and 'loading' does not exist in type 'Fragment'.
+```
+
 ## What Only a Running App Shows
 
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without

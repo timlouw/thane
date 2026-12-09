@@ -64,6 +64,23 @@ describe('THANE414 — a signal in a template without its call', () => {
     ]);
   });
 
+  test('when() takes an async computed itself, and nothing else does', () => {
+    const before = 'const user = computed(async () => ({ name: "Ada" }));';
+    expect(
+      messages(
+        noUncalledSignal,
+        '${when(user, (u) => html`<b>${u().name}</b>`, { loading: html`<i>wait</i>` })}${when((user), html`<b>b</b>`)}',
+        before,
+      ),
+    ).toEqual([]);
+    expect(messages(noUncalledSignal, '<p>${user}</p>${repeat(user, (u) => html`<li>${u}</li>`)}', before)).toEqual([
+      'THANE414 error: `${user}` is the signal `user` itself, a function, and not its value. Call it: `${user()}`.',
+      'THANE414 error: `repeat(user, …)` is given the signal `user` itself, a function, which lists nothing. Call it: `repeat(user(), …)`.',
+    ]);
+    // A computed whose function is not async is a signal like any other
+    expect(messages(noUncalledSignal, '${when(total, html`<b>b</b>`)}')).toHaveLength(1);
+  });
+
   test('a two-way binding takes the signal itself', () => {
     expect(
       messages(noUncalledSignal, '<input bind:value=${query} /><input type="checkbox" bind:checked="${show}" />'),

@@ -2,19 +2,20 @@
 
 This page documents current constraints, browser requirements, and by-design decisions in Thane.
 
-## Open Reactivity Findings
+## Reactivity Findings
 
 A binding follows the signals the compiler sees it read, told from functions by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)), and one that calls a
 function of another file follows what is read as it runs
-([Functions of Another File](templates.md#functions-of-another-file)). These are the patterns where it does not follow one
-yet, or where a mistake is not reported yet. They are open, not by design. Each has a test under its number
-(`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`), written as an
-expected failure until its fix is in.
+([Functions of Another File](templates.md#functions-of-another-file)). The findings are the patterns where a binding
+did not follow a signal, or where a mistake was not reported. Each has a test under its number
+(`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`) that asserts what
+is right, and none of them is open.
 
-| Finding | What you write | What happens today | What will fix it |
-| :------ | :------------- | :----------------- | :--------------- |
-| 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
+One thing is not reported yet. An async computed that `when()` shows without a `failed` template shows nothing
+while its latest run has failed, and that failure is not reported as an error nothing caught: the conditional that
+hides what had loaded reads the computed's `error()`. Give every such `when()` a `failed` template
+([An Async Computed](directives/when.md#an-async-computed)).
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 
@@ -31,6 +32,9 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
   first answered last: the older answer replaced the newer one. A value that is loaded is now an async computed,
   `computed(async (signal) => …)`, whose newest run wins: the run it overtakes is aborted, and none of that run's
   code after its `await` runs ([AS-3](reactivity-rules.md#as-3)).
+- Finding 10: a load whose promise rejected, with its state set in `.then()` only, left the page on "loading", and
+  the failure showed only as an uncaught error in the console. An async computed that `when()` shows has a
+  `failed` template beside what it loaded ([AS-7](reactivity-rules.md#as-7)).
 - Finding 5: `${fmt(price())}`, where the imported `fmt` reads `currency()` itself, did not follow `currency`. The
   binding now follows what is read as it runs
   ([Functions of Another File](templates.md#functions-of-another-file)).
@@ -157,14 +161,19 @@ export const Page = defineComponent(async () => {
 ```
 
 ```typescript
-// ✅ An async computed: `undefined` until it has loaded
+// ✅ An async computed, which `when()` shows: what it loaded, what shows until then, and what shows when it fails
 export const Page = defineComponent(() => {
   const data = computed(async (signal) => {
     const response = await fetch('/api/data', { signal });
     return (await response.json()) as Data;
   });
 
-  return html`<div class:busy=${data.loading()}>${data()?.title}</div>`;
+  return html`
+    ${when(data, (loaded) => html`<div class:busy=${loaded.loading()}>${loaded().title}</div>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(data.error())} <button @click=${data.reload()}>Try again</button></p>`,
+    })}
+  `;
 });
 ```
 
@@ -174,10 +183,10 @@ A load written by hand, a request started in `onMount` whose `.then()` writes a 
   id, another search), each `.then()` writes the signal when its own response arrives. If the first response is
   the slower one, it is written last, and the page shows the older data. An async computed drops it
   ([AS-3](reactivity-rules.md#as-3)).
-- **A failed request** ([Open Reactivity Findings](#open-reactivity-findings), 10). A rejected promise skips
-  `.then()`, so the signal keeps its value, a "loading" state stays for ever, and the failure shows only as an
-  uncaught error in the console. An async computed's `loading()` ends, and its `error()` holds what was thrown
-  ([AS-4](reactivity-rules.md#as-4)).
+- **A failed request.** A rejected promise skips `.then()`, so the signal keeps its value, a "loading" state stays
+  for ever, and the failure shows only as an uncaught error in the console. An async computed's `loading()` ends,
+  its `error()` holds what was thrown ([AS-4](reactivity-rules.md#as-4)), and `when()` shows its `failed` template
+  ([AS-7](reactivity-rules.md#as-7)).
 
 ### Single Router Instance
 

@@ -19,12 +19,26 @@
  *
  * The branch reads the value again wherever it reads the parameter, so each of its bindings follows the
  * condition's signals.
+ *
+ * And the form `when()` has for an async computed, which is given itself, is read as the conditionals it means,
+ * each between anchors of its own (`asyncWhen` reads it, the template inliner writes them):
+ *
+ *   ${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}
+ *   →  ${when(user.error() === undefined && user.loading() && !user._l, html`<p>Loading…</p>`)}
+ *      ${when(user.error() === undefined && (!user.loading() || user._l), html`<h1>${user().name}</h1>`)}
+ *      ${when(user.error() !== undefined, html`<p>Failed</p>`)}
+ *
+ * `_l` is what the runtime sets on an async computed once a run has given a value (ASYNC_LOADED): whether it has
+ * loaded comes from the run, not from the value, so a loaded `null`, `0` or `''` is shown, and stays on screen
+ * through every reload. An option that is left out is a conditional that is not written.
  */
 import ts from 'typescript';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { findTemplateExpressions } from '../../utils/html-parser/index.js';
 import { applyEdits, isHtmlTemplate, replaceReferences, type SourceEdit } from '../../utils/index.js';
+import { closestName } from '../../utils/closest-name.js';
 import { FN } from '../../utils/constants.js';
+import { WHEN_STATES } from '../../../contracts/index.js';
 
 /** What tells a template from a value, which the template inliner knows */
 export interface BranchKinds {
@@ -232,29 +246,111 @@ const isSimple = (expr: ts.Expression): boolean => {
  * The narrowing form's then-branch, `(value) => html\`…\``: the parameter's name, the text that reads the value
  * again (the condition, in parentheses unless it is a name, a call or a member of one), and the body template.
  * Throws THANE014 for a function that does not take one named parameter, or whose body is not an html template.
+ * `loaded` is for the function an async computed's `when()` takes, which receives the computed.
  */
 export const narrowing = (
   call: ts.CallExpression,
   fn: ts.ArrowFunction | ts.FunctionExpression,
   sourceFile: ts.SourceFile,
+  loaded = false,
 ): { param: string; value: string; body: ts.TaggedTemplateExpression } => {
   const written = call.getText(sourceFile);
   const fail = (what: string): never => {
     throw new TemplateError(
       ErrorCode.WHEN_ARGUMENTS,
       `The then-branch of \`${snippet(written)}\` is a function ${what}.`,
-      "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
+      loaded
+        ? 'Write it `(value) => html`…``: it receives the async computed, and `value()` is what it has loaded.'
+        : "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
     ).at(call.getStart(sourceFile));
   };
   const [param, ...rest] = fn.parameters;
   if (!param || rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that does not take one named parameter');
   const body = ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrap(fn.body) : undefined;
   if (!body || !isHtml(body)) return fail('whose body is not an `html` template');
-  const condition = call.arguments[0]!;
-  const value = isSimple(condition) ? condition.getText(sourceFile) : `(${condition.getText(sourceFile)})`;
-  return { param: (param.name as ts.Identifier).text, value, body };
+  return { param: (param.name as ts.Identifier).text, value: again(call.arguments[0]!, sourceFile), body };
 };
 
+/** The text that reads an expression again: as written, in parentheses unless it is a name, a call or a member of one */
+const again = (expr: ts.Expression, sourceFile: ts.SourceFile): string =>
+  isSimple(expr) ? expr.getText(sourceFile) : `(${expr.getText(sourceFile)})`;
+
+/** `when()`'s form for an async computed, as it is written */
+export interface AsyncWhen {
+  /** The text that reads the computed again */
+  value: string;
+  /** What shows once a value has loaded: a template, or a function of the computed */
+  ready: ts.Expression;
+  /** The `loading` option's value, when it is given */
+  loading?: ts.Expression;
+  /** The `failed` option's value, when it is given */
+  failed?: ts.Expression;
+}
+
+const STATES_FIX = 'Write `{ loading: html`…`, failed: html`…` }`: either can be left out, and shows nothing then.';
+
+/**
+ * `when(user, ready, { loading, failed })`, the form `when()` has for an async computed, or null for a conditional.
+ * `async` says whether the first argument is an async computed, by its type or by how the file declares it;
+ * undefined where neither says, and options written in the call then say it is one. A call without a template,
+ * or with more than three arguments, is left to the parser, which reports it.
+ *
+ * Throws THANE014 for options given with a condition, for a third argument of an async computed that is not its
+ * options written in the call, and for an option `when()` does not have.
+ */
+export const asyncWhen = (
+  call: ts.CallExpression,
+  sourceFile: ts.SourceFile,
+  async: boolean | undefined,
+): AsyncWhen | null => {
+  const [computed, ready, third] = call.arguments;
+  if (!computed || !ready || call.arguments.length > 3) return null;
+  const literal = third && unwrap(third);
+  const options = literal && ts.isObjectLiteralExpression(literal) ? literal : undefined;
+  if (!async && !options) return null;
+
+  const text = (node: ts.Node, max?: number): string => snippet(node.getText(sourceFile), max);
+  const problem = (message: string, fix: string): TemplateError =>
+    new TemplateError(ErrorCode.WHEN_ARGUMENTS, message, fix);
+  const at = (node: ts.Node): number => node.getStart(sourceFile);
+  if (async === false) {
+    throw problem(
+      `\`when()\` is given the options \`${text(third!, 44)}\` with \`${text(computed, 40)}\`, which is not an async computed.`,
+      'Give it the async computed itself, `when(user, …)`, or a template as the else-branch: `when(c, html`…`, html`…`)`.',
+    ).at(at(third!));
+  }
+  if (third && !options) {
+    throw problem(
+      `\`when()\`'s third argument, \`${text(third, 44)}\`, is not the options of the async computed \`${text(computed, 40)}\`.`,
+      'Write them in the call, `{ loading: html`…`, failed: html`…` }`; a conditional on its value is `when(user(), …)`.',
+    ).at(at(third));
+  }
+
+  const states: { loading?: ts.Expression; failed?: ts.Expression } = {};
+  for (const property of options?.properties ?? []) {
+    const name =
+      (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) &&
+      ts.isIdentifier(property.name)
+        ? property.name
+        : undefined;
+    if (!name) {
+      throw problem(
+        `\`${text(property, 40)}\` in \`when()\`'s options is not an option written out, and the compiler reads them in the call.`,
+        STATES_FIX,
+      ).at(at(property));
+    }
+    const state = WHEN_STATES.find((known) => known === name.text);
+    if (!state) {
+      const near = closestName(name.text, WHEN_STATES);
+      throw problem(
+        `\`when()\` has no option \`${text(name, 40)}\`: for an async computed it takes \`loading\` and \`failed\`.`,
+        near ? `Write \`${near}\`.` : STATES_FIX,
+      ).at(at(property));
+    }
+    states[state] = ts.isPropertyAssignment(property) ? property.initializer : name;
+  }
+  return { value: again(computed, sourceFile), ready, ...states };
+};
 /** A template's text with each read of `name` in its expressions replaced by `value` (nested templates included) */
 export const substituteInTemplate = (template: string, name: string, value: string): string => {
   let out = '';

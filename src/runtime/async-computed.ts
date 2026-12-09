@@ -19,6 +19,10 @@
  * The state is three signals: the value, `loading` and `error`. They are written in an order that shows no state
  * that never was: a new run says `loading` before it clears the error, and a run that ends gives its value or its
  * error before `loading` is false.
+ *
+ * Whether a run has ever given a value is `_l` on the computed, which is written before the value. The compiled
+ * `when(user, ready, { loading, failed })` reads it: `ready` is shown for a value that has loaded, whatever the
+ * value is (`null`, `0` and `''` are values), and `loading` until then.
  */
 import { signal, __owned, __owning, __tracking, type Slots, type Tracker } from './signal.js';
 import type { AsyncComputed, ReadonlySignal, Signal } from './types.js';
@@ -108,7 +112,10 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     // A failure that nothing is shown and nothing waits for is reported, as an error nothing catches is
     const unseen = failed && !followed(error) && !waiters.length;
     if (failed) error(outcome);
-    else value(outcome as T);
+    else {
+      computed._l = 1;
+      value(outcome as T);
+    }
     loading(false);
     for (const waiter of waiters.splice(0)) waiter[failed ? 1 : 0](outcome as never);
     if (unseen) {
@@ -172,7 +179,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     return read;
   };
 
-  const computed = reader(value) as AsyncComputed<T>;
+  const computed = reader(value) as AsyncComputed<T> & { _l?: 1 };
   computed.loading = reader(loading);
   computed.error = reader(error);
   computed.reload = () => {

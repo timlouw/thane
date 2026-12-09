@@ -10,6 +10,9 @@
  *   html`${when(show, html`…`)}`               // ❌ a function is always truthy
  *   html`${repeat(items, (i) => html`…`)}`      // ❌ a function is no list
  *
+ * One signal is given to `when()` itself: an async computed, `when(user, ready, { loading, failed })`, which
+ * shows what the computed has to show, and not whether its value is truthy.
+ *
  * A signal is a name the file declares as `signal(…)` or `computed(…)`, in the scope the template reads it
  * from, and whatever the build's type check knows for one: a store's, a member of an object (`cart.count`),
  * a signal prop (`props.count`).
@@ -28,7 +31,14 @@ import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
 import { UNTYPED, isSignalKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { aloneInTag } from '../../../utils/template-markup.js';
-import { createReporter, eventOfSlot, isTaggedWith, readsDeclaredSignal, slotsOf } from './lint-utils.js';
+import {
+  createReporter,
+  declaredSignal,
+  eventOfSlot,
+  isTaggedWith,
+  readsDeclaredSignal,
+  slotsOf,
+} from './lint-utils.js';
 
 /** A name or a member that may be a signal: `count`, `cart.count`, `props.label` */
 type Named = ts.Identifier | ts.PropertyAccessExpression;
@@ -52,8 +62,15 @@ const unwrap = (node: ts.Expression): ts.Expression => {
   return node;
 };
 
-/** Every place where a template of the file is given a signal itself. `isSignal` says whether a name is one. */
-export const uncalledSignals = (sourceFile: ts.SourceFile, isSignal: (node: Named) => boolean): UncalledSignal[] => {
+/**
+ * Every place where a template of the file is given a signal itself. `isSignal` says whether a name is one, and
+ * `isAsync` whether it is an async computed, which `when()` takes itself.
+ */
+export const uncalledSignals = (
+  sourceFile: ts.SourceFile,
+  isSignal: (node: Named) => boolean,
+  isAsync: (node: Named) => boolean,
+): UncalledSignal[] => {
   const found: UncalledSignal[] = [];
 
   /** The expression when it is a bare name or member that is a signal */
@@ -70,7 +87,7 @@ export const uncalledSignals = (sourceFile: ts.SourceFile, isSignal: (node: Name
       const directive = node.expression.text;
       const argument = directive === FN.WHEN || directive === FN.REPEAT ? node.arguments[0] : undefined;
       const signal = signalItself(argument);
-      if (signal && argument) {
+      if (signal && argument && !(directive === FN.WHEN && isAsync(signal))) {
         const name = written(signal);
         found.push({
           node: signal,
@@ -137,10 +154,27 @@ export const isSignalByType =
 /** Whether the file declares the name as a signal or a computed */
 export const isDeclaredSignal = (node: Named): boolean => ts.isIdentifier(node) && readsDeclaredSignal(node);
 
+/**
+ * Whether a name is an async computed: what the type check knows for one, and where it has no answer, a name
+ * the file declares as `computed(async …)`
+ */
+export const isAsyncComputed =
+  (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) =>
+  (node: Named): boolean => {
+    const kind = types.kindAt(filePath, node.getStart(sourceFile), node.end);
+    if (kind !== 'unknown') return kind === 'async-computed';
+    return ts.isIdentifier(node) && declaredSignal(node) === 'async-computed';
+  };
+
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_UNCALLED_SIGNAL, 'error');
   const byType = isSignalByType(sourceFile, filePath, types);
-  for (const site of uncalledSignals(sourceFile, (node) => isDeclaredSignal(node) || byType(node))) {
+  const sites = uncalledSignals(
+    sourceFile,
+    (node) => isDeclaredSignal(node) || byType(node),
+    isAsyncComputed(sourceFile, filePath, types),
+  );
+  for (const site of sites) {
     if (types.reportedUncalled(filePath, site.start)) continue;
     // A signal by its type alone may be one that is missing, and `when(found, …)` then asks whether it is there
     if (site.call?.expression.getText(sourceFile) === FN.WHEN && !isDeclaredSignal(site.node)) continue;

@@ -192,6 +192,23 @@ describe('what a called name is, by its type', () => {
     expect(kind('main.ts', '${', 'props.title')).toBe('signal');
   });
 
+  test('whether a value may be missing: `undefined` or `null` in its type', () => {
+    const missing = (before: string, text: string, from: CalleeKinds = types): boolean => {
+      const source = readFileSync(mainPath, 'utf8');
+      const start = source.indexOf(before + text) + before.length;
+      return from.mayBeMissing(mainPath, start, start + text.length);
+    };
+    expect(missing('${', 'maybe')).toBe(true);
+    expect(missing('${', 'props.title')).toBe(true);
+    expect(missing('const ', 'found')).toBe(true);
+    expect(missing('${', 'user')).toBe(false);
+    expect(missing('${', 'cart.total')).toBe(false);
+    expect(missing('${', 'size')).toBe(false);
+    // Without a program, and of a span that is no expression's, nothing is known to be missing
+    expect(missing('${', 'maybe', UNTYPED)).toBe(false);
+    expect(missing('${', 'maybe?.')).toBe(false);
+  });
+
   test('a name where it is declared, taken out of a value or imported, as where it is called', () => {
     expect(kind('main.ts', 'const ', 'count')).toBe('signal');
     expect(kind('main.ts', 'const ', 'total')).toBe('readonly-signal');

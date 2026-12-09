@@ -89,7 +89,7 @@ html`<form @submit.prevent=${save}><input @keydown.esc=${(e) => e.currentTarget.
 
 ## Directives
 
-Conditional rendering and list rendering — `when()`, with an else branch and a narrowing form, and `repeat()`.
+Conditional rendering and list rendering — `when()`, with an else branch, a narrowing form and the states of an async computed (`loading`, what it loaded, `failed`), and `repeat()`.
 
 ```typescript
 template: html`

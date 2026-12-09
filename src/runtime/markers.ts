@@ -15,6 +15,8 @@ const compiledAway = (marker: string): never => {
   );
 };
 
+import type { AsyncComputed, ReadonlySignal } from './types.js';
+
 declare const fragmentBrand: unique symbol;
 
 /**
@@ -30,15 +32,33 @@ export interface Fragment {
 type DirectiveTemplate = Fragment | string;
 
 /**
- * A directive's condition: any value, read for its truthiness, but not one that is always a function. A signal is
- * a function, and one passed without its call would always be truthy and never update: `when(open())`, not
- * `when(open)`. A value that may be missing is a condition, a signal among them: `when(found, (s) => …)`, where
- * `found` is a `Signal<Item> | undefined`, shows the branch while there is one.
+ * What `when()` is given first. A condition is any value, read for its truthiness, but not one that is always a
+ * function: a signal is a function, and one passed without its call would always be truthy and never update,
+ * `when(open())`, not `when(open)`. A value that may be missing is a condition, a signal among them:
+ * `when(found, (s) => …)`, where `found` is a `Signal<Item> | undefined`, shows the branch while there is one. An
+ * async computed is given itself, `when(user, …)`: what shows is its state, not its truthiness.
  */
-type Condition<T> = [T] extends [(...args: never[]) => unknown] ? never : T;
+type Condition<T> = [T] extends [AsyncComputed<unknown>] ? T : [T] extends [(...args: never[]) => unknown] ? never : T;
 
 /** A value that passed a truthiness check: without `null`, `undefined`, `false`, `0` and `''` */
 export type Truthy<T> = Exclude<T, null | undefined | false | 0 | 0n | ''>;
+
+/** An async computed whose value has loaded: read, it is the value, without the `undefined` of the first load */
+type Loaded<T> = ReadonlySignal<T> & AsyncComputed<T>;
+
+/** What `when()` shows for an async computed while it has no value to show; one left out shows nothing */
+interface AsyncStates {
+  /** Shown until the first value is in */
+  loading?: DirectiveTemplate;
+  /** Shown while the latest run has failed: its `error()` is what the run threw, and `reload()` runs it again */
+  failed?: DirectiveTemplate;
+}
+
+/** What a function as `when()`'s second argument receives: a truthy condition's value, or a loaded async computed */
+type Shown<T> = [T] extends [AsyncComputed<infer V>] ? Loaded<V> : Truthy<T>;
+
+/** `when()`'s third argument: the else-branch of a condition, or an async computed's other states */
+type Otherwise<T> = [T] extends [AsyncComputed<unknown>] ? AsyncStates : DirectiveTemplate;
 
 /** An HTML template: a component's markup, or a row's or a branch's. */
 export function html(_strings: TemplateStringsArray, ..._values: any[]): Fragment {
@@ -54,11 +74,16 @@ export function css(_strings: TemplateStringsArray, ..._values: any[]): string {
  * A conditional: shows `then` while `value` is truthy and `otherwise` (nothing when left out) while it is not,
  * `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`. A function as `then` receives the value, without
  * `null` and `undefined`: `${when(user(), (u) => html`<p>${u.name}</p>`)}`.
+ *
+ * Given an async computed itself, it shows what the computed has to show,
+ * `${when(user, (u) => html`<p>${u().name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`:
+ * `then` once a value has loaded, whatever the value is, and on through every reload; `loading` until then; `failed`
+ * while the latest run has failed. A function as `then` receives the computed with its value loaded.
  */
 export function when<T>(
   _value: Condition<T>,
-  _then: DirectiveTemplate | ((value: Truthy<T>) => DirectiveTemplate),
-  _otherwise?: DirectiveTemplate,
+  _then: DirectiveTemplate | ((value: Shown<T>) => DirectiveTemplate),
+  _otherwise?: Otherwise<T>,
 ): Fragment {
   return compiledAway('when()');
 }

@@ -121,6 +121,12 @@ const list = [computed(() => count(1))];`,
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
+/** A setup that declares an async computed, which `when()` is given itself */
+const ASYNC = 'const user = computed(async () => 1);';
+
+/** A template whose when() gives options with a condition (THANE014), which only the type of the condition says */
+const OPTIONS_WITH_A_CONDITION = `<div>\${when(${LONG_CALL}, html\`a\`, { loading: html\`<p>${LONG_TEXT}</p>\` })}</div>`;
+
 const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: string])[] = [
   [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
   [ErrorCode.PREFIXED_ATTRIBUTE, '<input .value=${label()} />'],
@@ -188,6 +194,16 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), html`a`, "b")}</div>'],
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, (a, b) => html\`<p>\${a}</p>\`)}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), (value) => { return html`<p>${value}</p>`; })}</div>'],
+  // when() for an async computed, in each wording: an option it does not have (with and without one close to
+  // it), options not written out, a third argument that is no options, a state and a ready that are no
+  // templates, and a ready that is a function of two parameters
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, { ${'pending'.repeat(20)}: html\`b\` })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, '<div>${when(user, html`a`, { loadin: html`b` })}</div>', ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, { ...${LONG_CALL} })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, ${LONG_CALL})}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, { loading: ${LONG_CALL} })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, ${LONG_CALL}, { failed: html\`b\` })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, (a, b) => html\`<p>\${${LONG_CALL}}</p>\`)}</div>`, ASYNC],
   [ErrorCode.EVENT_MODIFIER, '<a @click.prevnet=${go}>x</a>'],
   [ErrorCode.EVENT_MODIFIER, '<a @click.=${go}>x</a>'],
   [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
@@ -262,7 +278,12 @@ const missed: string[] = [];
 const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
 /** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
-const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true, reportedUncalled: () => false };
+const NO_KINDS: CalleeKinds = {
+  kindAt: () => 'unknown',
+  mayBeMissing: () => false,
+  has: () => true,
+  reportedUncalled: () => false,
+};
 
 const lint = (source: string): Diagnostic[] => {
   const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -281,11 +302,11 @@ const quietly = async <T>(run: () => T | Promise<T>): Promise<T> => {
 };
 
 let compiled = 0;
-const compile = (source: string): Promise<Diagnostic[]> =>
+const compile = (source: string, types?: CalleeKinds): Promise<Diagnostic[]> =>
   quietly(() => {
     const file = join(process.cwd(), 'src', 'pages', `shape-${compiled++}.ts`);
     try {
-      transformDefineComponentSource(source, file, { components: new Map(), fragments: new Map() });
+      transformDefineComponentSource(source, file, { components: new Map(), fragments: new Map() }, { types });
       return [];
     } catch (error) {
       if (!(error instanceof TemplateError)) throw error;
@@ -343,6 +364,9 @@ beforeAll(async () => {
   for (const [code, template, setup] of TEMPLATE) {
     take(code, await compile(component(template, { setup })), [reported, located]);
   }
+
+  // The type check's word for the condition: no async computed
+  take(ErrorCode.WHEN_ARGUMENTS, await compile(component(OPTIONS_WITH_A_CONDITION), NO_KINDS), [reported, located]);
 
   for (const statements of STREAMS) {
     const source = `import { computed } from 'thane';\n${statements}`;

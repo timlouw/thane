@@ -13,7 +13,7 @@ src/contracts/
   runtime/
     internal-helpers.ts       # RUNTIME_HELPER, HOT_RUNTIME_HELPER: every helper compiled code imports; the package entry names
   syntax/
-    framework-functions.ts    # FRAMEWORK_FN: html, css, signal, when, … — names the compiler and linter recognise
+    framework-functions.ts    # FRAMEWORK_FN: html, css, signal, when, … — names the compiler and linter recognise; BIND_PROPERTIES and WHEN_STATES, the names a `bind:` and an async computed's `when()` take
 ```
 
 What holds the compiler and the runtime together is `RUNTIME_HELPER` and two tests:
@@ -99,6 +99,12 @@ components must be rebuilt with the matching version.
   `try { … } finally { run.p(); }`, and each `catch` of the function starts with `run.a();`. A function the build
   does not rewrite (one given by name, one that returns a promise without `async`) is passed as `() => fn`. An app
   without an async computed does not bundle it.
+- `_l` on an async computed (`ASYNC_LOADED`): a property, not a helper. The runtime sets it to `1` before it
+  writes the value of the first run that gives one, and never unsets it. The compiled
+  `when(user, ready, { loading, failed })` reads it in two of its conditions, so that whether a value has loaded
+  comes from the run, not from the value: `user.error() === undefined && (!user.loading() || user._l)` for `ready`,
+  the same with `user.loading() && !user._l` for `loading`, and `user.error() !== undefined` for `failed`. Each is
+  an ordinary `__bindIfExpr` over the computed's `error` and `loading` signals, with two anchors of its own.
 - `thane dev` only, from `thane/runtime/hot`: `__hotSignal(signal, name, module?) → signal` registers a setup's
   (or, with `module`, a module's) signal with the page's hot state, and starts it from the value of the signal of
   that name it replaces.
