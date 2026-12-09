@@ -1517,8 +1517,12 @@ export const generateInitBindingsFunction = (
           (!!rep.indexVar && rep.itemBindings.some((b) => expressionReferencesIdentifier(b.expression, rep.indexVar!)));
         // Children whose props read the row get the props for its new item
         updateParts.push(...repMountInfo.updates);
+        // `<item>$v` holds the value of an item that is a signal: writing it calls the item, so the row
+        // follows the item (see rowUpdate)
+        const rowSignalValue = (v: string): string =>
+          v === `${rep.itemVar}$` ? itemName : v === `${rep.itemVar}$v` ? `${itemName}()` : indexVar;
         for (const v of rowSignalVars) {
-          updateParts.push(`${v}(${v === `${rep.itemVar}$` ? itemName : indexVar})`);
+          updateParts.push(`${v}(${rowSignalValue(v)})`);
         }
 
         // A row that follows its item (see rowUpdate) has that subscription to end
@@ -1562,7 +1566,7 @@ export const generateInitBindingsFunction = (
         for (const [evt, prop] of capturedEvents)
           lines.push(`        _el.${prop} = ${pathToSiblingNav('_el', evt.path)};`);
         for (const v of rowSignalVars) {
-          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${v === `${rep.itemVar}$` ? itemName : indexVar});`);
+          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
         }
         for (const navStmt of navStatements) {
           lines.push(`        ${navStmt};`);

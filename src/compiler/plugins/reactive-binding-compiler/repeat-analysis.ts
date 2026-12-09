@@ -42,7 +42,9 @@ import {
   stripPropertyBoundAttributes,
   quoteEmptiedValues,
   toRepeatBlock,
+  rewrittenSignals,
   type IdState,
+  type RewrittenExpression,
   type TemplateEdit,
 } from './template-utils.js';
 import type { Range } from '../../types.js';
@@ -66,27 +68,62 @@ const SPACE_BEFORE_MARKER_AFTER_NON_SIBLING = new RegExp(
  * rewritten to read it (`row.name` → `row$().name`). The row's update writes the signals, and
  * the existing signal machinery re-evaluates conditions, branch bindings and nested lists.
  *
- * An expression that calls the item variable (`row()`, the Signal<Signal<T>[]> pattern) is left
- * alone: there the item is itself the signal to subscribe to. A name in `shadowed` (the parameters of
- * a nested list's rows) is the inner row's own inside that list's template, and is left alone too.
+ * A call of the item variable without arguments (`row()`, the Signal<Signal<T>[]> pattern) reads the
+ * value of an item that is a signal. It is rewritten to read a third signal of the row, `<itemVar>$v`,
+ * which holds that value (`row().name` → `row$v().name`): the row's update writes it from the item, and
+ * so follows the item the row has now (see rowUpdate in codegen.ts), while what the row nests subscribes
+ * to a signal that lives as long as the row does. Every other reference is the item itself, as above:
+ * a write (`row(next)` → `row$()(next)`), the item passed on (`{ item: row }`).
+ *
+ * A name in `shadowed` (the parameters of a nested list's rows) is the inner row's own inside that
+ * list's template, and is left alone.
  */
+/**
+ * An expression's references to a row's item `itemVar`, rewritten to read the row's signals, and the
+ * signals read: `<itemVar>$v` for a read of an item that is a signal (`row()`), `<itemVar>$` for the item
+ * itself. None when the expression does not name the item.
+ */
+export const itemRowSignals = (expr: string, itemVar: string): { expression: string; signals: string[] } => {
+  const item = `${itemVar}$()`;
+  const value = `${itemVar}$v()`;
+  const expression = replaceReferences(expr, itemVar, item, value);
+  if (expression === expr) return { expression, signals: [] };
+  // Which of the two the expression has: each shows as a difference from the rewrite without it
+  return {
+    expression,
+    signals: [
+      ...(expression !== replaceReferences(expr, itemVar, item) ? [`${itemVar}$v`] : []),
+      ...(expression !== replaceReferences(expr, itemVar, itemVar, value) ? [`${itemVar}$`] : []),
+    ],
+  };
+};
+
 const createRowRefRewriter = (itemVar: string, indexVar: string | undefined) => {
   const used = new Set<string>();
-  const callsItemVar = new RegExp('\\b' + itemVar.replace(/[$]/g, '\\$&') + '\\s*\\(');
-  const expression = (
-    expr: string,
-    shadowed: (string | undefined)[] = [],
-  ): { expression: string; extraSignals: string[] } => {
+  const expression = (expr: string, shadowed: (string | undefined)[] = []): RewrittenExpression => {
     let out = expr;
     const extraSignals: string[] = [];
-    for (const name of [callsItemVar.test(expr) ? undefined : itemVar, indexVar]) {
-      const renamed = name && !shadowed.includes(name) ? replaceReferences(out, name, `${name}$()`) : out;
-      if (renamed === out) continue;
-      out = renamed;
-      used.add(`${name}$`);
-      extraSignals.push(`${name}$`);
+    const replaced: string[] = [];
+    const reads = (signal: string): void => {
+      used.add(signal);
+      extraSignals.push(signal);
+    };
+    if (!shadowed.includes(itemVar)) {
+      const item = itemRowSignals(out, itemVar);
+      if (item.signals.length > 0) {
+        item.signals.forEach(reads);
+        replaced.push(itemVar);
+        out = item.expression;
+      }
     }
-    return { expression: out, extraSignals };
+    if (indexVar && !shadowed.includes(indexVar)) {
+      const renamed = replaceReferences(out, indexVar, `${indexVar}$()`);
+      if (renamed !== out) {
+        out = renamed;
+        reads(`${indexVar}$`);
+      }
+    }
+    return { expression: out, extraSignals, replaced };
   };
   const html = (source: string, shadowed?: (string | undefined)[]): string => {
     let out = '';
@@ -764,9 +801,7 @@ export const processItemTemplate = (
 
     // The inner list and its rows may read the outer item/index: route them through the row signals
     const nestedItems = rowRefs.expression(binding.itemsExpression);
-    const nestedSignalNames = [
-      ...new Set([...(binding.signalNames || [binding.signalName]), ...nestedItems.extraSignals]),
-    ].filter((s) => s !== '');
+    const nestedSignalNames = rewrittenSignals(binding.signalNames || [binding.signalName], nestedItems);
     const nestedRepeatId = `b${state.idCounter++}`;
     const nestedProcessed = processItemTemplate(
       rowRefs.html(binding.itemTemplate, [binding.itemVar, binding.indexVar]),

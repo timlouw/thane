@@ -100,9 +100,12 @@ target({ ...target(), price: 30 }); // only this item's DOM updates
 ```
 
 A row follows the item it calls: a binding of the row that calls the item (`product().title` in text, in an
-attribute or in a class) is written again when that item's signal is written. Only what changed is written, no
-other row runs, and the row lets go of the signal when it is removed. A row that never calls its item (a list
-of plain objects) has nothing to follow.
+attribute or in a class) is written again when that item's signal is written. So is what the row nests: a
+`when()` whose condition calls the item, a list over part of it (`repeat(product().tags, …)`), and the bindings
+inside either. Only what changed is written, no other row runs, and the row lets go of the signal when it is
+removed. When the list gives a row another signal (a list without a key, or a key that now names another
+signal), the row and what it nests follow that one, and let go of the one before. A row that never calls its
+item (a list of plain objects) has nothing to follow.
 
 ## Child Components in Repeat
 
@@ -129,9 +132,9 @@ child is mounted again with them: the old instance is destroyed (its `onDestroy`
 Props that come out the same keep the instance, so an immutable update that copies every item re-mounts only
 the children whose props changed. This holds wherever the child is in the row: in a `when()` branch of it, or
 in a list inside it whose props read the outer row. Props that call an item that is a signal
-(`Card({ title: product().title })`) are worked out again when that signal is written too, for a child that
-is the row or stands in the row's own markup. To keep one instance and update it in place, pass it the
-item's signal (the `Signal<Signal<T>[]>` pattern above) and change that signal instead.
+(`Card({ title: product().title })`) are worked out again when that signal is written too, wherever the child
+is in the row. To keep one instance and update it in place, pass it the item's signal (the
+`Signal<Signal<T>[]>` pattern above) and change that signal instead.
 
 A `.map()` in content is compiled as `repeat()` without a key: `${products().map((product) => ProductCard({ product }))}`
 (see [JavaScript Control Flow](../templates.md#javascript-control-flow)).

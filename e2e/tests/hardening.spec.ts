@@ -1128,8 +1128,8 @@ test.describe('nested directives in rows', () => {
   });
 });
 
-type SignalItem = { id: number; on: boolean; name: string };
-type SignalItemList = 'keyed' | 'placed' | 'cards';
+type SignalItem = { id: number; on: boolean; name: string; tags?: string[] };
+type SignalItemList = 'keyed' | 'placed' | 'cards' | 'nested';
 
 /** Each row of a list of the signalItemBindings probe, as `class|title or data-on|text`. */
 const signalItemRows = (page: Page, list: SignalItemList): Promise<string[]> =>
@@ -1139,6 +1139,16 @@ const signalItemRows = (page: Page, list: SignalItemList): Promise<string[]> =>
         (row) => `${row.className}|${row.getAttribute('title') ?? row.getAttribute('data-on')}|${row.textContent}`,
       ),
     `.sig-${list} > li`,
+  );
+
+/** Each row of the signalItemBindings probe's `nested` list, as `branch|inner rows|child in a branch` */
+const nestedSignalRows = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.sig-nested > li')].map((row) =>
+      ['.sig-nest-state', '.sig-nest-tags', '.sig-nest-card']
+        .map((part) => row.querySelector(part)!.textContent!.trim())
+        .join('|'),
+    ),
   );
 
 /**
@@ -1203,7 +1213,7 @@ const writeHeldSignalItem = (page: Page, held: number, patch: Partial<SignalItem
 /** Live subscribers of each item of the signalItemBindings probe's lists, and of each held item. */
 const signalItemSubscribers = (
   page: Page,
-): Promise<{ keyed: number[]; placed: number[]; cards: number[]; held: number[] }> =>
+): Promise<{ keyed: number[]; placed: number[]; cards: number[]; nested: number[]; held: number[] }> =>
   page.evaluate(() => {
     const live = (item: any): number => {
       if (!Array.isArray(item._s)) {
@@ -1217,6 +1227,7 @@ const signalItemSubscribers = (
       keyed: probe.keyed().map(live),
       placed: probe.placed().map(live),
       cards: probe.cards().map(live),
+      nested: probe.nested().map(live),
       held: (win.__held ?? []).map(live),
     };
   });
@@ -1324,8 +1335,45 @@ test.describe('rows whose items are signals, bound in the row itself', () => {
       keyed: [0, 0],
       placed: [0, 0],
       cards: [0, 0],
+      nested: [0, 0, 0],
       held: [0, 0, 0],
     });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('what a row nests follows the item the row has now: a branch, an inner list, a child in a branch', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'signalItemBindings');
+    await expect.poll(() => nestedSignalRows(page)).toEqual(['off n1|n1/t1|', 'off n2|n2/t2|', 'off n3|n3/t3|']);
+    // Each item has one subscriber, its row: what the row nests reads the row
+    expect((await signalItemSubscribers(page)).nested).toEqual([1, 1, 1]);
+
+    // Writing one item: its row's branch, inner rows and child, and no other row
+    expect(await writeSignalItem(page, 'nested', 1, { name: 'two', on: true })).toEqual([1]);
+    expect(await nestedSignalRows(page)).toEqual(['off n1|n1/t1|', 'two|two/t2|in two', 'off n3|n3/t3|']);
+    // The child in the branch is given its props again, and the inner list its items
+    expect(await writeSignalItem(page, 'nested', 1, { name: 'deux', tags: ['t2', 'u2'] })).toEqual([1]);
+    expect(await nestedSignalRows(page)).toEqual(['off n1|n1/t1|', 'deux|deux/t2deux/u2|in deux', 'off n3|n3/t3|']);
+
+    // A handler in the branch writes the item
+    await page.locator('.sig-nest-flip').click();
+    await expect
+      .poll(() => nestedSignalRows(page))
+      .toEqual(['off n1|n1/t1|', 'off deux|deux/t2deux/u2|', 'off n3|n3/t3|']);
+
+    // Without a key, the row at a position is given the item now there: what it nests shows that item, follows
+    // it, and has let go of the one before
+    await takeSignalItem(page, 'nested', 0);
+    await expect.poll(() => nestedSignalRows(page)).toEqual(['off deux|deux/t2deux/u2|', 'off n3|n3/t3|']);
+    expect(await writeHeldSignalItem(page, 0, { name: 'gone', on: true })).toBe(0);
+    expect(await writeSignalItem(page, 'nested', 0, { name: 'two', on: true })).toEqual([0]);
+    expect(await nestedSignalRows(page)).toEqual(['two|two/t2two/u2|in two', 'off n3|n3/t3|']);
+    // The handler writes the item the row has now
+    await page.locator('.sig-nest-flip').click();
+    await expect.poll(() => nestedSignalRows(page)).toEqual(['off two|two/t2two/u2|', 'off n3|n3/t3|']);
+    const { nested, held } = await signalItemSubscribers(page);
+    expect({ nested, held }).toEqual({ nested: [1, 1], held: [0] });
     expect(probe.pageErrors).toEqual([]);
   });
 });

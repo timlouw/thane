@@ -102,9 +102,10 @@ export interface RepeatBlock {
   nestedWhenElse: WhenElseBlock[];
   nestedRepeats: RepeatBlock[];
   /**
-   * Row-scoped signals the row factory declares (`<itemVar>$`, `<indexVar>$`) so that nested
-   * directives read the row's item and index through a signal and re-evaluate when the row's
-   * update writes them. Only present when a nested directive references the item or index.
+   * Row-scoped signals the row factory declares (`<itemVar>$`, `<indexVar>$`, and `<itemVar>$v`: the
+   * value of an item that is a signal) so that nested directives read the row's item and index through
+   * a signal and re-evaluate when the row's update writes them. Only present when a nested directive
+   * references the item or index.
    */
   rowSignalVars?: string[] | undefined;
 }

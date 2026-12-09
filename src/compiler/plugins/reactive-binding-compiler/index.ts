@@ -39,7 +39,7 @@ import { processHtmlTemplateWithConditionals } from './template-processing.js';
 import { anchorMark } from './template-utils.js';
 import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
-import { refInRow } from './repeat-analysis.js';
+import { itemRowSignals, refInRow } from './repeat-analysis.js';
 import { setTemplateScope } from '../../utils/html-parser/index.js';
 import { templateScopeOf } from './template-scope.js';
 import { desugar, narrowing, substituteInTemplate, type BranchText } from './control-flow.js';
@@ -312,18 +312,23 @@ interface OwnMount {
 }
 
 /**
- * The row signals (`item$`, `index$`) of the lists in `rows` (outermost first) whose item or index `props`
- * reads, each added to its list's row signals. A name of an inner list (`own`, the list whose row holds the
- * child, included) shadows the same name of an outer one.
+ * The row signals of the lists in `rows` (outermost first) whose item or index `props` reads, each added to
+ * its list's row signals: `item$v` for a read of an item that is a signal (`item()`), `item$` for the item
+ * itself, `index$`. A name of an inner list (`own`, the list whose row holds the child, included) shadows the
+ * same name of an outer one.
  */
 const followedRows = (props: string, rows: readonly RepeatBlock[], own?: RepeatBlock): string[] => {
   const shadowed = new Set(own ? [own.itemVar, own.indexVar] : []);
   const follows: string[] = [];
   for (let k = rows.length - 1; k >= 0; k--) {
     const row = rows[k]!;
-    for (const name of [row.itemVar, row.indexVar]) {
-      if (!name || shadowed.has(name) || !expressionReferencesIdentifier(props, name)) continue;
-      const signal = `${name}$`;
+    const signals = [
+      ...(shadowed.has(row.itemVar) ? [] : itemRowSignals(props, row.itemVar).signals),
+      ...(row.indexVar && !shadowed.has(row.indexVar) && expressionReferencesIdentifier(props, row.indexVar)
+        ? [`${row.indexVar}$`]
+        : []),
+    ];
+    for (const signal of signals) {
       row.rowSignalVars ??= [];
       if (!row.rowSignalVars.includes(signal)) row.rowSignalVars.push(signal);
       follows.push(signal);

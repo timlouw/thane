@@ -1,9 +1,10 @@
 /**
  * A row whose own bindings call the item (`row().name`: the item is a signal, the Signal<Signal<T>[]>
  * pattern) follows the item: it subscribes its update to the item, unsubscribes in its cleanups, and moves
- * the subscription when the reconciler gives the row another item. A row that never calls its item is
- * compiled as before. The browser tests are in e2e/tests/hardening.spec.ts ("rows whose items are signals,
- * bound in the row itself").
+ * the subscription when the reconciler gives the row another item. What the row nests (a when(), an inner
+ * list, a child in either) reads the item's value from a signal of the row, `row$v`, which that update
+ * writes. A row that never calls its item is compiled as before. The browser tests are in
+ * e2e/tests/hardening.spec.ts ("rows whose items are signals, bound in the row itself").
  */
 import { describe, expect, test } from 'bun:test';
 import { transformDefineComponentSource } from './index.js';
@@ -14,7 +15,7 @@ const NAMES = { components: new Map([['Card', { selector: 'x-card' }]]), fragmen
 const compile = (list: string): string => {
   const source = `import { defineComponent, signal, html, when, repeat } from 'thane';
 export const App = defineComponent(() => {
-  const rows = signal([signal({ id: 1, on: true, name: 'a' })]);
+  const rows = signal([signal({ id: 1, on: true, name: 'a', tags: ['t'] })]);
   const plain = signal([{ id: 1, on: true, name: 'a', label: () => 'a' }]);
   const count = signal(0);
   const pick = (x: unknown) => x;
@@ -110,6 +111,91 @@ describe('what else a row that follows its item holds', () => {
   });
 });
 
+describe('what a row nests reads the value of the item the row has now', () => {
+  const FOLLOWS = 'const _follow = () => { row$v(row()); };';
+  const MOVES =
+    'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };';
+
+  test('a when() on an element: its condition reads the row signal that holds the value', () => {
+    const out = compile('rows(), (row) => html`<li><b ${when(row().on)}>x</b></li>`, { key: (row) => row().id }');
+    expect(out).toContain('const row$v = __sig(row());');
+    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
+    expect(out).toContain(FOLLOWS);
+    expect(out).toContain('let _unfollow = row.subscribe?.(_follow, true);');
+    expect(out).toContain(MOVES);
+    // Nothing subscribes to the item but the row
+    expect(out.match(/\brow\.subscribe/g)).toHaveLength(1);
+    expect(out).not.toContain('row$ = ');
+  });
+
+  test('both branches of a when() and what they bind', () => {
+    const out = compile(
+      'rows(), (row) => html`<li>${when(row().on, html`<b>${row().name}</b>`, html`<i>${row().id}</i>`)}</li>`',
+    );
+    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
+    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => !\(row\$v\(\)\.on\),/);
+    expect(out).toMatch(/_pv_b\d+_0 = row\$v\(\)\.name\)/);
+    expect(out).toMatch(/_pv_b\d+_0 = row\$v\(\)\.id\)/);
+    expect(out.match(/row\$v\.subscribe\(_upd_b\d+_0, true\)/g)).toHaveLength(2);
+    expect(out).toContain(FOLLOWS);
+  });
+
+  test('an inner list over the value, and its rows', () => {
+    const out = compile(
+      'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => html`<li>${row().name}/${tag}</li>`)}</ol></li>`',
+    );
+    expect(out).toMatch(/const _items_b\d+ = \(\) => row\$v\(\)\.tags;/);
+    expect(out).toMatch(/const _rsrc_b\d+_0 = row\$v;/);
+    expect(out).toMatch(
+      /_cleanups\.push\(row\$v\.subscribe\(\(\) => \{ \w+\.data = row\$v\(\)\.name \?\? ''; \}, true\)\);/,
+    );
+    expect(out).toContain(FOLLOWS);
+    // The inner rows follow nothing: `tag` is not called
+    expect(out.match(/_unfollow = /g)).toHaveLength(2);
+  });
+
+  test("a child in a branch, and one in an inner list's row: their props are given again when the value is written", () => {
+    const inBranch = compile('rows(), (row) => html`<li>${when(row().on, html`${Card({ label: row().name })}`)}</li>`');
+    expect(inBranch).toMatch(/row\$v\.subscribe\(\(\) => _cd\d+\.u\(\{ label: row\(\)\.name \}\), true\)/);
+    expect(inBranch).toContain(FOLLOWS);
+    const inInnerRow = compile(
+      'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => html`<li>${Card({ label: row().name + tag })}</li>`)}</ol></li>`',
+    );
+    expect(inInnerRow).toMatch(
+      /cleanups: \[_cd\d+\.d, row\$v\.subscribe\(\(\) => _cd\d+\.u\(\{ label: row\(\)\.name \+ tag \}\), true\)\]/,
+    );
+    const innerRow = compile(
+      'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => Card({ label: row().name + tag }))}</ol></li>`',
+    );
+    expect(innerRow).toContain(
+      'cleanups: [_cd.d, row$v.subscribe(() => _cd.u({ label: row().name + tag }), true)], value: tag',
+    );
+  });
+
+  test('a handler in a branch that writes the item: the item itself is a second signal of the row', () => {
+    const out = compile(
+      'rows(), (row) => html`<li>${when(row().on, html`<b @click=${() => row({ ...row(), on: false })}>x</b>`)}</li>`',
+    );
+    expect(out).toContain('const row$v = __sig(row());');
+    expect(out).toContain('const row$ = __sig(row);');
+    expect(out).toContain("addEventListener('click', () => row$()({ ...row$v(), on: false }));");
+    expect(out).toContain('const _follow = () => { row$v(row()); row$(row); };');
+  });
+
+  test('the item passed on in a branch is the item itself, and nothing is followed for it', () => {
+    const out = compile('rows(), (row) => html`<li>${when(count(), html`${Card({ item: row })}`)}</li>`');
+    expect(out).toContain('const row$ = __sig(row);');
+    expect(out).toMatch(/row\$\.subscribe\(\(\) => _cd\d+\.u\(\{ item: row \}\), true\)/);
+    expect(out).not.toMatch(/row\$v|_follow/);
+  });
+
+  test('an item that is an object has no value signal', () => {
+    const out = compile('plain(), (row) => html`<li>${when(row.on, html`<b>${row.name}</b>`)}</li>`, { key: "id" }');
+    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$\], \(\) => row\$\(\)\.on,/);
+    expect(out).not.toMatch(/row\$v|_follow/);
+  });
+});
+
 describe('a row that never calls its item is compiled as before', () => {
   const notFollowed = (list: string): string => {
     const out = compile(list);
@@ -139,8 +225,9 @@ describe('a row that never calls its item is compiled as before', () => {
     notFollowed('rows(), (row) => html`<li>${Card({ item: row })}</li>`, { key: (row) => row().id }');
   });
 
-  test('a when() on the item subscribes to the item itself', () => {
-    const out = notFollowed('rows(), (row) => html`<li><b ${when(row().on)}>x</b></li>`, { key: (row) => row().id }');
-    expect(out).toMatch(/\[row\], \(\) => row\(\)\.on/);
+  test('a method of the item called in a branch is not a read of the item', () => {
+    const out = notFollowed('plain(), (row) => html`<li>${when(count(), html`<b>${row.label()}</b>`)}</li>`');
+    expect(out).toContain('row$().label()');
+    expect(out).not.toContain('row$v');
   });
 });
