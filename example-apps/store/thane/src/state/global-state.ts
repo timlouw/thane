@@ -1,7 +1,7 @@
-import { signal, computed } from 'thane';
+import { computed, effect, signal } from 'thane';
 import type { Signal } from 'thane';
 import type { AppStateProduct } from '../models/app-state.models.js';
-import type { Product } from '../models/product.models.js';
+import { getAllProducts } from '../utils/endpoints.js';
 
 const STORAGE_KEY = 'appState';
 
@@ -21,57 +21,42 @@ const loadState = (): AppStateProduct[] => {
   }
 };
 
-const hydratedProducts = loadState();
+const saved = loadState();
 
-export const products = signal<Signal<AppStateProduct>[]>(hydratedProducts.map((p) => signal<AppStateProduct>(p)));
+// The catalogue, as a signal for each product: what was saved, with the cart as it was left, or what the API
+// gives when nothing was saved. It loads when something first reads it, and a page shows its loading() and its
+// error(). The signals are made here, once for a load: a card follows its own product, and the cart writes it.
+// `abort` is the run's AbortSignal, which cancels the request with the run
+export const catalogue = computed(async (abort) => {
+  const loaded: AppStateProduct[] =
+    saved.length > 0 ? saved : (await getAllProducts(abort)).map((product) => ({ ...product, cartCount: 0 }));
+  return loaded.map((product) => signal(product));
+});
+
+const NONE: Signal<AppStateProduct>[] = [];
+
+// The products there are: none until the catalogue has loaded
+export const products = computed(() => catalogue() ?? NONE);
 
 export const cartCount = computed(() => products().reduce((sum, p) => sum + p().cartCount, 0));
 
-export const productsLoading = signal<boolean>(hydratedProducts.length === 0);
-export const productsError = signal<string | null>(null);
-
-const saveState = () => {
+// Saves the catalogue with its cart whenever a product changes. Nothing is saved while there is none
+effect(() => {
+  const all = products().map((p) => p());
+  if (all.length === 0) return;
   try {
-    const serialized = JSON.stringify({
-      products: products().map((p) => p()),
-    });
-    localStorage.setItem(STORAGE_KEY, serialized);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ products: all } satisfies PersistedState));
   } catch {
     return;
   }
-};
-
-// Save whenever the product list changes (new products loaded)
-products.subscribe(saveState, true);
-
-export const setProducts = (payload: Product[]) => {
-  const existingById = new Map<number, Signal<AppStateProduct>>(products().map((p) => [p().id, p]));
-
-  const newProducts = payload.map((item) => {
-    const existing = existingById.get(item.id);
-    if (existing) {
-      existing({ ...item, cartCount: existing().cartCount });
-      return existing;
-    }
-    return signal<AppStateProduct>({ ...item, cartCount: 0 });
-  });
-
-  products(newProducts);
-};
+});
 
 export const addToCart = (productId: number) => {
-  const productSignal = products().find((p) => p().id === productId);
-  if (!productSignal) return;
-  const current = productSignal();
-  productSignal({ ...current, cartCount: current.cartCount + 1 });
-  saveState();
+  const product = products().find((p) => p().id === productId);
+  if (product) product({ ...product(), cartCount: product().cartCount + 1 });
 };
 
 export const removeFromCart = (productId: number) => {
-  const productSignal = products().find((p) => p().id === productId);
-  if (!productSignal) return;
-  const current = productSignal();
-  if (current.cartCount <= 0) return;
-  productSignal({ ...current, cartCount: current.cartCount - 1 });
-  saveState();
+  const product = products().find((p) => p().id === productId);
+  if (product && product().cartCount > 0) product({ ...product(), cartCount: product().cartCount - 1 });
 };

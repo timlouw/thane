@@ -9,7 +9,8 @@ starts the file `src/store.ts`, and the rest is `src/main.ts`. The test suite bu
 make `thane build` and [`thane check`](cli.md#thane-check) print exactly that output, and any other example has to
 pass the check with nothing reported. So this page cannot say what the compiler does not do.
 
-The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals and lists.
+The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals, lists,
+data that is loaded and changes that are saved.
 How a component is declared and what markup a template may hold is in [Lint Rules](lint-rules.md), which has an
 entry for every code named here. When subscribers, computeds and effects run is in [Signals](signals.md).
 
@@ -629,6 +630,869 @@ src/main.ts:6:10 - error THANE011: `repeat()`'s `empty` template, `<li>No ${noun
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane011
 ```
 
+## Async Computeds
+
+<a id="as-1"></a>
+
+### AS-1. A `computed` whose function is `async` loads its value, and is `undefined` until it has
+
+The function runs when the computed is first read, and again when a signal it read changes. Nothing waits for it:
+the computed is `undefined` until a run has ended and the last value that loaded from then on, and its type says so
+(`user()` is a `User | undefined`). The function is given the `AbortSignal` of its run (AS-3), and what a run
+threw is the computed's `error()` (AS-4), which a page that shows the computed shows too (AS-8).
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`
+    <button @click=${() => id(id() + 1)}>${user()?.name ?? 'Loading'}</button>
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+The value read as if it had loaded:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`
+    <button @click=${() => id(id() + 1)}>${user().name}</button>
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:12:44 - error TS2532: Object is possibly 'undefined'.
+```
+
+<a id="as-2"></a>
+
+### AS-2. Every signal an async computed reads is followed, before and after each `await`
+
+The build compiles each `await` of the function, so a run goes on following what it reads when it resumes. A read
+in a function the computed calls is followed up to that function's first `await`. So the function is written in the
+call: one that is given by name is not compiled, and is followed up to its first `await` only.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const shout = signal(false);
+  const name = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    const user = (await response.json()) as User;
+    return shout() ? user.name.toUpperCase() : user.name;
+  });
+  return html`
+    <button @click=${() => shout(!shout())}>${name() ?? 'Loading'}</button>
+    ${when(name.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+The function given by name: `shout()` is read after an `await`, a click changes nothing, and the build warns:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const shout = signal(false);
+  const load = async (signal: AbortSignal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    const user = (await response.json()) as User;
+    return shout() ? user.name.toUpperCase() : user.name;
+  };
+  const name = computed(load);
+  return html`
+    <button @click=${() => shout(!shout())}>${name() ?? 'Loading'}</button>
+    ${when(name.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:13:25 - warning THANE429: `load` is given to `computed` by name, so the signals it reads after an `await` are not followed.
+  fix: Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane429
+```
+
+<a id="as-3"></a>
+
+### AS-3. A run gives one value, and the newest run wins
+
+When a signal the function read changes while a run is in flight, a new run starts and the older one is overtaken:
+its `signal` is aborted, its code stops at its next `await` with an `AbortError` (the error an aborted `fetch`
+throws), and what it would have given is dropped. An answer that arrives late never replaces a newer one. Pass
+`signal` to `fetch`, and the overtaken request is cancelled as well.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+export const Search = defineComponent(() => {
+  const query = signal('');
+  const results = computed(async (signal) => {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`, { signal });
+    return (await response.json()) as string[];
+  });
+  return html`
+    <input bind:value=${query} /> ${results()?.length ?? 0} found
+    ${when(results.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+A `fetch` that is not given the signal goes on when its run is overtaken, and the build warns:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+export const Search = defineComponent(() => {
+  const query = signal('');
+  const results = computed(async () => {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`);
+    return (await response.json()) as string[];
+  });
+  return html`
+    <input bind:value=${query} /> ${results()?.length ?? 0} found
+    ${when(results.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:6:28 - warning THANE424: `fetch(`/api/search?q=${encodeURICom…` in the async computed `results` is not given the run's `signal`: an overtaken run's request goes on.
+  fix: Take the signal and pass it on: `computed(async (signal) => … fetch(url, { signal }) …)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane424
+```
+
+A source that gives a value on each turn is not a run with one value:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+declare const ticks: (symbol: string, signal: AbortSignal) => AsyncIterable<number>;
+
+export const Ticker = defineComponent(() => {
+  const symbol = signal('ACME');
+  const price = computed(async (signal) => {
+    let last = 0;
+    for await (const tick of ticks(symbol(), signal)) last = tick;
+    return last;
+  });
+  return html`<b>${price()}</b>${when(price.error(), html`<p>Not loaded</p>`)}`;
+});
+```
+
+```text
+src/main.ts:9:5 - error THANE426: `for await` in the async computed `price` gives a value on each turn, and an async computed has one value for a run.
+  fix: Keep the values in a `signal()`: an `effect()` opens the source and writes each one, and `onCleanup()` closes it.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane426
+```
+
+Values that keep arriving are a signal's. The effect opens the source for the symbol it reads, and `onCleanup()`
+closes it when the symbol changes and when the component is destroyed:
+
+```ts
+import { defineComponent, signal, effect, onCleanup, html } from 'thane';
+
+declare const connect: (symbol: string, each: (tick: number) => void) => () => void;
+
+export const Ticker = defineComponent(() => {
+  const symbol = signal('ACME');
+  const price = signal(0);
+  effect(() => {
+    onCleanup(connect(symbol(), (tick) => price(tick)));
+  });
+  return html`<b>${price()}</b>`;
+});
+```
+
+<a id="as-4"></a>
+
+### AS-4. `loading()` says a run is in flight, and `error()` holds what the latest run threw
+
+`loading()` is `true` from the start of a run to its end: the first load, and each one after it. `error()` is what
+the latest run threw, and `undefined` when it threw nothing; a new run clears it. The value is kept through both:
+during a reload and after a failure, `user()` is still the last value that loaded. `reload()` runs the function
+again now.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    if (!response.ok) throw new Error(`No user ${id()}`);
+    return (await response.json()) as User;
+  });
+  return html`
+    <p class:busy=${user.loading()}>${user()?.name}</p>
+    ${when(user.error(), html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`)}
+  `;
+});
+```
+
+What a run threw can be anything, so `error()` is `unknown`, and a template does not show that as it is:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`<p>${user()?.name} ${user.error()}</p>`;
+});
+```
+
+```text
+src/main.ts:11:36 - error TS1360: Type 'unknown' does not satisfy the expected type 'ThaneContent'.
+```
+
+<a id="as-5"></a>
+
+### AS-5. An async computed is a computed: what creates it owns it, and it cannot be written
+
+One that a component's setup creates is disposed with the component, and disposing it aborts the run in flight: a
+page that is left cancels its requests. Like any computed it has no value of its own to set. To load again, write a
+signal it reads, or call `reload()`.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`
+    <button @click=${user.reload()}>${user()?.name}</button>
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+Written, to empty it:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`
+    <button @click=${() => user(undefined)}>${user()?.name}</button>
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:12:28 - error THANE419: `user` is a computed and cannot be written.
+  fix: Write the signal it reads (`id`) instead.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+```
+
+<a id="as-6"></a>
+
+### AS-6. One async computed reads another with `await other.load()`
+
+`load()` gives a promise of the other one's value: it waits for the run in flight, and rejects with what that run
+threw, so the computed that awaits it fails when the other one fails. It follows the other one as a read does: when
+`user` runs again, so does `team`.
+
+```ts
+// store.ts
+import { signal, computed } from 'thane';
+
+type User = { name: string; teamId: number };
+type Team = { name: string };
+
+export const id = signal(1);
+export const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  return (await response.json()) as User;
+});
+export const team = computed(async (signal) => {
+  const { teamId } = await user.load();
+  const response = await fetch(`/api/teams/${teamId}`, { signal });
+  return (await response.json()) as Team;
+});
+
+// main.ts
+import { defineComponent, html, when } from 'thane';
+import { team, user } from './store.js';
+
+export const Profile = defineComponent(
+  () => html`
+    <p>${user()?.name} of ${team()?.name}</p>
+    ${when(user.error() ?? team.error(), html`<p>Not loaded</p>`)}
+  `,
+);
+```
+
+A plain read gives the value there is now, which is `undefined` until the other one has loaded, and the one
+before while it loads again:
+
+```ts
+// store.ts
+import { signal, computed } from 'thane';
+
+type User = { name: string; teamId: number };
+type Team = { name: string };
+
+export const id = signal(1);
+export const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  return (await response.json()) as User;
+});
+export const team = computed(async (signal) => {
+  const response = await fetch(`/api/teams/${user()?.teamId}`, { signal });
+  return (await response.json()) as Team;
+});
+
+// main.ts
+import { defineComponent, html, when } from 'thane';
+import { team, user } from './store.js';
+
+export const Profile = defineComponent(
+  () => html`
+    <p>${user()?.name} of ${team()?.name}</p>
+    ${when(user.error() ?? team.error(), html`<p>Not loaded</p>`)}
+  `,
+);
+```
+
+```text
+src/store.ts:12:46 - error THANE427: `user()` in the async computed `team` does not wait for `user`: it is `undefined` until that has loaded.
+  fix: Wait for it: `await user.load()`, which gives its value, and fails when `user` fails.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane427
+```
+
+<a id="as-7"></a>
+
+### AS-7. `when()` is given an async computed itself, and shows `loading`, then what loaded, or `failed`
+
+`when(user, ready, { loading, failed })` shows what the computed has to show. `loading` shows until the first value
+is in. `ready` shows from then on, whatever the value is, and stays on screen through every reload: it is a
+template, or a function of the computed, `(u) => …`, in which `u()` is the value without the `undefined` of AS-1.
+`failed` shows while the latest run has failed (AS-4). Either option can be left out, and shows nothing then.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    if (!response.ok) throw new Error(`No user ${id()}`);
+    return (await response.json()) as User;
+  });
+  return html`
+    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+    })}
+  `;
+});
+```
+
+Given its value, `user()`, `when()` is a conditional on that value (WH-1), which has no states to show:
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`
+    ${when(user(), (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>` })}
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:12:53 - error THANE014: `when()` is given the options `{ loading: html`<p>Loading…</p>` }` with `user()`, which is not an async computed.
+  fix: Give it the async computed itself, `when(user, …)`, or a template as the else-branch: `when(c, html`…`, html`…`)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane014
+src/main.ts:12:55 - error TS2353: Object literal may only specify known properties, and 'loading' does not exist in type 'Fragment'.
+```
+
+<a id="as-8"></a>
+
+### AS-8. An async computed that a template shows has its failure shown too
+
+A load can fail, and a page that shows only what loaded then stays as it was: on its loading text after a first
+load, on the old value after a reload. So the build refuses an async computed that a template shows while nothing
+gives its failure somewhere to go: a `failed` template in a `when()` of it (AS-7), a read of its `error()` (AS-4),
+or another async computed that waits for it with `load()` and fails with it (AS-6). The files of the whole build
+count: a store's computed is shown by a page.
+
+```ts
+// store.ts
+import { signal, computed } from 'thane';
+
+type User = { name: string };
+
+export const id = signal(1);
+export const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  if (!response.ok) throw new Error(`No user ${id()}`);
+  return (await response.json()) as User;
+});
+
+// main.ts
+import { defineComponent, html, when } from 'thane';
+import { user } from './store.js';
+
+export const Profile = defineComponent(
+  () => html`
+    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+    })}
+  `,
+);
+```
+
+Without `failed`, the page of a load that failed is empty, and says nothing:
+
+```ts
+// store.ts
+import { signal, computed } from 'thane';
+
+type User = { name: string };
+
+export const id = signal(1);
+export const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  if (!response.ok) throw new Error(`No user ${id()}`);
+  return (await response.json()) as User;
+});
+
+// main.ts
+import { defineComponent, html, when } from 'thane';
+import { user } from './store.js';
+
+export const Profile = defineComponent(
+  () => html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
+);
+```
+
+```text
+src/store.ts:6:14 - error THANE420: `user` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `user.error()`.
+  fix: Give its `when()` one, `when(user, ready, { loading, failed })`, or show `user.error()`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+```
+
+## Actions
+
+<a id="ac-1"></a>
+
+### AC-1. An action is an `async` function given to `action()`: a call never rejects, and `pending()` and `error()` are its state
+
+`rename('Grace')` runs the function, and gives a promise that is `true` when the function finished and `false`
+when it threw: there is no `try` to write around a call. `pending()` is `true` from the start of a call until
+every call in flight has ended. `error()` is what a call threw, and a new call clears it.
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const draft = signal('');
+  const rename = action(async (next: string) => {
+    const response = await fetch('/api/name', { method: 'PUT', body: next });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+    name(next);
+    draft('');
+  });
+  const saveAndLeave = async () => {
+    if (await rename(draft())) history.back();
+  };
+  return html`
+    <h1>${name()}</h1>
+    <input bind:value=${draft} />
+    <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
+    <button @click=${saveAndLeave} disabled=${rename.pending()}>Save and go back</button>
+    ${when(rename.error(), html`<p>${String(rename.error())}</p>`)}
+  `;
+});
+```
+
+A function that waits for nothing saves nothing, and is a plain function:
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const rename = action((next: string) => {
+    name(next);
+  });
+  return html`<button @click=${rename('Grace')}>${name()}</button>${when(rename.error(), html`<p>Not saved</p>`)}`;
+});
+```
+
+```text
+src/main.ts:5:25 - error TS2345: Argument of type '(next: string) => void' is not assignable to parameter of type '(next: string) => Promise<unknown>'.
+  Type 'void' is not assignable to type 'Promise<unknown>'.
+```
+
+<a id="ac-2"></a>
+
+### AC-2. An optimistic value is written in its action, and is there until the action has saved it
+
+`user.optimistic(next)` in the function of an action shows a value over the async computed `user` at once: the
+value the save is expected to give. When the function throws, the value is removed, and `user()` is what it loaded
+again. When the function returns, `user` reloads, and the value is removed when what that gives is in: the page
+goes from the optimistic value to the loaded one, with no other value between them.
+
+```ts
+import { action, computed, defineComponent, html, signal, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const draft = signal('');
+  const user = computed(async (signal) => {
+    const response = await fetch('/api/user', { signal });
+    return (await response.json()) as User;
+  });
+  const rename = action(async (name: string) => {
+    user.optimistic((current) => ({ ...current, name }));
+    const response = await fetch('/api/user', { method: 'PUT', body: name });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+  });
+  return html`
+    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(user.error())}</p>`,
+    })}
+    <input bind:value=${draft} />
+    <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
+    ${when(rename.error(), html`<p>${String(rename.error())}</p>`)}
+  `;
+});
+```
+
+Outside an action nothing says when the value has been saved, or that it was not, so nothing would remove it:
+
+```ts
+import { computed, defineComponent, html, signal, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const draft = signal('');
+  const user = computed(async (signal) => {
+    const response = await fetch('/api/user', { signal });
+    return (await response.json()) as User;
+  });
+  const rename = async (name: string) => {
+    user.optimistic((current) => ({ ...current, name }));
+    await fetch('/api/user', { method: 'PUT', body: name });
+  };
+  return html`
+    <h1>${user()?.name}</h1>
+    <input bind:value=${draft} />
+    <button @click=${rename(draft())}>Save</button>
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:12:10 - error THANE425: `user.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
+  fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+```
+
+<a id="ac-3"></a>
+
+### AC-3. Optimistic values apply in the order they were made, over the latest loaded value
+
+Given a function, `optimistic()` keeps it, and what the computed shows is each function in turn, applied to the
+value that loaded. So two actions in flight on one list both show, and when one has ended and the list has
+reloaded, the other's is applied again over the new list.
+
+```ts
+import { action, computed, defineComponent, html, repeat, signal, when } from 'thane';
+
+type Todo = { id: number; title: string };
+
+const send = async (url: string, method: string, body?: string) => {
+  const response = await fetch(url, { method, body });
+  if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+};
+
+export const Todos = defineComponent(() => {
+  const draft = signal('');
+  const todos = computed(async (signal) => {
+    const response = await fetch('/api/todos', { signal });
+    return (await response.json()) as Todo[];
+  });
+  const add = action(async (title: string) => {
+    todos.optimistic((list) => [...list, { id: -Date.now(), title }]);
+    await send('/api/todos', 'POST', title);
+  });
+  const remove = action(async (id: number) => {
+    todos.optimistic((list) => list.filter((todo) => todo.id !== id));
+    await send(`/api/todos/${id}`, 'DELETE');
+  });
+  return html`
+    <input bind:value=${draft} />
+    <button @click=${add(draft())}>Add</button>
+    ${when(
+      todos,
+      (list) => html`
+        <ul>
+          ${repeat(list(), (todo) => html`<li @click=${remove(todo.id)}>${todo.title}</li>`, { key: 'id' })}
+        </ul>
+      `,
+      { loading: html`<p>Loading…</p>`, failed: html`<p>${String(todos.error())}</p>` },
+    )}
+    ${when(add.error(), html`<p>Not added: ${String(add.error())}</p>`)}
+    ${when(remove.error(), html`<p>Not removed: ${String(remove.error())}</p>`)}
+  `;
+});
+```
+
+A list worked out from a read of the computed is one fixed value: over a list that loads later it would show the
+old one again, without what another action added. The read may be `undefined` (AS-1), and the build refuses it by
+that:
+
+```ts
+import { action, computed, defineComponent, html, repeat, signal, when } from 'thane';
+
+type Todo = { id: number; title: string };
+
+export const Todos = defineComponent(() => {
+  const draft = signal('');
+  const todos = computed(async (signal) => {
+    const response = await fetch('/api/todos', { signal });
+    return (await response.json()) as Todo[];
+  });
+  const add = action(async (title: string) => {
+    todos.optimistic([...todos(), { id: -Date.now(), title }]);
+    await fetch('/api/todos', { method: 'POST', body: title });
+  });
+  return html`
+    <input bind:value=${draft} />
+    <button @click=${add(draft())}>Add</button>
+    <ul>
+      ${repeat(todos() ?? [], (todo) => html`<li>${todo.title}</li>`, { key: 'id' })}
+    </ul>
+    ${when(todos.error() ?? add.error(), html`<p>Not loaded, or not saved</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:12:26 - error TS2488: Type 'Todo[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+```
+
+<a id="ac-4"></a>
+
+### AC-4. What a call of an action threw is in its `error()`, which something reads
+
+A call never rejects (AC-1), so a failure is in the action's `error()` and nowhere else. The build refuses an
+action whose `error()` nothing reads, in any file of the build: its save would fail with nothing on the page.
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const save = action(async () => {
+    const response = await fetch('/api/name', { method: 'PUT', body: name() });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+  });
+  return html`
+    <input bind:value=${name} />
+    <button @click=${save()} disabled=${save.pending()}>Save</button>
+    ${when(save.error(), html`<p>${String(save.error())}</p>`)}
+  `;
+});
+```
+
+With its `pending()` shown and its `error()` not:
+
+```ts
+import { action, defineComponent, html, signal } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const save = action(async () => {
+    const response = await fetch('/api/name', { method: 'PUT', body: name() });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+  });
+  return html`
+    <input bind:value=${name} />
+    <button @click=${save()} disabled=${save.pending()}>Save</button>
+  `;
+});
+```
+
+```text
+src/main.ts:5:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
+  fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+```
+
+<a id="ac-5"></a>
+
+### AC-5. A write after an `await` reads the signal again
+
+What a function read from a signal before an `await` is the value of then. While it waits, anything else may
+write the signal, and a write worked out from the old value puts that change back as if it had not happened. The
+signal is read where it is written.
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Likes = defineComponent(() => {
+  const count = signal(0);
+  const like = action(async () => {
+    await fetch('/api/likes', { method: 'POST' });
+    count(count() + 1);
+  });
+  return html`<button @click=${like()}>${count()}</button>${when(like.error(), html`<p>Not saved</p>`)}`;
+});
+```
+
+Two clicks, one after the other, both read `0`, and both write `1`:
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Likes = defineComponent(() => {
+  const count = signal(0);
+  const like = action(async () => {
+    const n = count();
+    await fetch('/api/likes', { method: 'POST' });
+    count(n + 1);
+  });
+  return html`<button @click=${like()}>${count()}</button>${when(like.error(), html`<p>Not saved</p>`)}`;
+});
+```
+
+```text
+src/main.ts:8:5 - error THANE422: `count(n + 1)` writes `count` from `n`, which was read before the `await`: a change made while it waited is lost.
+  fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
+```
+
+<a id="ac-6"></a>
+
+### AC-6. A signal that is written after an `await`, or in `.then()`, is written by an action
+
+A value that is loaded is an async computed (AS-1), and a change that is saved is an action, which may write a
+signal after an `await` (AC-1). A signal written by hand when a promise settles is written whenever that happens:
+of two loads the one that answers last wins, whichever was asked for last (AS-3), and a promise that rejects
+writes nothing, so what said "loading" goes on saying it (AS-8).
+
+```ts
+import { action, computed, defineComponent, html, signal, when } from 'thane';
+
+export const Search = defineComponent(() => {
+  const query = signal('');
+  const saved = signal<string[]>([]);
+  const results = computed(async (signal) => {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`, { signal });
+    return (await response.json()) as string[];
+  });
+  const keep = action(async () => {
+    await fetch('/api/searches', { method: 'POST', body: query() });
+    saved([...saved(), query()]);
+  });
+  return html`
+    <input bind:value=${query} /> <button @click=${keep()}>Keep</button>
+    ${when(results, (found) => html`<p>${found().length} found, ${saved().length} kept</p>`, {
+      loading: html`<p>Searching…</p>`,
+      failed: html`<p>Not found: ${String(results.error())}</p>`,
+    })}
+    ${when(keep.error(), html`<p>Not kept</p>`)}
+  `;
+});
+```
+
+The same load by hand, in an effect that asks again for each query:
+
+```ts
+import { defineComponent, effect, html, signal } from 'thane';
+
+export const Search = defineComponent(() => {
+  const query = signal('');
+  const results = signal<string[]>([]);
+  const loading = signal(false);
+  effect(() => {
+    loading(true);
+    fetch(`/api/search?q=${encodeURIComponent(query())}`)
+      .then((response) => response.json())
+      .then((found: string[]) => results(found))
+      .finally(() => loading(false));
+  });
+  return html`<input bind:value=${query} /> ${loading() ? 'Searching…' : `${results().length} found`}`;
+});
+```
+
+```text
+src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
+  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
+src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()`, outside an action: nothing knows which call was started last, or that one failed.
+  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
+```
+
 ## What Only a Running App Shows
 
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without
@@ -639,8 +1503,12 @@ A build reads the code. It cannot see these, and a development build (`thane dev
 - `${label()}` where `label` has a type the build cannot read and turns out to be no signal
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types));
 - signals that keep setting each other ([Circular Dependencies](signals.md#circular-dependencies));
+- a `computed` whose function gave a promise, where the build could not read that from the function's type and so
+  did not compile it as an async computed ([Async Computeds](api-reference.md#async-computeds));
 - `onCleanup()` called where nothing would run it: outside a setup, an `onMount` and an effect's run
-  ([Ownership](signals.md#ownership)).
+  ([Ownership](signals.md#ownership));
+- `optimistic()` that runs after its action has ended, in a timer the action did not wait for
+  ([Actions](api-reference.md#actions)).
 
 A production build has none of these checks.
 

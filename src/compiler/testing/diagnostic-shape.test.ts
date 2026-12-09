@@ -27,7 +27,9 @@ import {
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
-import { allRules } from '../plugins/thane-linter/rules/index.js';
+import { allRules, asyncComputedByName } from '../plugins/thane-linter/rules/index.js';
+import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
+import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
@@ -117,9 +119,74 @@ const ${'total'.repeat(20)} = signal(0);
 const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}) + count());
 const list = [computed(() => count(1))];`,
   ],
+  // An async computed a template shows, with nothing that shows its failure
+  [
+    ErrorCode.UNHANDLED_ASYNC_FAILURE,
+    `import { computed, defineComponent, html } from 'thane';
+export const App = defineComponent(() => {
+  const user = computed(async () => 1);
+  const ${'profile'.repeat(20)} = computed(async () => 2);
+  return html\`<p>\${user()} \${${'profile'.repeat(20)}()}</p>\`;
+});`,
+  ],
+  [
+    ErrorCode.UNHANDLED_ACTION_FAILURE,
+    `import { action } from 'thane';
+const save = action(async () => {});
+const ${'rename'.repeat(20)} = action(async () => {});`,
+  ],
+  [
+    ErrorCode.STALE_WRITE_AFTER_AWAIT,
+    `import { action, signal } from 'thane';
+const count = signal(0);
+const ${'total'.repeat(20)} = signal(0);
+export const like = action(async () => {
+  const n = count();
+  const ${'before'.repeat(10)} = ${'total'.repeat(20)}();
+  await send();
+  count(n + 1);
+  ${'total'.repeat(20)}(${'before'.repeat(10)} + ${LONG_CALL});
+});`,
+  ],
+  // A signal written when a promise settles, in each wording: in the function given to `.then()`, given to it
+  // as the function, and after an `await`
+  [
+    ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+    `import { signal } from 'thane';
+const user = signal(0);
+const ${'profile'.repeat(20)} = signal(0);
+load().then((found) => user(found)).catch(() => ${'profile'.repeat(20)}(${LONG_CALL}));
+load().then(user).finally(${'profile'.repeat(20)});
+const reload = async () => {
+  user(await load());
+  ${'profile'.repeat(20)}(${LONG_CALL});
+};`,
+  ],
+  // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
+  [
+    ErrorCode.FETCH_WITHOUT_SIGNAL,
+    `import { computed } from 'thane';
+const user = computed(async () => (await fetch(${LONG_CALL})).json());
+const ${'profile'.repeat(20)} = computed(async () => fetch('/api/profile', { method: 'POST' }));
+const list = [computed(async () => fetch('/api/list'))];`,
+  ],
+  [
+    ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
+    `import { computed } from 'thane';
+const user = computed(async () => 1);
+const ${'profile'.repeat(20)} = computed(async () => 2);
+const team = computed(async () => user() + ${'profile'.repeat(20)}());
+const list = [computed(async () => user())];`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
+/** A setup that declares an async computed, which `when()` is given itself */
+const ASYNC = 'const user = computed(async () => 1);';
+
+/** A template whose when() gives options with a condition (THANE014), which only the type of the condition says */
+const OPTIONS_WITH_A_CONDITION = `<div>\${when(${LONG_CALL}, html\`a\`, { loading: html\`<p>${LONG_TEXT}</p>\` })}</div>`;
+
 const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: string])[] = [
   [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
   [ErrorCode.PREFIXED_ATTRIBUTE, '<input .value=${label()} />'],
@@ -187,6 +254,16 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), html`a`, "b")}</div>'],
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, (a, b) => html\`<p>\${a}</p>\`)}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), (value) => { return html`<p>${value}</p>`; })}</div>'],
+  // when() for an async computed, in each wording: an option it does not have (with and without one close to
+  // it), options not written out, a third argument that is no options, a state and a ready that are no
+  // templates, and a ready that is a function of two parameters
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, { ${'pending'.repeat(20)}: html\`b\` })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, '<div>${when(user, html`a`, { loadin: html`b` })}</div>', ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, { ...${LONG_CALL} })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, ${LONG_CALL})}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, html\`a\`, { loading: ${LONG_CALL} })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, ${LONG_CALL}, { failed: html\`b\` })}</div>`, ASYNC],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, (a, b) => html\`<p>\${${LONG_CALL}}</p>\`)}</div>`, ASYNC],
   [ErrorCode.EVENT_MODIFIER, '<a @click.prevnet=${go}>x</a>'],
   [ErrorCode.EVENT_MODIFIER, '<a @click.=${go}>x</a>'],
   [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
@@ -238,6 +315,26 @@ export const App = defineComponent(
 );
 `;
 
+/**
+ * Modules with an async computed the compiler stops at (THANE426), in each wording: a `for await` and an
+ * `await using` in one, and a generator given to one with a name and to one without
+ */
+const STREAMS: readonly string[] = [
+  `const ${'prices'.repeat(20)} = computed(async () => {\n  for await (const price of feed()) return price;\n});`,
+  'const rows = computed(async () => {\n  await using connection = await open();\n  return connection.rows();\n});',
+  'const prices = computed(async function* () {\n  yield 1;\n});',
+  'use(computed(async function* () {\n  yield 1;\n}));',
+];
+
+/** Modules with an optimistic value that is not given in the function of an action (THANE425): the compiler stops at it */
+const OUTSIDE_ACTION: readonly string[] = [
+  `const ${'profile'.repeat(8)} = computed(async () => api.user());\n${'profile'.repeat(8)}.optimistic('Ada');`,
+  "const user = computed(async () => api.user());\nconst guess = (name: string) => user.optimistic(name);\nconst rename = action(async () => guess('Ada'));",
+];
+
+/** A module that passes `computed` a function by name (THANE429), which only the type of the call says */
+const BY_NAME = `import { computed } from 'thane';\nconst user = computed(loadUser);\nconst other = computed(${LONG_CALL});`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -247,7 +344,13 @@ const missed: string[] = [];
 const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
 /** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
-const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true, reportedUncalled: () => false };
+const NO_KINDS: CalleeKinds = {
+  kindAt: () => 'unknown',
+  mayBeMissing: () => false,
+  has: () => true,
+  reportedUncalled: () => false,
+  referencesOf: () => undefined,
+};
 
 const lint = (source: string): Diagnostic[] => {
   const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -266,11 +369,11 @@ const quietly = async <T>(run: () => T | Promise<T>): Promise<T> => {
 };
 
 let compiled = 0;
-const compile = (source: string): Promise<Diagnostic[]> =>
+const compile = (source: string, types?: CalleeKinds): Promise<Diagnostic[]> =>
   quietly(() => {
     const file = join(process.cwd(), 'src', 'pages', `shape-${compiled++}.ts`);
     try {
-      transformDefineComponentSource(source, file, { components: new Map(), fragments: new Map() });
+      transformDefineComponentSource(source, file, { components: new Map(), fragments: new Map() }, { types });
       return [];
     } catch (error) {
       if (!(error instanceof TemplateError)) throw error;
@@ -328,6 +431,38 @@ beforeAll(async () => {
   for (const [code, template, setup] of TEMPLATE) {
     take(code, await compile(component(template, { setup })), [reported, located]);
   }
+
+  // The type check's word for the condition: no async computed
+  take(ErrorCode.WHEN_ARGUMENTS, await compile(component(OPTIONS_WITH_A_CONDITION), NO_KINDS), [reported, located]);
+
+  for (const statements of STREAMS) {
+    const source = `import { computed } from 'thane';\n${statements}`;
+    const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    let found: Diagnostic[] = [];
+    try {
+      asyncComputedEdits(file, FILE);
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      found = [error.toDiagnostic(FILE)];
+    }
+    take(ErrorCode.ASYNC_COMPUTED_STREAM, found, [reported, located]);
+  }
+  for (const statements of OUTSIDE_ACTION) {
+    const source = `import { action, computed } from 'thane';\n${statements}`;
+    const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    let found: Diagnostic[] = [];
+    try {
+      optimisticEdits(file, FILE);
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      found = [error.toDiagnostic(FILE)];
+    }
+    take(ErrorCode.OPTIMISTIC_OUTSIDE_ACTION, found, [reported, located]);
+  }
+  // The type check's word for each call: an async computed
+  const asyncCalls: CalleeKinds = { ...NO_KINDS, kindAt: () => 'async-computed' };
+  const byName = ts.createSourceFile(FILE, BY_NAME, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  take(ErrorCode.ASYNC_COMPUTED_BY_NAME, asyncComputedByName.check(byName, FILE, asyncCalls), [reported, located]);
 
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
@@ -416,6 +551,15 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.NO_WRITE_TO_COMPUTED,
+        ErrorCode.UNHANDLED_ASYNC_FAILURE,
+        ErrorCode.UNHANDLED_ACTION_FAILURE,
+        ErrorCode.STALE_WRITE_AFTER_AWAIT,
+        ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+        ErrorCode.FETCH_WITHOUT_SIGNAL,
+        ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
+        ErrorCode.OPTIMISTIC_OUTSIDE_ACTION,
+        ErrorCode.ASYNC_COMPUTED_STREAM,
+        ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
@@ -555,8 +699,9 @@ const matcher = (text: string): RegExp =>
 
 describe('every place the compiler reports from', () => {
   test('is found in its source', () => {
-    // The 13 rules, the template errors of the parser and the binding compiler, the selector check and the type check
-    expect(places.length).toBeGreaterThan(55);
+    // The 20 rules, the template errors of the parser and the binding compiler, the async computed's, the
+    // selector check and the type check
+    expect(places.length).toBeGreaterThan(62);
     expect(places.filter((place) => place.own)).toHaveLength(4);
   });
 

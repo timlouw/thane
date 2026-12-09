@@ -23,12 +23,15 @@
  * syntax decides. A name called without arguments is a signal read in a template, checked the same way, and
  * followed as it runs in a helper. A call with arguments is followed as it runs when it is of an import or a
  * member of one, of a value the file makes, or of a function prop, and so is a member of an import called
- * without arguments.
+ * without arguments. And `user.loading()` and `user.error()` are the signals of an async computed the file
+ * declares, `const user = computed(async …)`, as `save.pending()` and `save.error()` are of an action it
+ * declares, `const save = action(…)`.
  */
 
 import ts from 'typescript';
-import { isNameOnly, propsNames } from '../../utils/ast-utils.js';
-import type { CalleeKind } from '../../utils/callee-kinds.js';
+import { isAsyncComputedCall, isNameOnly, propsNames } from '../../utils/ast-utils.js';
+import { isSignalKind, type CalleeKind } from '../../utils/callee-kinds.js';
+import { FN } from '../../utils/constants.js';
 import { PROPS, TRACKED, type TemplateScope } from '../../utils/html-parser/index.js';
 
 /** What the build's type check says the expression from `start` to `end` of the file is, or that member of it */
@@ -41,8 +44,6 @@ export type KindAt = (start: number, end: number, members?: readonly string[]) =
 export type ComponentScope = TemplateScope & { readonly unsure: ReadonlySet<string>; followsProps(): boolean };
 
 const SIGNAL_FACTORIES = new Set(['signal', 'computed']);
-
-const isSignalKind = (kind: CalleeKind): boolean => kind === 'signal' || kind === 'readonly-signal';
 
 /** Through `!` and parentheses, which change nothing of what is called */
 const bare = (node: ts.Expression): ts.Expression => {
@@ -65,7 +66,8 @@ const rootOf = (callee: ts.Expression): { root: string | undefined; member: bool
 const STABLE = /^[\w$]+(?:\.[\w$]+)*$/;
 
 type Declared =
-  | { kind: 'signal' }
+  /** `async`: declared as `computed(async …)`, whose `loading` and `error` are signals too */
+  | { kind: 'signal'; async?: boolean }
   | { kind: 'ref' }
   | { kind: 'function'; node: ts.FunctionLikeDeclaration }
   /** A function that is its own signal: `isActive` from thane/router, which a binding subscribes to */
@@ -74,10 +76,18 @@ type Declared =
 const isFunctionNode = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node);
 
-/** The declarations of a list of statements that are signals or functions; a later one hides an earlier */
-const declareFrom = (statements: readonly ts.Statement[], into: Map<string, Declared | null>): void => {
+/**
+ * The declarations of a list of statements that are signals or functions; a later one hides an earlier. `actions`
+ * gets the names declared as `action(…)`, each of which is a value like any other with two signals on it.
+ */
+const declareFrom = (
+  statements: readonly ts.Statement[],
+  into: Map<string, Declared | null>,
+  actions: Set<string>,
+): void => {
   for (const statement of statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name) {
+      actions.delete(statement.name.text);
       into.set(statement.name.text, { kind: 'function', node: statement });
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
@@ -85,6 +95,9 @@ const declareFrom = (statements: readonly ts.Statement[], into: Map<string, Decl
         let init = declaration.initializer;
         while (init && (ts.isParenthesizedExpression(init) || ts.isAsExpression(init))) init = init.expression;
         const name = declaration.name.text;
+        if (init && ts.isCallExpression(init) && ts.isIdentifier(init.expression) && init.expression.text === FN.ACTION)
+          actions.add(name);
+        else actions.delete(name);
         if (init && isFunctionNode(init)) into.set(name, { kind: 'function', node: init });
         else if (
           init &&
@@ -92,7 +105,7 @@ const declareFrom = (statements: readonly ts.Statement[], into: Map<string, Decl
           ts.isIdentifier(init.expression) &&
           SIGNAL_FACTORIES.has(init.expression.text)
         ) {
-          into.set(name, { kind: 'signal' });
+          into.set(name, { kind: 'signal', async: isAsyncComputedCall(init) });
         } else if (
           init &&
           ts.isCallExpression(init) &&
@@ -216,8 +229,9 @@ export const templateScopeOf = (
         declared.set(element.name.text, { kind: 'subscribable' });
     }
   }
-  declareFrom(sourceFile.statements, declared);
-  if (setup?.body && ts.isBlock(setup.body)) declareFrom(setup.body.statements, declared);
+  const actions = new Set<string>();
+  declareFrom(sourceFile.statements, declared, actions);
+  if (setup?.body && ts.isBlock(setup.body)) declareFrom(setup.body.statements, declared, actions);
   const { own, others: imported } = importedNames(sourceFile);
   const destructured = new Set<string>();
   destructuredFrom(sourceFile.statements, destructured);
@@ -337,8 +351,18 @@ export const templateScopeOf = (
     }
     if (kind === 'function') return TRACKED;
     if (kind === 'builtin') return null;
-    // What the type check cannot place may be a function. Without one, a member of an import may be.
-    return kindAt || (root !== undefined && !local && imported.has(root)) ? TRACKED : undefined;
+    // What the type check cannot place may be a function. Without one, a member of an import may be, and the
+    // state of an async computed or of an action the file declares is a signal of it
+    if (kindAt || (root !== undefined && !local && imported.has(root))) return TRACKED;
+    const entry = root !== undefined && !local ? declared.get(root) : undefined;
+    const state = ts.isPropertyAccessExpression(called) && ts.isIdentifier(bare(called.expression)) && called.name.text;
+    const states =
+      entry?.kind === 'signal' && entry.async
+        ? ['loading', 'error']
+        : root !== undefined && !local && actions.has(root)
+          ? ['pending', 'error']
+          : [];
+    return state && states.includes(state) ? `${root}.${state}` : undefined;
   };
 
   /**

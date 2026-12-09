@@ -1,0 +1,164 @@
+/**
+ * Actions: `action(async (…) => …)` for a change that is saved, and the optimistic values an action shows over an
+ * async computed.
+ *
+ * A module of its own, which only an app that imports `action` bundles; and of it, an app whose actions give no
+ * optimistic value bundles `action` alone.
+ *
+ * A call of an action:
+ *   - Runs the function. `pending()` is true until every call has ended, and `error()` is what the latest call
+ *     threw; a new call clears it. The call's own promise never rejects: it is `true` when the function finished
+ *     and `false` when it threw
+ *   - Is not followed: a signal the function reads is not one of the effect that called the action
+ *
+ * An optimistic value, `user.optimistic(next)` in the function:
+ *   - The compiler writes it as `_o(user, next)`, and `const _o = __opt();` where the function starts: `_o` is the
+ *     call's own, so a value is known for the call that made it, after any `await` of the function
+ *   - The values over a computed are kept in the order they were made, and what the computed shows is each of them
+ *     applied over the value it loaded. One made before the first value has loaded is applied when that is in
+ *   - A call that throws takes its values away. A call that returns reloads each computed it put a value over,
+ *     and its values stay until that computed has loaded a value again: what is shown goes from the optimistic
+ *     value to the loaded one in one write, with no other value between them
+ */
+import { signal, __tracking } from './signal.js';
+import type { Action, AsyncComputed } from './types.js';
+
+/**
+ * False in a production build (`thane build --prod` defines it), which leaves the development checks
+ * out. Undefined everywhere else, which keeps them.
+ */
+declare const __THANE_DEV__: boolean | undefined;
+
+/** A call of an action, as its function finds it while it starts */
+interface Call {
+  /** Ends the call's optimistic values, once it has given one: `failed` says the function threw */
+  e?: (failed: boolean) => void;
+}
+
+/** The call whose function is starting */
+let starting: Call | undefined;
+
+/**
+ * An action: a function that changes something and saves it. `const rename = action(async (name: string) => { … })`
+ * is called as the function is, `rename('Ada')`, and a call never rejects: `await rename('Ada')` is `true` when the
+ * function finished and `false` when it threw. `rename.pending()` says a call is in flight, and `rename.error()`
+ * is what the latest call threw.
+ *
+ * In the function, `user.optimistic(next)` shows a value over the async computed `user` at once: the value the
+ * save is expected to give. When the function throws, the value is removed. When it returns, `user` reloads, and
+ * the value stays until what it loaded is in.
+ */
+export const action = <A extends unknown[]>(run: (...args: A) => Promise<unknown>): Action<A> => {
+  const pending = signal(false);
+  const error = signal<unknown>(undefined);
+  // The calls in flight
+  let calls = 0;
+
+  const act = ((...args: A) => {
+    const call: Call = {};
+    const end = (failed: boolean, thrown?: unknown): boolean => {
+      call.e?.(failed);
+      // An `error()` that is not `undefined` is a call that failed, whatever it threw
+      if (failed) error(thrown ?? new Error('[thane] An action failed without an error'));
+      if (!--calls) pending(false);
+      return !failed;
+    };
+
+    calls++;
+    pending(true);
+    error(undefined);
+    // The function starts untracked, and finds this call
+    const outer = __tracking(null);
+    const before = starting;
+    starting = call;
+    // A function that throws before it returns its promise has failed as one that rejects has
+    const ending = (async () => run(...args))();
+    starting = before;
+    __tracking(outer);
+    return ending.then(
+      () => end(false),
+      (thrown) => end(true, thrown),
+    );
+  }) as Action<A>;
+  act.pending = pending;
+  act.error = error;
+  return act;
+};
+
+/** What makes an optimistic value of the value under it, and the call that gave it: 0 once that call has returned */
+type Entry = [apply: (current: unknown) => unknown, by: unknown];
+
+/** The optimistic values over an async computed, in the order they were given, and what shows its loaded value under them */
+type Layer = [entries: Entry[], show: () => void];
+
+/** An async computed as its own module and this one know it (async-computed.ts) */
+type Layered = AsyncComputed<unknown> & { _l?: 1; _w: (loaded: unknown) => void; _o?: Layer };
+
+/** `x.optimistic(next)` as the function of an action is compiled to call it: `_o(x, next)` */
+export type Optimistic = <T>(computed: AsyncComputed<T> | undefined, next: T | ((current: T) => T)) => void;
+
+/** Takes the values that `by` gave out of the list */
+const drop = (entries: Entry[], by: unknown): void => {
+  for (let i = entries.length; i--;) if (entries[i]![1] === by) entries.splice(i, 1);
+};
+
+/**
+ * The optimistic values of the call whose function is starting: what `user.optimistic(next)` in the function is
+ * compiled to call, as `_o(user, next)`.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export const __opt = (): Optimistic => {
+  // The async computeds this call has put a value over
+  const over = new Set<Layered>();
+  let ended = false;
+  const optimistic = ((computed: Layered | undefined, next: unknown) => {
+    // After the call has ended nothing would take the value away again: it is not shown
+    if (ended) {
+      if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
+        throw new Error(
+          '[thane] `optimistic()` ran after its action had ended, so its value is not shown. ' +
+            'Call it before the action returns: `await` what the action starts.',
+        );
+      }
+      return;
+    }
+    // `user?.optimistic(next)` of a computed that is not there
+    if (!computed) return;
+    // From its first optimistic value on, the computed writes what it loads through them
+    if (!computed._o) {
+      const entries: Entry[] = [];
+      const write = computed._w;
+      // What the computed loaded last: the value of its signal as long as nothing is over it
+      let loaded = (write as unknown as { _v: unknown })._v;
+      const show = (): void => {
+        if (computed._l) write(entries.reduce((value, entry) => entry[0](value), loaded));
+      };
+      computed._w = (value) => {
+        loaded = value;
+        // What a call that returned was showing is in the value that loaded after it
+        drop(entries, 0);
+        show();
+      };
+      computed._o = [entries, show];
+    }
+    computed._o[0].push([typeof next === 'function' ? (next as Entry[0]) : () => next, optimistic]);
+    over.add(computed);
+    computed._o[1]();
+  }) as Optimistic;
+
+  starting!.e = (failed) => {
+    ended = true;
+    for (const computed of over) {
+      const [entries, show] = computed._o!;
+      if (failed) {
+        drop(entries, optimistic);
+        show();
+      } else {
+        for (const entry of entries) if (entry[1] === optimistic) entry[1] = 0;
+        computed.reload();
+      }
+    }
+  };
+  return optimistic;
+};

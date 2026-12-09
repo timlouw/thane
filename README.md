@@ -95,6 +95,8 @@ HTML templates become static `<template>` elements with direct DOM path navigati
 
 ### ⚡ Fine-Grained Reactivity
 Signal subscriptions at individual binding level. Only the exact text node, attribute, or style that changed gets updated.
+Data that is loaded is a signal too: `computed(async …)` drops an answer that arrives late and has `loading()` and
+`error()`, and `action()` saves a change.
 
 </td>
 <td width="33%" valign="top">
@@ -115,8 +117,9 @@ No Shadow DOM. Components render as regular DOM elements with auto-scoped CSS vi
 <td width="33%" valign="top">
 
 ### 📦 Built-in Directives
-`when()` with an else branch and a narrowing form, and `repeat()` with keyed reconciliation and an empty state, nested
-at any depth. One conditional and one list: anything else is a build error that prints the line to write.
+`when()` with an else branch, a narrowing form and the three states of data that loads, and `repeat()` with keyed
+reconciliation and an empty state, nested at any depth. One conditional and one list: anything else is a build error
+that prints the line to write.
 
 </td>
 <td width="33%" valign="top">

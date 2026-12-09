@@ -40,6 +40,21 @@ name('Thane');                          // logs: "Hello, Thane!"
 
 ---
 
+## Async Data
+
+Values that are loaded and changes that are saved — `computed(async …)` with `loading()`, `error()` and
+`reload()`, `when()` over its states, `action()` with `pending()` and `error()`, optimistic values, and data that
+keeps arriving.
+
+```typescript
+export const user = computed(async (signal) => api.user(id(), signal)); // the newest run wins
+export const rename = action(async (name: string) => api.rename(id(), name)); // a call never rejects
+```
+
+**→ [Async Data](async.md)**
+
+---
+
 ## Components
 
 Define components with `defineComponent()`, receive typed props, pass templates as slots, use lifecycle hooks and
@@ -89,7 +104,7 @@ html`<form @submit.prevent=${save}><input @keydown.esc=${(e) => e.currentTarget.
 
 ## Directives
 
-Conditional rendering and list rendering — `when()`, with an else branch and a narrowing form, and `repeat()`.
+Conditional rendering and list rendering — `when()`, with an else branch, a narrowing form and the states of an async computed (`loading`, what it loaded, `failed`), and `repeat()`.
 
 ```typescript
 template: html`
@@ -136,7 +151,7 @@ return {
 
 ## State Management
 
-Patterns for shared state — module-level signals, nested signals for lists, computed aggregations, localStorage persistence.
+Patterns for shared state — module-level signals, nested signals for lists, a list loaded from an API, computed aggregations, localStorage persistence.
 
 ```typescript
 // state/global.ts
@@ -173,8 +188,8 @@ How the build pipeline works — esbuild plugins, template compilation, binding 
 ## Reactivity Rules
 
 What an app has to get right for the page to follow its state, as numbered rules: signals, bindings, props,
-conditionals and lists. Each rule has an example that builds and one the build refuses, with what the build prints,
-and every example is run by the test suite.
+conditionals, lists, data that is loaded and changes that are saved. Each rule has an example that builds and one
+the build refuses, with what the build prints, and every example is run by the test suite.
 
 ```typescript
 const double = count() * 2;               // read once in the setup: `${double}` is a build error (SG-2)
@@ -187,7 +202,7 @@ const live = computed(() => count() * 2); // follows count
 
 ## Lint Rules
 
-The lint rules (THANE400–THANE419) and the compiler's build errors (THANE006–THANE018) that catch silent failures
+The lint rules (THANE400–THANE429) and the compiler's build errors (THANE006–THANE018) that catch silent failures
 before they reach the browser.
 
 **→ [Lint Rules](lint-rules.md)**

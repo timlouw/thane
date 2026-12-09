@@ -2,20 +2,15 @@
 
 This page documents current constraints, browser requirements, and by-design decisions in Thane.
 
-## Open Reactivity Findings
+## Reactivity Findings
 
 A binding follows the signals the compiler sees it read, told from functions by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)), and one that calls a
 function of another file follows what is read as it runs
-([Functions of Another File](templates.md#functions-of-another-file)). These are the patterns where it does not follow one
-yet, or where a mistake is not reported yet. They are open, not by design. Each has a test under its number
-(`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`), written as an
-expected failure until its fix is in.
-
-| Finding | What you write | What happens today | What will fix it |
-| :------ | :------------- | :----------------- | :--------------- |
-| 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
-| 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
+([Functions of Another File](templates.md#functions-of-another-file)). The findings are the patterns where a binding
+did not follow a signal, or where a mistake was not reported. Each has a test under its number
+(`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`) that asserts what
+is right, and none of them is open.
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 
@@ -28,6 +23,16 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 - Finding 3: `const total = () => price() * 3`, with `price` imported from a store module, and `${total()}` never
   updated. The compiler now knows `price` for a signal by its type, and the binding follows it
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+- Finding 9: two loads started one after the other, each ending in `.then((value) => result(value))`, and the
+  first answered last: the older answer replaced the newer one. A value that is loaded is now an async computed,
+  `computed(async (signal) => …)`, whose newest run wins: the run it overtakes is aborted, and none of that run's
+  code after its `await` runs ([AS-3](reactivity-rules.md#as-3)). The load as it was written, a signal set in
+  `.then()`, is now a build error ([THANE423](lint-rules.md#thane423)).
+- Finding 10: a load whose promise rejected, with its state set in `.then()` only, left the page on "loading", and
+  the failure showed only as an uncaught error in the console. An async computed that `when()` shows has a
+  `failed` template beside what it loaded ([AS-7](reactivity-rules.md#as-7)), and the build refuses one whose
+  failure nothing shows ([THANE420](lint-rules.md#thane420)). The state set in `.then()` is a build error as well
+  ([THANE423](lint-rules.md#thane423)).
 - Finding 5: `${fmt(price())}`, where the imported `fmt` reads `currency()` itself, did not follow `currency`. The
   binding now follows what is read as it runs
   ([Functions of Another File](templates.md#functions-of-another-file)).
@@ -143,7 +148,7 @@ Thane targets modern browsers and uses APIs without polyfills:
 
 ### No Async Component Setup
 
-The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. Data fetching and other async work starts in `onMount` and writes its result to a signal:
+The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. What a component loads is an async computed, which its setup creates and its template reads ([Async Data](async.md)):
 
 ```typescript
 // ❌ Not allowed
@@ -154,52 +159,33 @@ export const Page = defineComponent(async () => {
 ```
 
 ```typescript
-// ✅ Start the request in onMount
+// ✅ An async computed, which `when()` shows: what it loaded, what shows until then, and what shows when it fails
 export const Page = defineComponent(() => {
-  const data = signal(null);
+  const data = computed(async (signal) => {
+    const response = await fetch('/api/data', { signal });
+    return (await response.json()) as Data;
+  });
 
-  return {
-    template: html`<div>${data()}</div>`,
-    onMount: () => {
-      fetch('/api/data')
-        .then((res) => res.json())
-        .then((d) => data(d));
-    },
-  };
+  return html`
+    ${when(data, (loaded) => html`<div class:busy=${loaded.loading()}>${loaded().title}</div>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(data.error())} <button @click=${data.reload()}>Try again</button></p>`,
+    })}
+  `;
 });
 ```
 
-That is enough for one request that succeeds. Written like this, it does not handle two things
-([Open Reactivity Findings](#open-reactivity-findings), 9 and 10):
+A load written by hand, a request started in `onMount` whose `.then()` writes a signal, is a build error
+([THANE423](lint-rules.md#thane423)), because it gets two things wrong:
 
 - **An older response that arrives last.** When a second request starts before the first has answered (another
   id, another search), each `.then()` writes the signal when its own response arrives. If the first response is
-  the slower one, it is written last, and the page shows the older data.
-- **A failed request.** A rejected promise skips `.then()`, so the signal keeps its value, a "loading" state
-  stays for ever, and the failure shows only as an uncaught error in the console.
-
-Until the framework handles both, a load that can run more than once counts its requests and has a `.catch()`:
-
-```typescript
-const data = signal<Item | null>(null);
-const status = signal<'loading' | 'ready' | 'failed'>('loading');
-let latest = 0;
-
-const load = (id: string) => {
-  const request = ++latest;
-  status('loading');
-  fetch(`/api/items/${id}`)
-    .then((res) => res.json())
-    .then((item: Item) => {
-      if (request !== latest) return; // a newer request has started: drop this answer
-      data(item);
-      status('ready');
-    })
-    .catch(() => {
-      if (request === latest) status('failed');
-    });
-};
-```
+  the slower one, it is written last, and the page shows the older data. An async computed drops it
+  ([AS-3](reactivity-rules.md#as-3)).
+- **A failed request.** A rejected promise skips `.then()`, so the signal keeps its value, a "loading" state stays
+  for ever, and the failure shows only as an uncaught error in the console. An async computed's `loading()` ends,
+  its `error()` holds what was thrown ([AS-4](reactivity-rules.md#as-4)), and `when()` shows its `failed` template
+  ([AS-7](reactivity-rules.md#as-7)).
 
 ### Single Router Instance
 
@@ -208,6 +194,15 @@ Only one router instance is supported. Calling `mount()` with `routes` a second 
 ### Circular Signal Dependencies
 
 Cycles are detected in development builds only: when subscribers keep setting each other's signals, a development build stops the cycle with an error after 500 rounds. A production build has no check, so there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and afterwards later writes may never be notified. See [Signals](signals.md#circular-dependencies).
+
+### Signals Made in a Computed Are Made Again
+
+A computed's function can run again without a change in what it reads: a read while subscribers run computes
+again when any signal was written since. A signal made in that function is then made again with its first value,
+and a write to the one before it is lost, with nothing reported:
+`computed(() => items().map((item) => signal(item)))` is the form to avoid. Signals are made once, where their
+values arrive: in a setup, in a store module, or in the function of the async computed that loads them. See
+[A Computed Makes No Signals](signals.md#a-computed-makes-no-signals).
 
 ### A Signal Notified Twice in One Cascade
 
@@ -222,7 +217,7 @@ These features are **not currently supported**:
 | Shadow DOM                        | By design — Light DOM only                                  |
 | SSR / Server-Side Rendering       | Not supported                                               |
 | Context / Provide / Inject        | Not available — use module-level signals for shared state   |
-| Async component setup             | Not supported — use `onMount` for async work                |
+| Async component setup             | Not supported — load data with an async computed            |
 | Multiple router instances         | Not supported — single-instance only                        |
 | Animated route transitions        | Not built-in                                                |
 

@@ -14,4 +14,41 @@ export type Signal<T> = ReadonlySignal<T> & {
   (newValue: T): T;
   readonly [writable]: true;
 };
+
+/**
+ * What `computed(async (signal) => …)` returns: a value that is loaded. Read it with `user()`, which is the last
+ * value it loaded, and `undefined` until the first one is in. It starts when it is first read, and runs again when
+ * a signal its function read has changed, before or after any `await`; of two runs the newest wins.
+ */
+export type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
+  /** Whether a run is in flight: the first load, or a reload */
+  loading: ReadonlySignal<boolean>;
+  /** What the latest run threw, and `undefined` when it did not: a new run clears it */
+  error: ReadonlySignal<unknown>;
+  /** Runs it again now */
+  reload: () => void;
+  /** The value, once the run in flight has ended; rejects with what that run threw. `await user.load()` is how other async code reads it */
+  load: () => Promise<T>;
+  /** Stops it: the run in flight is aborted, and nothing starts another */
+  dispose: () => void;
+  /**
+   * In the function of an `action()`: shows the value a save is expected to give, at once, over what has loaded.
+   * `next` is that value, or a function of the current one. When the action throws it is removed; when the action
+   * returns the computed reloads, and it is removed once the reloaded value is in
+   */
+  // Written as a method, which is what lets an `AsyncComputed<User>` be given where an `AsyncComputed<unknown>` is taken
+  optimistic(next: T | ((current: T) => T)): void;
+};
+
+/**
+ * What `action(async (…) => …)` returns: a function that runs the action. A call never rejects: its promise is
+ * `true` when the action finished and `false` when it threw, and what it threw is `error()`.
+ */
+export type Action<A extends unknown[] = []> = {
+  (...args: A): Promise<boolean>;
+  /** Whether a call is in flight */
+  pending: ReadonlySignal<boolean>;
+  /** What the latest call threw, and `undefined` when it did not: a new call clears it */
+  error: ReadonlySignal<unknown>;
+};
 export type ComponentRoot = HTMLElement;

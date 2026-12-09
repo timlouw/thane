@@ -10,21 +10,31 @@
  *
  * A kind is decided by where the type's members are declared, not by a name: a signal has the brand that the
  * `Signal` type `thane` exports declares, and a read-only signal (a `ReadonlySignal`, or the
- * `ReadonlySignal & { dispose }` that `computed()` returns) has that file's `subscribe` without the brand. So
- * an import, a re-export under another name and an alias are what they refer to.
+ * `ReadonlySignal & { dispose }` that `computed()` returns) has that file's `subscribe` without the brand. An
+ * async computed is a read-only signal with that file's `load`. So an import, a re-export under another name and
+ * an alias are what they refer to.
  */
 import ts from 'typescript';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
  * - `readonly-signal`: a `ReadonlySignal` (a computed), which is read
+ * - `async-computed`: an `AsyncComputed`, what `computed(async …)` returns: read as a read-only signal is, with
+ *   `loading`, `error`, `reload` and `load` of its own
  * - `builtin`: a function the language or the browser declares (`label.trim`, `items.join`, `Date.now`,
  *   `String`): it reads no signal
  * - `function`: anything else that can be called, which may read any signal
  * - `unknown`: no program, a file or a span the program does not have, a value that cannot be called, `any`,
  *   or a union of different kinds. A caller keeps what it decides from syntax.
  */
-export type CalleeKind = 'signal' | 'readonly-signal' | 'builtin' | 'function' | 'unknown';
+export type CalleeKind = 'signal' | 'readonly-signal' | 'async-computed' | 'builtin' | 'function' | 'unknown';
+
+/** Whether a name of the kind is read as a signal is: `name()` is its value, and a binding subscribes to it */
+export const isSignalKind = (kind: CalleeKind): boolean =>
+  kind === 'signal' || kind === 'readonly-signal' || kind === 'async-computed';
+
+/** Whether a name of the kind is a signal that is only read: a computed, an async one, or a `ReadonlySignal` */
+export const isReadonlyKind = (kind: CalleeKind): boolean => kind === 'readonly-signal' || kind === 'async-computed';
 
 /** The kinds of what the files of one build call */
 export interface CalleeKinds {
@@ -35,6 +45,11 @@ export interface CalleeKinds {
    * `['cart', 'total']` of the span of a `store` is what `store.cart.total` is.
    */
   kindAt(fileName: string, start: number, end: number, members?: readonly string[]): CalleeKind;
+  /**
+   * Whether the expression that spans `start` to `end` in the file as written may be `null` or `undefined`, by
+   * its type. `kindAt` says what a value is when it is there, and `when(found, …)` asks whether it is.
+   */
+  mayBeMissing(fileName: string, start: number, end: number): boolean;
   /** Whether the type check read the file. Where it did not, every answer about the file is 'unknown'. */
   has(fileName: string): boolean;
   /**
@@ -42,6 +57,14 @@ export interface CalleeKinds {
    * a signal a template is given without its call (THANE414), which the lint rule then leaves to it.
    */
   reportedUncalled(fileName: string, start: number): boolean;
+  /**
+   * Every place the program's own sources name what the name that spans `start` to `end` declares, through an
+   * import, a re-export and a name given on the way: each as the identifier there, a node of the program's parse
+   * of its file (the checked text, whose template values are rewritten). The declaration itself, and the imports
+   * and exports that only hand the name on, are left out. Undefined without a program that read the file: a
+   * caller then knows of the one file it has.
+   */
+  referencesOf(fileName: string, start: number, end: number): readonly ts.Identifier[] | undefined;
 }
 
 /** The program of a type check, and the way from a position in a source as written to the text it checked */
@@ -69,7 +92,13 @@ export interface TypeSource extends CalleeKinds {
 }
 
 /** The kinds without a program: every answer is 'unknown' */
-export const UNTYPED: CalleeKinds = { kindAt: () => 'unknown', has: () => false, reportedUncalled: () => false };
+export const UNTYPED: CalleeKinds = {
+  kindAt: () => 'unknown',
+  mayBeMissing: () => false,
+  has: () => false,
+  reportedUncalled: () => false,
+  referencesOf: () => undefined,
+};
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
 
@@ -107,6 +136,46 @@ export const createTypeSource = (): TypeSource => {
   let signals: ts.SourceFile | null | undefined;
   // The uncalled signals the type check has reported, each as `file:start`
   const uncalled = new Set<string>();
+  // The names the program's own sources write, by their text, and the names each is handed on under
+  // (`import { user as profile }`): made when a reference is first asked for
+  let written: { names: Map<string, ts.Identifier[]>; handedOn: Map<string, Set<string>> } | undefined;
+
+  /** Whether a name only hands on what it names: in an import or an export */
+  const handsOn = (id: ts.Identifier): boolean =>
+    ts.isImportSpecifier(id.parent) ||
+    ts.isExportSpecifier(id.parent) ||
+    ts.isImportClause(id.parent) ||
+    ts.isNamespaceImport(id.parent);
+
+  const namesWritten = (program: ts.Program): NonNullable<typeof written> => {
+    const names = new Map<string, ts.Identifier[]>();
+    const handedOn = new Map<string, Set<string>>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) {
+        const same = names.get(node.text);
+        if (same) same.push(node);
+        else names.set(node.text, [node]);
+      } else if ((ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.propertyName) {
+        const from = node.propertyName.text;
+        if (!handedOn.has(from)) handedOn.set(from, new Set());
+        handedOn.get(from)!.add(node.name.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    for (const sourceFile of program.getSourceFiles()) {
+      if (!sourceFile.isDeclarationFile && !program.isSourceFileFromExternalLibrary(sourceFile)) visit(sourceFile);
+    }
+    return { names, handedOn };
+  };
+
+  /** What a name refers to: through an import and a re-export, and through `{ user }` in an object */
+  const referent = (id: ts.Identifier): ts.Symbol | undefined => {
+    let symbol = ts.isShorthandPropertyAssignment(id.parent)
+      ? checker!.getShorthandAssignmentValueSymbol(id.parent)
+      : checker!.getSymbolAtLocation(id);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker!.getAliasedSymbol(symbol);
+    return symbol;
+  };
 
   /** Whether the type has a member, declared in thane's signal types, whose name passes `named` */
   const declares = (type: ts.Type, named: (name: string) => boolean): boolean =>
@@ -124,6 +193,7 @@ export const createTypeSource = (): TypeSource => {
     if (apparent.getCallSignatures().length === 0) return 'unknown';
     // The brand is a unique symbol: its member's name starts with the symbol's own
     if (declares(apparent, (name) => name.startsWith('__@writable'))) return 'signal';
+    if (declares(apparent, (name) => name === 'load')) return 'async-computed';
     if (declares(apparent, (name) => name === 'subscribe')) return 'readonly-signal';
     // Declared by the libraries the compiler ships (lib.es*.d.ts, lib.dom.d.ts): no code of the app runs in it
     const program = checked!.program;
@@ -134,26 +204,32 @@ export const createTypeSource = (): TypeSource => {
     return builtin ? 'builtin' : 'function';
   };
 
+  /** The node that spans `start` to `end` in the file as written, in the program; undefined without one to ask */
+  const located = (fileName: string, start: number, end: number): ts.Node | undefined => {
+    if (!checked) return undefined;
+    const name = slashes(fileName);
+    const sourceFile = checked.program.getSourceFile(name);
+    const node = sourceFile && nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
+    if (!node) return undefined;
+    checker ??= checked.program.getTypeChecker();
+    if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
+    return signals ? node : undefined;
+  };
+
   return {
     use(next) {
       checked = next;
       checker = undefined;
       signals = undefined;
+      written = undefined;
       uncalled.clear();
     },
     has: (fileName) => !!checked?.program.getSourceFile(slashes(fileName)),
     reportedUncalled: (fileName, start) => uncalled.has(`${slashes(fileName)}:${start}`),
     reportUncalled: (fileName, start) => void uncalled.add(`${slashes(fileName)}:${start}`),
     kindAt(fileName, start, end, members = []) {
-      if (!checked) return 'unknown';
-      const name = slashes(fileName);
-      const sourceFile = checked.program.getSourceFile(name);
-      if (!sourceFile) return 'unknown';
-      const node = nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
-      if (!node) return 'unknown';
-      checker ??= checked.program.getTypeChecker();
-      if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
-      if (!signals) return 'unknown';
+      const node = located(fileName, start, end);
+      if (!node || !checker) return 'unknown';
       // A value that may be missing (`props.label?.()`) is what it is when it is there
       let type = checker.getNonNullableType(checker.getTypeAtLocation(node));
       for (const member of members) {
@@ -164,16 +240,34 @@ export const createTypeSource = (): TypeSource => {
       const kinds = new Set((type.isUnion() ? type.types : [type]).map(kindOf));
       return kinds.size === 1 ? [...kinds][0]! : 'unknown';
     },
+    mayBeMissing(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker) return false;
+      const type = checker.getTypeAtLocation(node);
+      return (type.isUnion() ? type.types : [type]).some(
+        (part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
+      );
+    },
+    referencesOf(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker || !ts.isIdentifier(node)) return undefined;
+      const declared = referent(node);
+      if (!declared) return undefined;
+      written ??= namesWritten(checked!.program);
+      // The name, and every name it is imported or exported under
+      const under = new Set([node.text]);
+      for (const name of under) for (const other of written.handedOn.get(name) ?? []) under.add(other);
+      const found: ts.Identifier[] = [];
+      for (const name of under) {
+        for (const id of written.names.get(name) ?? []) {
+          if (id !== node && !handsOn(id) && referent(id) === declared) found.push(id);
+        }
+      }
+      return found;
+    },
     computedReads(fileName, start, end) {
-      if (!checked) return undefined;
-      const name = slashes(fileName);
-      const sourceFile = checked.program.getSourceFile(name);
-      const node = sourceFile && nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
-      if (!node) return undefined;
-      checker ??= checked.program.getTypeChecker();
-      if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
-      if (!signals) return undefined;
-
+      const node = located(fileName, start, end);
+      if (!node || !checker) return undefined;
       // The declaration behind the name: through an import, and through `{ total }` in an object
       let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
       if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);

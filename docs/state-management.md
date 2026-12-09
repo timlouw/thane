@@ -1,6 +1,6 @@
 # State Management
 
-Thane doesn't ship a dedicated state management library. Instead, signals themselves serve as the state layer. This page covers common patterns for organizing state in Thane applications.
+Thane doesn't ship a dedicated state management library. Instead, signals themselves serve as the state layer. This page covers common patterns for organizing state in Thane applications. State that is loaded from a server, or saved to one, is an async computed or an action: [Async Data](async.md).
 
 ## Local Component State
 
@@ -125,27 +125,32 @@ if (target) {
 
 The outer signal only fires when the array itself changes (items added/removed). The inner signals fire when individual items change.
 
-### Populating from an API
+### Loading the List from an API
+
+A list that comes from a server is loaded by an async computed, which makes the signal of each item in its
+function ([Async Data](async.md)):
 
 ```typescript
+import { computed, signal } from 'thane';
+import type { Signal } from 'thane';
 import type { Product } from '../models/product.models.js';
 
-export const setProducts = (payload: Product[]) => {
-  const existingById = new Map(products().map((p) => [p().id, p]));
+// A signal for each product, made once for a load. `abort` is the run's AbortSignal
+export const catalogue = computed(async (abort) => {
+  const loaded: Product[] = await api.products(abort);
+  return loaded.map((product) => signal({ ...product, cartCount: 0 }));
+});
 
-  const newProducts = payload.map((item) => {
-    const existing = existingById.get(item.id);
-    if (existing) {
-      // Preserve cart state, update product data
-      existing({ ...item, cartCount: existing().cartCount });
-      return existing;
-    }
-    return signal({ ...item, cartCount: 0 });
-  });
-
-  products(newProducts);
-};
+// The products there are: none until the catalogue has loaded
+const NONE: Signal<Product>[] = [];
+export const products = computed(() => catalogue() ?? NONE);
 ```
+
+A page shows the catalogue by its state, `when(catalogue, ready, { loading, failed })`, and everything else reads
+`products()`. The signals are made in the async computed's function, which runs once for a load, and not in a
+plain `computed()`, which can run again whenever it is read
+([A Computed Makes No Signals](signals.md#a-computed-makes-no-signals)). The example store is written this way
+([E-Commerce App](examples/e-commerce-app.md#global-state)).
 
 ## Computed Derived State
 
@@ -198,7 +203,7 @@ Anything created elsewhere (in an event handler, or after a `setTimeout`) belong
 
 ## localStorage Persistence
 
-Persist state across page reloads by subscribing to signal changes:
+Persist state across page reloads with an effect that reads what is saved:
 
 ```typescript
 const STORAGE_KEY = 'appState';
@@ -219,22 +224,18 @@ const loadState = (): Product[] => {
 const hydrated = loadState();
 export const products = signal<Signal<Product>[]>(hydrated.map((p) => signal(p)));
 
-// Save whenever the product list changes
-const saveState = () => {
+// Save whenever the list, or one of its products, changes
+effect(() => {
+  const all = products().map((p) => p());
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        products: products().map((p) => p()),
-      }),
-    );
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ products: all }));
   } catch {
     return;
   }
-};
-
-products.subscribe(saveState, true); // skip initial to avoid writing on load
+});
 ```
+
+The effect reads the list and every product's signal, so it runs again when any of them is written.
 
 ## Cross-Route State
 
@@ -255,7 +256,9 @@ Navigating between routes that import `user` sees the same signal instance. The 
 | Module-level signals in a shared file  | State shared across multiple components or routes   |
 | Nested signals (`Signal<Signal<T>[]>`) | Lists where individual items update independently   |
 | `computed()`                           | Derived values (totals, filters, formatted strings) |
-| `.subscribe()` + `localStorage`        | Persist state across page reloads                   |
-| A `ReadonlySignal` and actions          | A store whose writes go through its own functions   |
+| An `effect()` + `localStorage`         | Persist state across page reloads                   |
+| A `ReadonlySignal` and its functions   | A store whose writes go through its own functions   |
+| An async computed                      | State that is loaded from a server ([Async Data](async.md)) |
+| An action                              | A change that is saved to a server                  |
 
 ← [Back to Docs](README.md)

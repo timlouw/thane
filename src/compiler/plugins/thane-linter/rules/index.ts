@@ -26,6 +26,13 @@ import { noUncalledSignal } from './no-uncalled-signal.js';
 import { noUnknownComponentKey } from './no-unknown-component-key.js';
 import { noSnapshotInTemplate } from './no-snapshot-in-template.js';
 import { noWriteInComputed } from './no-write-in-computed.js';
+import { unhandledAsyncFailure } from './unhandled-async-failure.js';
+import { unhandledActionFailure } from './unhandled-action-failure.js';
+import { staleWriteAfterAwait } from './stale-write-after-await.js';
+import { asyncWriteOutsideAction } from './async-write-outside-action.js';
+import { fetchWithoutSignal } from './fetch-without-signal.js';
+import { plainReadInAsyncComputed } from './plain-read-in-async-computed.js';
+import { asyncComputedByName } from './async-computed-by-name.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -41,6 +48,13 @@ export { noUncalledSignal } from './no-uncalled-signal.js';
 export { noUnknownComponentKey } from './no-unknown-component-key.js';
 export { noSnapshotInTemplate } from './no-snapshot-in-template.js';
 export { noWriteInComputed } from './no-write-in-computed.js';
+export { unhandledAsyncFailure } from './unhandled-async-failure.js';
+export { unhandledActionFailure } from './unhandled-action-failure.js';
+export { staleWriteAfterAwait } from './stale-write-after-await.js';
+export { asyncWriteOutsideAction } from './async-write-outside-action.js';
+export { fetchWithoutSignal } from './fetch-without-signal.js';
+export { plainReadInAsyncComputed } from './plain-read-in-async-computed.js';
+export { asyncComputedByName } from './async-computed-by-name.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -60,4 +74,11 @@ export const allRules: readonly LintRuleDefinition[] = [
   noUnknownComponentKey,
   noSnapshotInTemplate,
   noWriteInComputed,
+  unhandledAsyncFailure,
+  unhandledActionFailure,
+  staleWriteAfterAwait,
+  asyncWriteOutsideAction,
+  fetchWithoutSignal,
+  plainReadInAsyncComputed,
+  asyncComputedByName,
 ];

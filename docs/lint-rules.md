@@ -1,15 +1,20 @@
 # Lint Rules
 
-Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 20 compile-time lint rules (THANE400–THANE418, THANE420–THANE424, THANE427 and THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
-The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
+The compiler reports a few more problems itself, while it compiles a template
+([Template Errors](#template-errors)), or an async computed or an action
+([Async Computed and Action Errors](#async-computed-and-action-errors)).
 The three codes of the build itself are under [Build Errors](#build-errors).
 
-The codes that are about what changes on a page (signals, bindings, props, conditionals and lists) are also the
-failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the form that builds.
+The codes that are about what changes on a page (signals, bindings, props, conditionals, lists, async computeds and
+actions) are also the failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the
+form that builds.
 
 A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)).
+
+The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
 
 ## How a Diagnostic Reads
 
@@ -49,6 +54,13 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE417 | [no-snapshot-in-template](#thane417)         | Error    |
 | THANE418 | [no-write-in-computed](#thane418)            | Error    |
 | THANE419 | [no-write-to-computed](#thane419)            | Error    |
+| THANE420 | [unhandled-async-failure](#thane420)         | Error    |
+| THANE421 | [unhandled-action-failure](#thane421)        | Error    |
+| THANE422 | [stale-write-after-await](#thane422)         | Error    |
+| THANE423 | [async-write-outside-action](#thane423)      | Error    |
+| THANE424 | [fetch-without-signal](#thane424)            | Warning  |
+| THANE427 | [plain-read-in-async-computed](#thane427)    | Error    |
+| THANE429 | [async-computed-by-name](#thane429)          | Warning  |
 
 ---
 
@@ -408,7 +420,10 @@ Not reported, because the template takes the signal itself there:
 - a two-way binding, `bind:value=${name}`;
 - a child's prop, `Badge({ count })`, for a child that calls it;
 - `when(found, (item) => html`…`)` and `when(props.label, html`…`)`, for a signal that may be missing: the
-  condition is whether there is one ([THANE018](#thane018)).
+  condition is whether there is one ([THANE018](#thane018));
+- `when(user, …)`, for an async computed: `when()` shows what it has to show
+  ([An Async Computed](directives/when.md#an-async-computed)). Anywhere else an async computed is a signal like
+  any other: `${user}` and `repeat(user, …)` are reported.
 
 A `${…}` alone in a tag is the place of an element ref, and anything else there is [THANE016](#thane016).
 
@@ -612,6 +627,409 @@ change it ([Read-Only Signals](signals.md#read-only-signals)).
 [`thane check`](cli.md#thane-check): `"warning"` lets the build go on and the check pass, and `"off"` leaves the
 type error as TypeScript words it, which fails a check and a build as every type error does.
 
+An async computed is a computed, and a write to one is reported the same way
+([AS-5](reactivity-rules.md#as-5)): to load it again, write a signal it reads, or call its `reload()`.
+
+---
+
+<a id="thane420"></a>
+
+## THANE420 — unhandled-async-failure
+
+**Severity:** Error
+
+A load can fail. A page that shows only what an async computed loaded then stays as it was: empty or on its loading
+text when the first load fails, on the old value when a reload does. The build refuses an async computed that a
+template shows while nothing shows that it failed ([AS-8](reactivity-rules.md#as-8)).
+
+<!-- fails: THANE420 -->
+```typescript
+// ❌ BAD — when the request fails, the page is empty and says nothing
+const user = computed(async (signal) => api.user(id(), signal));
+
+export const Profile = defineComponent(
+  () => html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
+);
+```
+
+```typescript
+// ✅ GOOD — a `failed` template
+const user = computed(async (signal) => api.user(id(), signal));
+
+export const Profile = defineComponent(
+  () => html`
+    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>Not loaded <button @click=${user.reload()}>Try again</button></p>`,
+    })}
+  `,
+);
+```
+
+```typescript
+// ✅ GOOD — its error() is read
+const user = computed(async (signal) => api.user(id(), signal));
+
+export const Profile = defineComponent(
+  () => html`
+    <h1>${user()?.name}</h1>
+    ${when(user.error(), html`<p>Not loaded</p>`)}
+  `,
+);
+```
+
+```text
+src/pages/profile.ts:6:7 - error THANE420: `user` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `user.error()`.
+  fix: Give its `when()` one, `when(user, ready, { loading, failed })`, or show `user.error()`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+```
+
+It is reported where the async computed is declared, `const user = computed(async …)`, when an `html` template
+names it (reads it, reads its `loading()`, or gives it to `when()`) and nothing in the build does one of these
+with it:
+
+- gives it to a `when()` with a `failed` template ([AS-7](reactivity-rules.md#as-7));
+- reads its `error`, in a template or anywhere else (`effect(() => report(user.error()))`);
+- waits for it with `await user.load()`, which rejects with what its run threw: another async computed that does
+  so fails with it ([AS-6](reactivity-rules.md#as-6)), and is checked itself.
+
+The build looks at every file it reads: a store's async computed that a page shows is reported in the store, and a
+`failed` template on any page is enough for it.
+
+Not reported:
+
+- an async computed that no template shows;
+- one that is handed on, as a prop, as an argument of a function or in an object: what receives it may show the
+  failure, and the build does not follow it there.
+
+---
+
+<a id="thane421"></a>
+
+## THANE421 — unhandled-action-failure
+
+**Severity:** Error
+
+A call of an action never rejects: what its function threw is in the action's `error()`, and nowhere else
+([AC-1](reactivity-rules.md#ac-1)). An action whose `error()` nothing reads fails with nothing on the page, so
+the build refuses it ([AC-4](reactivity-rules.md#ac-4)).
+
+<!-- fails: THANE421 -->
+```typescript
+// ❌ BAD — a save that fails looks like one that worked
+const name = signal('Ada');
+const save = action(async () => {
+  await api.rename(name());
+});
+
+export const Profile = defineComponent(
+  () => html`<input bind:value=${name} /> <button @click=${save()} disabled=${save.pending()}>Save</button>`,
+);
+```
+
+```typescript
+// ✅ GOOD — its error() is shown where the action is called
+const name = signal('Ada');
+const save = action(async () => {
+  await api.rename(name());
+});
+
+export const Profile = defineComponent(
+  () => html`
+    <input bind:value=${name} /> <button @click=${save()} disabled=${save.pending()}>Save</button>
+    ${when(save.error(), html`<p>Not saved</p>`)}
+  `,
+);
+```
+
+```text
+src/pages/profile.ts:6:7 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
+  fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+```
+
+It is reported where the action is declared, `const save = action(…)`, when no file of the build reads its
+`error`: in a template, in an `effect()` that reports it, or after a call
+(`if (!(await save())) toast(save.error())`).
+
+An action that is handed on, as a prop, as an argument of a function or in an object, is not reported: what
+receives it may read the error, and the build does not follow it there.
+
+---
+
+<a id="thane422"></a>
+
+## THANE422 — stale-write-after-await
+
+**Severity:** Error
+
+What a function read from a signal before an `await` is the value of then. While it waits, anything else may write
+the signal, and a write that is worked out from the old value puts that change back as if it had not happened
+([AC-5](reactivity-rules.md#ac-5)).
+
+<!-- fails: THANE422 -->
+```typescript
+// ❌ BAD — two clicks, one after the other, both read 0 and both write 1
+const count = signal(0);
+
+export const like = action(async () => {
+  const n = count();
+  await api.like();
+  count(n + 1);
+});
+```
+
+```typescript
+// ✅ GOOD — the signal is read where it is written
+const count = signal(0);
+
+export const like = action(async () => {
+  await api.like();
+  count(count() + 1);
+});
+```
+
+```text
+src/stores/likes.ts:9:3 - error THANE422: `count(n + 1)` writes `count` from `n`, which was read before the `await`: a change made while it waited is lost.
+  fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
+```
+
+It reports a signal called with an argument that names a `const` of the same function, where that `const` was read
+from the same signal and an `await` (or a `for await`) comes between the two. It looks at every `async` function
+of the build, the function of an action included. The signal is one the file declares with `signal()`, a store's,
+or a signal prop: the last two are known by their types
+([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+
+Not reported:
+
+- a value read from one signal and written to another (`const sent = draft(); await api.save(sent); saved(sent)`):
+  what was sent is what was saved;
+- a read and a write with no `await` between them;
+- what a function written inside the `async` function does.
+
+---
+
+<a id="thane423"></a>
+
+## THANE423 — async-write-outside-action
+
+**Severity:** Error
+
+A signal that is written by hand when a promise settles is written whenever that happens. Of two loads the one that
+answers last wins, whichever was asked for last, and a promise that rejects writes nothing, so what said "loading"
+goes on saying it. A value that is loaded is an async computed, and a change that is saved is an action
+([AC-6](reactivity-rules.md#ac-6)).
+
+<!-- fails: THANE423 -->
+```typescript
+// ❌ BAD — a load by hand: a late answer for an old id replaces a newer one, and a failure leaves `loading` on
+const user = signal<User | undefined>(undefined);
+const loading = signal(false);
+
+effect(() => {
+  loading(true);
+  api
+    .user(id())
+    .then((found) => user(found))
+    .finally(() => loading(false));
+});
+```
+
+<!-- fails: THANE423 -->
+```typescript
+// ❌ BAD — the same after an `await`
+const user = signal<User | undefined>(undefined);
+const loading = signal(false);
+
+const load = async () => {
+  loading(true);
+  user(await api.user(id()));
+  loading(false);
+};
+```
+
+```typescript
+// ✅ GOOD — a value that is loaded: the newest run wins, and it has loading() and error()
+export const user = computed(async (signal) => api.user(id(), signal));
+```
+
+```typescript
+// ✅ GOOD — a change that is saved: an action may write after an `await`
+const saved = signal('');
+
+export const rename = action(async (name: string) => {
+  await api.rename(name);
+  saved(name);
+});
+```
+
+```text
+src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
+  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
+```
+
+It reports a signal called with an argument, in every file of the build:
+
+- in a function given to `.then()`, `.catch()` or `.finally()`, and a signal given to one as that function
+  (`.then(user)`);
+- in an `async` function, after an `await` or a `for await`.
+
+The signal is one the file declares with `signal()`, a store's, or a signal prop
+([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+
+Not reported:
+
+- a write in the function given to `action()`, or in a function written inside that one;
+- a write before the first `await` of a function (`loading(true)` above);
+- what a function written inside an `async` function does when it is called, such as the handler of a connection.
+  Values that keep arriving are a signal's, written when the connection says so:
+
+```typescript
+// ✅ GOOD — an effect opens the connection, its handler writes each value, and onCleanup() closes it
+const price = signal(0);
+
+effect(() => {
+  const socket = new WebSocket(`wss://example.com/prices/${symbol()}`);
+  socket.onmessage = (message) => price(Number(message.data));
+  onCleanup(() => socket.close());
+});
+```
+
+A write made by a function that the code calls (`.then((found) => setUser(found))`) is not in the code's own text,
+and the build does not see it.
+
+A project with loads written by hand can move them over one at a time: `"lint": { "THANE423": "warning" }` in
+`thane.config.json` shows each of them and lets the build go on ([Lint Severities](cli.md#lint-severities)).
+
+---
+
+<a id="thane424"></a>
+
+## THANE424 — fetch-without-signal
+
+**Severity:** Warning
+
+When a signal an async computed read changes, the run in flight is overtaken: what it gives is dropped, and the
+`signal` its function was given is aborted ([AS-3](reactivity-rules.md#as-3)). A `fetch` that was passed the
+signal is cancelled with its run. One that was not goes on to its end, for an answer nothing reads.
+
+<!-- fails: THANE424 -->
+```typescript
+// ❌ BAD — every keystroke starts a request, and none is cancelled
+export const results = computed(async () => {
+  const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`);
+  return (await response.json()) as string[];
+});
+```
+
+```typescript
+// ✅ GOOD — the request of an overtaken run is cancelled
+export const results = computed(async (signal) => {
+  const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`, { signal });
+  return (await response.json()) as string[];
+});
+```
+
+```text
+src/stores/search.ts:6:26 - warning THANE424: `fetch(`/api/search?q=${encodeURICom…` in the async computed `results` is not given the run's `signal`: an overtaken run's request goes on.
+  fix: Take the signal and pass it on: `computed(async (signal) => … fetch(url, { signal }) …)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane424
+```
+
+It is a warning because the value is right either way: the answer of an overtaken run is dropped. It reports a
+call of `fetch` (`window.fetch`, `globalThis.fetch` and `self.fetch` too) in the function of an async computed,
+with no second argument, or with options written in the call that have no `signal`.
+
+Not reported:
+
+- options that come from somewhere else (`fetch(url, options)`, `fetch(url, { ...options })`), which may hold one;
+- a request made by a function the computed calls: give that function the signal, `api.user(id(), signal)`.
+
+---
+
+<a id="thane427"></a>
+
+## THANE427 — plain-read-in-async-computed
+
+**Severity:** Error
+
+A read of an async computed gives the value there is now: `undefined` until it has loaded, and the value before
+while it loads again ([AS-1](reactivity-rules.md#as-1)). An async computed that reads another one that way makes
+its own request with that value. `await other.load()` waits for the other one's run, gives its value, and fails
+when it fails ([AS-6](reactivity-rules.md#as-6)).
+
+<!-- fails: THANE427 -->
+```typescript
+// ❌ BAD — the first request is for the team `undefined`
+export const user = computed(async (signal) => api.user(id(), signal));
+export const team = computed(async (signal) => api.team(user()?.teamId, signal));
+```
+
+```typescript
+// ✅ GOOD — `team` waits for `user`, runs again when `user` does, and fails when `user` fails
+export const user = computed(async (signal) => api.user(id(), signal));
+export const team = computed(async (signal) => {
+  const { teamId } = await user.load();
+  return api.team(teamId, signal);
+});
+```
+
+```text
+src/stores/team.ts:6:57 - error THANE427: `user()` in the async computed `team` does not wait for `user`: it is `undefined` until that has loaded.
+  fix: Wait for it: `await user.load()`, which gives its value, and fails when `user` fails.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane427
+```
+
+It reports a call without arguments of an async computed in the function of another, and in a function written
+inside that one, in every file of the build. The async computed that is read is one the file declares,
+`const user = computed(async …)`, or one known by its type: a store's, or a prop's. Its `loading()` and its
+`error()` are read as they are, and are not reported.
+
+---
+
+<a id="thane429"></a>
+
+## THANE429 — async-computed-by-name
+
+**Severity:** Warning
+
+An async computed follows the signals its function reads before and after each `await`, because the build compiles
+the function where it is written in the call ([AS-2](reactivity-rules.md#as-2)). A function that is given by name
+is declared somewhere else and is not compiled. It is followed up to its first `await`, and a signal it reads after
+that changes nothing.
+
+```typescript
+// ❌ BAD — `shout()` is read after an `await`, in a function the build does not compile
+const loadName = async (signal: AbortSignal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  const user = (await response.json()) as User;
+  return shout() ? user.name.toUpperCase() : user.name;
+};
+const name = computed(loadName);
+```
+
+```typescript
+// ✅ GOOD — the function is written in the call
+const name = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  const user = (await response.json()) as User;
+  return shout() ? user.name.toUpperCase() : user.name;
+});
+```
+
+```text
+src/pages/profile.ts:14:25 - warning THANE429: `loadName` is given to `computed` by name, so the signals it reads after an `await` are not followed.
+  fix: Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane429
+```
+
+It reports a `computed()` whose argument is not a function written in the call, and whose type says the function
+gives a promise, in every file of the build. The rest of an async computed holds for it: the newest run wins, and
+`signal` is aborted when a run is overtaken. Code that several async computeds share is a function that each calls
+from its own body: `computed(async (signal) => format(await loadUser(id(), signal), shout()))`.
+
 ---
 
 ## Template Errors
@@ -629,7 +1047,7 @@ otherwise.
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own |
-| THANE014 | A `when()` that is not a conditional: a condition without a template, more than three arguments, or a branch that is not a template |
+| THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
@@ -891,6 +1309,37 @@ html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
 ```
 
+For an async computed, `when()` is given the computed itself, what shows once it has loaded, and its options,
+written in the call ([An Async Computed](directives/when.md#an-async-computed)):
+
+<!-- fails: THANE014 -->
+```typescript
+const user = computed(async (signal) => api.user(id(), signal));
+
+// ❌ BAD — an option `when()` does not have. fix: Write `{ loading: html`…`, failed: html`…` }`: either can be left out, and shows nothing then.
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, { pending: html`<p>Loading…</p>` })}`;
+// ❌ BAD — an else-branch, where an async computed has options
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, html`<p>Loading…</p>`)}`;
+// ❌ BAD — a state that is not a template
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, { failed: () => html`<p>Failed</p>` })}`;
+```
+
+```typescript
+const user = computed(async (signal) => api.user(id(), signal));
+
+// ✅ GOOD
+html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
+```
+
+Options given with a condition are the same error, which the type of the condition tells:
+`when(user(), …, { loading })` is a conditional on the value, and `when(user, …, { loading })` shows the computed.
+
+```text
+src/pages/profile.ts:11:63 - error THANE014: `when()` is given the options `{ loading: html`<p>Loading…</p>` }` with `user()`, which is not an async computed.
+  fix: Give it the async computed itself, `when(user, …)`, or a template as the else-branch: `when(c, html`…`, html`…`)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane014
+```
+
 <a id="thane015"></a>
 
 ### THANE015 — an event modifier the compiler knows
@@ -983,6 +1432,144 @@ export const Badge = defineComponent<{ label?: ReadonlySignal<string> }>(({ prop
 ```
 
 A signal the component declares (`const count = signal(0)`) or imports is always there: `count?.()` binds as `count()`.
+
+---
+
+## Async Computed and Action Errors
+
+Reported by the compiler while it compiles an async computed
+([Async Computeds](api-reference.md#async-computeds)) or the function of an action
+([Actions](api-reference.md#actions)), as a build error at the code it is about. Like a template error it cannot be
+turned off: what it reports would not be compiled correctly.
+
+<a id="thane425"></a>
+
+### THANE425 — an optimistic value is written in its action
+
+`user.optimistic(next)` shows a value until the action that made it has saved it: the value is removed when that
+call of the action throws, and gives way to what `user` reloads when it returns
+([AC-2](reactivity-rules.md#ac-2)). The build ties each `optimistic()` to its call where it is written: in the
+function given to `action()`, or in a function written inside that one. An `optimistic()` anywhere else has no
+call to belong to, and nothing would take its value away again.
+
+<!-- fails: THANE425 -->
+```typescript
+// ❌ BAD — a handler is no action: nothing says when the name has been saved, or that it was not
+const user = computed(async (signal) => api.user(signal));
+
+const rename = (name: string) => {
+  user.optimistic((current) => ({ ...current, name }));
+  void api.rename(name);
+};
+```
+
+<!-- fails: THANE425 -->
+```typescript
+// ❌ BAD — a function the action calls: it is not written in the action
+const user = computed(async (signal) => api.user(signal));
+
+const show = (name: string) => user.optimistic((current) => ({ ...current, name }));
+export const rename = action(async (name: string) => {
+  show(name);
+  await api.rename(name);
+});
+```
+
+```typescript
+// ✅ GOOD — in the function given to action()
+const user = computed(async (signal) => api.user(signal));
+
+export const rename = action(async (name: string) => {
+  user.optimistic((current) => ({ ...current, name }));
+  await api.rename(name);
+});
+```
+
+```text
+src/pages/profile.ts:8:8 - error THANE425: `user.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
+  fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+```
+
+The function of an action is the one written in the call. An action that is given its function by name,
+`action(save)`, is an action too, and an `optimistic()` in `save` is this error: write the function in the call.
+
+The build reports the `optimistic()` of what it knows to be an async computed, by its type or by its declaration in
+the file, `const user = computed(async …)`. A method of that name on another object is left as it is.
+
+<a id="thane426"></a>
+
+### THANE426 — an async computed has one value for a run
+
+A run of an async computed ends with one value: what its function returns
+([AS-3](reactivity-rules.md#as-3)). A source that gives a value time after time has no such end, so the build
+refuses a `for await` in the function, and a generator in its place.
+
+<!-- fails: THANE426 -->
+```typescript
+// ❌ BAD — each tick is a value, and the run never ends
+const price = computed(async (signal) => {
+  let last = 0;
+  for await (const tick of ticks(symbol(), signal)) last = tick;
+  return last;
+});
+```
+
+<!-- fails: THANE426 -->
+```typescript
+// ❌ BAD — a generator
+const price = computed(async function* () {
+  for await (const tick of ticks(symbol())) yield tick;
+});
+```
+
+```typescript
+// ✅ GOOD — the values are a signal's: an effect opens the source and writes each one, and onCleanup() closes it
+const price = signal(0);
+
+effect(() => {
+  const socket = new WebSocket(`wss://example.com/prices/${symbol()}`);
+  socket.onmessage = (message) => price(Number(message.data));
+  onCleanup(() => socket.close());
+});
+```
+
+```text
+src/pages/ticker.ts:9:3 - error THANE426: `for await` in the async computed `price` gives a value on each turn, and an async computed has one value for a run.
+  fix: Keep the values in a `signal()`: an `effect()` opens the source and writes each one, and `onCleanup()` closes it.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane426
+```
+
+When `symbol()` changes, the effect's cleanup closes the old connection before the next one opens, and a message
+that arrives late for the old symbol reaches nobody.
+
+It also reports `await using` in the function: such a declaration waits where its block ends, at a place the
+function does not write, so the build cannot follow the run across it. Declare the resource with `const`, and
+release it in a `finally` with an `await` of its own:
+
+<!-- fails: THANE426 -->
+```typescript
+// ❌ BAD — the wait is where the block ends
+const rows = computed(async () => {
+  await using connection = await open(source());
+  return connection.rows();
+});
+```
+
+```typescript
+// ✅ GOOD — the wait is written
+const rows = computed(async () => {
+  const connection = await open(source());
+  try {
+    return await connection.rows();
+  } finally {
+    await connection.close();
+  }
+});
+```
+
+An `await` in a function written inside the async computed's function is that function's own, and so are its
+`for await` and its `await using`: the build reports none of them.
 
 ---
 

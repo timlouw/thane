@@ -32,6 +32,7 @@ interface EntrySurface {
 const KEPT: Record<string, EntrySurface> = {
   'thane': {
     values: [
+      'action',
       'batch',
       'computed',
       'css',
@@ -51,6 +52,8 @@ const KEPT: Record<string, EntrySurface> = {
     types: [
       'Signal',
       'ReadonlySignal',
+      'AsyncComputed',
+      'Action',
       'ComponentContext',
       'ComponentHTMLSelector',
       'Fragment',
@@ -91,6 +94,7 @@ const KEPT: Record<string, EntrySurface> = {
   'thane/runtime': {
     values: [
       '__T',
+      '__ac',
       '__any',
       '__batchRows',
       '__bindIf',
@@ -101,6 +105,7 @@ const KEPT: Record<string, EntrySurface> = {
       '__enableKeyframeScoping',
       '__mf',
       '__nc',
+      '__opt',
       '__pf',
       '__pk',
       '__registerComponent',
@@ -259,7 +264,7 @@ try {
     kept.push(`export const values${i} = [${surface.values.join(', ')}];`);
     for (const t of surface.types)
       kept.push(
-        `export type T${i}_${t} = ${t}${t === 'Signal' || t === 'ReadonlySignal' ? '<number>' : t === 'ComponentHTMLSelector' ? '<{}>' : ''};`,
+        `export type T${i}_${t} = ${t}${['Signal', 'ReadonlySignal', 'AsyncComputed'].includes(t) ? '<number>' : t === 'ComponentHTMLSelector' ? '<{}>' : ''};`,
       );
   });
   writeFileSync(join(src, 'kept.ts'), kept.join('\n') + '\n');

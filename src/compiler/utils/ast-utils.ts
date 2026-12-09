@@ -25,6 +25,20 @@ export const isSignalCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.SIGNAL);
 };
 
+/**
+ * Whether `node` is `computed(async …)`: an async computed as a file writes one, its function written in the
+ * call. What the syntax says, for where there is no type to ask.
+ */
+export const isAsyncComputedCall = (node: ts.Expression | undefined): boolean => {
+  if (!node || !ts.isCallExpression(node) || !isFunctionCall(node, 'computed')) return false;
+  const fn = node.arguments[0];
+  return (
+    !!fn &&
+    (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) &&
+    !!fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)
+  );
+};
+
 /** The `const name = signal(…)` declarations among `statements` (not nested ones): each name with its call */
 export const constSignalDeclarations = (
   statements: readonly ts.Statement[],

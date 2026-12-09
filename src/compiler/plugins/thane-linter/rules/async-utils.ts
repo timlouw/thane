@@ -1,0 +1,312 @@
+/** Helpers shared by the rules about async computeds and actions (THANE420 to THANE424, and THANE427). */
+
+import ts from 'typescript';
+import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
+import { snippet } from '../../../errors.js';
+import type { CalleeKinds } from '../../../utils/callee-kinds.js';
+import { FN } from '../../../utils/constants.js';
+import { declaredSignal } from './lint-utils.js';
+
+/** A function written where it is given: `async (signal) => …`, `async function () { … }` */
+export type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
+
+/** Through what changes nothing of a value: parentheses, `!`, `as` and `satisfies` */
+export const bare = (node: ts.Expression): ts.Expression => {
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  ) {
+    node = node.expression;
+  }
+  return node;
+};
+
+/** The same, outwards: the expression a name stands for where it is used */
+const wrapped = (node: ts.Expression): ts.Expression => {
+  while (
+    ts.isParenthesizedExpression(node.parent) ||
+    ts.isNonNullExpression(node.parent) ||
+    ts.isAsExpression(node.parent) ||
+    ts.isSatisfiesExpression(node.parent)
+  ) {
+    node = node.parent;
+  }
+  return node;
+};
+
+export const isAsync = (fn: ts.Node): boolean =>
+  ts.isFunctionLike(fn) &&
+  ts.canHaveModifiers(fn) &&
+  !!ts.getModifiers(fn)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+
+/**
+ * Whether `name`, called in the file, is thane's: the file imports it from `thane`, or does not say where it is
+ * from. A function of that name which the file declares, or imports from another module, is the file's own.
+ */
+export const isThanes = (sourceFile: ts.SourceFile, name: string): boolean => {
+  for (const statement of sourceFile.statements) {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+      const clause = statement.importClause;
+      const bindings = clause?.namedBindings;
+      const binds =
+        clause?.name?.text === name ||
+        (!!bindings &&
+          (ts.isNamedImports(bindings)
+            ? bindings.elements.some((element) => element.name.text === name)
+            : bindings.name.text === name));
+      if (binds) return statement.moduleSpecifier.text === PUBLIC_RUNTIME_SPECIFIER;
+    } else if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) {
+      return false;
+    } else if (
+      ts.isVariableStatement(statement) &&
+      statement.declarationList.declarations.some(
+        (declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name,
+      )
+    ) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** The function a call of `name` is given, written in the call: of `computed(async () => …)`, the arrow function */
+export const functionGivenTo = (node: ts.Node, name: string): FunctionWritten | undefined => {
+  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== name) {
+    return undefined;
+  }
+  const given = node.arguments[0] && bare(node.arguments[0]);
+  return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
+};
+
+/** The call `fn` is given to as its first argument, when that is a call of `name`: `action(fn)`, `computed(fn)` */
+const givenTo = (fn: ts.Node, name: string): ts.CallExpression | undefined => {
+  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
+  const call = wrapped(fn).parent;
+  return ts.isCallExpression(call) && functionGivenTo(call, name) === fn ? call : undefined;
+};
+
+/**
+ * The call of `name` whose function `node` is written in, through the functions inside that one: for `action`,
+ * the action a statement belongs to.
+ */
+export const callAround = (node: ts.Node, name: string): ts.CallExpression | undefined => {
+  for (let inner: ts.Node | undefined = node; inner; inner = inner.parent) {
+    const call = givenTo(inner, name);
+    if (call) return call;
+  }
+  return undefined;
+};
+
+/** The function `node` runs in: the nearest one around it */
+export const functionAround = (node: ts.Node): ts.FunctionLikeDeclaration | undefined => {
+  for (let outer = node.parent; outer; outer = outer.parent) {
+    if (ts.isFunctionLike(outer)) return outer as ts.FunctionLikeDeclaration;
+  }
+  return undefined;
+};
+
+/** The nodes of a function's own body: what runs as the function does, and not what a function inside it holds */
+export const ownNodes = (fn: ts.FunctionLikeDeclaration, visit: (node: ts.Node) => void): void => {
+  const walk = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node)) return;
+    visit(node);
+    ts.forEachChild(node, walk);
+  };
+  if (fn.body) {
+    visit(fn.body);
+    ts.forEachChild(fn.body, walk);
+  }
+};
+
+/** Whether a call of `callee` with an argument writes a signal: by its type, or by its declaration in the file */
+export const signalWrites =
+  (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) =>
+  (callee: ts.Expression): boolean => {
+    const kind = types.kindAt(filePath, callee.getStart(sourceFile), callee.end);
+    if (kind !== 'unknown') return kind === 'signal';
+    const called = bare(callee);
+    return ts.isIdentifier(called) && declaredSignal(called) === 'signal';
+  };
+
+/** Whether `node` waits: an `await`, or a `for await`, which waits on each turn */
+export const waits = (node: ts.Node): boolean =>
+  ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && !!node.awaitModifier);
+
+/** The loops of `within` that `node` is in */
+const loopsAround = (node: ts.Node, within: ts.Node): ts.Node[] => {
+  const loops: ts.Node[] = [];
+  for (let outer = node.parent; outer && outer !== within; outer = outer.parent) {
+    if (ts.isIterationStatement(outer, false)) loops.push(outer);
+  }
+  return loops;
+};
+
+/** Whether `inner` is `outer` or inside it */
+const within = (inner: ts.Node, outer: ts.Node): boolean => inner.pos >= outer.pos && inner.end <= outer.end;
+
+/**
+ * Whether what `later` does can come after the wait `wait`, both of the function `fn`: the wait is written before
+ * it (in its arguments too, `count(await next())`), or the two are in one loop. A wait in a block that ends with
+ * `return` or `throw`, where `later` is not in that block, is not followed by it.
+ */
+export const reaches = (wait: ts.Node, later: ts.Node, fn: ts.Node): boolean => {
+  for (let block = wait.parent; block && block !== fn; block = block.parent) {
+    if (!ts.isBlock(block) || within(later, block)) continue;
+    const last = block.statements.at(-1);
+    if (last && (ts.isReturnStatement(last) || ts.isThrowStatement(last))) return false;
+  }
+  return wait.pos < later.end || loopsAround(later, fn).some((loop) => within(wait, loop));
+};
+
+/**
+ * Whether the wait `wait` can come between `read` and `write`, all of the function `fn`: it is written between
+ * them, or it is in a loop with the write that the read is before.
+ */
+export const between = (read: ts.Node, wait: ts.Node, write: ts.Node, fn: ts.Node): boolean =>
+  reaches(wait, write, fn) &&
+  ((read.end <= wait.pos && wait.pos < write.end) ||
+    loopsAround(write, fn).some((loop) => within(wait, loop) && !within(read, loop)));
+
+/** What a reference does with the async computed or the action it names */
+export type Use =
+  /** Its `error` is read: `user.error()` */
+  | 'error'
+  /** It is given to a `when()` with a `failed` template */
+  | 'failed'
+  /** Its `load()` is called, which rejects with what it threw */
+  | 'load'
+  /** It is given to something else, which may do any of these: a prop, an argument, a member of an object */
+  | 'passed'
+  /** It is written in an `html` template */
+  | 'shown';
+
+const inTemplate = (node: ts.Node): boolean => {
+  for (let outer = node.parent; outer; outer = outer.parent) {
+    if (ts.isTaggedTemplateExpression(outer) && ts.isIdentifier(outer.tag) && outer.tag.text === FN.HTML) return true;
+  }
+  return false;
+};
+
+const useOf = (id: ts.Identifier): Use | undefined => {
+  const named = wrapped(id);
+  const parent = named.parent;
+  if (ts.isPropertyAccessExpression(parent) && parent.expression === named) {
+    const member = parent.name.text;
+    return member === 'error' ? 'error' : member === 'load' ? 'load' : undefined;
+  }
+  if (ts.isCallExpression(parent)) {
+    // `user()`, `save(1)`
+    if (parent.expression === named) return undefined;
+    if (ts.isIdentifier(parent.expression) && parent.expression.text === FN.WHEN && parent.arguments[0] === named) {
+      const options = parent.arguments[2] && bare(parent.arguments[2]);
+      const failed =
+        !!options &&
+        ts.isObjectLiteralExpression(options) &&
+        options.properties.some(
+          (property) => !!property.name && ts.isIdentifier(property.name) && property.name.text === 'failed',
+        );
+      return failed ? 'failed' : undefined;
+    }
+    return 'passed';
+  }
+  // `typeof user` in a type, and a statement of the name alone
+  if (ts.isTypeQueryNode(parent) || ts.isExpressionStatement(parent)) return undefined;
+  return 'passed';
+};
+
+/** Whether the declaration of `name` is exported: where it is declared, or by an `export { name }` of the file */
+const isExported = (name: ts.Identifier, sourceFile: ts.SourceFile): boolean => {
+  const statement = name.parent.parent.parent;
+  if (
+    ts.isVariableStatement(statement) &&
+    ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+  ) {
+    return true;
+  }
+  return sourceFile.statements.some(
+    (other) =>
+      (ts.isExportDeclaration(other) &&
+        !!other.exportClause &&
+        ts.isNamedExports(other.exportClause) &&
+        other.exportClause.elements.some((element) => (element.propertyName ?? element.name).text === name.text)) ||
+      (ts.isExportAssignment(other) && ts.isIdentifier(other.expression) && other.expression.text === name.text),
+  );
+};
+
+/** The names of a file that read `name`, where no program says what each refers to: every other one of its text */
+const namedInFile = (name: ts.Identifier, sourceFile: ts.SourceFile): ts.Identifier[] => {
+  const found: ts.Identifier[] = [];
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isIdentifier(node) &&
+      node !== name &&
+      node.text === name.text &&
+      // A member of something else, and the name of a property, are not this name
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+      !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
+      !ts.isImportSpecifier(node.parent) &&
+      !ts.isExportSpecifier(node.parent)
+    ) {
+      found.push(node);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+};
+
+/**
+ * What the build's sources do with the async computed or the action that `name` declares, as far as a failure
+ * of it goes. With the build's type check, every file's; without it, this file's, and nothing (undefined) for a
+ * name the file exports, which another file may use in any way.
+ */
+export const usesOf = (
+  name: ts.Identifier,
+  sourceFile: ts.SourceFile,
+  filePath: string,
+  types: CalleeKinds,
+): Set<Use> | undefined => {
+  let references = types.referencesOf(filePath, name.getStart(sourceFile), name.end);
+  if (!references) {
+    if (isExported(name, sourceFile)) return undefined;
+    references = namedInFile(name, sourceFile);
+  }
+  const uses = new Set<Use>();
+  for (const reference of references) {
+    const use = useOf(reference);
+    if (use) uses.add(use);
+    if (inTemplate(reference)) uses.add('shown');
+  }
+  return uses;
+};
+
+/**
+ * The declarations `const name = fn(…)` of a file, at any depth, where `fn` is a call that `made` accepts: each
+ * name with its call.
+ */
+export const declaredBy = (
+  sourceFile: ts.SourceFile,
+  made: (call: ts.CallExpression, name: ts.Identifier) => boolean,
+): { name: ts.Identifier; call: ts.CallExpression }[] => {
+  const found: { name: ts.Identifier; call: ts.CallExpression }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      const call = bare(node.initializer);
+      if (ts.isCallExpression(call) && made(call, node.name)) found.push({ name: node.name, call });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+};
+
+/** What an async computed is called in a sentence: by the name it is declared under, where it has one */
+export const namedComputed = (fn: FunctionWritten): string => {
+  const declaration = wrapped(fn).parent.parent;
+  return (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) &&
+    ts.isIdentifier(declaration.name)
+    ? `the async computed \`${snippet(declaration.name.text, 24)}\``
+    : 'an async computed';
+};

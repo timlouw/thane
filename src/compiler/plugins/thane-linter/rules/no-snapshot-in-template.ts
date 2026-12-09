@@ -30,7 +30,7 @@ import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
 import { isDefineComponentCall, isNameOnly, propsNames } from '../../../utils/ast-utils.js';
-import { UNTYPED, type CalleeKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import { UNTYPED, isSignalKind, type CalleeKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import {
   createReporter,
   declarationKeyword,
@@ -206,7 +206,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   /** Whether a call without arguments of `callee` reads a signal */
   const readsSignal = (callee: ts.Expression, names: Names): boolean => {
     const kind = kindOf(callee);
-    if (kind === 'signal' || kind === 'readonly-signal') return true;
+    if (isSignalKind(kind)) return true;
     if (kind !== 'unknown') return false;
     const called = bare(callee);
     if (ts.isIdentifier(called)) return readsDeclaredSignal(called);

@@ -13,7 +13,7 @@ src/contracts/
   runtime/
     internal-helpers.ts       # RUNTIME_HELPER, HOT_RUNTIME_HELPER: every helper compiled code imports; the package entry names
   syntax/
-    framework-functions.ts    # FRAMEWORK_FN: html, css, signal, when, … — names the compiler and linter recognise
+    framework-functions.ts    # FRAMEWORK_FN: html, css, signal, when, … — names the compiler and linter recognise; BIND_PROPERTIES and WHEN_STATES, the names a `bind:` and an async computed's `when()` take; OPTIMISTIC_MEMBER, the member an action's function calls on an async computed
 ```
 
 What holds the compiler and the runtime together is `RUNTIME_HELPER` and two tests:
@@ -90,6 +90,33 @@ components must be rebuilt with the matching version.
   (plain props, those of `mount()`): the binding function of a component with a binding that reads a prop as a
   value declares it once (`const _pf = __pf(_ctx.props)`), and each such binding subscribes to it as to a signal.
   A component that reads no prop so, and a parent whose props read no signal, bundle none of the three.
+- `__ac((run) => async (signal) => …) → AsyncComputed`: an async computed
+  ([Async Computeds](../api-reference.md#async-computeds)). The argument makes the computed's function for a run,
+  and compiled code writes that function with the run's two calls around each `await`:
+  `run.a(await run.p(promise))`. `run.p(value)` ends the tracking of the stretch that is about to yield, and
+  `run.a(value)` starts it again once the function resumes, or throws the run's abort when the run was overtaken;
+  each returns what it is given, and each may be called twice in a row. The body is in
+  `try { … } finally { run.p(); }`, and each `catch` of the function starts with `run.a();`. A function the build
+  does not rewrite (one given by name, one that returns a promise without `async`) is passed as `() => fn`. An app
+  without an async computed does not bundle it.
+- `_l` on an async computed (`ASYNC_LOADED`): a property, not a helper. The runtime sets it to `1` before it
+  writes the value of the first run that gives one, and never unsets it. The compiled
+  `when(user, ready, { loading, failed })` reads it in two of its conditions, so that whether a value has loaded
+  comes from the run, not from the value: `user.error() === undefined && (!user.loading() || user._l)` for `ready`,
+  the same with `user.loading() && !user._l` for `loading`, and `user.error() !== undefined` for `failed`. Each is
+  an ordinary `__bindIfExpr` over the computed's `error` and `loading` signals, with two anchors of its own.
+- `__opt() → (computed, next) => void`: the optimistic values of one call of an action
+  ([Actions](../api-reference.md#actions)). The compiled function of an action takes it before anything else of
+  it runs, `const _o = __opt();` (`_o1`… where the file writes `_o`), and each `user.optimistic(next)` written in
+  that function, at any depth, is `_o(user, next)`. `action()` sets the call that is starting around the start of
+  its function, which is where `__opt()` finds it; the call ends its values when the function throws (they are
+  removed) or returns (each computed reloads, and they are removed when its next value is written). Only a
+  function with an `optimistic()` takes it: `action()` is the public function, and is not rewritten. An async
+  computed has no `optimistic` member at run time. An app without an `optimistic()` does not bundle `__opt`.
+- `_w` and `_o` on an async computed: properties, not helpers. The runtime writes each value a run loads through
+  `computed._w(value)`, which is the value's signal until the computed is given its first optimistic value. From
+  then on it is `__opt`'s: it keeps what loaded, and writes it to the signal with the optimistic values applied
+  over it, in one write. `_o` is those values and what shows them, set by `__opt` alone.
 - `thane dev` only, from `thane/runtime/hot`: `__hotSignal(signal, name, module?) → signal` registers a setup's
   (or, with `module`, a module's) signal with the page's hot state, and starts it from the value of the signal of
   that name it replaces.

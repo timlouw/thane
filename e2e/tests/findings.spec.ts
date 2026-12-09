@@ -160,24 +160,31 @@ test.describe('reactivity findings', () => {
 
   test('Finding 9: of two loads, the one started last wins', async ({ page }) => {
     const probe = await mountProbe(page, 'finding9');
-    await page.waitForFunction(() => (window as any).__counts?.finding9?.settled === 2);
-    expect(probe.pageErrors).toEqual([]);
+    await expect(page.locator('.f9-result')).toHaveText('second-request');
+    await expect(page.locator('.f9-state')).toHaveText('idle');
 
-    test.fail(true, 'Finding 9 is open: the older result overwrites the newer one (tasks 18 and 21)');
+    // The first request answers after the second. Its run was overtaken: what follows its `await` never runs
+    await page.waitForFunction(() => (window as any).__counts?.finding9?.answered === 2);
+    await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 20)));
     expect(await textNow(page, '.f9-result')).toBe('second-request');
+    expect(await textNow(page, '.f9-state')).toBe('idle');
+    expect(await counts(page, 'finding9')).toEqual({ started: 2, answered: 2, afterAwait: 1 });
+    expect(probe.pageErrors).toEqual([]);
   });
 
   test('Finding 10: a load that fails shows as failed', async ({ page }) => {
     const probe = await mountProbe(page, 'finding10');
-    await expect(page.locator('.f10-status')).toHaveText('loading');
-    // The rejection has happened by the time two timers have run
-    await page.evaluate(() => new Promise<void>((done) => setTimeout(() => setTimeout(done, 20), 20)));
+    // As the mount left the page: the load is on its way
+    const atMount: string = await page.evaluate(() => (window as any).__atMount);
+    expect(atMount.trim()).toBe('loading');
 
-    test.fail(true, 'Finding 10 is open: the page stays on "loading" with an uncaught error (tasks 18 and 21)');
-    expect(await textNow(page, '.f10-status')).toBe('failed');
+    await expect(page.locator('.f10-status')).toHaveText('failed');
+    await expect(page.locator('.f10-status')).toHaveCount(1);
+    await expect(page.locator('.f10-error')).toHaveText('Error: boom');
+    // The failure is shown, so it is not reported as an error nothing caught
+    await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 20)));
     expect(probe.pageErrors).toEqual([]);
   });
-
   test('a keyed list changes only the row whose item was replaced', async ({ page }) => {
     const probe = await mountProbe(page, 'keyedList');
     await expect(page.locator('.kl-row')).toHaveText(['one', 'two', 'three']);
@@ -199,6 +206,347 @@ test.describe('reactivity findings', () => {
     });
     expect(result).toEqual({ sameRows: true, changes: ['characterData in row 1'] });
     await expect(page.locator('.kl-row')).toHaveText(['one', 'TWO', 'three']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
+test.describe('when() over an async computed', () => {
+  /** Calls what the probe exposed under `window.__probe.whenStates`, without waiting for anything after it */
+  const call = (page: Page, name: 'id' | 'fail', value: unknown): Promise<void> =>
+    page.evaluate(([key, next]) => void (window as any).__probe.whenStates[key as string](next), [
+      name,
+      value,
+    ] as const);
+
+  /** Marks the element that shows the user, and says later whether it is still the one on screen */
+  const mark = (page: Page): Promise<void> =>
+    page.evaluate(() => void ((window as any).__ready1 = document.querySelector('.ws-ready')));
+  const sameElement = (page: Page): Promise<boolean> =>
+    page.evaluate(() => (window as any).__ready1 === document.querySelector('.ws-ready'));
+
+  test('loading shows until the first value is in, then ready', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    // As the mount left the page: every one that has a loading state shows it, and nothing else
+    const atMount: string = await page.evaluate(() => (window as any).__atMount);
+    expect(atMount.replace(/\s+/g, '')).toBe('Loading…Loading…Loading………Loading…');
+
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await expect(page.locator('.ws-loading')).toHaveCount(0);
+    await expect(page.locator('.ws-failed')).toHaveCount(0);
+    // Ready alone: the section was empty until the value was in
+    await expect(page.locator('.ws-plain')).toHaveText('plain');
+    // In each row of a list, and in a child that was given the computed
+    await expect(page.locator('.ws-rows b')).toHaveText(['row 1', 'row 2']);
+    await expect(page.locator('.ws-rows i')).toHaveCount(0);
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 1');
+    await expect(page.locator('.ws-card-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a loaded null shows ready: whether it has loaded comes from the run', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-null-ready')).toHaveText('loaded null');
+    await expect(page.locator('.ws-null-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('ready stays on screen through a reload, with its value until the next one is in', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await mark(page);
+
+    // Another id loads another user. While it loads, the same element shows the user it has
+    const during = await page.evaluate(async () => {
+      (window as any).__probe.whenStates.id(2);
+      // The run for the new id starts when the write has been notified
+      await Promise.resolve();
+      const ready = document.querySelector('.ws-ready');
+      return {
+        text: ready?.textContent,
+        stale: ready?.classList.contains('stale'),
+        loading: document.querySelectorAll('.ws-loading').length,
+      };
+    });
+    expect(during).toEqual({ text: 'user 1', stale: true, loading: 0 });
+
+    await expect(page.locator('.ws-ready')).toHaveText('user 2');
+    await expect(page.locator('.ws-ready')).not.toHaveClass(/stale/);
+    expect(await sameElement(page)).toBe(true);
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 2');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('failed shows while the latest run has failed, and a retry that loads shows ready again', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+
+    await call(page, 'fail', true);
+    await call(page, 'id', 2);
+    await expect(page.locator('.ws-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+    await expect(page.locator('.ws-loading')).toHaveCount(0);
+    await expect(page.locator('.ws-card-failed')).toHaveText('Failed');
+    await expect(page.locator('.ws-card-ready')).toHaveCount(0);
+
+    // A retry that fails again: the value it has shows while it loads, then the failure
+    const retried = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.ws-retry')!.click();
+      return {
+        ready: document.querySelector('.ws-ready')?.textContent,
+        failed: document.querySelectorAll('.ws-failed').length,
+      };
+    });
+    expect(retried).toEqual({ ready: 'user 1', failed: 0 });
+    await expect(page.locator('.ws-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+
+    await call(page, 'fail', false);
+    await page.locator('.ws-retry').click();
+    await expect(page.locator('.ws-ready')).toHaveText('user 2');
+    await expect(page.locator('.ws-failed')).toHaveCount(0);
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 2');
+    // Each failure was shown, so none was reported as an error nothing caught
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a first load that fails shows failed, and loading again while a retry is on its way', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-flaky-retry')).toHaveCount(1);
+    await expect(page.locator('.ws-flaky-loading')).toHaveCount(0);
+
+    const retried = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.ws-flaky-retry')!.click();
+      return document.querySelector('.ws-flaky')!.textContent!.trim();
+    });
+    // Nothing has loaded yet, so there is no value to show while it loads
+    expect(retried).toBe('Loading…');
+    await expect(page.locator('.ws-flaky-ready')).toHaveText('attempt 2');
+    await expect(page.locator('.ws-flaky-retry')).toHaveCount(0);
+    await expect(page.locator('.ws-flaky-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('destroying the component leaves nothing of the three states behind', async ({ page }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await page.evaluate(() => (window as any).__handle.destroy());
+    await call(page, 'id', 3);
+    await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 40)));
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+    await expect(page.locator('.ws-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
+test.describe('async computeds', () => {
+  const userRuns = async (page: Page): Promise<number | undefined> => (await counts(page, 'asyncComputed')).user;
+
+  test('an async computed loads when it is read, and one that awaits it follows', async ({ page }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    // As the mount left the page: nothing has loaded, and the user says that it is loading
+    const atMount: string = await page.evaluate(() => (window as any).__atMount);
+    expect(atMount.replace(/\s+/g, '')).toBe('noneloadingnoerrornoteamnoerrorneithernoerrornoneReload');
+
+    await expect(page.locator('.ac-user')).toHaveText('1 eu');
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in eu');
+    // The async computed of a module without a template, and one that awaits two
+    await expect(page.locator('.ac-settings')).toHaveText('dark 12');
+    await expect(page.locator('.ac-both')).toHaveText('1 dark 12');
+    // The three that read the user started one run of it
+    expect(await userRuns(page)).toBe(1);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a signal read after an await is followed, in a component and in a store', async ({ page }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    await expect(page.locator('.ac-both')).toHaveText('1 dark 12');
+
+    await setLocal(page, 'asyncComputed', 'region', 'us');
+    await expect(page.locator('.ac-user')).toHaveText('1 us');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in us');
+    expect(await userRuns(page)).toBe(2);
+
+    await setLocal(page, 'asyncComputed', 'size', 14);
+    await expect(page.locator('.ac-settings')).toHaveText('dark 14');
+    await expect(page.locator('.ac-both')).toHaveText('1 dark 14');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a run that fails keeps the value and sets error(), for it and for what awaits it, and reload() loads again', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in eu');
+
+    await setLocal(page, 'asyncComputed', 'down', true);
+    await expect(page.locator('.ac-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ac-team-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ac-both-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+    expect(await textNow(page, '.ac-user')).toBe('1 eu');
+    expect(await textNow(page, '.ac-team')).toBe('team 10 in eu');
+
+    // The signal that failed it was read after the `await`: writing it loads again, which clears the error
+    await setLocal(page, 'asyncComputed', 'down', false);
+    await expect(page.locator('.ac-error')).toHaveText('no error');
+    await expect(page.locator('.ac-team-error')).toHaveText('no error');
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+
+    const before = (await userRuns(page))!;
+    const duringReload = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.ac-reload')!.click();
+      return [document.querySelector('.ac-state')!.textContent, document.querySelector('.ac-user')!.textContent];
+    });
+    expect(duringReload).toEqual(['loading', '1 eu']);
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+    expect(await userRuns(page)).toBe(before + 1);
+    // `unseen` awaits the user and failed with it. Nothing reads its error, so its failure was reported
+    expect(probe.pageErrors).toEqual(['user is down']);
+  });
+
+  test("destroying the component aborts its async computed's request, and nothing loads after", async ({ page }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in eu');
+
+    const result = await page.evaluate(async () => {
+      const { id, signals } = (window as any).__probe.asyncComputed;
+      id(2);
+      // The run for the new id starts when the write has been notified
+      await Promise.resolve();
+      const started = signals.length;
+      const abortedBefore = signals[started - 1].aborted;
+      (window as any).__handle.destroy();
+      const abortedAfter = signals[started - 1].aborted;
+      id(3);
+      await new Promise((done) => setTimeout(done, 50));
+      return { started, abortedBefore, abortedAfter, runs: signals.length };
+    });
+    expect(result).toEqual({ started: 2, abortedBefore: false, abortedAfter: true, runs: 2 });
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
+test.describe('actions and optimistic values', () => {
+  /**
+   * Starts to record every text the element shows, from the one it has now. Each write of its text is in the
+   * record, two in one turn of the page too: a value that was on screen for no time at all is still there.
+   */
+  const recordText = (page: Page, selector: string): Promise<void> =>
+    page.evaluate((sel) => {
+      const element = document.querySelector(sel)!;
+      const before: string[] = [];
+      const take = (records: MutationRecord[]): void => {
+        for (const record of records) before.push(record.oldValue ?? '');
+      };
+      const observer = new MutationObserver(take);
+      observer.observe(element, { subtree: true, characterData: true, characterDataOldValue: true });
+      (window as any).__texts = () => {
+        take(observer.takeRecords());
+        return [...before, element.textContent ?? ''];
+      };
+    }, selector);
+  const texts = (page: Page): Promise<string[]> => page.evaluate(() => (window as any).__texts());
+
+  test('the expected value is on screen at once, and the saved one takes its place with nothing between', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'actions');
+    await expect(page.locator('.act-name-value')).toHaveText('Ada');
+    await recordText(page, '.act-name-value');
+
+    const atClick = await page.evaluate(() => {
+      const shown = document.querySelector('.act-name-value')!;
+      (window as any).__shown = shown;
+      document.querySelector<HTMLElement>('.act-rename')!.click();
+      return { text: shown.textContent, saving: shown.classList.contains('saving') };
+    });
+    expect(atClick).toEqual({ text: 'grace', saving: true });
+
+    // The server keeps the name in its own form: what loads after the save is not what was expected
+    await expect(page.locator('.act-name-value')).toHaveText('GRACE');
+    await expect(page.locator('.act-name-value')).not.toHaveClass(/saving/);
+    expect(await texts(page)).toEqual(['Ada', 'grace', 'GRACE']);
+    // The same element showed all three: nothing went back to loading
+    expect(await page.evaluate(() => (window as any).__shown === document.querySelector('.act-name-value'))).toBe(true);
+    await expect(page.locator('.act-name-loading')).toHaveCount(0);
+    await expect(page.locator('.act-name-error')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('when the action throws, the value from before is on screen again and error() says why', async ({ page }) => {
+    const probe = await mountProbe(page, 'actions');
+    await expect(page.locator('.act-name-value')).toHaveText('Ada');
+    await recordText(page, '.act-name-value');
+
+    await page.locator('.act-refuse').click();
+    await expect(page.locator('.act-name-error')).toHaveText('Error: The name was refused');
+    await expect(page.locator('.act-name-value')).not.toHaveClass(/saving/);
+    expect(await texts(page)).toEqual(['Ada', 'refused', 'Ada']);
+
+    // A new call clears the error
+    await page.locator('.act-rename').click();
+    await expect(page.locator('.act-name-value')).toHaveText('GRACE');
+    await expect(page.locator('.act-name-error')).toHaveCount(0);
+    expect(await texts(page)).toEqual(['Ada', 'refused', 'Ada', 'grace', 'GRACE']);
+    // The failure went to error(): nothing was thrown for the page to catch
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('two actions in flight on one list both show, each until its own save is in', async ({ page }) => {
+    const probe = await mountProbe(page, 'actions');
+    await expect(page.locator('.act-item')).toHaveText(['one']);
+
+    const atClicks = await page.evaluate(() => {
+      const list = document.querySelector('.act-list ul')!;
+      const read = (): string[] => [...list.querySelectorAll('.act-item')].map((item) => item.textContent ?? '');
+      // Every state the list is left in, from the one it has now
+      const states = [read()];
+      const note = (): void => {
+        const now = read();
+        if (now.join('|') !== states[states.length - 1]!.join('|')) states.push(now);
+      };
+      new MutationObserver(note).observe(list, { subtree: true, childList: true, characterData: true });
+      (window as any).__states = () => (note(), states);
+
+      document.querySelector<HTMLElement>('.act-add-slow')!.click();
+      const afterOne = read();
+      document.querySelector<HTMLElement>('.act-add-fast')!.click();
+      return { afterOne, afterBoth: read(), adding: document.querySelector('.act-adding')!.textContent };
+    });
+    expect(atClicks).toEqual({
+      afterOne: ['one', 'two…'],
+      afterBoth: ['one', 'two…', 'three…'],
+      adding: 'saving',
+    });
+
+    await expect(page.locator('.act-item')).toHaveText(['one', 'three', 'two']);
+    await expect(page.locator('.act-adding')).toHaveText('saved');
+    // The quick save came in first: its item is the saved one, and the slow one's is still its own
+    expect(await page.evaluate(() => (window as any).__states())).toEqual([
+      ['one'],
+      ['one', 'two…', 'three…'],
+      ['one', 'three', 'two…'],
+      ['one', 'three', 'two'],
+    ]);
+    await expect(page.locator('.act-add-error')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('an action that awaits each value of a source shows each one as it arrives', async ({ page }) => {
+    const probe = await mountProbe(page, 'actions');
+    await recordText(page, '.act-reply-text');
+
+    const atClick = await page.evaluate(() => {
+      const button = document.querySelector<HTMLButtonElement>('.act-ask')!;
+      button.click();
+      return button.disabled;
+    });
+    expect(atClick).toBe(true);
+
+    await expect(page.locator('.act-reply-text')).toHaveText('Hello there world');
+    await expect(page.locator('.act-ask')).toBeEnabled();
+    expect(await texts(page)).toEqual(['', 'Hello', 'Hello there', 'Hello there world']);
     expect(probe.pageErrors).toEqual([]);
   });
 });

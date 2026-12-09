@@ -171,5 +171,6 @@ Reports what a build would, without building: type errors, the [lint rules](lint
 - [Signals](signals.md) — reactive primitives
 - [Components](components.md) — component model and lifecycle
 - [Templates](templates.md) — template syntax and bindings
+- [Async Data](async.md) — values that are loaded and changes that are saved
 
 ← [Back to Docs](README.md)

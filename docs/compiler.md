@@ -14,7 +14,7 @@ esbuild then runs these plugins, in this order:
 Source (.ts, .css)
   │
   ├─ 1. Type Checker       → (build start) writes .thane/types, then runs the TypeScript check
-  ├─ 2. Thane Linter       → 13 lint rules (THANE400–THANE418) on each component and entry file, and on a store that creates a computed
+  ├─ 2. Thane Linter       → 20 lint rules (THANE400–THANE429) on each component and entry file, and on a file that creates a computed or an action, or waits for a promise
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources
@@ -25,8 +25,8 @@ Output (dist/)
 ```
 
 - **Type Checker.** At the start of every build it generates the hidden type files in `.thane/types` (the `.css` declarations and the route types) and then type-checks the project with its own `tsconfig.json`, with each template value typed for its position: a handler for its event, content and attribute values, refs and `bind:` signals ([Templates](templates.md#what-a--takes)). esbuild waits for it. A type error fails the build, unless `--no-strict-type-check` makes type errors warnings; a computed called with an argument is a build error of its own ([THANE419](lint-rules.md#thane419)), reported in place of the type error. A project without a `tsconfig.json` ([THANE200](lint-rules.md#thane200)) and a source the check did not read ([THANE203](lint-rules.md#thane203)) stop the build either way. Its parse of each source is the one the rest of the build reads, and under `thane dev` every parse of a file that has not changed is kept for the next rebuild. Its program stays until the build ends: the linter and the component compiler ask it what a called name is (a signal, a `computed`, a function), for the build's hot updates too.
-- **Thane Linter.** Runs the lint rules on each `.ts` file that defines a component or calls `mount()`. An error stops that file; warnings are printed.
-- **Component Compiler** (log tag `component-compiler`). For each `.ts` file that holds an `html` template it replaces child component calls with anchors, compiles the component (see [Template Compilation](#template-compilation)), compiles its `css` templates and removes the `html` tags. A module that holds only `css` templates has them compiled too. In a file without templates that calls `mount(App)` once (usually the entry file), with a component it can name and no routes, it rewrites the call to a direct mount that leaves the router out of the bundle. A component it cannot compile fails the build with the error, once.
+- **Thane Linter.** Runs the lint rules on each `.ts` file that defines a component or calls `mount()`, and the rules about computeds, actions and promises on every file that has one: a store is checked like a component. The rules that ask where something is used (THANE420, THANE421) read the uses of every file from the type check. An error stops that file; warnings are printed.
+- **Component Compiler** (log tag `component-compiler`). For each `.ts` file that holds an `html` template it replaces child component calls with anchors, compiles the component (see [Template Compilation](#template-compilation)), compiles its `css` templates and removes the `html` tags. A module that holds only `css` templates has them compiled too. In a file without templates that calls `mount(App)` once (usually the entry file), with a component it can name and no routes, it rewrites the call to a direct mount that leaves the router out of the bundle. A component it cannot compile fails the build with the error, once. In any file, a store module among them, it compiles each async computed, `computed(async (signal) => …)`, so that the run is followed across each `await` ([Async Computeds](api-reference.md#async-computeds)). And the function of each action that shows an optimistic value: `user.optimistic(next)` in the function given to `action()` becomes `_o(user, next)`, and the function starts with `const _o = __opt();`, which is the optimistic values of that call of the action ([Actions](api-reference.md#actions)). An `optimistic()` written anywhere else is a build error ([THANE425](lint-rules.md#thane425)).
 - **Global CSS Bundler.** Loads every imported `.css` file, applies the same stylesheet transforms as `css` templates, and exports the result as a string.
 - **Minification.** In production builds, decides before anything is compiled which component selectors can be shortened (see [Selector minification](#selector-minification)).
 - **Post-Build.** At the start it empties the output directory (unless `--no-empty-out-dir`). At the end it copies the assets, writes `index.html` with a `<script>` for each entry, compresses the output with `--gzip`, prints the size report and starts the server for `dev` and `serve`.
@@ -98,10 +98,11 @@ The compiler detects and generates different binding types from the contracts:
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
 | Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signal, template, initNested)`             |
 | Branches    | `${when(c, a, b)}`               | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
+| States      | `${when(user, a, { loading, failed })}` | `__bindIfExpr(…)`, once per state, over the async computed's `loading()` and `error()` |
 | Repeat      | `${repeat(...)}`                 | `createKeyedReconciler(container, anchor, ...)`                  |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 
-A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
+A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them, and each state of an async computed's `when()` has two of its own. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
 
 ## Component Registration
 
@@ -203,6 +204,8 @@ The compiler is designed for aggressive tree-shaking:
 - Router code is eliminated if nothing imports from `thane/router`
 - The style subsystem is eliminated if no component uses `styles`
 - `registerGlobalStyles` is eliminated if never imported
+- The async computed is a module of its own, bundled only by an app that writes `computed(async …)`
+- `action()` is a module of its own, bundled only by an app that imports it, and what shows an optimistic value only by an app that writes `optimistic()`
 - Lifecycle hooks are optimized away when absent
 - Each component imports exactly the runtime helpers its compiled code calls
 

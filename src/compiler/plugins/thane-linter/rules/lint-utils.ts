@@ -3,7 +3,7 @@
 import ts from 'typescript';
 import type { Diagnostic, DiagnosticSeverity } from '../../../types.js';
 import { createDiagnostic } from '../../../errors.js';
-import { isDefineComponentCall } from '../../../utils/ast-utils.js';
+import { isAsyncComputedCall, isDefineComponentCall } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 
 /** 1-based line and column of a node's first token (after comments and whitespace). */
@@ -51,8 +51,11 @@ const unwrapInitializer = (node: ts.Expression | undefined): ts.Expression | und
   return node;
 };
 
+/** What a file declares as a signal: `signal(…)`, `computed(…)`, or `computed(async …)` */
+type DeclaredSignal = 'signal' | 'computed' | 'async-computed';
+
 /** What the statements of one scope declare under `name`: a signal, a computed, something else, or nothing */
-const declaredIn = (statements: readonly ts.Statement[], name: string): 'signal' | 'computed' | 'other' | undefined => {
+const declaredIn = (statements: readonly ts.Statement[], name: string): DeclaredSignal | 'other' | undefined => {
   for (const statement of statements) {
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
@@ -62,6 +65,7 @@ const declaredIn = (statements: readonly ts.Statement[], name: string): 'signal'
           ts.isIdentifier(declaration.name) && init && ts.isCallExpression(init) && ts.isIdentifier(init.expression)
             ? init.expression.text
             : undefined;
+        if (isAsyncComputedCall(init)) return 'async-computed';
         return factory === 'signal' || factory === 'computed' ? factory : 'other';
       }
     } else if (
@@ -86,10 +90,11 @@ const declaredIn = (statements: readonly ts.Statement[], name: string): 'signal'
 
 /**
  * What `id`, a read of a name, is when the file declares it as a signal: the nearest declaration of the name,
- * through the scopes around the read, is `const name = signal(…)` or `computed(…)`. A parameter, any other
- * declaration, and an import (a store's signal is one) are not: the type check knows what a lint cannot see.
+ * through the scopes around the read, is `const name = signal(…)` or `computed(…)`, and `computed(async …)` is
+ * an async computed. A parameter, any other declaration, and an import (a store's signal is one) are not: the
+ * type check knows what a lint cannot see.
  */
-export const declaredSignal = (id: ts.Identifier): 'signal' | 'computed' | undefined => {
+export const declaredSignal = (id: ts.Identifier): DeclaredSignal | undefined => {
   const name = id.text;
   for (let node: ts.Node = id.parent; ; node = node.parent) {
     if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {

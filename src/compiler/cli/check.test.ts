@@ -187,6 +187,27 @@ describe('what a check finds', () => {
     expect(await severity({ THANE419: 'off' })).toEqual(['TS2554 error']);
   }, 60_000);
 
+  test('a load written by hand (THANE423) has the severity `lint` gives it, as each rule has', async () => {
+    const byHand = lines(
+      "import { defineComponent, signal, html, mount } from 'thane';",
+      "export const App = defineComponent('by-hand-app', () => {",
+      "  const name = signal('');",
+      "  void fetch('/api/name').then(async (response) => name(await response.text()));",
+      '  return html`<p>${name()}</p>`;',
+      '});',
+      "mount(App, { target: document.getElementById('app')! });",
+    );
+    const severity = async (lint: Record<string, 'error' | 'warning' | 'off'>): Promise<string[]> => {
+      const found = await check(byHand, {}, lint);
+      if (project) await removeTempProject(project);
+      return found.map((diagnostic) => `${diagnostic.code} ${diagnostic.severity} ${diagnostic.line}`);
+    };
+    expect(await severity({})).toEqual(['THANE423 error 4']);
+    // A project that is moving its loads to async computeds sees each, and builds
+    expect(await severity({ THANE423: 'warning' })).toEqual(['THANE423 warning 4']);
+    expect(await severity({ THANE423: 'off' })).toEqual([]);
+  }, 60_000);
+
   test('a type error: its TypeScript code and message, no fix and no docs', async () => {
     const found = await check(CLEAN.replace('signal(1)', "signal<number>('one')"));
     expect(found).toEqual([

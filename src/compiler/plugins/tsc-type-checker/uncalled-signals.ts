@@ -21,6 +21,7 @@ import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, type LintSeverities } from '../../errors.js';
 import type { TypeSource } from '../../utils/callee-kinds.js';
 import {
+  isAsyncComputed,
   isDeclaredSignal,
   isSignalByType,
   uncalledSignals,
@@ -51,9 +52,11 @@ export const uncalledSignalErrors = (
     let found = sites.get(file);
     if (!found) {
       const byType = isSignalByType(file, file.fileName, types);
-      found = uncalledSignals(file, (node) => isDeclaredSignal(node) || byType(node)).filter(
-        (site) => site.position !== 'event',
-      );
+      found = uncalledSignals(
+        file,
+        (node) => isDeclaredSignal(node) || byType(node),
+        isAsyncComputed(file, file.fileName, types),
+      ).filter((site) => site.position !== 'event');
       sites.set(file, found);
     }
     return found;

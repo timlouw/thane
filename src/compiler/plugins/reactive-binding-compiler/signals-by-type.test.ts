@@ -69,7 +69,9 @@ export const App = defineComponent(() => {
 `;
   const types = kinds && {
     has: () => read,
+    mayBeMissing: () => false,
     reportedUncalled: () => false,
+    referencesOf: () => undefined,
     kindAt: (_file: string, start: number, end: number, members: readonly string[] = []): CalleeKind => {
       const text = [source.slice(start, end), ...members].join('.');
       return typeof kinds === 'function' ? kinds(text, start, source) : (kinds[text] ?? 'unknown');

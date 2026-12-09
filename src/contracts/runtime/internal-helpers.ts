@@ -29,6 +29,10 @@ export const RUNTIME_HELPER = {
   PROPS_FOLLOWED: '__pf',
   /** Several signals as one thing to subscribe to */
   ANY: '__any',
+  /** An async computed, `computed(async …)`: takes a function of the run that returns the app's function (runtime/async-computed.ts) */
+  ASYNC_COMPUTED: '__ac',
+  /** The optimistic values of the action call that is starting: its function takes them where it starts (runtime/action.ts) */
+  OPTIMISTIC: '__opt',
 } as const;
 
 export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HELPER];
@@ -42,3 +46,10 @@ export const HOT_RUNTIME_HELPER = {
 } as const;
 
 export type HotRuntimeHelperName = (typeof HOT_RUNTIME_HELPER)[keyof typeof HOT_RUNTIME_HELPER];
+
+/**
+ * The property of an async computed that its runtime sets once a run has given a value (runtime/async-computed.ts).
+ * The compiled `when(user, ready, { loading, failed })` reads it: `ready` shows for a value that has loaded,
+ * whatever the value is
+ */
+export const ASYNC_LOADED = '_l';

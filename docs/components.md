@@ -225,8 +225,11 @@ export const Timer = defineComponent(() => {
 
 | Hook        | When it fires                                                     | Use case                                            |
 | :---------- | :---------------------------------------------------------------- | :-------------------------------------------------- |
-| `onMount`   | After the template is in the DOM and all bindings are initialized | Start intervals, fetch data, attach listeners       |
-| `onDestroy` | When the component is removed from the DOM                        | Clean up intervals, abort fetches, remove listeners |
+| `onMount`   | After the template is in the DOM and all bindings are initialized | Start intervals, focus an element, attach listeners |
+| `onDestroy` | When the component is removed from the DOM                        | Clean up intervals, remove listeners                |
+
+Data that a component loads is not requested in `onMount`: it is an async computed created in the setup, which
+loads when the template reads it and is aborted with the component ([Async Data](async.md)).
 
 **Important:** `onDestroy` fires when:
 

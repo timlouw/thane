@@ -20,7 +20,7 @@
 import ts from 'typescript';
 import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, snippet } from '../../errors.js';
-import type { TypeSource } from '../../utils/callee-kinds.js';
+import { isReadonlyKind, type TypeSource } from '../../utils/callee-kinds.js';
 
 /** "Expected {0} arguments, but got {1}." */
 const ARGUMENT_COUNT = 2554;
@@ -53,7 +53,7 @@ export const writeToComputed = (diagnostic: ts.Diagnostic, types: TypeSource): D
   if (!call) return undefined;
   const callee = call.expression;
   const from = callee.getStart(file);
-  if (types.kindAt(file.fileName, from, callee.end) !== 'readonly-signal') return undefined;
+  if (!isReadonlyKind(types.kindAt(file.fileName, from, callee.end))) return undefined;
 
   const name = snippet(callee.getText(file), 40);
   const { line, character } = file.getLineAndCharacterOfPosition(call.getStart(file));
