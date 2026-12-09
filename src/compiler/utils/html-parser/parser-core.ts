@@ -8,10 +8,16 @@ import {
   findBindingsInText,
   findBindingsInAttributes,
   isEscaped,
+  isWhenInTag,
   templateExpressionEnd,
+  whenInTagError,
   type BindingDetectionOptions,
 } from './binding-detection.js';
 import { PARSER_STATE } from '../../../contracts/index.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
+
+/** The start of `text` as its file has it on one line: what an error is located by */
+const firstLine = (text: string): string => /^[^\r\n]{0,60}/.exec(text)![0];
 
 /**
  * Mutable builder type used during parsing. All discriminant fields are writable.
@@ -30,10 +36,7 @@ interface MutableHtmlElement {
   isSelfClosing: boolean;
   isVoid: boolean;
   textContent: import('./types.js').TextNode[];
-  whenDirective?: string | undefined;
-  whenDirectiveStart?: number | undefined;
-  whenDirectiveEnd?: number | undefined;
-  /** The other `${…}`s alone in the tag (an element ref), as written, with their spans */
+  /** The `${…}`s alone in the tag (an element ref), as written, with their spans */
   tagValues?: { text: string; start: number; end: number }[] | undefined;
 }
 
@@ -52,9 +55,6 @@ function createEmptyElement(tagName: string, tagStart: number, tagNameEnd: numbe
     isSelfClosing: false,
     isVoid,
     textContent: [],
-    whenDirective: undefined,
-    whenDirectiveStart: undefined,
-    whenDirectiveEnd: undefined,
   };
 }
 
@@ -81,6 +81,10 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   let textContent = '';
 
   let commentBuffer = '';
+  let commentStart = 0;
+
+  /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
+  let whenInTag: { element: HtmlElement; value: { text: string; start: number; end: number } } | undefined;
 
   const flushText = () => {
     if (textContent.trim()) {
@@ -176,7 +180,10 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       element.closeTagStart = end;
       element.closeTagEnd = end;
     }
-    findBindingsInAttributes(pushElement(element), bindings, options);
+    const pushed = pushElement(element);
+    findBindingsInAttributes(pushed, bindings, options);
+    const when = pushed.tagValues?.find((value) => isWhenInTag(value.text));
+    if (when && !whenInTag) whenInTag = { element: pushed, value: when };
     currentElement = null;
     state = PARSER_STATE.TEXT;
     textContent = '';
@@ -204,6 +211,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
             if (html.substring(pos, pos + 4) === '<!--') {
               state = PARSER_STATE.COMMENT;
               commentBuffer = '';
+              commentStart = pos;
               pos += 4;
               continue;
             }
@@ -265,14 +273,6 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         } else if (char === '/' && nextChar === '>') {
           finishOpenTag(pos + 2, true);
           pos++;
-        } else if (char === '$' && html.substring(pos, pos + 7) === '${when(') {
-          const directiveEnd = templateExpressionEnd(html, pos);
-          if (directiveEnd !== -1) {
-            currentElement!.whenDirective = html.substring(pos, directiveEnd);
-            currentElement!.whenDirectiveStart = pos;
-            currentElement!.whenDirectiveEnd = directiveEnd;
-            pos = directiveEnd - 1;
-          }
         } else if (char === '$' && nextChar === '{') {
           const valueEnd = templateExpressionEnd(html, pos);
           if (valueEnd !== -1) {
@@ -389,7 +389,37 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
     pos++;
   }
 
+  // The template ends inside a tag, a quoted value or a comment: a browser drops what is left unfinished, and
+  // the bindings in it were never found
+  if (state === PARSER_STATE.ATTR_VALUE_Q) {
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `The value of \`${snippet(attrName, 30)}\` on \`<${snippet(tagName, 30)}>\` opens with a quote that is never closed, so the rest of the template is read as the value.`,
+      `Close the value where it ends: \`${snippet(attrName, 30)}=${quoteChar}…${quoteChar}\`.`,
+      firstLine(html.slice(attrStart)),
+    );
+  }
+  if (state === PARSER_STATE.COMMENT) {
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `The comment \`${snippet(html.slice(commentStart), 40)}\` is never closed, so the rest of the template is inside it.`,
+      'End the comment with `-->`.',
+      firstLine(html.slice(commentStart)),
+    );
+  }
+  if (state !== PARSER_STATE.TEXT && state !== PARSER_STATE.TAG_OPEN) {
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `The tag \`${snippet(html.slice(tagStart), 40)}\` is never closed: the template ends inside it.`,
+      'End the tag with `>`.',
+      firstLine(html.slice(tagStart)),
+    );
+  }
+
   flushText();
+
+  // A conditional goes in content, around its element: the error holds the line to write for this element
+  if (whenInTag) throw whenInTagError(whenInTag.element, whenInTag.value, html);
 
   // Report any tags still open at end of input
   for (let i = elementStack.length - 1; i >= 0; i--) {

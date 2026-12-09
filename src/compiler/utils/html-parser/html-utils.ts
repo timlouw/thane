@@ -14,24 +14,6 @@ export function walkElements(roots: HtmlElement[], callback: (element: HtmlEleme
   walk(roots, 0);
 }
 
-function findElements(roots: HtmlElement[], predicate: (el: HtmlElement) => boolean): HtmlElement[] {
-  const results: HtmlElement[] = [];
-  walkElements(roots, (el) => {
-    if (predicate(el)) {
-      results.push(el);
-    }
-  });
-  return results;
-}
-
-export function findElementsWithWhenDirective(roots: HtmlElement[]): HtmlElement[] {
-  return findElements(roots, (el) => el.whenDirective !== undefined);
-}
-
-export function getElementHtml(element: HtmlElement, html: string): string {
-  return html.substring(element.tagStart, element.closeTagEnd);
-}
-
 /** Whether the element sits inside an `<svg>` subtree (including the `<svg>` element itself). */
 function isInsideSvg(element: HtmlElement | null): boolean {
   for (let el = element; el; el = el.parent) {

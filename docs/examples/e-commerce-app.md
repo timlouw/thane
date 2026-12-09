@@ -308,7 +308,7 @@ export const Navbar = defineComponent(() => ({
         <a class="navigationButton" class:active=${isActive('/my-cart')} href="/my-cart">
           <span class="navigationText">My Cart</span>
           <img class="navigationIcon" src="/assets/icons/cart.svg" alt="My Cart Icon" />
-          <span class="cartCounter" ${when(cartCount() > 0)}>${cartCount()}</span>
+          ${when(cartCount() > 0, html`<span class="cartCounter">${cartCount()}</span>`)}
         </a>
       </div>
     </nav>
@@ -321,7 +321,7 @@ export const Navbar = defineComponent(() => ({
 |---------|----------------|
 | `<a href>` | A link to a route: the router navigates in the app on a plain click |
 | `class:active=${isActive('/')}` | `isActive()` from `thane/router` follows the current path; `class:active` adds the class while it is true |
-| `when()` in a tag | The cart's counter is on the page only while the cart holds something |
+| `when()` | The cart's counter is on the page only while the cart holds something |
 | An imported signal | `cartCount` comes from `global-state.ts`; the counter updates with every product's count |
 
 ### Loader
@@ -393,7 +393,7 @@ export const ProductCard = defineComponent<{ product: Signal<AppStateProduct> }>
         <button class="addToCartButton" class:added=${product().cartCount > 0} @click.stop=${addToCart(product().id)}>
           ${product().cartCount > 0 ? 'Added to cart' : 'Add to Cart'}
           <img class="addToCartIcon" src="/assets/icons/add-to-cart.svg" alt="Add to cart icon" />
-          <span class="cartCounter" ${when(product().cartCount > 0)}>${product().cartCount}</span>
+          ${when(product().cartCount > 0, html`<span class="cartCounter">${product().cartCount}</span>`)}
         </button>
       </div>
     `,
@@ -422,12 +422,15 @@ export const ProductsPage = defineComponent(() => ({
   template: html`
     <h1 class="productsTitle">Explore Our Products</h1>
     <p class="introText">…</p>
-    ${productsLoading()
-      ? Loader({ text: 'Loading Products...' })
-      : productsError() !== null
-        ? html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`
-        : ProductGrid({ products: products() })}
-  `,
+    ${when(
+      productsLoading(),
+      Loader({ text: 'Loading Products...' }),
+      html`${when(
+        productsError() !== null,
+        html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`,
+        ProductGrid({ products: products() }),
+      )}`,
+    )}  `,
   styles,
   onMount: () => {
     if (products().length > 0) {
@@ -447,8 +450,8 @@ export const ProductsPage = defineComponent(() => ({
 1. `onMount` runs once the page is on screen.
 2. Products already loaded (a visit back, or the saved state) are not fetched again.
 3. Otherwise the page shows the loader, fetches, and stores the products or the error.
-4. A ternary in the template chooses one of three: the loader, the error, or the grid. Each branch is compiled like a
-   `when()` branch, and only the one that shows is on the page.
+4. A `when()` with another in its else-branch chooses one of three: the loader, the error, or the grid. Only the
+   branch that shows is on the page.
 
 ### Cart
 
@@ -478,12 +481,12 @@ export const CartPage = defineComponent(() => {
                     <img src=${product().image} alt=${product().title} class="cartItemImage" />
                     <div>
                       <h3>${product().title}</h3>
-                      <p ${when(product().cartCount > 1)}>Unit Price: R${product().price}</p>
+                      ${when(product().cartCount > 1, html`<p>Unit Price: R${product().price}</p>`)}
                       <p>Price: R${(product().price * product().cartCount).toFixed(2)}</p>
                       <button class="removeButton" @click=${removeFromCart(product().id)}>
                         ${product().cartCount === 1 ? 'Remove from Cart' : 'Remove One Item'}
                       </button>
-                      <span class="cartCounter" ${when(product().cartCount > 1)}>${product().cartCount}</span>
+                      ${when(product().cartCount > 1, html`<span class="cartCounter">${product().cartCount}</span>`)}
                     </div>
                   </li>
                 `,
@@ -537,7 +540,7 @@ export const ProductDetailsPage = defineComponent('product-details-page', ({ rou
               <button class="addToCartButton" class:added=${product().cartCount > 0} @click=${addToCart(product().id)}>
                 <span>${product().cartCount > 0 ? 'Added to Cart' : 'Add to Cart'}</span>
                 <img class="addToCartIcon" src="/assets/icons/add-to-cart.svg" alt="Add to cart icon" />
-                <span class="cartCounter" ${when(product().cartCount > 0)}>${product().cartCount}</span>
+                ${when(product().cartCount > 0, html`<span class="cartCounter">${product().cartCount}</span>`)}
               </button>
             </div>
           `,
@@ -593,10 +596,10 @@ The `notFound` route's page, for every path no route matches. `navigate('/')` ta
 | `isActive()` | `Navbar`: the current route's link |
 | A call as a handler | `ProductCard`, `Cart`, `ProductDetails`, `NotFound` |
 | `@click.stop` | `ProductCard`: adding to the cart does not open the product |
-| `when()` in a tag | `Navbar`, `ProductCard`, `Cart`, `ProductDetails`: the counters and the unit price |
+| `when()` with one branch | `Navbar`, `ProductCard`, `Cart`, `ProductDetails`: the counters and the unit price |
 | `when()` with two branches | `Cart`: empty or not |
 | `when(value, (v) => …)` | `ProductDetails`: a product that may not exist |
-| A ternary in a template | `Products`: loader, error or grid |
+| `when()` in an else-branch | `Products`: loader, error or grid |
 | `repeat()` with `key` | `ProductGrid`, `Cart` |
 | `repeat()` with `empty` | `ProductGrid` |
 | `navigate()` | `ProductCard`, `NotFound` |

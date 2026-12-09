@@ -5,8 +5,10 @@
 ## Syntax
 
 ```typescript
-${repeat(items, row, { key, empty })}
+${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id', empty: html`<li>None</li>` })}
 ```
+
+The three arguments are the items, the row and the options, `repeat(items, row, { key, empty })`:
 
 | Parameter | Type | Description |
 |:----------|:-----|:------------|
@@ -15,11 +17,17 @@ ${repeat(items, row, { key, empty })}
 | `key` | `keyof T \| (item: T, index: number) => string \| number` | *(Optional)* What identifies a row's item: the name of one of its properties (`'id'`), or a function of the item |
 | `empty` | `html` | *(Optional)* Shown while the array is empty |
 
+The row is an arrow function written in the call, `(item) => html`…`` or `(item, index) => html`…``, that
+returns its template directly: the compiler reads the template there. Its parameters are plain names, and the
+item has the type of the list's items. A function passed by its name, a body in braces, an item taken apart
+(`({ id, name }) => …`) and a parameter with a type or a default value are build errors (THANE010), each with
+what to write. A row that reads nothing of its item takes no parameter: `() => html`<li>…</li>``.
+
 The options are written in the call, as an object literal: the compiler reads them there. Anything else as the
 third argument, an option `repeat()` does not have, or a fourth argument is a build error (THANE010). The key's
 type allows only the item's properties whose values are strings or numbers.
 
-The template the row function returns has exactly one root element; every row is cloned from a static copy of it and updated in place. A row with two root elements, or none, is reported at build time as THANE007, and so is a row that is only a directive. The row's root element cannot carry `when()` (THANE008): filter the array instead. The `index` argument is the row's current position: bindings that read it are refreshed when rows move or are removed. Event handlers, and bindings that also read another signal, read the row's item and index as they are when they run, after the row has been given a new item or moved.
+The template the row function returns has exactly one root element; every row is cloned from a static copy of it and updated in place. A row with two root elements, or none, is reported at build time as THANE007, and so is a row that is only a directive (to leave rows out, filter the array), or that has a directive or text beside its element. The `index` argument is the row's current position: bindings that read it are refreshed when rows move or are removed. Event handlers, and bindings that also read another signal, read the row's item and index as they are when they run, after the row has been given a new item or moved.
 
 ## Basic Usage
 
@@ -170,8 +178,8 @@ value every time: declare it outside the row. This holds wherever the child is i
 it, or in a list inside it whose props read the outer row. To keep one instance and update it in place, pass it the
 item's signal (the `Signal<Signal<T>[]>` pattern above) and change that signal instead.
 
-A `.map()` in content is compiled as `repeat()` without a key: `${products().map((product) => ProductCard({ product }))}`
-(see [JavaScript Control Flow](../templates.md#javascript-control-flow)).
+A `.map()` of templates or child components in content is not a list: `${products().map((product) => ProductCard({ product }))}`
+is a build error (THANE404), and its message is the `repeat()` to write.
 
 ## Nested Directives
 
@@ -183,7 +191,7 @@ ${repeat(
   (product) => html`
     <div class="card">
       <h3>${product().title}</h3>
-      <span class="badge" ${when(product().cartCount > 0)}>${product().cartCount}</span>
+      ${when(product().cartCount > 0, html`<span class="badge">${product().cartCount}</span>`)}
     </div>
   `,
   { key: (product) => product().id },

@@ -17,7 +17,7 @@ export const Navbar = defineComponent(() => ({
         <a class="navigationButton" class:active=${isActive('/my-cart')} href="/my-cart">
           <span class="navigationText">My Cart</span>
           <img class="navigationIcon" src="/assets/icons/cart.svg" alt="My Cart Icon" />
-          <span class="cartCounter" ${when(cartCount() > 0)}>${cartCount()}</span>
+          ${when(cartCount() > 0, html`<span class="cartCounter">${cartCount()}</span>`)}
         </a>
       </div>
     </nav>

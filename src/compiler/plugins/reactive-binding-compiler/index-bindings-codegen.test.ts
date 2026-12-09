@@ -38,7 +38,7 @@ describe('Lists whose bindings read the index ask the reconciler to refresh move
   test('a closure-row list takes the index through its update function', async () => {
     const js = await buildAndReadJs(
       app(
-        '${repeat(rows(), (item, index) => html`<li><i ${when(show())}>${index}</i>${item.label}-${index}</li>`, { key: "id" })}',
+        '${repeat(rows(), (item, index) => html`<li>${when(show(), html`<i>${index}</i>`)}${item.label}-${index}</li>`, { key: "id" })}',
       ),
     );
     // the update takes the row's current index (esbuild renames the shadowing parameters)

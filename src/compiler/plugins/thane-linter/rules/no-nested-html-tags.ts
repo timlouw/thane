@@ -2,19 +2,21 @@
  * THANE404 — no-nested-html-tags
  *
  * An `html` tagged template inside another is compiled where it is the whole `${}` (it is inlined), an argument
- * of a directive (a branch, a row, an empty template), a branch of JavaScript control flow in content (a
- * ternary, `&&`, a `.map()` row), which the compiler turns into the directive it means, or a prop of a child
- * component (a slot, compiled in this template's scope). Anywhere else in a `${}` it would be a plain value, and
- * it is reported:
+ * of a directive (a branch, a row, an empty template), or a prop of a child component (a slot, compiled in this
+ * template's scope). Anywhere else in a `${}` it would be a plain value, and it is reported:
  *
  *   html`<div>${html`<span>${count()}</span>`}</div>`             // ✅ inlined
  *   html`<div>${when(show(), html`<p>Yes</p>`)}</div>`            // ✅ directive arguments
- *   html`<div>${show() ? html`<p>Yes</p>` : null}</div>`          // ✅ control flow in content
- *   html`<ul>${items().map((i) => html`<li>${i}</li>`)}</ul>`     // ✅
  *   html`${Card({ body: html`<p>${note()}</p>` })}`               // ✅ a slot
  *
  *   html`<div title=${show() ? html`<b>a</b>` : ''}>x</div>`      // ❌ THANE404: in a tag
  *   html`<div>${label(html`<b>a</b>`)}</div>`                     // ❌ THANE404: a plain value
+ *
+ * JavaScript control flow of templates in content is THANE404 too, and the compiler reports it, with the
+ * directive to write in its place (control-flow.ts), so this rule leaves its branches alone:
+ *
+ *   html`<div>${show() ? html`<p>Yes</p>` : null}</div>`          // ❌ ${when(show(), html`<p>Yes</p>`)}
+ *   html`<ul>${items().map((i) => html`<li>${i}</li>`)}</ul>`     // ❌ ${repeat(items(), (i) => html`<li>${i}</li>`)}
  */
 
 import ts from 'typescript';
@@ -49,8 +51,9 @@ const unwrap = (node: ts.Expression): ts.Expression => {
 };
 
 /**
- * The branches of control flow in content, where a template goes: a ternary's two (and those of the ternaries
- * nested in them), the right side of `&&`, a `.map()` row's body. Null for any other expression.
+ * The branches of JavaScript control flow in content, which the compiler reports with the directive to write: a
+ * ternary's two (and those of the ternaries nested in them), the right side of `&&`, a `.map()` row's body. Null
+ * for any other expression.
  */
 const branchesOf = (expr: ts.Expression): { branches: ts.Expression[]; rest: ts.Node[] } | null => {
   const node = unwrap(expr);
@@ -85,7 +88,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         report(
           node,
           `The template \`${snippet(node.getText(sourceFile), 32)}\` is inside another one in a place where it is a plain value and is not compiled.`,
-          'Make it the whole `${…}`, a directive argument, or a branch of a ternary, `&&` or `.map()` in content.',
+          'Make it the whole `${…}`, an argument of `when()` or `repeat()`, or a prop of a child component.',
         );
         // Still visit children to catch deeper nesting
       }
@@ -135,7 +138,7 @@ export const noNestedHtmlTags: LintRuleDefinition = {
     name: 'no-nested-html-tags',
     severity: 'error',
     description:
-      'An html`` template inside another is the whole ${…}, a directive argument, or a branch of control flow in content.',
+      'An html`` template inside another is the whole ${…}, an argument of when() or repeat(), or a prop of a child component.',
   },
   check,
 };

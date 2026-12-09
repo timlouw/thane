@@ -23,11 +23,4 @@ export {
 } from './binding-detection.js';
 
 // Utilities
-export {
-  walkElements,
-  findElementsWithWhenDirective,
-  getElementHtml,
-  attributeDomProperty,
-  escapeTemplateLiteral,
-  escapeRawTemplateLiteral,
-} from './html-utils.js';
+export { walkElements, attributeDomProperty, escapeTemplateLiteral, escapeRawTemplateLiteral } from './html-utils.js';

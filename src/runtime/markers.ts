@@ -51,20 +51,15 @@ export function css(_strings: TemplateStringsArray, ..._values: any[]): string {
 }
 
 /**
- * In an element's tag, shows the element while `condition` is truthy: `<p ${when(open())}>…</p>`.
- */
-export function when<T>(condition: Condition<T>): string;
-/**
- * In content, shows `then` while `value` is truthy and `otherwise` (nothing when left out) while it is not:
+ * A conditional: shows `then` while `value` is truthy and `otherwise` (nothing when left out) while it is not,
  * `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`. A function as `then` receives the value, without
  * `null` and `undefined`: `${when(user(), (u) => html`<p>${u.name}</p>`)}`.
  */
 export function when<T>(
-  value: Condition<T>,
-  then: DirectiveTemplate | ((value: Truthy<T>) => DirectiveTemplate),
-  otherwise?: DirectiveTemplate,
-): Fragment;
-export function when(_value: unknown, _then?: unknown, _otherwise?: unknown): Fragment | string {
+  _value: Condition<T>,
+  _then: DirectiveTemplate | ((value: Truthy<T>) => DirectiveTemplate),
+  _otherwise?: DirectiveTemplate,
+): Fragment {
   return compiledAway('when()');
 }
 
@@ -88,7 +83,8 @@ export interface RepeatOptions<T> {
 }
 
 /**
- * A list: one row per item, `${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}`.
+ * A list: one row per item, `${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}`. The row
+ * is an arrow function written in the call, of the item and its index, that returns the row's template.
  */
 export function repeat<T>(
   _items: readonly T[],

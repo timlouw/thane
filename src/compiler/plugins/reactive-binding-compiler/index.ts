@@ -45,7 +45,7 @@ import { childProps } from './child-props.js';
 import { PROPS, setTemplateScope } from '../../utils/html-parser/index.js';
 import { templateScopeOf, type KindAt } from './template-scope.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
-import { desugar, narrowing, substituteInTemplate, type BranchText } from './control-flow.js';
+import { controlFlowError, narrowing, substituteInTemplate, type BranchKinds } from './control-flow.js';
 
 // ============================================================================
 // Lifecycle hook stripping
@@ -485,9 +485,10 @@ const slotPropsOf = (call: ts.CallExpression, sourceFile: ts.SourceFile): Set<st
  * html`` const of the component or the module, an html template written as a whole `${}`, and, inside any
  * other `${}`, a fragment named where a directive takes a template (`when(open(), details, summary)`)
  * and the html templates written in it. A child component call and an imported fragment get their placeholder
- * (placeholderOf), as a whole `${}` and where a directive takes a template. JavaScript's control flow in
- * content, a ternary of templates, `cond && html\`…\`` and `items.map((item) => html\`…\`)`, becomes the
- * directive it means, and so does when()'s narrowing form (see control-flow.ts). The text is taken as written
+ * (placeholderOf), as a whole `${}` and where a directive takes a template. when()'s narrowing form becomes the
+ * branch it means, and JavaScript's control flow of templates in content, a ternary of templates,
+ * `cond && html\`…\`` and `items.map((item) => html\`…\`)`, is a build error that prints the directive to write
+ * (THANE404, see control-flow.ts). The text is taken as written
  * (raw), like every directive template the parser cuts from it: the escape sequences stay in place until the
  * template is emitted. `path` holds the fragments being inlined, so a fragment that uses itself is left as it is
  * written.
@@ -516,17 +517,13 @@ const extractAndInlineFragment = (
     return extractAndInlineFragment(resolved, scope, new Set([...path, name.text]));
   };
   const template = (node: ts.TaggedTemplateExpression): string => extractAndInlineFragment(node, scope, path);
-  const branches: BranchText = {
+  const kinds: BranchKinds = {
     isFragment: (name) =>
       (!path.has(name.text) && resolveTemplateIdentifier(sourceFile, scope.scopeRoot, name) !== null) ||
       scope.file.names.fragments.has(name.text),
     isComponent: (call) => ts.isIdentifier(call.expression) && scope.file.names.components.has(call.expression.text),
     isSlot: (node) => isSlotRead(node, scope),
-    template,
-    name: (name) => fragment(name) ?? placeholderOf(name, scope)!,
-    call: (node) => placeholderOf(node, scope)!,
   };
-
   let content = templateLiteral.head.rawText!;
   // The markup so far, each `${}` standing as one character: whether a span is in an element's tag
   let markup = content;
@@ -548,11 +545,8 @@ const extractAndInlineFragment = (
         (quote && rest.startsWith(quote) ? rest.slice(1) : rest);
       continue;
     }
-    const flow = inTag ? null : desugar(expr, sourceFile, branches);
-    if (flow !== null) {
-      content += '${' + flow + '}' + span.literal.rawText!;
-      continue;
-    }
+    const flow = inTag ? null : controlFlowError(expr, sourceFile, kinds);
+    if (flow) throw flow;
     const inlined = ts.isIdentifier(expr)
       ? (fragment(expr) ?? placeholderOf(expr, scope))
       : ts.isTaggedTemplateExpression(expr) && isHtmlTemplate(expr)

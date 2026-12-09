@@ -175,7 +175,7 @@ are the parent's, and it goes when the child goes. A component has as many slots
 parent leaves out (`footer` here) renders nothing. A slot can be a `const` of the parent's (`Panel({ title, body })`)
 or a fragment another module exports. The compiler reads which props are slots from the child's props type as
 written in its file (a type literal, or an interface or type alias of that file); a child reads a slot as
-`${props.body}`, also as a `when()` branch or a branch of a ternary.
+`${props.body}`, also as a `when()` branch.
 
 ## Component Context
 

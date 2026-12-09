@@ -24,7 +24,7 @@ export const RowTextSpace = defineComponent('hardening-row-text-space', () => {
       <ul class="row-text-dash">${repeat(items(), (it) => html`<li>${it.first}-${it.last}</li>`)}</ul>
       <ul class="row-text-adjacent">${repeat(items(), (it) => html`<li>${it.first}${it.last}</li>`)}</ul>
       <ul class="row-text-around">${repeat(items(), (it) => html`<li>x ${it.first} y</li>`)}</ul>
-      <ul class="row-text-when">${repeat(items(), (it) => html`<li><span ${when(it.id > 0)}>${it.first} ${it.last}</span></li>`)}</ul>
+      <ul class="row-text-when">${repeat(items(), (it) => html`<li>${when(it.id > 0, html`<span>${it.first} ${it.last}</span>`)}</li>`)}</ul>
       <p class="row-text-component">${a()} ${b()}</p>
       <ul class="row-text-before">${repeat(items(), (it) => html`<li>${it.first} <b>b</b></li>`)}</ul>
       <ul class="row-text-after">${repeat(items(), (it) => html`<li><b>b</b> ${it.first}</li>`)}</ul>

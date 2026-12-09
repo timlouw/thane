@@ -48,12 +48,11 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------- |
 | `html`     | `(strings: TemplateStringsArray, ...values: any[]) => Fragment`                                                                                                                   | Tagged template for HTML content             |
 | `css`      | `(strings: TemplateStringsArray, ...values: any[]) => string`                                                                                                                     | Tagged template for CSS content              |
-| `when`     | `<T>(condition: T) => string`: in an element's tag, `<p ${when(open())}>`                                                                                                        | Show the element while the condition is truthy |
-| `when`     | `<T>(value: T, then: Fragment \| ((value: Truthy<T>) => Fragment), otherwise?: Fragment) => Fragment`: in content                                                                 | Show `then` while the value is truthy, `otherwise` (or nothing) while it is not |
+| `when`     | `<T>(value: T, then: Fragment \| ((value: Truthy<T>) => Fragment), otherwise?: Fragment) => Fragment`                                                                             | Show `then` while the value is truthy, `otherwise` (or nothing) while it is not |
 | `repeat`   | `<T>(items: readonly T[], row: (item: T, index: number) => Fragment, options?: { key?: keyof T \| ((item: T, index: number) => string \| number); empty?: Fragment }) => Fragment` | List rendering with keyed reconciliation     |
 
-A condition is not a value that is always a function: pass a signal's value, `when(open())`, not the signal. A value that
-may be missing is a condition, a `Signal | undefined` among them, and the narrowed branch reads it. `repeat()`'s options are written in the call (THANE010); its key is the name of a property whose values are strings or numbers, or a function of the item. A directive's templates may also be plain template literals of markup; a component's `template` is an `html` template.
+A condition is not a value that is always a function: pass a signal's value, `when(open(), …)`, not the signal. A value that
+may be missing is a condition, a `Signal | undefined` among them, and the narrowed branch reads it. `repeat()`'s row and options are written in the call (THANE010): the row is an arrow function of the item and its index, plain names both, that returns its template. The key is the name of a property whose values are strings or numbers, or a function of the item. A directive's templates may also be plain template literals of markup; a component's `template` is an `html` template.
 
 ### `thane/router` (subpath export)
 

@@ -342,6 +342,15 @@ const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts
   return { node, sf };
 };
 
+/** A parameter of an arrow function, as written */
+export interface ArrowParameter {
+  text: string;
+  /** Its name, when it is a name and nothing else: no pattern, type, default value, `...` or `?` */
+  name?: string;
+  /** The first property an object pattern takes out: `id` of `{ id, name }` */
+  property?: string;
+}
+
 /**
  * Parse an arrow function expression and return its parameter list and body.
  * Uses TS AST to correctly handle destructuring, defaults, and nested parens.
@@ -352,14 +361,26 @@ export const parseArrowFunction = (
   expression: string,
 ): {
   params: string;
+  parameters: ArrowParameter[];
   body: string;
   isBlockBody: boolean;
 } | null => {
   const parsed = parseWholeExpression(expression);
   if (!parsed || !ts.isArrowFunction(parsed.node)) return null;
   const { node, sf } = parsed;
+  const parameters = node.parameters.map((p): ArrowParameter => {
+    const parameter: ArrowParameter = { text: p.getText(sf) };
+    if (ts.isIdentifier(p.name) && !p.type && !p.initializer && !p.dotDotDotToken && !p.questionToken) {
+      parameter.name = p.name.text;
+    }
+    const first = ts.isObjectBindingPattern(p.name) ? p.name.elements[0] : undefined;
+    const key = first && (first.propertyName ?? first.name);
+    if (key && ts.isIdentifier(key) && !first.dotDotDotToken) parameter.property = key.text;
+    return parameter;
+  });
   return {
-    params: node.parameters.map((p) => p.getText(sf)).join(', '),
+    params: parameters.map((p) => p.text).join(', '),
+    parameters,
     body: node.body.getText(sf),
     isBlockBody: ts.isBlock(node.body),
   };

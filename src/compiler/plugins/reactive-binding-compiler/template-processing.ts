@@ -13,8 +13,6 @@ import { processItemTemplate } from './repeat-analysis.js';
 import { logger, PLUGIN_NAME } from '../../utils/index.js';
 import {
   parseHtmlTemplate,
-  walkElements,
-  findElementsWithWhenDirective,
   attributeDomProperty,
   escapeRawTemplateLiteral,
   type HtmlElement,
@@ -22,7 +20,6 @@ import {
   type BindingInfo as ParsedBindingInfo,
 } from '../../utils/html-parser/index.js';
 import {
-  collectConditionalBlocks,
   collectWhenElseBlocks,
   collectDirectiveRanges,
   isNestedInsideAny,
@@ -135,9 +132,8 @@ interface ProcessedTemplate {
 
 /**
  * Show a template's parse diagnostics to the developer: an error as a warning, a warning as info.
- * Every template string is reported where it is parsed first: the component template, a whenElse()
- * branch and a row template. A when() element's content is part of its parent's markup, reported
- * with it.
+ * Every template string is reported where it is parsed first: the component template, a when()
+ * branch and a row template.
  */
 export const reportParseDiagnostics = (parsed: ParsedTemplate): void => {
   for (const diag of parsed.diagnostics) {
@@ -148,10 +144,8 @@ export const reportParseDiagnostics = (parsed: ParsedTemplate): void => {
 };
 
 /**
- * Process a template: the component template (`parentId` null) or the content of a directive,
- * a when() element or a whenElse() branch (`parentId` its id), whose bindings are owned by that
- * directive's initializer. `report` shows the template's parse diagnostics (see
- * reportParseDiagnostics); the component template's always are.
+ * Process a template: the component template (`parentId` null) or a branch of a when() (`parentId` its
+ * id), whose bindings are owned by that directive's initializer.
  */
 const processTemplate = (
   templateContent: string,
@@ -160,10 +154,9 @@ const processTemplate = (
   parentId: string | null,
   options: { detectNonSignalBindings?: boolean } | undefined,
   eventIdCounter: { value: number },
-  report = false,
 ): ProcessedTemplate => {
   const parsed = parseHtmlTemplate(templateContent, options);
-  if (parentId === null || report) reportParseDiagnostics(parsed);
+  reportParseDiagnostics(parsed);
 
   const bindings: BindingInfo[] = [];
   const repeatBlocks: RepeatBlock[] = [];
@@ -174,28 +167,17 @@ const processTemplate = (
   const scope =
     parentId === null ? { isInsideConditional: false } : { isInsideConditional: true, conditionalId: parentId };
 
-  const processSubTemplate: SubTemplateProcessor = (template, id, report) =>
-    processTemplate(template, signalInitializers, state.idCounter, id, options, state.eventIdCounter, report);
+  const processSubTemplate: SubTemplateProcessor = (template, id) =>
+    processTemplate(template, signalInitializers, state.idCounter, id, options, state.eventIdCounter);
 
-  // ── Conditionals — each when() element's content is processed as a sub-template ──
-  //    Bindings inside a nested when() are owned by that conditional's initializer. Only the
-  //    component template adds them to its list, which then strips their property-bound
-  //    attributes from the pre-rendered content a second time.
-  const condResult = collectConditionalBlocks(parsed, templateContent, signalInitializers, state, {
-    processSubTemplate,
-  });
-  const conditionals = condResult.conditionals;
-  if (parentId === null) bindings.push(...condResult.bindings);
-
-  // ── Directive ownership: a whenElse/repeat expression nested inside a repeat, another
-  //    whenElse, or a when() element belongs to that directive's recursive processing ──
+  // ── Directive ownership: a when() or repeat() nested inside a list's row or another when()'s
+  //    branch belongs to that directive's recursive processing ──
   const ranges = collectDirectiveRanges(parsed);
   const isOwnedByNestedProcessing = (start: number, end: number): boolean =>
-    isNestedInsideAny(start, end, ranges.repeat) ||
-    isNestedInsideAny(start, end, ranges.whenElse) ||
-    isNestedInsideAny(start, end, ranges.conditional);
+    isNestedInsideAny(start, end, ranges.repeat) || isNestedInsideAny(start, end, ranges.whenElse);
 
-  // ── WhenElse ──
+  // ── Conditionals: each branch is processed as a sub-template, and its bindings are owned by the
+  //    conditional's initializer ──
   const filteredForWhenElse = {
     ...parsed,
     bindings: parsed.bindings.filter(
@@ -204,7 +186,7 @@ const processTemplate = (
   };
   const branches = collectWhenElseBlocks(filteredForWhenElse, signalInitializers, state, processSubTemplate);
   const whenElseBlocks = branches.whenElseBlocks;
-  conditionals.push(...branches.conditionals);
+  const conditionals = branches.conditionals;
 
   // ── Repeats ──
   for (const binding of parsed.bindings) {
@@ -225,15 +207,7 @@ const processTemplate = (
     repeatBlocks.push(toRepeatBlock(binding, repeatId, itemTemplateProcessed, binding.itemsExpression, signalNames));
   }
 
-  // ── Remaining bindings (non-conditional, non-whenElse) ──
-  const conditionalElements = findElementsWithWhenDirective(parsed.roots);
-  const conditionalElementSet = new Set(conditionalElements);
-  const elementsInsideConditionals = new Set<HtmlElement>();
-  for (const condEl of conditionalElements) {
-    walkElements([condEl], (el) => {
-      if (el !== condEl) elementsInsideConditionals.add(el);
-    });
-  }
+  // ── Remaining bindings: text, attributes, styles, events and refs ──
   const textBindingSpans = new Map<number, { spanId: string; exprEnd: number; signalName: string }>();
   /** Expression text bindings that need special handling (full ${expr} replacement) */
   const expressionBindingSpans = new Map<number, { spanId: string; exprEnd: number }>();
@@ -254,9 +228,7 @@ const processTemplate = (
   };
   const componentEvents: ParsedBindingInfo[] = [];
   for (const binding of parsed.bindings) {
-    if (elementsInsideConditionals.has(binding.element)) continue;
-    if (conditionalElementSet.has(binding.element)) continue;
-    if (binding.type === 'when' || binding.type === 'whenElse' || binding.type === 'repeat') continue;
+    if (binding.type === 'whenElse' || binding.type === 'repeat') continue;
     // The component template binds its events after every other binding (id allocation order)
     if ((binding.type === 'event' || binding.type === 'ref') && parentId === null) {
       componentEvents.push(binding);
@@ -416,9 +388,7 @@ export const processHtmlTemplateWithConditionals = (
     { value: 0 },
   );
 
-/**
- * Process a sub-template within a whenElse block, handling nested conditionals
- */
+/** Process a branch of a when(), with the conditionals and lists it holds */
 export const processSubTemplateWithNesting = (
   templateContent: string,
   signalInitializers: Map<string, string | number | boolean>,
@@ -426,14 +396,5 @@ export const processSubTemplateWithNesting = (
   parentId: string,
   options?: { detectNonSignalBindings?: boolean },
   eventIdCounter?: { value: number },
-  report?: boolean,
 ): ProcessedTemplate =>
-  processTemplate(
-    templateContent,
-    signalInitializers,
-    startingId,
-    parentId,
-    options,
-    eventIdCounter ?? { value: 0 },
-    report,
-  );
+  processTemplate(templateContent, signalInitializers, startingId, parentId, options, eventIdCounter ?? { value: 0 });

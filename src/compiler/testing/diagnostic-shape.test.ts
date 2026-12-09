@@ -86,7 +86,7 @@ const LINT: readonly Fixture[] = [
   ],
   [
     ErrorCode.NO_UNCALLED_SIGNAL,
-    component(`<p \${when(open)} @click=\${open}>\${open}</p><ul>\${repeat(items, ${ROW})}</ul>`),
+    component(`\${when(open, html\`<p @click=\${open}>\${open}</p>\`)}<ul>\${repeat(items, ${ROW})}</ul>`),
   ],
   [
     ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
@@ -126,7 +126,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
     ErrorCode.REPEAT_ROW_ROOT,
     '<ul>${repeat(items(), (item) => html`${when(item.on, html`<li>on</li>`, html`<li>off</li>`)}`)}</ul>',
   ],
-  [ErrorCode.ROW_ROOT_WHEN, '<ul>${repeat(items(), (item) => html`<li ${when(item.on)}>${item.label}</li>`)}</ul>'],
+  [
+    ErrorCode.REPEAT_ROW_ROOT,
+    '<ul>${repeat(items(), (item) => html`<li>${item.label}</li>${when(item.on, html`<b>on</b>`)}`)}</ul>',
+  ],
   [ErrorCode.TEMPLATE_STRUCTURE, '<div><b>${open()}</div>after'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<table><div>${open()}</div></table>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<table>text<tr><td>${open()}</td></tr></table>'],
@@ -138,12 +141,35 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<col /><div title=${open()}>x</div>'],
-  [ErrorCode.REPEAT_OPTIONS, list(LONG_CALL)],
-  [ErrorCode.REPEAT_OPTIONS, list('{ ...options }')],
-  [ErrorCode.REPEAT_OPTIONS, list(`{ key: ${LONG_CALL} }`)],
-  [ErrorCode.REPEAT_OPTIONS, list(`{ empty: ${LONG_CALL} }`)],
-  [ErrorCode.REPEAT_OPTIONS, list(`{ ${'trackBy'.repeat(30)}: (item) => item.id }`)],
-  [ErrorCode.REPEAT_OPTIONS, list('null, (item) => item.id')],
+  // A template that ends inside a quoted value, a tag and a comment
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p ${'data-label'.repeat(8)}="one>\${open()}</p>`],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><section class="${'wide '.repeat(40)}" @click=\${go}`],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><!-- ${'a note '.repeat(40)}`],
+  [ErrorCode.REPEAT_ARGUMENTS, list(LONG_CALL)],
+  [ErrorCode.REPEAT_ARGUMENTS, list('{ ...options }')],
+  [ErrorCode.REPEAT_ARGUMENTS, list(`{ key: ${LONG_CALL} }`)],
+  [ErrorCode.REPEAT_ARGUMENTS, list(`{ empty: ${LONG_CALL} }`)],
+  [ErrorCode.REPEAT_ARGUMENTS, list(`{ ${'trackBy'.repeat(30)}: (item) => item.id }`)],
+  [ErrorCode.REPEAT_ARGUMENTS, list('null, (item) => item.id')],
+  // A repeat() without a row, and a row in each way that is not an arrow function of two names and a template
+  [ErrorCode.REPEAT_ARGUMENTS, `<ul>\${repeat(${LONG_CALL})}</ul>`],
+  [ErrorCode.REPEAT_ARGUMENTS, `<ul>\${repeat(items(), ${LONG_CALL})}</ul>`],
+  [
+    ErrorCode.REPEAT_ARGUMENTS,
+    `<ul>\${repeat(items(), (item) => { const label = ${LONG_CALL}; return html\`<li>\${label}</li>\`; })}</ul>`,
+  ],
+  [
+    ErrorCode.REPEAT_ARGUMENTS,
+    `<ul>\${repeat(items(), (item, index, ${'everyItemOfTheList'.repeat(5)}) => html\`<li>\${item.label}</li>\`)}</ul>`,
+  ],
+  [
+    ErrorCode.REPEAT_ARGUMENTS,
+    `<ul>\${repeat(items(), ({ ${'label'.repeat(12)}: text, id }) => html\`<li>\${text}</li>\`)}</ul>`,
+  ],
+  [
+    ErrorCode.REPEAT_ARGUMENTS,
+    `<ul>\${repeat(items(), (item = ${LONG_CALL}) => html\`<li>\${item.label}</li>\`)}</ul>`,
+  ],
   [ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE, list(`{ empty: html\`<li>\${${LONG_CALL}}</li>\` }`)],
   [ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE, list(`{ empty: html\`<li>no</li><li>${'items '.repeat(40)}</li>\` }`)],
   [ErrorCode.BINDING_NAME_COLLISION, '<p>${_subs()}</p>', 'const _subs = signal(1);'],
@@ -163,10 +189,22 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
   [ErrorCode.TAG_VALUE, `<input \${${LONG_CALL}} />`],
   [ErrorCode.TAG_VALUE, '<ul>${repeat(items(), (item) => html`<li ${input}>${item.id}</li>`)}</ul>'],
+  // A when() in a tag, in each wording: with the line to write, with a line cut short, and with the form to write
+  [ErrorCode.TAG_VALUE, '<p class="a" ${when(open())}>Hello</p>'],
+  [ErrorCode.TAG_VALUE, `<div class="${'panel '.repeat(40)}" \${when(${LONG_CALL})}><p>${LONG_TEXT}</p></div>`],
+  [ErrorCode.TAG_VALUE, '<p ${when(open(), html`<b>x</b>`)}>Hello</p>'],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, `<input bind:${'text'.repeat(40)}=\${open} />`],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, '<p class:on>x</p>'],
   [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found?.().title}</p>'],
+  // JavaScript control flow of templates, in each wording: the line to write, and the form to write when the
+  // line would be too long for a sentence
+  [ErrorCode.NO_NESTED_HTML_TAGS, '<div>${open() && html`<p>on</p>`}</div>'],
   [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} ? html\`<p>on</p>\` : ${LONG_TEXT}}</div>`],
+  [ErrorCode.NO_NESTED_HTML_TAGS, '<ul>${items().map((item) => html`<li>${item.label}</li>`)}</ul>'],
+  [
+    ErrorCode.NO_NESTED_HTML_TAGS,
+    `<ul>\${items().filter(() => ${LONG_CALL}).map((item) => html\`<li>\${item.label}</li>\`)}</ul>`,
+  ],
 ];
 
 /**
@@ -344,7 +382,8 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.NO_WRITE_TO_COMPUTED,
-        ErrorCode.REPEAT_OPTIONS,
+        ErrorCode.TEMPLATE_STRUCTURE,
+        ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,
         ErrorCode.TAG_VALUE,

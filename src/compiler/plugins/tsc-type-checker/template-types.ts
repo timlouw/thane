@@ -7,11 +7,12 @@
  * substitution of an `html` template is rewritten with the type its position takes:
  *
  * - content, `<p>${value}</p>`: `(value) satisfies ThaneContent`, text, a number, true or false, nothing (null or
- *   undefined), or templates (a Fragment, or a list of them);
+ *   undefined), or a template (a Fragment). A list of templates passes too, so that the `.map()` that makes one
+ *   is reported once, by the compiler, with the `repeat()` to write (THANE404);
  * - an attribute's value, `<p class=${value}>`: `(value) satisfies ThaneAttribute`, text, a number, true or false,
  *   or nothing;
- * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, a `when()` or an element ref
- *   for that kind of element;
+ * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, an element ref for that kind
+ *   of element;
  * - a two-way binding, `<input bind:value=${name}>`: `(name) satisfies ThaneBind<'value'>`, a writable signal of a
  *   string (of a boolean for `bind:checked`);
  * - an event attribute's handler, as follows.
@@ -38,20 +39,18 @@ import { needsOwnListener } from '../../utils/event-modifiers.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
-  "/** What a `${…}` in a template's content shows: text, a number, true or false, nothing (null or undefined), or templates */\n" +
+  "/** What a `${…}` in a template's content shows: text, a number, true or false, nothing (null or undefined), or a template */\n" +
   "type ThaneContent = string | number | boolean | null | undefined | import('thane').Fragment | ReadonlyArray<import('thane').Fragment>;\n" +
   "/** What a `${…}` in an element's tag gives an attribute: text, a number, true or false, or nothing (null or undefined) */\n" +
   'type ThaneAttribute = string | number | boolean | null | undefined;\n' +
   "/** The element of a tag: lib.dom's for its name, never (no check) for one lib.dom does not know */\n" +
   'type ThaneElement<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K] : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : never;\n' +
-  '/** A `${…}` alone in a tag: a when() (a string), or a ref for that kind of element */\n' +
-  'type ThaneTagCheck<K extends string, V> = V extends string\n' +
-  '  ? unknown\n' +
-  "  : V extends import('thane').Ref<infer T>\n" +
-  '    ? ThaneElement<K> extends T\n' +
-  '      ? unknown\n' +
-  "      : 'this ref is for another kind of element than the tag it is in'\n" +
-  '    : "a ${…} alone in an element\'s tag is when(condition) or an element ref";\n' +
+  '/** A `${…}` alone in a tag: a ref for that kind of element */\n' +
+  "type ThaneTagCheck<K extends string, V> = V extends import('thane').Ref<infer T>\n" +
+  '  ? ThaneElement<K> extends T\n' +
+  '    ? unknown\n' +
+  "    : 'this ref is for another kind of element than the tag it is in'\n" +
+  '  : "a ${…} alone in an element\'s tag is an element ref";\n' +
   'declare function __thaneTag<K extends string>(): <V>(value: V & ThaneTagCheck<K, V>) => void;\n' +
   "/** What bind:value and bind:checked take: a signal they write, of the property's type */\n" +
   "type ThaneBind<P extends string> = import('thane').Signal<P extends 'checked' ? boolean : string>;\n" +
@@ -114,8 +113,7 @@ const rawText = (part: ts.TemplateLiteralLikeNode): string => part.rawText ?? pa
 const openTagName = (markup: string): string => /<([a-zA-Z][\w-]*)[^<>]*$/.exec(markup)?.[1]?.toLowerCase() ?? '';
 
 /**
- * Whether a template is (inside) a list row: a function that is `repeat()`'s row argument holds it, or the
- * callback of a `.map()` in a template, which the compiler turns into a repeat()
+ * Whether a template is (inside) a list row: a function that is `repeat()`'s row argument holds it
  */
 const isInRow = (node: ts.Node): boolean => {
   for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
@@ -123,7 +121,6 @@ const isInRow = (node: ts.Node): boolean => {
     if (!(ts.isArrowFunction(at) || ts.isFunctionExpression(at)) || !call || !ts.isCallExpression(call)) continue;
     const callee = call.expression;
     if (ts.isIdentifier(callee) && callee.text === FN.REPEAT && call.arguments[1] === at) return true;
-    if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'map' && call.arguments[0] === at) return true;
   }
   return false;
 };

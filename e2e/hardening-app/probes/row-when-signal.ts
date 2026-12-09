@@ -18,7 +18,7 @@ export const RowWhenSignal = defineComponent('hardening-row-when-signal', () => 
   return html`<ul>
       ${repeat(
         rows(),
-        (r) => html`<li class="when-signal-row"><div ${when(show())}><b class="when-signal-b" title=${r.label}>shown</b></div></li>`, { key: "id" },
+        (r) => html`<li class="when-signal-row">${when(show(), html`<div><b class="when-signal-b" title=${r.label}>shown</b></div>`)}</li>`, { key: "id" },
       )}
     </ul>`;
 });

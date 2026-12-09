@@ -206,8 +206,8 @@ out, `"warning"` shows it without stopping the build, and `"error"` stops the bu
 ```jsonc
 {
   "lint": {
-    "THANE405": "off", // a ternary of templates in a const is fine in this project
-    "THANE411": "error", // two mounts on one target stop the build
+    "THANE405": "error", // a template variable chosen by a ternary stops the build
+    "THANE411": "off", // this project mounts on one target twice on purpose
   },
 }
 ```

@@ -11,11 +11,14 @@ export const RowWhenRepeat = defineComponent('hardening-row-when-repeat', () => 
       rows(),
       (r) =>
         html`<li>
-          <div class="when-list-wrap" ${when(show())}>
-            <ol>
-              ${repeat(r.tags, (t) => html`<li class="when-list-tag">${t}</li>`)}
-            </ol>
-          </div>
+          ${when(
+            show(),
+            html`<div class="when-list-wrap">
+              <ol>
+                ${repeat(r.tags, (t) => html`<li class="when-list-tag">${t}</li>`)}
+              </ol>
+            </div>`,
+          )}
         </li>`,
       { key: 'id' },
     )}

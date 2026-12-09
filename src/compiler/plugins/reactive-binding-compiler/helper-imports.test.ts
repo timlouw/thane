@@ -40,7 +40,7 @@ describe('runtime helper imports follow the emitted code', () => {
       ['{ label: i.n }', RUNTIME_HELPER.ROW_CHILD],
     ] as const) {
       const r = compile(
-        `return { template: html\`<div \${when(show())}><ul>\${repeat(items(), (i) => Card(${props}))}</ul></div>\` };`,
+        `return { template: html\`\${when(show(), html\`<div><ul>\${repeat(items(), (i) => Card(${props}))}</ul></div>\`)}\` };`,
       );
       expect(r.called).toContain(helper);
       expect(r.imported).toEqual(r.called);
@@ -72,8 +72,8 @@ describe('runtime helper imports follow the emitted code', () => {
 
   const shapes: Array<[string, string]> = [
     ['no bindings: the registration only', 'return { template: html`<p>a</p>` };'],
-    ['a when() over a bare signal read', 'return { template: html`<p ${when(show())}>a</p>` };'],
-    ['a when() over an expression', 'return { template: html`<p ${when(!show())}>a</p>` };'],
+    ['a when() over a bare signal read', 'return { template: html`${when(show(), html`<p>a</p>`)}` };'],
+    ['a when() over an expression', 'return { template: html`${when(!show(), html`<p>a</p>`)}` };'],
     [
       'a list whose rows are created in batches',
       'return { template: html`<ul>${repeat(items(), (it) => html`<li>${it.n}</li>`)}</ul>` };',
@@ -81,14 +81,17 @@ describe('runtime helper imports follow the emitted code', () => {
     ['a when()', 'return { template: html`<div>${when(show(), html`<b>y</b>`, html`<i>n</i>`)}</div>` };'],
     [
       'a list with a row directive (row signals)',
-      'return { template: html`<ul>${repeat(items(), (it) => html`<li><b ${when(it.id > n())}>${it.n}</b></li>`)}</ul>` };',
+      'return { template: html`<ul>${repeat(items(), (it) => html`<li>${when(it.id > n(), html`<b>${it.n}</b>`)}</li>`)}</ul>` };',
     ],
     [
       'child-component rows at the top level',
       'return { template: html`<ul>${repeat(items(), (i) => Card({ i }))}</ul>` };',
     ],
     ['a top-level child mount', 'return { template: html`<div>${Card({ n: 1 })}</div>` };'],
-    ['a child mount inside a when()', 'return { template: html`<div ${when(show())}>${Card({ n: 1 })}</div>` };'],
+    [
+      'a child mount inside a when()',
+      'return { template: html`${when(show(), html`<div>${Card({ n: 1 })}</div>`)}` };',
+    ],
     ['styles', 'return { template: html`<p>${n()}</p>`, styles: css`p { color: red; }` };'],
   ];
   for (const [label, body] of shapes) {

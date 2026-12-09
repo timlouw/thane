@@ -80,7 +80,7 @@ describe('what else a row that follows its item holds', () => {
 
   test('a when() on the item and a handler: they read the item the row has now', () => {
     const out = compile(
-      'rows(), (row) => html`<li @click.self=${() => pick(row().id)}><b ${when(row().on)}>x</b>${row().name}</li>`, { key: (row) => row().id }',
+      'rows(), (row) => html`<li @click.self=${() => pick(row().id)}>${when(row().on, html`<b>x</b>`)}${row().name}</li>`, { key: (row) => row().id }',
     );
     expect(out).toContain('let _unfollow = row.subscribe?.(_follow, true);');
     expect(out).toMatch(/update: \(_it\) => \{ if \(row !== _it\) \{ [^}]+ \} row = _it; _follow\(\); \} \};/);
@@ -122,8 +122,10 @@ describe('what a row nests reads the value of the item the row has now', () => {
   const MOVES =
     'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };';
 
-  test('a when() on an element: its condition reads the row signal that holds the value', () => {
-    const out = compile('rows(), (row) => html`<li><b ${when(row().on)}>x</b></li>`, { key: (row) => row().id }');
+  test("a when() in the row's element: its condition reads the row signal that holds the value", () => {
+    const out = compile(
+      'rows(), (row) => html`<li>${when(row().on, html`<b>x</b>`)}</li>`, { key: (row) => row().id }',
+    );
     expect(out).toContain('const row$v = __sig(row());');
     expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
     expect(out).toContain(FOLLOWS);

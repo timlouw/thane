@@ -81,7 +81,7 @@ Key points:
 - What a binding subscribes to is decided here, from the calls in its expression. A signal or a function the file declares is read from the source. Any other call is what the type check says it is: a signal or a `computed` (`price()` from a store, `cart.count()`, `form.name()`) is subscribed to, a function of the language (`title.trim()`) reads no signal, and any other function, or a signal reached through a value that can change, makes the binding an effect that follows what is read as it runs (`__track`). [Signals, Functions and Their Types](templates.md#signals-functions-and-their-types) has the rules, and what happens without a type check.
 - A child's props are decided the same way, prop by prop. One whose value reads a signal is passed as a getter, with the signals it reads beside it under a hidden key: `Label({ label: count() > 5 ? 'big' : 'small' })` compiles to `Label.__f(host, { get label() { return count() > 5 ? 'big' : 'small'; }, [__pk]: count })`. In the child, a binding that reads a prop (`${props.label}`) subscribes to what is under that key. A prop that is followed as it runs, or that reads the item of a list row, is kept in a signal of the parent's, which an effect writes. A prop that reads no signal compiles as written. See [Props That Read a Signal](components.md#props-that-read-a-signal).
 
-A template whose markup the browser would rebuild differently from how it is written (text directly in a `<table>`, an `<a>` inside another `<a>`, non-option content in a `<select>`) is reported as THANE009 when a binding needs a position inside it.
+A template whose markup the browser would rebuild differently from how it is written (text directly in a `<table>`, an `<a>` inside another `<a>`, non-option content in a `<select>`) is reported as THANE009 when a binding needs a position inside it. So is a template that ends inside a tag, a quoted value or a comment: a missing `>`, closing quote or `-->`.
 
 ## Binding Kinds
 
@@ -96,12 +96,12 @@ The compiler detects and generates different binding types from the contracts:
 | Style       | `style=${expr}`                  | `el.style.cssText = v`, or `el.style.setProperty(name, v)` per declaration |
 | Event       | `@click=${handler}`              | `el.addEventListener('click', handler)`; modifiers are written into the listener |
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
-| Conditional | `<p ${when(cond())}>`            | `__bindIf(start, end, signal, template, initNested)`             |
-| Branches    | `${when(c, a, b)}`, `${c ? a : b}`, `${c && a}` | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
-| Repeat      | `${repeat(...)}`, `${items.map(...)}` | `createKeyedReconciler(container, anchor, ...)`                  |
+| Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signal, template, initNested)`             |
+| Branches    | `${when(c, a, b)}`               | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
+| Repeat      | `${repeat(...)}`                 | `createKeyedReconciler(container, anchor, ...)`                  |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 
-A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are rewritten to `when()` and `repeat()` before the template is compiled, so they compile the same.
+A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
 
 ## Component Registration
 

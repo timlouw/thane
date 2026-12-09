@@ -7,7 +7,7 @@
  *   html`<p>${count}</p>`                     // ❌ shows the function's source code
  *   html`<p class=${theme}>…</p>`              // ❌ the same in an attribute
  *   html`<input @input=${query} />`            // ❌ calls the signal with the event, setting it to the event
- *   html`<p ${when(show)}>…</p>`               // ❌ a function is always truthy (also a type error)
+ *   html`${when(show, html`…`)}`               // ❌ a function is always truthy (also a type error)
  *   html`${repeat(items, (i) => html`…`)}`      // ❌ reconciles the function (also a type error)
  *
  * Reported for a name the file declares as `signal(…)` or `computed(…)`, in the scope the template reads it
@@ -35,19 +35,18 @@ const signalName = (node: ts.Expression | undefined): ts.Identifier | undefined 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_UNCALLED_SIGNAL, 'error');
 
-  // when(show) and repeat(items, …), anywhere in a template's expressions
+  // when(show, …) and repeat(items, …), anywhere in a template's expressions
   const visitExpression = (node: ts.Node): void => {
     if (ts.isTaggedTemplateExpression(node)) return; // a nested template is visited on its own
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
       const directive = node.expression.text;
       const name = directive === FN.WHEN || directive === FN.REPEAT ? signalName(node.arguments[0]) : undefined;
       if (name) {
-        const rest = directive === FN.REPEAT ? ', …' : node.arguments.length > 1 ? ', …' : '';
         report(
           name,
-          `\`${directive}(${name.text}${rest})\` is given the signal \`${name.text}\` itself, a function, which ` +
+          `\`${directive}(${name.text}, …)\` is given the signal \`${name.text}\` itself, a function, which ` +
             (directive === FN.WHEN ? 'is always truthy.' : 'lists nothing.'),
-          `Call it: \`${directive}(${name.text}()${rest})\`.`,
+          `Call it: \`${directive}(${name.text}(), …)\`.`,
         );
       }
     }

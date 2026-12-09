@@ -1,4 +1,4 @@
-import { defineComponent, signal, html } from 'thane';
+import { defineComponent, signal, html, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
 
 // Rows whose attributes read a signal of the component, not the row's item: a boolean attribute (disabled), a
@@ -9,7 +9,8 @@ export const RowSignalAttributes = defineComponent('hardening-row-signal-attribu
   const tone = signal('calm');
   expose('rowSignalAttributes', { off, note, tone });
   return html`<div>
-    ${['a', 'b'].map(
+    ${repeat(
+      ['a', 'b'],
       (label) =>
         html`<label class="rsa-row">
           <input class="rsa-box" type="checkbox" disabled=${off()} />

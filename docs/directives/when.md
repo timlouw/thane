@@ -1,14 +1,13 @@
 # when — Conditional Rendering
 
-`when()` shows content while a condition is truthy. It has two forms:
+`when()` shows a template while a condition is truthy, and another one, or nothing, while it is not:
 
 ```typescript
-// In an element's tag: the element shows while the condition is truthy
-html`<p ${when(open())}>Now you see me</p>`;
-
-// In content: a template while the condition is truthy, and another (or nothing) while it is not
-html`${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`;
+// A template while the condition is truthy
 html`${when(open(), html`<p>Open</p>`)}`;
+
+// And another while it is not
+html`${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`;
 
 // Narrowing: the branch is a function of the condition's value, typed without null
 html`${when(user(), (u) => html`<p>${u.name}</p>`)}`;
@@ -17,7 +16,7 @@ html`${when(user(), (u) => html`<p>${u.name}</p>`)}`;
 Hidden content is not in the DOM: its nodes are removed and its bindings disposed. Showing it again clones
 it back and binds it to the current signal values.
 
-## In an Element's Tag
+## Showing and Hiding
 
 ```typescript
 import { defineComponent, signal, html, when } from 'thane';
@@ -26,16 +25,15 @@ export const Toggle = defineComponent(() => {
   const show = signal(true);
   return html`
     <button @click=${show(!show())}>Toggle</button>
-    <p ${when(show())}>Now you see me</p>
+    ${when(show(), html`<p>Now you see me</p>`)}
   `;
 });
 ```
 
-When `show()` is `false`, the `<p>` element is removed from the DOM; two empty comments mark where it goes.
-When `show()` becomes `true`, the element is cloned back between them. This form applies to the one element
-that carries it: to show text, or several elements, use the content form.
+While `show()` is `false`, the `<p>` is not in the DOM; two empty comments mark where it goes. When `show()`
+becomes `true`, it is cloned back between them.
 
-## In Content
+## Two Branches
 
 ```typescript
 export const LoginStatus = defineComponent(() => {
@@ -70,9 +68,9 @@ html`
 When the condition changes, every node of the old branch goes, rows and child components at its top level
 included, and every node of the new one comes in.
 
-The content form can also be written with JavaScript's own operators: ``${open() ? html`…` : html`…`}`` and
-``${open() && html`…`}`` compile to the same `when()` (see
-[JavaScript Control Flow](../templates.md#javascript-control-flow)).
+JavaScript's own operators do not choose between templates: ``${open() ? html`…` : html`…`}`` and
+``${open() && html`…`}`` are build errors (THANE404), and the message is the `when()` to write. A ternary of
+text is a value, and stays one: `${open() ? 'Open' : 'Closed'}` is a text binding.
 
 ## Narrowing
 
@@ -109,7 +107,7 @@ Its bindings subscribe to the signal when the branch shows, so they never subscr
 as `found?.()` in a binding instead, it is a build error (THANE018): that binding would subscribe as the component
 mounts. A prop that may not be passed is shown the same way, `when(props.label, (label) => html`…`)`, and
 `props.label?.()` in a binding is the same error. A signal that is always there is still not a condition:
-`when(open)` is a type error; `when(open())` is meant.
+`when(open, …)` is a type error; `when(open(), …)` is meant.
 
 The function takes one parameter, a name, and its body is an `html` template (``(u) => html`…` ``); anything
 else is a build error (THANE014). In a `repeat()` row the condition can read the row's item:
@@ -121,19 +119,19 @@ A condition is any expression; it is read for its truthiness, as in JavaScript:
 
 ```typescript
 html`
-  <div ${when(count() > 0)}>Count is positive</div>
-  <div ${when(items().length === 0)}>No items</div>
+  ${when(count() > 0, html`<div>Count is positive</div>`)}
+  ${when(items().length === 0, html`<div>No items</div>`)}
   ${when(!isLoading() && error() === null, html`<p>Content loaded</p>`)}
 `;
 ```
 
-Pass the value, not the signal: `when(open())`. A signal is a function, which is always truthy and never
-changes, so `when(open)` is a type error.
+Pass the value, not the signal: `when(open(), …)`. A signal is a function, which is always truthy and never
+changes, so `when(open, …)` is a type error.
 
 ## How It Works
 
-1. At **build time**, the compiler compiles the element or each branch as a template of its own, and puts
-   comment anchors in its place: two around content with one branch, three between two branches.
+1. At **build time**, the compiler compiles each branch as a template of its own, and puts comment anchors in
+   its place: two around a `when()` with one branch, three between two branches.
 2. At **runtime**, the binding code subscribes to the signals the condition reads.
 3. When the condition changes, the content of the branch that hides is removed and its subscriptions disposed;
    the branch that shows is cloned between its anchors and bound.
@@ -142,9 +140,12 @@ The compiler pre-renders the branch the signals' initial values select into the 
 condition cannot be evaluated at build time (it reads a plain local variable, not a signal), nothing is
 pre-rendered and the runtime decides at mount.
 
-A `when()` cannot be on the root element of a `repeat()` row (THANE008): filter the list instead, or put the
-`when()` on an element inside the row. A content `when()` with only a condition, more than three arguments,
-or a branch that is not a template is a build error (THANE014).
+A `when()` goes in content, around what it shows. In an element's tag, `<p ${when(open())}>`, it is a build error
+(THANE016), and the message is the line to write. A `when()` with only a condition, more than three arguments,
+or a branch that is not a template is a build error too (THANE014).
+
+A `repeat()` row is one element, so a row cannot be only a `when()` (THANE007): filter the list instead, or put
+the `when()` inside the row's element.
 
 ## Lifecycle
 
@@ -182,11 +183,16 @@ at any depth:
 
 ```typescript
 html`
-  <div ${when(isLoggedIn())}>
-    <p>Welcome back!</p>
-    <button @click=${logout}>Log out</button>
-    ${when(hasNotifications(), html`<ul>${repeat(notifications(), (n) => html`<li>${n.text}</li>`)}</ul>`)}
-  </div>
+  ${when(
+    isLoggedIn(),
+    html`
+      <div>
+        <p>Welcome back!</p>
+        <button @click=${logout}>Log out</button>
+        ${when(hasNotifications(), html`<ul>${repeat(notifications(), (n) => html`<li>${n.text}</li>`)}</ul>`)}
+      </div>
+    `,
+  )}
 `;
 ```
 

@@ -45,11 +45,11 @@ const shapes: { name: string; template: string; ids: Record<string, number> }[] 
   {
     name: 'developer ids on bound elements, directive roots, a list container and inside a hidden branch',
     template:
-      '<div><p id="d-attr" title=${t()}>P</p><div id="d-when" ${when(show())}><b title=${t()}>W</b></div>' +
+      '<div><p id="d-attr" title=${t()}>P</p>${when(show(), html`<div id="d-when"><b title=${t()}>W</b></div>`)}' +
       '${when(show(), html`<i id="d-then" title=${t()}>T</i>`, html`<i id="d-else">E</i>`)}' +
       '<ul id="d-list">${repeat(items(), (it) => html`<li>${it}</li>`)}</ul>' +
       '<button id="d-btn" @click=${inc}>${clicks()}</button>' +
-      '<section ${when(hidden())}><span id="d-inner" title=${t()}>I</span></section></div>',
+      '${when(hidden(), html`<section><span id="d-inner" title=${t()}>I</span></section>`)}</div>',
     // d-when and d-then: pre-rendered in the component template and in their branch template
     ids: { 'd-attr': 1, 'd-when': 2, 'd-then': 2, 'd-list': 1, 'd-btn': 1, 'd-inner': 1 },
   },
@@ -77,15 +77,15 @@ const shapes: { name: string; template: string; ids: Record<string, number> }[] 
   {
     name: 'when() / when() alone in an element, next to text and three deep, with events and children',
     template:
-      '<div><section><div id="d-only" ${when(show())} title=${t()}>${t()}<button @click=${inc}>+</button>${ShapeKid({ label: "only" })}</div></section>' +
+      '<div><section>${when(show(), html`<div id="d-only" title=${t()}>${t()}<button @click=${inc}>+</button>${ShapeKid({ label: "only" })}</div>`)}</section>' +
       '<section>before ${when(show(), html`<i title=${t()}>${t()}${ShapeKid({ label: "then" })}</i>`, html`<u>${t()}</u>`)} after</section>' +
-      '<div ${when(show())}>L1:${t()}${when(hidden(), html`<div>L2:${t()}<p id="d-l3" ${when(show())} title=${t()}>L3<button @click=${inc}>+</button>${ShapeKid({ label: "l3" })}</p></div>`, html`<span>no</span>`)}</div></div>',
+      '${when(show(), html`<div>L1:${t()}${when(hidden(), html`<div>L2:${t()}${when(show(), html`<p id="d-l3" title=${t()}>L3<button @click=${inc}>+</button>${ShapeKid({ label: "l3" })}</p>`)}</div>`, html`<span>no</span>`)}</div>`)}</div>',
     ids: { 'd-only': 2, 'd-l3': 2 },
   },
   {
     name: 'when() and when() at the top level of the template',
     template:
-      '<b ${when(show())} title=${t()}>${t()}</b>${when(hidden(), html`<i title=${t()}>${t()}</i>`, html`<u>${t()}</u>`)}<span id="d-static">S</span>',
+      '${when(show(), html`<b title=${t()}>${t()}</b>`)}${when(hidden(), html`<i title=${t()}>${t()}</i>`, html`<u>${t()}</u>`)}<span id="d-static">S</span>',
     ids: { 'd-static': 1 },
   },
   {
@@ -96,7 +96,7 @@ const shapes: { name: string; template: string; ids: Record<string, number> }[] 
   {
     name: 'a row when() of unknown initial value before a child component',
     template:
-      '<ul>${repeat(rows(), (r) => html`<li><b ${when(unknown())}>${t()}</b>${ShapeKid({ label: r.g })}</li>`, { key: "id" })}</ul>',
+      '<ul>${repeat(rows(), (r) => html`<li>${when(unknown(), html`<b>${t()}</b>`)}${ShapeKid({ label: r.g })}</li>`, { key: "id" })}</ul>',
     ids: {},
   },
   {

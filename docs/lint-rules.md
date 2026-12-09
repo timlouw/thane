@@ -122,29 +122,47 @@ const styles = css`
 **Severity:** Error
 
 An `html` template inside another is compiled where it is the whole `${…}` (it is inlined), an argument of a
-directive (a `when()` branch, a `repeat()` row or its `empty` template), a branch of a ternary, an `&&` or a
-`.map()` row in content (each is compiled as the directive it means; see
-[JavaScript Control Flow](templates.md#javascript-control-flow)), or the value of a child component's prop (a slot,
-see [Slots](components.md#slots)). Anywhere else, such as an argument of your own
-function or an attribute's value, it would be a plain value, and it is reported. The compiler also stops at a
-ternary in content with a template on one side and text on the other.
+directive (a `when()` branch, a `repeat()` row or its `empty` template), or the value of a child component's prop
+(a slot, see [Slots](components.md#slots)). Anywhere else, such as an argument of your own function or an
+attribute's value, it would be a plain value, and it is reported.
 
 <!-- fails: THANE404 -->
 ```typescript
-// ❌ BAD — a template passed to a function, and a ternary of a template and text
+// ❌ BAD — a template passed to a function
 html`<div>${wrap(html`<p>Open</p>`)}</div>`;
-html`<div>${open() ? html`<p>Open</p>` : 'closed'}</div>`;
 ```
 
 ```typescript
-// ✅ GOOD — control flow or a directive chooses, or repeats
-html`<div>${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}</div>`;
-html`<ul>${items().map((i) => html`<li>${i}</li>`)}</ul>`;
-html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
-
 // ✅ GOOD — a whole ${…} is inlined, like a const fragment
 html`<div>${html`<span>nested</span>`}</div>`;
 ```
+
+JavaScript's own control flow of templates is reported under this code too, by the compiler: a template has one
+conditional, `when()`, and one list, `repeat()`. The message is the line to write, built from the expression as it
+is written.
+
+<!-- fails: THANE404 -->
+```typescript
+// ❌ BAD — a ternary. fix: Write `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`.
+html`<div>${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}</div>`;
+// ❌ BAD — an &&. fix: Write `${when(error(), html`<p>${error()}</p>`)}`.
+html`<div>${error() && html`<p>${error()}</p>`}</div>`;
+// ❌ BAD — a .map(). fix: Write `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.
+html`<ul>${items().map((item) => html`<li>${item.name}</li>`)}</ul>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<div>${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}</div>`;
+html`<div>${when(error(), html`<p>${error()}</p>`)}</div>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>`;
+```
+
+A branch that shows nothing (`null`, `undefined`, `false`, `''`) is left out, a chain of ternaries becomes a
+`when()` in the else-branch of another, and text beside a template becomes the template that shows it:
+``open() ? html`<b>on</b>` : 'off'`` is written ``when(open(), html`<b>on</b>`, html`off`)``. A ternary, an `&&` or
+a `.map()` of text is a value, and is not reported: `${n > 0 ? 'Positive' : 'None'}` is a text binding. A line too
+long for a message has its templates cut short.
 
 ---
 
@@ -166,8 +184,8 @@ const content = show && html`<div>Content</div>`;
 ```
 
 ```typescript
-// ✅ GOOD — the template chooses: a ternary of templates is compiled as when()
-html`<div>${isAdmin() ? html`<p>Admin</p>` : html`<p>User</p>`}</div>`;
+// ✅ GOOD — the template chooses, with when()
+html`<div>${when(isAdmin(), html`<p>Admin</p>`, html`<p>User</p>`)}</div>`;
 ```
 
 ---
@@ -348,7 +366,7 @@ const open = signal(false);
 // ❌ BAD
 html`<p class=${theme}>${query}</p>`;
 html`<input @input=${query} />`;
-html`<p ${when(open)}>…</p>`;
+html`${when(open, html`<p>…</p>`)}`;
 ```
 
 ```typescript
@@ -359,7 +377,7 @@ const open = signal(false);
 // ✅ GOOD
 html`<p class=${theme()}>${query()}</p>`;
 html`<input @input=${(e) => query(e.currentTarget.value)} />`;
-html`<p ${when(open())}>…</p>`;
+html`${when(open(), html`<p>…</p>`)}`;
 ```
 
 It reports a name the file declares as `signal(…)` or `computed(…)`, in the scope the template reads it from: a row's
@@ -577,16 +595,15 @@ otherwise.
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a `:` prefix (`:src=${url()}`). Write `src=${url()}` instead                                                                                                                                                        |
-| THANE007 | A `repeat()` row template without exactly one root element, including a row that is only a directive                                                                                                                                          |
-| THANE008 | A `when()` on the root element of a `repeat()` row. Filter the list, or put `when()` on an inner element                                                                                                                                      |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), or a comment written like one of the compiler's own markers (`<!--b0-->`) |
-| THANE010 | `repeat()` options that the compiler cannot read: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
+| THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
+| THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own |
-| THANE014 | A content `when()` that is not a conditional: a condition alone (`when(cond)` goes in an element's tag), more than three arguments, or a branch that is not a template |
+| THANE014 | A `when()` that is not a conditional: a condition without a template, more than three arguments, or a branch that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
-| THANE016 | A `${…}` alone in a tag that is not `when()` or an element ref, or a ref in a list row |
+| THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
 | THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
@@ -609,7 +626,7 @@ html`<img src=${url()} />`;
 
 <a id="thane007"></a>
 
-### THANE007 — one root element per row
+### THANE007 — a row is one element
 
 <!-- fails: THANE007 -->
 ```typescript
@@ -622,20 +639,38 @@ html`<dl>${repeat(terms(), (t) => html`<dt>${t.term}</dt><dd>${t.def}</dd>`)}</d
 html`<dl>${repeat(terms(), (t) => html`<div><dt>${t.term}</dt><dd>${t.def}</dd></div>`)}</dl>`;
 ```
 
-<a id="thane008"></a>
+A row that is only a directive has no element for the list to keep track of, so it is THANE007 too. To leave rows
+out, filter the list; to show part of a row, put the `when()` inside the row's element:
 
-### THANE008 — no `when()` on a row's root
-
-<!-- fails: THANE008 -->
+<!-- fails: THANE007 -->
 ```typescript
-// ❌ BAD
-html`<ul>${repeat(items(), (item) => html`<li ${when(item.visible)}>${item.name}</li>`)}</ul>`;
+// ❌ BAD — the row is only a when()
+html`<ul>${repeat(items(), (item) => html`${when(item.visible, html`<li>${item.name}</li>`)}`)}</ul>`;
 ```
 
 ```typescript
 // ✅ GOOD — filter the list
 html`<ul>${repeat(items().filter((item) => item.visible), (item) => html`<li>${item.name}</li>`)}</ul>`;
 ```
+
+Nothing goes beside the row's element either. The list moves and removes a row by that element, so a directive
+beside it would leave nodes in the list that no row owns, and text beside it would never be shown:
+
+<!-- fails: THANE007 -->
+```typescript
+// ❌ BAD — a when() and a text beside the row's <li>. fix: Write it inside the row's `<li>`.
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>${when(item.isNew, html`<b>new</b>`)}`)}</ul>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>, `)}</ul>`;
+```
+
+```typescript
+// ✅ GOOD — inside the row's element
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}${when(item.isNew, html`<b>new</b>`)}</li>`)}</ul>`;
+```
+
+A comment beside the element is fine, and so is a row that is a child component call, `(item) => Card({ item })`.
+
+THANE008, which reported a `when()` on a row's root element, is retired: the code is not reused.
 
 <a id="thane009"></a>
 
@@ -671,9 +706,58 @@ html`<p><b>${status()}</b></p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
 
+A template that ends inside a tag, a quoted value or a comment is reported too. The browser drops a tag that is
+not finished, and reads a value without its closing quote, or a comment without its `-->`, to the end of the
+template, so nothing after it is shown and no `${…}` in it is bound.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — the value of class has no closing quote, so the rest of the template is the value
+html`<p class="note>${status()}</p>`;
+```
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — the comment has no end, so the paragraph is inside it
+html`<!-- the status <p>${status()}</p>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<p class="note">${status()}</p>`;
+html`<!-- the status --><p>${status()}</p>`;
+```
+
 <a id="thane010"></a>
 
-### THANE010 — repeat()'s options are an object
+### THANE010 — repeat()'s row and options are written in the call
+
+The compiler reads a list where it is written: the row's template in the row function, and the options in the
+object after it. The row is an arrow function that returns its template directly, and its parameters are two
+plain names, the item and its index.
+
+<!-- fails: THANE010 -->
+```typescript
+// ❌ BAD — a row function by its name, and a row with a body in braces
+html`<ul>${repeat(items(), renderRow)}</ul>`;
+html`<ul>${repeat(items(), (item) => { return html`<li>${item.name}</li>`; })}</ul>`;
+```
+
+<!-- fails: THANE010 -->
+```typescript
+// ❌ BAD — an item taken apart, and a parameter with a type
+html`<ul>${repeat(items(), ({ id, name }) => html`<li data-id=${id}>${name}</li>`)}</ul>`;
+html`<ul>${repeat(items(), (item: Item) => html`<li>${item.name}</li>`)}</ul>`;
+```
+
+```typescript
+// ✅ GOOD — an arrow function of the item, and of its index, that returns the row's template
+html`<ul>${repeat(items(), (item) => html`<li data-id=${item.id}>${item.name}</li>`)}</ul>`;
+html`<ul>${repeat(items(), (item, index) => html`<li>${index + 1}. ${item.name}</li>`)}</ul>`;
+```
+
+The item has the type of the list's items, so its parameter needs none. A row that reads nothing of its item
+takes no parameter: `() => html`<li>…</li>``.
 
 <!-- fails: THANE010 -->
 ```typescript
@@ -749,18 +833,17 @@ const Row = defineComponent<{ label: string }>('admin-row', ({ props }) => html`
 
 <a id="thane014"></a>
 
-### THANE014 — a conditional in content has a template
+### THANE014 — a conditional has a template
 
 <!-- fails: THANE014 -->
 ```typescript
-// ❌ BAD — a condition alone in content, and a branch that is not a template
+// ❌ BAD — a condition without a template, and a branch that is not a template
 html`<div>${when(open())}</div>`;
 html`<div>${when(open(), props.label)}</div>`;
 ```
 
 ```typescript
 // ✅ GOOD
-html`<div><p ${when(open())}>Open</p></div>`;
 html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
 ```
@@ -787,25 +870,28 @@ without a word, and the handler run without the `preventDefault()` it asked for.
 
 <a id="thane016"></a>
 
-### THANE016 — a value alone in a tag is when() or a ref
+### THANE016 — a value alone in a tag is an element ref
 
 <!-- fails: THANE016 -->
 ```typescript
 // ❌ BAD — kept in the template as text; an attribute takes name=${…}
 html`<input ${disabled()} />`;
+// ❌ BAD — a conditional goes in content. fix: Write `${when(open(), html`<p class="note">Open</p>`)}`.
+html`<p class="note" ${when(open())}>Open</p>`;
 // ❌ BAD — a ref in a list row would name one row's element
 html`<ul>${repeat(items(), (item) => html`<li ${selected}>${item.name}</li>`)}</ul>`;
 ```
 
 ```typescript
-// ✅ GOOD — an attribute, a ref the component declares, and when()
+// ✅ GOOD — an attribute and a ref the component declares, in a conditional that is written around its element
 export const Search = defineComponent(() => {
   const input = ref<HTMLInputElement>();
-  return html`<input disabled=${disabled()} ${input} ${when(open())} />`;
+  return html`${when(open(), html`<input disabled=${disabled()} ${input} />`)}`;
 });
 ```
 
-A `${…}` alone in a tag would otherwise be left in the markup as text. In a row, read the element in a handler
+A `${…}` alone in a tag would otherwise be left in the markup as text. For a `when()` there, the message is the
+line to write: the element as it is, inside the `when()`. In a row, read the element in a handler
 (`e.currentTarget`), or give the row a component of its own that holds the ref.
 
 <a id="thane017"></a>

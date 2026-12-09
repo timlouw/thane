@@ -12,10 +12,13 @@ export const RowChildInWhen = defineComponent('hardening-row-child-in-when', () 
   const show = signal(true);
   expose('rowChildInWhen', { show });
   return html`<section>
-    <div class="when-rows-when" ${when(show())}>
-      <ul>
-        ${repeat(items(), (it) => html`<li class="when-rows-row">${Kid({ label: it.n })}</li>`, { key: 'id' })}
-      </ul>
-    </div>
+    ${when(
+      show(),
+      html`<div class="when-rows-when">
+        <ul>
+          ${repeat(items(), (it) => html`<li class="when-rows-row">${Kid({ label: it.n })}</li>`, { key: 'id' })}
+        </ul>
+      </div>`,
+    )}
   </section>`;
 });

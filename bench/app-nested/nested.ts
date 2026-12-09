@@ -173,7 +173,7 @@ export const Nested = defineComponent('bench-nested', () => {
             (row) => html`
               <tr>
                 <td class="col-md-1">${row.id}</td>
-                <td class="col-md-4"><span ${when(row.show)}>${row.label}</span></td>
+                <td class="col-md-4">${when(row.show, html`<span>${row.label}</span>`)}</td>
                 <td class="col-md-7">
                   <div class="inner">
                     ${repeat(row.children, (child) => html`<span>${child.label}</span>`, { key: 'id' })}

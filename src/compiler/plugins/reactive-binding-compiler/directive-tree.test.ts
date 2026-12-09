@@ -144,10 +144,10 @@ describe('walkDirectives', () => {
   });
 
   test('walks the blocks template processing produces', () => {
-    // (the row's when() is on an inner element: on the row's root it is a build error, THANE008)
+    // (the row's when() is inside the row's element: a row that is only a when() is a build error, THANE007)
     const result = processHtmlTemplateWithConditionals(
-      '<div ${when(a())}>${repeat(items(), (it) => html`<li><b ${when(it.on)}>${it.name}</b></li>`)}</div>' +
-        '${when(b(), html`<p ${when(c())}>t</p>`, html`<p>e</p>`)}',
+      '${when(a(), html`<div>${repeat(items(), (it) => html`<li>${when(it.on, html`<b>${it.name}</b>`)}</li>`)}</div>`)}' +
+        '${when(b(), html`${when(c(), html`<p>t</p>`)}`, html`<p>e</p>`)}',
       new Map<string, string | number | boolean>([
         ['a', true],
         ['b', true],

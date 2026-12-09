@@ -15,7 +15,7 @@ export const IdsA = defineComponent<{ n: number }>('hardening-ids-a', ({ props }
   expose(`idsA${props.n}`, { t, show, hidden, items, clicks });
   return html`<div class="ids">
     <p id="dev-attr" class="ids-attr" title=${t()}>P</p>
-    <div id="dev-when" class="ids-when" ${when(show())}><b class="ids-when-b" title=${t()}>W</b></div>
+    ${when(show(), html`<div id="dev-when" class="ids-when"><b class="ids-when-b" title=${t()}>W</b></div>`)}
     ${when(
       show(),
       html`<i id="dev-then" class="ids-then" title=${t()}>T</i>`,
@@ -25,8 +25,11 @@ export const IdsA = defineComponent<{ n: number }>('hardening-ids-a', ({ props }
       ${repeat(items(), (it) => html`<li class="ids-row">${it}</li>`)}
     </ul>
     <button id="dev-btn" class="ids-btn" @click=${() => clicks(clicks() + 1)}>${clicks()}</button>
-    <section class="ids-hidden" ${when(hidden())}>
-      <span id="dev-inner" class="ids-inner" title=${t()}>I</span>
-    </section>
+    ${when(
+      hidden(),
+      html`<section class="ids-hidden">
+        <span id="dev-inner" class="ids-inner" title=${t()}>I</span>
+      </section>`,
+    )}
   </div>`;
 });

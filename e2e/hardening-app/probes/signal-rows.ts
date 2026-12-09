@@ -17,5 +17,5 @@ export const SignalRows = defineComponent('hardening-signal-rows', () => {
   };
   expose('signalRows', { set });
   // prettier-ignore
-  return html`<ul class="signal-rows">${repeat(rows(), (row) => html`<li class="signal-row"><b ${when(row().on)}>${row().name}</b></li>`, { key: (row) => row().id })}</ul>`;
+  return html`<ul class="signal-rows">${repeat(rows(), (row) => html`<li class="signal-row">${when(row().on, html`<b>${row().name}</b>`)}</li>`, { key: (row) => row().id })}</ul>`;
 });

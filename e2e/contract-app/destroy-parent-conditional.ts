@@ -14,7 +14,7 @@ export const DestroyParentConditional = defineComponent('destroy-parent-conditio
     <div data-testid="destroy-conditional-root">
       <button data-testid="destroy-cond-toggle" @click=${toggle}>Toggle</button>
       <div data-testid="destroy-cond-status">${showChild() ? 'visible' : 'hidden'}</div>
-      <div data-testid="destroy-cond-branch" ${when(showChild())}> ${DestroyTracker({ trackerId: 'cond-child' })} </div>
+      ${when(showChild(), html`<div data-testid="destroy-cond-branch"> ${DestroyTracker({ trackerId: 'cond-child' })} </div>`)}
     </div>
   `;
 });

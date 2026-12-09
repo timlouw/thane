@@ -1,4 +1,4 @@
-import { defineComponent, html } from 'thane';
+import { defineComponent, html, when } from 'thane';
 import styles from './Products.module.css';
 import { ProductGrid } from '../../components/ProductGrid/ProductGrid.js';
 import { Loader } from '../../components/Loader/Loader.js';
@@ -11,13 +11,15 @@ export const ProductsPage = defineComponent(() => ({
     <p class="introText">
       Discover our wide range of products. From tech and clothing to jewelry, find the items you want most.
     </p>
-    ${
-      productsLoading()
-        ? Loader({ text: 'Loading Products...' })
-        : productsError() !== null
-          ? html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`
-          : ProductGrid({ products: products() })
-    }
+    ${when(
+      productsLoading(),
+      Loader({ text: 'Loading Products...' }),
+      html`${when(
+        productsError() !== null,
+        html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`,
+        ProductGrid({ products: products() }),
+      )}`,
+    )}
   `,
   styles,
   onMount: () => {

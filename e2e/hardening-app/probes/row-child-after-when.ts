@@ -14,5 +14,5 @@ export const RowChildAfterWhen = defineComponent('hardening-row-child-after-when
   const lbl = signal('L');
   expose('rowChildAfterWhen', { rows, on, lbl });
   // prettier-ignore
-  return html`<div><ul class="after-when">${repeat(rows(), (r) => html`<li class="after-when-row"><b class="after-when-b" ${when(on())}>${lbl()}</b>${ProbeCard({ label: r.g })}</li>`, { key: "id" })}</ul><ul class="after-list">${repeat(rows(), (r) => html`<li class="after-list-row">${repeat(r.tags, (t) => html`<i>${t}</i>`)}${ProbeCard({ label: r.g })}</li>`, { key: "id" })}</ul></div>`;
+  return html`<div><ul class="after-when">${repeat(rows(), (r) => html`<li class="after-when-row">${when(on(), html`<b class="after-when-b">${lbl()}</b>`)}${ProbeCard({ label: r.g })}</li>`, { key: "id" })}</ul><ul class="after-list">${repeat(rows(), (r) => html`<li class="after-list-row">${repeat(r.tags, (t) => html`<i>${t}</i>`)}${ProbeCard({ label: r.g })}</li>`, { key: "id" })}</ul></div>`;
 });

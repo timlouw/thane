@@ -91,9 +91,13 @@ describe('the child mounts a prop typed Fragment where its template reads it', (
     expect(out).toContain("import { signal, html, when, type Fragment } from 'thane'");
   });
 
-  test('in a when() branch, and as a branch of a ternary', () => {
-    const out = child('${when(open(), html`<div>${props.body}</div>`)}${open() ? props.body : null}');
+  test('in a when() branch, and as the branch itself', () => {
+    const out = child('${when(open(), html`<div>${props.body}</div>`)}${when(open(), props.body)}');
     expect(out.match(/__mf\(/g)).toHaveLength(2);
+  });
+
+  test('in a ternary it is a template like any other: THANE404, with the when() to write', () => {
+    expect(() => child('${open() ? props.body : null}')).toThrow('Write `${when(open(), props.body)}`.');
   });
 
   test('the props type can be a literal, an alias, or an intersection of them', () => {

@@ -35,30 +35,24 @@ interface HtmlElementBase {
   children: HtmlElement[];
   parent: HtmlElement | null;
   textContent: TextNode[];
-  /** The `${…}`s alone in the tag other than `when()` (an element ref), as written, with their spans */
+  /** The `${…}`s alone in the tag (an element ref), as written, with their spans */
   tagValues?: { text: string; start: number; end: number }[] | undefined;
 }
 
 /**
- * A void or self-closing element (no closing tag, no when directive)
+ * A void or self-closing element (no closing tag)
  */
 interface VoidElement extends HtmlElementBase {
   isSelfClosing: true;
   isVoid: boolean;
-  whenDirective?: string;
-  whenDirectiveStart?: number;
-  whenDirectiveEnd?: number;
 }
 
 /**
- * A standard element with closing tag and optional when directive
+ * A standard element with closing tag
  */
 interface StandardElement extends HtmlElementBase {
   isSelfClosing: false;
   isVoid: false;
-  whenDirective?: string;
-  whenDirectiveStart?: number;
-  whenDirectiveEnd?: number;
 }
 
 /**
@@ -67,9 +61,6 @@ interface StandardElement extends HtmlElementBase {
 interface ImplicitVoidElement extends HtmlElementBase {
   isSelfClosing: false;
   isVoid: true;
-  whenDirective?: string;
-  whenDirectiveStart?: number;
-  whenDirectiveEnd?: number;
 }
 
 export type HtmlElement = VoidElement | StandardElement | ImplicitVoidElement;
@@ -129,7 +120,7 @@ export const VOID_ELEMENTS = new Set([
 
 // Regex factories — fresh instances to avoid stale lastIndex bugs with /g.
 // Match BARE signal calls: signalName() — NOT this.signalName()
-/** `${when(` in content: a conditional with its templates (in a tag, `${when(cond)}` shows the element) */
+/** `${when(` in content: a conditional with its templates */
 export const WHEN_CONTENT_REGEX = () => /\$\{when\(/g;
 export const REPEAT_REGEX = () => /\$\{repeat\(/g;
 export const SIGNAL_EXPR_REGEX = () => /\$\{(\w+)\(\)\}/g;

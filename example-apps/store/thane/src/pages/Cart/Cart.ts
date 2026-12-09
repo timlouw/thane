@@ -25,12 +25,12 @@ export const CartPage = defineComponent(() => {
                     <img src=${product().image} alt=${product().title} class="cartItemImage" />
                     <div>
                       <h3>${product().title}</h3>
-                      <p ${when(product().cartCount > 1)}>Unit Price: R${product().price}</p>
+                      ${when(product().cartCount > 1, html`<p>Unit Price: R${product().price}</p>`)}
                       <p>Price: R${(product().price * product().cartCount).toFixed(2)}</p>
                       <button class="removeButton" @click=${removeFromCart(product().id)}>
                         ${product().cartCount === 1 ? 'Remove from Cart' : 'Remove One Item'}
                       </button>
-                      <span class="cartCounter" ${when(product().cartCount > 1)}>${product().cartCount}</span>
+                      ${when(product().cartCount > 1, html`<span class="cartCounter">${product().cartCount}</span>`)}
                     </div>
                   </li>
                 `,

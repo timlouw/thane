@@ -78,7 +78,7 @@ describe('Every repeat() list uses the keyed row path', () => {
 
   test('a list inside when() content uses the keyed row path', async () => {
     const js = await buildAndReadJs(
-      app('<ul ${when(show())}>${repeat(rows(), (item) => html`<li>${item.label}</li>`, { key: "id" })}</ul>'),
+      app('${when(show(), html`<ul>${repeat(rows(), (item) => html`<li>${item.label}</li>`, { key: "id" })}</ul>`)}'),
     );
     expect(js).toMatch(/__tpl_b\d+ = __T\(`<li><\/li>`\)/);
     expect(js).toMatch(/const _rsubs_b\d+ = \[\]/);

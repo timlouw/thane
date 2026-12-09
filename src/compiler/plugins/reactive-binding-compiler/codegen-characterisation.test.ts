@@ -67,7 +67,7 @@ const cases: Case[] = [
   {
     name: 'top: when simple and expression, with bindings and events inside',
     template:
-      '<div ${when(show())}><button @click=${a}>A</button>${n()}</div><div ${when(a() && !b())}><span title="${t()}">${m()}</span></div>',
+      '${when(show(), html`<div><button @click=${a}>A</button>${n()}</div>`)}${when(a() && !b(), html`<div><span title="${t()}">${m()}</span></div>`)}',
     initializers: [['show', true]],
   },
   {
@@ -83,32 +83,32 @@ const cases: Case[] = [
   {
     name: 'nested: when simple and expression, whenElse and a list inside a when',
     template:
-      '<section ${when(outer())}><div ${when(inner())}>${x()}</div><div ${when(p() || q())}><b>${y()}</b></div>${when(z(), html`<u>${t()}</u>`, html`<s>none</s>`)}<ul>${repeat(list(), (it) => html`<li>${it.name}</li>`)}</ul></section>',
+      '${when(outer(), html`<section>${when(inner(), html`<div>${x()}</div>`)}${when(p() || q(), html`<div><b>${y()}</b></div>`)}${when(z(), html`<u>${t()}</u>`, html`<s>none</s>`)}<ul>${repeat(list(), (it) => html`<li>${it.name}</li>`)}</ul></section>`)}',
   },
   {
     name: 'nested: expression bindings inside a when and a whenElse branch',
     template:
-      '<div ${when(a())}><b title="${x()}-${y()}">${x() + y()}</b></div>${when(c(), html`<i style="width: ${w() * 2}px">${w() + 1}</i>`, html`<s>n</s>`)}',
+      '${when(a(), html`<div><b title="${x()}-${y()}">${x() + y()}</b></div>`)}${when(c(), html`<i style="width: ${w() * 2}px">${w() + 1}</i>`, html`<s>n</s>`)}',
   },
   {
     name: 'nested: directives inside whenElse branches, events in a branch list',
     template:
-      '${when(mode(), html`<div><p ${when(deep())}>${d()}</p><p ${when(d() > 1)}>many</p>${when(k(), html`<em>${e1()}</em>`, html`<em>b</em>`)}<ul>${repeat(rows(), (r) => html`<li @click=${() => pick(r)}>${r.id}</li>`)}</ul></div>`, html`<div><ol>${repeat(others(), (o) => html`<li>${o}</li>`, { empty: html`<li>empty</li>` })}</ol></div>`)}',
+      '${when(mode(), html`<div>${when(deep(), html`<p>${d()}</p>`)}${when(d() > 1, html`<p>many</p>`)}${when(k(), html`<em>${e1()}</em>`, html`<em>b</em>`)}<ul>${repeat(rows(), (r) => html`<li @click=${() => pick(r)}>${r.id}</li>`)}</ul></div>`, html`<div><ol>${repeat(others(), (o) => html`<li>${o}</li>`, { empty: html`<li>empty</li>` })}</ol></div>`)}',
   },
   {
     name: 'nested: whenElse inside a whenElse branch inside a when',
     template:
-      '<div ${when(a())}>${when(b(), html`<div>${when(c(), html`<b>${t()}</b>`, html`<i @click=${go}>x</i>`)}</div>`, html`<p>n</p>`)}</div>',
+      '${when(a(), html`<div>${when(b(), html`<div>${when(c(), html`<b>${t()}</b>`, html`<i @click=${go}>x</i>`)}</div>`, html`<p>n</p>`)}</div>`)}',
   },
   // ── Directive walkers: what counts as conditional text, conditional events and "any repeat" ──
   {
     name: 'walkers: text only in a whenElse nested in a when (comment factory without _cm)',
-    template: '<div ${when(a())}>${when(b(), html`<b>${t()}</b>`, html`<i>x</i>`)}</div>',
+    template: '${when(a(), html`<div>${when(b(), html`<b>${t()}</b>`, html`<i>x</i>`)}</div>`)}',
   },
   {
     name: 'walkers: text only in a row-level when inside a when (no comment factory)',
     template:
-      '<div ${when(a())}><ul>${repeat(xs(), (x) => html`<li><span ${when(on())}>${lbl()}</span></li>`)}</ul></div>',
+      '${when(a(), html`<div><ul>${repeat(xs(), (x) => html`<li>${when(on(), html`<span>${lbl()}</span>`)}</li>`)}</ul></div>`)}',
   },
   {
     name: 'walkers: text only inside a whenElse branch list (no comment factory)',
@@ -117,21 +117,21 @@ const cases: Case[] = [
   {
     name: 'walkers: events in a when, in a whenElse inside a when, and in rows',
     template:
-      '<div ${when(a())}><button @click=${one}>1</button>${when(b(), html`<b @click=${two}>2</b>`, html`<i @click=${three}>3</i>`)}<ul>${repeat(xs(), (x) => html`<li><button ${when(on())} @click=${go}>b</button></li>`)}</ul></div><ul>${repeat(ys(), (y) => html`<li><p ${when(on())}><button @click=${four}>4</button></p></li>`)}</ul>${when(c(), html`<u @click=${five}>5</u>`, html`<s>6</s>`)}',
+      '${when(a(), html`<div><button @click=${one}>1</button>${when(b(), html`<b @click=${two}>2</b>`, html`<i @click=${three}>3</i>`)}<ul>${repeat(xs(), (x) => html`<li>${when(on(), html`<button @click=${go}>b</button>`)}</li>`)}</ul></div>`)}<ul>${repeat(ys(), (y) => html`<li>${when(on(), html`<p><button @click=${four}>4</button></p>`)}</li>`)}</ul>${when(c(), html`<u @click=${five}>5</u>`, html`<s>6</s>`)}',
   },
   {
     name: 'walkers: a list only inside a whenElse inside a when (prototype caches)',
     template:
-      '<div ${when(a())}>${when(b(), html`<ul>${repeat(xs(), (x) => html`<li>${x}</li>`)}</ul>`, html`<p>n</p>`)}</div>',
+      '${when(a(), html`<div>${when(b(), html`<ul>${repeat(xs(), (x) => html`<li>${x}</li>`)}</ul>`, html`<p>n</p>`)}</div>`)}',
   },
   {
     name: 'walkers: a list only inside a when inside a whenElse (prototype caches)',
     template:
-      '${when(b(), html`<div><div ${when(a())}><ul>${repeat(xs(), (x) => html`<li>${x}</li>`)}</ul></div></div>`, html`<p>n</p>`)}',
+      '${when(b(), html`<div>${when(a(), html`<div><ul>${repeat(xs(), (x) => html`<li>${x}</li>`)}</ul></div>`)}</div>`, html`<p>n</p>`)}',
   },
   {
     name: 'walkers: no list anywhere (no prototype caches)',
-    template: '<div ${when(a())}>${when(b(), html`<b>${t()}</b>`, html`<i>x</i>`)}</div>',
+    template: '${when(a(), html`<div>${when(b(), html`<b>${t()}</b>`, html`<i>x</i>`)}</div>`)}',
   },
   // ── Lists: the three row generators and their list sources ──
   {
@@ -193,7 +193,7 @@ const cases: Case[] = [
   },
   {
     name: 'mounts: child mount inside a when',
-    template: '<div ${when(a())}><!--b900.--><b>${t()}</b></div>',
+    template: '${when(a(), html`<div><!--b900.--><b>${t()}</b></div>`)}',
     mounts: [{ anchorId: 'b900', componentName: 'Kid', propsExpression: '{ x: t() }', owner: firstCond }],
   },
   {
@@ -287,19 +287,19 @@ const cases: Case[] = [
   {
     name: 'rows: when simple and expression, whenElse, with row signals',
     template:
-      '<ul>${repeat(items(), (it, i) => html`<li><b ${when(show())}>${lbl()}</b><i ${when(it.on && flag())} title="${it.t}" @click=${go}>${it.name}</i>${when(it.done, html`<s>${it.name}</s>`, html`<u style="color: ${col()}">${i}</u>`)}</li>`)}</ul>',
+      '<ul>${repeat(items(), (it, i) => html`<li>${when(show(), html`<b>${lbl()}</b>`)}${when(it.on && flag(), html`<i title="${it.t}" @click=${go}>${it.name}</i>`)}${when(it.done, html`<s>${it.name}</s>`, html`<u style="color: ${col()}">${i}</u>`)}</li>`)}</ul>',
   },
   {
     // A row whose when()/when() content comes and goes keeps its delegated elements on the
     // row (`_el.__eN`), and its selection binding stays per row
     name: 'rows: delegated events and a selection binding after row directives',
     template:
-      "<ul>${repeat(items(), (it) => html`<li><b ${when(it.on)}>b</b>${when(it.done, html`<s>s</s>`, html`<u>u</u>`)}<a @click=${() => go(it.id)}>go</a><i class=${sel() === it.id ? 'on' : ''} @click=${go}>i</i></li>`, { key: 'id' })}</ul>",
+      "<ul>${repeat(items(), (it) => html`<li>${when(it.on, html`<b>b</b>`)}${when(it.done, html`<s>s</s>`, html`<u>u</u>`)}<a @click=${() => go(it.id)}>go</a><i class=${sel() === it.id ? 'on' : ''} @click=${go}>i</i></li>`, { key: 'id' })}</ul>",
   },
   {
     name: 'rows: row-level when with several bindings on one signal',
     template:
-      '<ul>${repeat(items(), (it) => html`<li><b ${when(show())} style="color: ${col()}" title="${col()}">${col()}</b></li>`)}</ul>',
+      '<ul>${repeat(items(), (it) => html`<li>${when(show(), html`<b style="color: ${col()}" title="${col()}">${col()}</b>`)}</li>`)}</ul>',
   },
   // ── Nested rows (a list inside a row) ──
   {
@@ -331,18 +331,18 @@ const cases: Case[] = [
   {
     name: 'escaping: backslash, backtick and newline in row, branch and main templates (dev)',
     template:
-      '<p title="a\\b">`q` ${t()}</p><ul>${repeat(items(), (it) => html`<li title="c\\d">${it.x} e\\f</li>`, { empty: html`<li>g\\h</li>` })}</ul><ol>${repeat(items(), (it) => html`<li>s\\t</li>`)}</ol><div ${when(a())}><i>`w`\\</i></div>',
+      '<p title="a\\b">`q` ${t()}</p><ul>${repeat(items(), (it) => html`<li title="c\\d">${it.x} e\\f</li>`, { empty: html`<li>g\\h</li>` })}</ul><ol>${repeat(items(), (it) => html`<li>s\\t</li>`)}</ol>${when(a(), html`<div><i>\\`w\\`\\\\</i></div>`)}',
   },
   {
     name: 'escaping: the same templates, production',
     template:
-      '<p title="a\\b">`q` ${t()}</p><ul>${repeat(items(), (it) => html`<li title="c\\d">${it.x} e\\f</li>`, { empty: html`<li>g\\h</li>` })}</ul><ol>${repeat(items(), (it) => html`<li>s\\t</li>`)}</ol><div ${when(a())}><i>`w`\\</i></div>',
+      '<p title="a\\b">`q` ${t()}</p><ul>${repeat(items(), (it) => html`<li title="c\\d">${it.x} e\\f</li>`, { empty: html`<li>g\\h</li>` })}</ul><ol>${repeat(items(), (it) => html`<li>s\\t</li>`)}</ol>${when(a(), html`<div><i>\\`w\\`\\\\</i></div>`)}',
     emit: PROD,
   },
   {
     name: 'production: nested rows, row directives and a child mount',
     template:
-      '<ul>${repeat(groups(), (g) => html`<li class="row">  <b ${when(on())}>${lbl()}</b>  <ol>${repeat(g.items, (it) => html`<li>  ${it.label}  </li>`)}</ol><!--b900.--></li>`)}</ul>',
+      '<ul>${repeat(groups(), (g) => html`<li class="row">  ${when(on(), html`<b>${lbl()}</b>`)}  <ol>${repeat(g.items, (it) => html`<li>  ${it.label}  </li>`)}</ol><!--b900.--></li>`)}</ul>',
     emit: PROD,
     mounts: [{ anchorId: 'b900', componentName: 'Kid', propsExpression: '{ g }', owner: firstRepeat }],
   },

@@ -48,7 +48,7 @@ mount(FixtureApp);
   expect(js).toMatch(/n\.subscribe\(/);
 });
 
-test('an html`` template in a ternary with a template on one side and text on the other fails compile (THANE404)', async () => {
+test('an html`` template in a ternary in content fails the build (THANE404)', async () => {
   const source = `
 import { defineComponent, mount } from 'thane';
 

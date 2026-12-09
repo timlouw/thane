@@ -49,9 +49,10 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 
 ### `html` Templates Inside Others
 
-An `html` template inside another is compiled where it is the whole `${…}`, a directive argument, a branch of a
-ternary, an `&&` or a `.map()` row in content, or a child component's prop (a slot). Anywhere else, such as an argument of your own function, it would
-be a plain value (THANE404). A ternary with a template on one side and text on the other is a build error too.
+An `html` template inside another is compiled where it is the whole `${…}`, an argument of `when()` or `repeat()`,
+or a child component's prop (a slot). Anywhere else, such as an argument of your own function, it would be a plain
+value (THANE404). So it is in a ternary, after `&&` and in a `.map()`: a conditional is `when()` and a list is
+`repeat()`, and the message prints the one to write.
 
 ### Unique Selectors
 
@@ -60,7 +61,7 @@ A component's selector is the class of its host element, which scopes its styles
 
 ### One Return Object per Setup
 
-A setup function returns one object (THANE412). The compiler builds one static template per component, so an early `return { template: … }` in a branch cannot work. Choose in the template instead, with `when()` or a ternary.
+A setup function returns one object (THANE412). The compiler builds one static template per component, so an early `return { template: … }` in a branch cannot work. Choose in the template instead, with `when()`.
 
 ### Hot Updates Keep Signals by Name
 
@@ -86,8 +87,7 @@ it, or reload the page. A change that reaches the entry reloads the page ([CLI](
 ### No Conditional Template Variables
 
 A template variable is one template: `const body = ok ? html`…` : html`…`` is a build error (THANE405). Choose in
-the template instead, where a ternary of templates is compiled as `when()`: `${ok ? html`…` : html`…`}`
-([JavaScript Control Flow](templates.md#javascript-control-flow)).
+the template instead, with `when()`: `${when(ok, html`…`, html`…`)}`.
 
 ### User IDs
 
@@ -97,9 +97,8 @@ A comment written like one of the compiler's own markers (`<!--b0-->`) is report
 
 ### One Root Element per Repeat Row
 
-Every `repeat()` row is cloned from one element and moved, updated and removed by that element, so a row template must have exactly one root element. A row such as `(item) => html\`<dt>${item.term}</dt><dd>${item.def}</dd>\`` is reported at build time as THANE007; wrap the pair in a single element instead. A row that is only a directive (a `when()` or a nested `repeat()`) is THANE007 as well. A row that is a child component call, `(item) => Card({ item })`, has no markup of its own and is not affected.
+Every `repeat()` row is cloned from one element and moved, updated and removed by that element, so a row template must have exactly one root element. A row such as `(item) => html\`<dt>${item.term}</dt><dd>${item.def}</dd>\`` is reported at build time as THANE007; wrap the pair in a single element instead. A row that is only a directive (a `when()` or a nested `repeat()`) is THANE007 as well: filter the list, or put the `when()` inside the row's element. So is a directive or text beside the row's element, which belongs inside it. A row that is a child component call, `(item) => Card({ item })`, has no markup of its own and is not affected.
 
-For the same reason a row's root element cannot carry `when()` (THANE008): filter the list, or put the `when()` on an element inside the row.
 
 Inside the row, anything a component template can hold works, at any depth: bindings, event handlers, child components, `when()` and further lists. A ref names one element, so a row cannot hold one (THANE016).
 

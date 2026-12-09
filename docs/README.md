@@ -60,7 +60,7 @@ export const Greeter = defineComponent<{ name: string }>('app-greeter', ({ props
 ## Templates
 
 Tagged template literals — `html` templates, text, attribute and style bindings, `class:` toggles, `bind:value`,
-element refs, ternaries, `&&` and `.map()`, and fragments.
+element refs, and fragments.
 
 ```typescript
 template: html`
@@ -93,7 +93,7 @@ Conditional rendering and list rendering — `when()`, with an else branch and a
 
 ```typescript
 template: html`
-  <div ${when(isVisible())}>Shown conditionally</div>
+  ${when(isVisible(), html`<div>Shown conditionally</div>`)}
   ${repeat(items(), (item) => html`<li>${item()}</li>`, { key: (item) => item().id, empty: html`<li>No items</li>` })}
 `
 ```

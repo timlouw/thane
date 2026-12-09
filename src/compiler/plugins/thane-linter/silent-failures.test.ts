@@ -51,17 +51,16 @@ describe('THANE414 — a signal in a template without its call', () => {
     ]);
   });
 
-  test('given to when() or repeat(), in a tag, in content and in a row', () => {
+  test('given to when() or repeat(), in a template and in a row', () => {
     expect(
       messages(
         noUncalledSignal,
-        '<p ${when(show)}>a</p>${when(show, html`<b>b</b>`)}<ul>${repeat(items, (i) => html`<li ${when(show)}>${i.n}</li>`)}</ul>',
+        '${when(show, html`<b>b</b>`)}<ul>${repeat(items, (i) => html`<li>${when(show, html`<i>${i.n}</i>`)}</li>`)}</ul>',
       ),
     ).toEqual([
-      'THANE414 error: `when(show)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show())`.',
       'THANE414 error: `when(show, …)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show(), …)`.',
       'THANE414 error: `repeat(items, …)` is given the signal `items` itself, a function, which lists nothing. Call it: `repeat(items(), …)`.',
-      'THANE414 error: `when(show)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show())`.',
+      'THANE414 error: `when(show, …)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show(), …)`.',
     ]);
   });
 

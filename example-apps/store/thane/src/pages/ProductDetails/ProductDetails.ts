@@ -25,7 +25,7 @@ export const ProductDetailsPage = defineComponent('product-details-page', ({ rou
               <button class="addToCartButton" class:added=${product().cartCount > 0} @click=${addToCart(product().id)}>
                 <span>${product().cartCount > 0 ? 'Added to Cart' : 'Add to Cart'}</span>
                 <img class="addToCartIcon" src="/assets/icons/add-to-cart.svg" alt="Add to cart icon" />
-                <span class="cartCounter" ${when(product().cartCount > 0)}>${product().cartCount}</span>
+                ${when(product().cartCount > 0, html`<span class="cartCounter">${product().cartCount}</span>`)}
               </button>
             </div>
           `,

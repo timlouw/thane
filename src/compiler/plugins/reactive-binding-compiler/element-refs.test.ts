@@ -42,12 +42,12 @@ describe('a ref in a tag is assigned its element', () => {
   });
 
   test('in a when() branch: set when it shows, cleared when it hides', () => {
-    const out = compile('<div ${when(show())}><input ${input} /></div>');
+    const out = compile('${when(show(), html`<div><input ${input} /></div>`)}');
     expect(out).toMatch(/__bindIf\([^)]*\(_c\) => \{[^}]*input\.el = _\w+;[\s\S]*\(\) => \{ input\.el = null; \}/);
   });
 
-  test('on the when() element itself', () => {
-    const out = compile('<input ${when(show())} ${input} />');
+  test('on the root element of a when() branch', () => {
+    const out = compile('${when(show(), html`<input ${input} />`)}');
     expect(out).toMatch(/__bindIf\(.*`<input \/>`, \(_c\) => \{\s*const (_b\d+) = _c;\s*input\.el = \1;/s);
   });
 
@@ -57,9 +57,9 @@ describe('a ref in a tag is assigned its element', () => {
 });
 
 describe('THANE016', () => {
-  test('a value alone in a tag that is not a when() or a ref', () => {
+  test('a value alone in a tag that is not a ref', () => {
     expect(() => compile('<input ${show} />')).toThrow(
-      'THANE016: `${show}` stands alone in the tag of `<input>`, where only `when(condition)` or an element ref goes. ' +
+      'THANE016: `${show}` stands alone in the tag of `<input>`, where only an element ref goes. ' +
         'For an attribute write `name=${…}`, and for a ref declare it in the component: `const input = ref()`.',
     );
     expect(() => compile('<input ${go()} />')).toThrow('THANE016: `${go()}` stands alone in the tag of `<input>`');

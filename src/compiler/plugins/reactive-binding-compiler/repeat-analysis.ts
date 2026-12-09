@@ -14,23 +14,21 @@ import type {
   StaticTemplateInfo,
   SimpleBinding,
 } from './types.js';
-import { isSimpleBinding } from './types.js';
-import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
+import { ErrorCode, REPORT_IT, TemplateError, snippet } from '../../errors.js';
 import { processSubTemplateWithNesting, reportParseDiagnostics } from './template-processing.js';
 import {
   parseHtmlTemplate,
   walkElements,
-  findElementsWithWhenDirective,
   attributeDomProperty,
   findTemplateExpressions,
   stripTemplateExpressions,
   extractSignalsFromExpression,
   TRACKED,
   type HtmlElement,
+  type ParsedTemplate,
 } from '../../utils/html-parser/index.js';
 import { expressionReferencesIdentifier, replaceReferences } from '../../utils/index.js';
 import {
-  collectConditionalBlocks,
   collectWhenElseBlocks,
   collectDirectiveRanges,
   isNestedInsideAny,
@@ -43,6 +41,7 @@ import {
   stripPropertyBoundAttributes,
   quoteEmptiedValues,
   toRepeatBlock,
+  componentRowOf,
   rewrittenSignals,
   type IdState,
   type RewrittenExpression,
@@ -152,15 +151,6 @@ const ensureRowElementId = (el: HtmlElement, state: IdState, prefix: 'b' | 'i'):
   return id;
 };
 
-/**
- * Generate a static template and element paths for optimized repeat rendering
- *
- * This transforms a dynamic template like:
- *   <tr data-id="${item.id}"><td><span>${item.label}</span></td></tr>
- * Into a static template:
- *   <tr><td><span></span></td></tr>
- * Plus navigation paths to each dynamic element.
- */
 /** THANE016 for an element ref in a list row: each row has its element, and one ref would name only one of them */
 export const refInRow = (name: string): TemplateError =>
   new TemplateError(
@@ -170,7 +160,70 @@ export const refInRow = (name: string): TemplateError =>
     `\${${name}}`,
   );
 
-export const generateStaticRepeatTemplate = (
+/** THANE007 for a row that is not one element: `onlyDirective` when all it holds is a directive */
+const rowRootError = (roots: number, onlyDirective: boolean, near?: string): TemplateError =>
+  new TemplateError(
+    ErrorCode.REPEAT_ROW_ROOT,
+    (onlyDirective ? 'A `repeat()` row is only a directive' : `A \`repeat()\` row has ${roots} root elements`) +
+      ', and a row is one element, which the list clones and keeps track of.',
+    onlyDirective ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
+    near,
+  );
+
+/**
+ * THANE007 for a row as it is written: one element, with nothing beside it. The list clones a row from that
+ * element, and moves and removes the row by it, so a directive beside it would put nodes in the list that no
+ * row owns, and text beside it would never be shown. This reads the row before anything is compiled into it:
+ * a branch pre-rendered into the row would otherwise pass for the row's element. A row that is a component call,
+ * `(item) => Card({ item })`, is the child's host element and nothing else.
+ */
+const checkRowRoot = (row: string, parsed: ParsedTemplate): void => {
+  if (componentRowOf(row)) return;
+  const endOf = (element: HtmlElement): number =>
+    element.closeTagEnd || (element.isVoid || element.isSelfClosing ? element.openTagEnd : row.length);
+  const inRoot = (position: number): boolean =>
+    parsed.roots.some((root) => position >= root.tagStart && position < endOf(root));
+  const directives = parsed.bindings.filter(
+    (binding) => (binding.type === 'whenElse' || binding.type === 'repeat') && !inRoot(binding.expressionStart),
+  );
+
+  // What is beside the root elements and the directives: a child component's placeholder, which becomes the
+  // child's host element, a comment, which shows nothing, or text
+  const blank = (text: string, start: number, end: number): string =>
+    text.slice(0, start) + ' '.repeat(end - start) + text.slice(end);
+  let beside = row;
+  for (const root of parsed.roots) beside = blank(beside, root.tagStart, endOf(root));
+  for (const directive of directives) beside = blank(beside, directive.expressionStart, directive.expressionEnd);
+  const children = beside.match(/<!--b\d+\.-->/g)?.length ?? 0;
+  const text = beside.replace(/<!--[\s\S]*?-->/g, '').trim();
+
+  const elements = parsed.roots.length + children;
+  const first = directives[0];
+  if (elements !== 1) {
+    const onlyDirective = elements === 0 && first !== undefined && text === '';
+    throw rowRootError(elements, onlyDirective, first && row.slice(first.expressionStart, first.expressionEnd));
+  }
+  if (!first && text === '') return;
+
+  const what = first ? row.slice(first.expressionStart, first.expressionEnd) : text;
+  const root = parsed.roots[0];
+  throw new TemplateError(
+    ErrorCode.REPEAT_ROW_ROOT,
+    `\`${snippet(what, 40)}\` is beside the root element of a \`repeat()\` row, and a row is one element, which the list clones and keeps track of.`,
+    root ? `Write it inside the row's \`<${root.tagName}>\`.` : "Wrap the row's content in one element.",
+    what,
+  );
+};
+
+/**
+ * Generate a static template and element paths for optimized repeat rendering
+ *
+ * This transforms a dynamic template like:
+ *   <tr data-id="${item.id}"><td><span>${item.label}</span></td></tr>
+ * Into a static template:
+ *   <tr><td><span></span></td></tr>
+ * Plus navigation paths to each dynamic element.
+ */ export const generateStaticRepeatTemplate = (
   itemTemplate: string,
   itemBindings: ItemBinding[],
   itemEvents?: ItemEventBinding[],
@@ -179,19 +232,12 @@ export const generateStaticRepeatTemplate = (
   // Parse the template to get element structure
   const parsed = parseHtmlTemplate(itemTemplate);
 
-  // Rows are cloned from one element and reconciled by that element, so a row template is
-  // exactly one root element; anything else is reported rather than rendered another way.
+  // Rows are cloned from one element and reconciled by that element. The row as written was checked
+  // (checkRowRoot); this is the row as compiled, where what stood for an element may have turned out not to be
+  // one (a fragment of another module is mounted at a comment)
   if (parsed.roots.length !== 1) {
     // A row that is only directives is only their anchor comments.
-    const onlyDirectives = parsed.roots.length === 0 && /<!--[ib]\d+[(|).]-->/.test(itemTemplate);
-    throw new TemplateError(
-      ErrorCode.REPEAT_ROW_ROOT,
-      (onlyDirectives
-        ? 'A `repeat()` row is only a directive'
-        : `A \`repeat()\` row has ${parsed.roots.length} root elements`) +
-        ', and a row is one element, which the list clones and keeps track of.',
-      onlyDirectives ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
-    );
+    throw rowRootError(parsed.roots.length, parsed.roots.length === 0 && /<!--[ib]\d+[(|).]-->/.test(itemTemplate));
   }
 
   const rootEl = parsed.roots[0]!;
@@ -466,8 +512,6 @@ const classifyParsedBindings = (
   itemVar: string,
   indexVar: string | undefined,
   allRanges: Range[],
-  conditionalElementSet: Set<HtmlElement>,
-  elementsInsideConditionals: Set<HtmlElement>,
   state: IdState,
   itemEvents: ItemEventBinding[],
   signalBindings: SimpleBinding[],
@@ -478,9 +522,7 @@ const classifyParsedBindings = (
   let itemEventIdCounter = 0;
 
   for (const binding of parsed.bindings) {
-    if (elementsInsideConditionals.has(binding.element)) continue;
-    if (conditionalElementSet.has(binding.element)) continue;
-    if (binding.type === 'when' || binding.type === 'whenElse' || binding.type === 'repeat') continue;
+    if (binding.type === 'whenElse' || binding.type === 'repeat') continue;
     const insideRange = allRanges.some((r) => binding.expressionStart >= r.start && binding.expressionStart < r.end);
     if (insideRange) continue;
     if (binding.type === 'ref') throw refInRow(binding.handlerExpression!);
@@ -643,15 +685,12 @@ const collectItemAttrBindings = (
   itemVar: string,
   indexVar: string | undefined,
   allRanges: Range[],
-  conditionalElementSet: Set<HtmlElement>,
-  elementsInsideConditionals: Set<HtmlElement>,
   state: IdState,
   itemBindings: ItemBinding[],
 ): ItemAttrMatch[] => {
   const itemAttrMatches: ItemAttrMatch[] = [];
 
   walkElements(parsed.roots, (el) => {
-    if (elementsInsideConditionals.has(el) || conditionalElementSet.has(el)) return;
     const insideRange = allRanges.some((r) => el.tagStart >= r.start && el.tagStart < r.end);
     if (insideRange) return;
 
@@ -734,14 +773,7 @@ export const processItemTemplate = (
 } => {
   const parsed = parseHtmlTemplate(templateContent);
   reportParseDiagnostics(parsed);
-  // The reconciler holds each row by its root element, which a when() would replace
-  if (parsed.roots.some((root) => root.whenDirective !== undefined)) {
-    throw new TemplateError(
-      ErrorCode.ROW_ROOT_WHEN,
-      "A `repeat()` row's root element carries `when()`, which would replace the element the list keeps track of.",
-      'Filter the list, or put `when()` on an element inside the row.',
-    );
-  }
+  checkRowRoot(templateContent, parsed);
 
   const itemBindings: ItemBinding[] = [];
   const itemEvents: ItemEventBinding[] = [];
@@ -751,18 +783,9 @@ export const processItemTemplate = (
   const elementIdMap = new Map<HtmlElement, string>();
   const state: IdState = { idCounter: startingId, eventIdCounter: { value: 0 }, elementIdMap };
 
-  const conditionalElements = findElementsWithWhenDirective(parsed.roots);
-  const conditionalElementSet = new Set(conditionalElements);
-  const elementsInsideConditionals = new Set<HtmlElement>();
-  for (const condEl of conditionalElements) {
-    walkElements([condEl], (el) => {
-      if (el !== condEl) elementsInsideConditionals.add(el);
-    });
-  }
-
   // ── Nested directives read the row's item and index through row-scoped signals ──
   const rowRefs = createRowRefRewriter(itemVar, indexVar);
-  const processRowSubTemplate = (template: string, id: string, report?: boolean) =>
+  const processRowSubTemplate = (template: string, id: string) =>
     processSubTemplateWithNesting(
       rowRefs.html(template),
       signalInitializers,
@@ -770,27 +793,15 @@ export const processItemTemplate = (
       id,
       undefined,
       state.eventIdCounter,
-      report,
     );
 
-  // ── Conditionals: compiled as sub-templates, like at component level ──
-  const condResult = collectConditionalBlocks(parsed, templateContent, signalInitializers, state, {
-    processSubTemplate: processRowSubTemplate,
-    rewriteExpression: rowRefs.expression,
-  });
-  const conditionals = condResult.conditionals;
-  signalBindings.push(...condResult.bindings.filter(isSimpleBinding));
-
-  // ── Directive ownership: a whenElse/repeat nested inside another directive of the row (a nested
-  //    list, a whenElse branch, a when() element) belongs to that directive's processing, as at
-  //    component level ──
+  // ── Directive ownership: a when() or repeat() nested inside another directive of the row (a nested
+  //    list, a when() branch) belongs to that directive's processing, as at component level ──
   const ranges = collectDirectiveRanges(parsed);
   const isOwnedByNestedProcessing = (start: number, end: number): boolean =>
-    isNestedInsideAny(start, end, ranges.repeat) ||
-    isNestedInsideAny(start, end, ranges.whenElse) ||
-    isNestedInsideAny(start, end, ranges.conditional);
+    isNestedInsideAny(start, end, ranges.repeat) || isNestedInsideAny(start, end, ranges.whenElse);
 
-  // ── WhenElse ──
+  // ── Conditionals: each branch compiled as a sub-template, like at component level ──
   const branches = collectWhenElseBlocks(
     {
       ...parsed,
@@ -804,7 +815,7 @@ export const processItemTemplate = (
     rowRefs.expression,
   );
   const whenElseBlocks = branches.whenElseBlocks;
-  conditionals.push(...branches.conditionals);
+  const conditionals = branches.conditionals;
 
   // ── Nested repeats ──
   for (const binding of parsed.bindings) {
@@ -839,8 +850,6 @@ export const processItemTemplate = (
     itemVar,
     indexVar,
     allRanges,
-    conditionalElementSet,
-    elementsInsideConditionals,
     state,
     itemEvents,
     signalBindings,
@@ -859,16 +868,7 @@ export const processItemTemplate = (
     itemBindings,
   );
   // Find attribute bindings that reference item/index variables using the parsed HTML tree
-  const itemAttrMatches = collectItemAttrBindings(
-    parsed,
-    itemVar,
-    indexVar,
-    allRanges,
-    conditionalElementSet,
-    elementsInsideConditionals,
-    state,
-    itemBindings,
-  );
+  const itemAttrMatches = collectItemAttrBindings(parsed, itemVar, indexVar, allRanges, state, itemBindings);
 
   const edits: TemplateEdit[] = [...buildConditionalEdits(conditionals), ...buildWhenElseEdits(whenElseBlocks)];
   for (const rep of repeatBlocks) {
