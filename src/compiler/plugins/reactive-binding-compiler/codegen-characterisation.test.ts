@@ -244,6 +244,21 @@ const cases: Case[] = [
     name: 'rows: index bindings',
     template: '<ul>${repeat(items(), (it, i) => html`<li data-i="${i}">${i}: ${it}</li>`)}</ul>',
   },
+  // ── Rows whose item is a signal, called in the row: the row follows the item ──
+  {
+    name: 'rows: an item that is a signal, called in bindings of the row, one beside the index and a signal',
+    template:
+      '<ul>${repeat(items(), (it, i) => html`<li class="${it().cls}" title="${it().t}"><a>${it().label}</a>${i}: ${it().n + n()}</li>`, { key: (it) => it().id })}</ul>',
+  },
+  {
+    name: 'rows: an item that is a signal, called in the props of a child mount',
+    template: '<ul>${repeat(items(), (it) => html`<li><!--b900.--></li>`, { key: (it) => it().id })}</ul>',
+    mounts: [{ anchorId: 'b900', componentName: 'Kid', propsExpression: '{ label: it().name }', owner: firstRepeat }],
+  },
+  {
+    name: 'rows: direct child component whose props call an item that is a signal',
+    template: '<ul>${repeat(items(), (it) => Card({ label: it().name }), { key: (it) => it().id })}</ul>',
+  },
   {
     name: 'rows: selection binding and mixed signal-item bindings',
     template:

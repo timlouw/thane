@@ -302,6 +302,23 @@ export const expressionReferencesIdentifier = (expression: string, identifierNam
   return found;
 };
 
+/** Whether an expression calls `name` itself (`name()`): a method called `name`, or a method of `name`, is not it. */
+export const expressionCallsIdentifier = (expression: string, name: string): boolean => {
+  const sf = ts.createSourceFile('__expr.ts', `(${expression})`, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if (ts.isCallExpression(node)) {
+      let callee: ts.Expression = node.expression;
+      while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+      found = ts.isIdentifier(callee) && callee.text === name;
+    }
+    if (!found) ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return found;
+};
+
 /** The expression `expression` is, parentheses removed, and its source file; null when it is not one expression. */
 const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts.SourceFile } | null => {
   const sf = ts.createSourceFile('__expr.ts', `(${expression})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);

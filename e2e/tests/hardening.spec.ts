@@ -1128,6 +1128,208 @@ test.describe('nested directives in rows', () => {
   });
 });
 
+type SignalItem = { id: number; on: boolean; name: string };
+type SignalItemList = 'keyed' | 'placed' | 'cards';
+
+/** Each row of a list of the signalItemBindings probe, as `class|title or data-on|text`. */
+const signalItemRows = (page: Page, list: SignalItemList): Promise<string[]> =>
+  page.evaluate(
+    (selector) =>
+      [...document.querySelectorAll(selector)].map(
+        (row) => `${row.className}|${row.getAttribute('title') ?? row.getAttribute('data-on')}|${row.textContent}`,
+      ),
+    `.sig-${list} > li`,
+  );
+
+/**
+ * Writes `patch` to the item at `index` of a list of the signalItemBindings probe. Returns the positions of
+ * the rows the write touched (an attribute, a text or a child of theirs); -1 is the list element itself.
+ */
+const writeSignalItem = (
+  page: Page,
+  list: SignalItemList,
+  index: number,
+  patch: Partial<SignalItem>,
+): Promise<number[]> =>
+  page.evaluate(
+    (arg) => {
+      const listElement = document.querySelector(`.sig-${arg.list}`)!;
+      const rows = [...listElement.children];
+      const observer = new MutationObserver(() => {});
+      observer.observe(listElement, { subtree: true, childList: true, attributes: true, characterData: true });
+      const item = (window as any).__probe.signalItemBindings[arg.list]()[arg.index];
+      item({ ...item(), ...arg.patch });
+      const touched = new Set<number>();
+      for (const record of observer.takeRecords()) touched.add(rows.findIndex((row) => row.contains(record.target)));
+      observer.disconnect();
+      return [...touched].sort((a, b) => a - b);
+    },
+    { list, index, patch },
+  );
+
+/**
+ * Takes the item at `index` out of a list of the signalItemBindings probe, a new signal of `put` in its place
+ * when one is given, and keeps the item taken out on `window.__held`.
+ */
+const takeSignalItem = (page: Page, list: SignalItemList, index: number, put?: SignalItem): Promise<void> =>
+  page.evaluate(
+    (arg) => {
+      const win = window as any;
+      const probe = win.__probe.signalItemBindings;
+      const items = [...probe[arg.list]()];
+      const replacement = arg.put ? [probe.item(arg.put.id)] : [];
+      if (arg.put) replacement[0](arg.put);
+      (win.__held ??= []).push(...items.splice(arg.index, 1, ...replacement));
+      probe[arg.list](items);
+    },
+    { list, index, put },
+  );
+
+/** Writes `patch` to a held item (see takeSignalItem), and returns how many changes the page saw. */
+const writeHeldSignalItem = (page: Page, held: number, patch: Partial<SignalItem>): Promise<number> =>
+  page.evaluate(
+    (arg) => {
+      const observer = new MutationObserver(() => {});
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      const item = (window as any).__held[arg.held];
+      item({ ...item(), ...arg.patch });
+      const seen = observer.takeRecords().length;
+      observer.disconnect();
+      return seen;
+    },
+    { held, patch },
+  );
+
+/** Live subscribers of each item of the signalItemBindings probe's lists, and of each held item. */
+const signalItemSubscribers = (
+  page: Page,
+): Promise<{ keyed: number[]; placed: number[]; cards: number[]; held: number[] }> =>
+  page.evaluate(() => {
+    const live = (item: any): number => {
+      if (!Array.isArray(item._s)) {
+        throw new Error('signal internals changed: update signalItemSubscribers in hardening.spec.ts');
+      }
+      return item._s.filter((callback: unknown) => callback != null).length;
+    };
+    const win = window as any;
+    const probe = win.__probe.signalItemBindings;
+    return {
+      keyed: probe.keyed().map(live),
+      placed: probe.placed().map(live),
+      cards: probe.cards().map(live),
+      held: (win.__held ?? []).map(live),
+    };
+  });
+
+test.describe('rows whose items are signals, bound in the row itself', () => {
+  test("writing one item writes its row's class, attribute and texts, and no other row", async ({ page }) => {
+    const probe = await mountProbe(page, 'signalItemBindings');
+    await expect
+      .poll(() => signalItemRows(page, 'keyed'))
+      .toEqual(['sig-row|n1|n1 #1 n1!', 'sig-row|n2|n2 #2 n2!', 'sig-row|n3|n3 #3 n3!']);
+
+    expect(await writeSignalItem(page, 'keyed', 1, { name: 'two', on: true })).toEqual([1]);
+    expect(await signalItemRows(page, 'keyed')).toEqual([
+      'sig-row|n1|n1 #1 n1!',
+      'sig-row on|two|two #2 two!',
+      'sig-row|n3|n3 #3 n3!',
+    ]);
+    // The values it already shows write nothing
+    expect(await writeSignalItem(page, 'keyed', 1, { name: 'two' })).toEqual([]);
+
+    // A binding beside another signal reads the item as it is now
+    await setProbe(page, 'signalItemBindings', 'suffix', '?');
+    await expect
+      .poll(() => signalItemRows(page, 'keyed'))
+      .toEqual(['sig-row|n1|n1 #1 n1?', 'sig-row on|two|two #2 two?', 'sig-row|n3|n3 #3 n3?']);
+
+    // After the rows move, a write reaches the row that has the item
+    await page.evaluate(() => {
+      const { keyed } = (window as any).__probe.signalItemBindings;
+      keyed([...keyed()].reverse());
+    });
+    await expect
+      .poll(() => signalItemRows(page, 'keyed'))
+      .toEqual(['sig-row|n3|n3 #3 n3?', 'sig-row on|two|two #2 two?', 'sig-row|n1|n1 #1 n1?']);
+    expect(await writeSignalItem(page, 'keyed', 0, { name: 'three' })).toEqual([0]);
+    expect(await signalItemRows(page, 'keyed')).toEqual([
+      'sig-row|three|three #3 three?',
+      'sig-row on|two|two #2 two?',
+      'sig-row|n1|n1 #1 n1?',
+    ]);
+
+    // An index beside the item, and items that are plain functions
+    expect(await writeSignalItem(page, 'placed', 2, { name: 'last', on: true })).toEqual([2]);
+    expect(await signalItemRows(page, 'placed')).toEqual(['sig-at|no|0: n1', 'sig-at|no|1: n2', 'sig-at|yes|2: last']);
+    expect(await texts(page, '.sig-fn')).toEqual(['f1', 'f2']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a child whose props call the item is given the props of the item as written', async ({ page }) => {
+    const probe = await mountProbe(page, 'signalItemBindings');
+    await expect.poll(() => texts(page, '.sig-card .card')).toEqual(['n1', 'n2']);
+    await expect.poll(() => texts(page, '.sig-card-rows .card')).toEqual(['row n1', 'row n2']);
+    // One subscription of the row that holds the child, one of the row that is the child
+    expect((await signalItemSubscribers(page)).cards).toEqual([2, 2]);
+
+    // The child in the row's markup, and no other row's
+    expect(await writeSignalItem(page, 'cards', 1, { name: 'two' })).toEqual([1]);
+    expect(await texts(page, '.sig-card .card')).toEqual(['n1', 'two']);
+    expect(await texts(page, '.sig-card-rows .card')).toEqual(['row n1', 'row two']);
+    // Props that come out the same keep the child
+    expect(await writeSignalItem(page, 'cards', 1, { on: true })).toEqual([]);
+
+    await takeSignalItem(page, 'cards', 0);
+    await expect.poll(() => texts(page, '.sig-card-rows .card')).toEqual(['row two']);
+    expect(await writeHeldSignalItem(page, 0, { name: 'gone' })).toBe(0);
+    const { cards, held } = await signalItemSubscribers(page);
+    expect({ cards, held }).toEqual({ cards: [2], held: [0] });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a row follows the item it has now, and lets go of the one it had', async ({ page }) => {
+    const probe = await mountProbe(page, 'signalItemBindings');
+    await expect.poll(() => signalItemRows(page, 'placed')).toHaveLength(3);
+    const followed = async (): Promise<{ keyed: number[]; placed: number[]; held: number[] }> => {
+      const { keyed, placed, held } = await signalItemSubscribers(page);
+      return { keyed, placed, held };
+    };
+    expect(await followed()).toEqual({ keyed: [1, 1, 1], placed: [1, 1, 1], held: [] });
+
+    // A new signal under the same key: the row shows it and follows it
+    await takeSignalItem(page, 'keyed', 0, { id: 1, on: true, name: 'new' });
+    await expect
+      .poll(() => signalItemRows(page, 'keyed'))
+      .toEqual(['sig-row on|new|new #1 new!', 'sig-row|n2|n2 #2 n2!', 'sig-row|n3|n3 #3 n3!']);
+    expect(await writeHeldSignalItem(page, 0, { name: 'gone' })).toBe(0);
+    expect(await writeSignalItem(page, 'keyed', 0, { name: 'newer' })).toEqual([0]);
+    expect((await signalItemRows(page, 'keyed'))[0]).toBe('sig-row on|newer|newer #1 newer!');
+
+    // A row that is removed
+    await takeSignalItem(page, 'keyed', 2);
+    await expect.poll(() => signalItemRows(page, 'keyed')).toHaveLength(2);
+    expect(await writeHeldSignalItem(page, 1, { name: 'gone' })).toBe(0);
+
+    // Without a key, the row at a position is given the item now there
+    await takeSignalItem(page, 'placed', 0);
+    await expect.poll(() => signalItemRows(page, 'placed')).toEqual(['sig-at|no|0: n2', 'sig-at|no|1: n3']);
+    expect(await writeHeldSignalItem(page, 2, { name: 'gone', on: true })).toBe(0);
+    expect(await writeSignalItem(page, 'placed', 0, { name: 'two', on: true })).toEqual([0]);
+    expect(await signalItemRows(page, 'placed')).toEqual(['sig-at|yes|0: two', 'sig-at|no|1: n3']);
+    expect(await followed()).toEqual({ keyed: [1, 1], placed: [1, 1], held: [0, 0, 0] });
+
+    // The component's rows let go of every item when it is destroyed
+    await page.evaluate(() => (window as any).__handle.destroy());
+    expect(await signalItemSubscribers(page)).toEqual({
+      keyed: [0, 0],
+      placed: [0, 0],
+      cards: [0, 0],
+      held: [0, 0, 0],
+    });
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
 type NestedMid = { id: number; name: string; on: boolean; leaves: { id: number; n: string }[] };
 type NestedTop = { id: number; title: string; mids: NestedMid[] };
 

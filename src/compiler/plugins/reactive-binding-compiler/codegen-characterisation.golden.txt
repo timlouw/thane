@@ -1266,6 +1266,95 @@
 --- static templates
   const __tpl = __T(`<ul><!----></ul>`);
   const __tpl_b0 = __T(`<li data-i=""><!----> <!---->: <!----> <!----></li>`);
+=== rows: an item that is a signal, called in bindings of the row, one beside the index and a signal ===
+--- template
+<ul><!--b0.--></ul>
+--- binding function body
+    const _subs = [];
+    const _a_b0 = _ns[0].lastChild;
+    const _tc_b0 = __tpl_b0.content.firstElementChild;
+    const _ct_b0 = _a_b0.parentNode;
+    const _rc_b0 = createKeyedReconciler(_ct_b0, _a_b0,
+      (it, i, _ref) => {
+        const _el = _cloneNode.call(_tc_b0, true);
+        const _e0 = _el;
+        const _e1 = _e0.firstElementChild;
+        const _c0 = _el.firstChild.nextSibling.nextSibling;
+        const _c1 = _el.lastChild.previousSibling;
+        let _p0, _p1, _p2, _p3, _p4;
+        if ((_p0 = it().cls) !== '') _e0.className = _p0; if ((_p1 = it().t) !== '') _e0.setAttribute('title', _p1); _e1.textContent = (_p2 = it().label) ?? ''; let _t0;
+        _c0.data = (_p3 = i) ?? ''; _c1.data = (_p4 = it().n + n()) ?? '';
+        _insertBefore.call(_ct_b0, _el, _ref);
+        const _cleanups = [];
+        const _follow = () => { if (_p0 !== (_p0 = it().cls)) _e0.className = _p0; if (_p1 !== (_p1 = it().t)) _e0.setAttribute('title', _p1); if (_p2 !== (_p2 = it().label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); if (_p3 !== (_p3 = i)) _c0.data = (_p3) ?? ''; if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; };
+        let _unfollow = it.subscribe?.(_follow, true);
+        _cleanups.push(() => _unfollow?.());
+        return { el: _el, cleanups: _cleanups, value: it,
+          update: (_it, _ix) => { if (it !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } it = _it; i = _ix; _follow(); } };
+      },
+    (it) => it().id, undefined, true);
+    const _items_b0 = () => items();
+    _rc_b0.reconcile(_items_b0());
+    const _rsrc_b0_0 = items;
+    _subs.push(typeof _rsrc_b0_0?.subscribe === 'function' ? _rsrc_b0_0.subscribe(() => { _rc_b0.reconcile(_items_b0()); }, true) : () => {});
+    _subs.push(() => _rc_b0.clearAll());
+    return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
+--- static templates
+  const __tpl = __T(`<ul><!----></ul>`);
+  const __tpl_b0 = __T(`<li class="" title=""><a></a><!----> <!---->: <!----> <!----></li>`);
+=== rows: an item that is a signal, called in the props of a child mount ===
+--- template
+<ul><!--b0.--></ul>
+--- binding function body
+    const _subs = [];
+    const _a_b0 = _ns[0].lastChild;
+    const _tc_b0 = __tpl_b0.content.firstElementChild;
+    const _ct_b0 = _a_b0.parentNode;
+    const _rc_b0 = createKeyedReconciler(_ct_b0, _a_b0,
+      (it, _idx, _ref) => {
+        const _el = _cloneNode.call(_tc_b0, true);
+        const _cm0 = _el.lastElementChild;
+        _insertBefore.call(_ct_b0, _el, _ref);
+        const _cd0 = __rc(Kid, _cm0, { label: it().name });
+        const _follow = () => { _cd0.u({ label: it().name }); };
+        let _unfollow = it.subscribe?.(_follow, true);
+        return { el: _el, cleanups: [_cd0.d, () => _unfollow?.()], value: it, update: (_it) => { if (it !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } it = _it; _follow(); } };
+      },
+    (it) => it().id);
+    const _items_b0 = () => items();
+    _rc_b0.reconcile(_items_b0());
+    const _rsrc_b0_0 = items;
+    _subs.push(typeof _rsrc_b0_0?.subscribe === 'function' ? _rsrc_b0_0.subscribe(() => { _rc_b0.reconcile(_items_b0()); }, true) : () => {});
+    _subs.push(() => _rc_b0.clearAll());
+    return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
+--- static templates
+  const __tpl = __T(`<ul><!----></ul>`);
+  const __tpl_b0 = __T(`<li><x-kid></x-kid></li>`);
+=== rows: direct child component whose props call an item that is a signal ===
+--- template
+<ul><!--b0.--></ul>
+--- binding function body
+    const _subs = [];
+    const _a_b0 = _ns[0].lastChild;
+    const _ct_b0 = _a_b0.parentNode;
+    const _rc_b0 = createKeyedReconciler(_ct_b0, _a_b0,
+      (it, _idx, _ref) => {
+        const _el = document.createElement('div');
+        _insertBefore.call(_ct_b0, _el, _ref);
+        const _cd = __rc(Card, _el, { label: it().name });
+        const _follow = () => { _cd.u({ label: it().name }); };
+        let _unfollow = it.subscribe?.(_follow, true);
+        return { el: _el, cleanups: [_cd.d, () => _unfollow?.()], value: it, update: (_it) => { if (it !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } it = _it; _follow(); } };
+      },
+    (it) => it().id);
+    const _items_b0 = () => items();
+    _rc_b0.reconcile(_items_b0());
+    const _rsrc_b0_0 = items;
+    _subs.push(typeof _rsrc_b0_0?.subscribe === 'function' ? _rsrc_b0_0.subscribe(() => { _rc_b0.reconcile(_items_b0()); }, true) : () => {});
+    _subs.push(() => _rc_b0.clearAll());
+    return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
+--- static templates
+  const __tpl = __T(`<ul><!----></ul>`);
 === rows: selection binding and mixed signal-item bindings ===
 --- template
 <ul><!--b0.--></ul>

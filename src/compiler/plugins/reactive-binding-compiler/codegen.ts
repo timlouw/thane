@@ -26,6 +26,7 @@ import {
   replaceReferences,
   parseArrowFunction,
   isFunctionExpressionText,
+  expressionCallsIdentifier,
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
 import { escapeTemplateLiteral } from '../../utils/html-parser/index.js';
@@ -113,6 +114,10 @@ const pathToSiblingNav = (root: string, path: number[]): string => {
 /** True when generated statements read `name` as a variable (a property of that name does not count). */
 const codeReferences = (statements: string[], name: string): boolean =>
   expressionReferencesIdentifier(`() => {\n${statements.join('\n')}\n}`, name);
+
+/** True when generated statements call `name` itself (`name()`), as a row calls an item that is a signal. */
+const codeCalls = (statements: string[], name: string): boolean =>
+  expressionCallsIdentifier(`() => {\n${statements.join(';\n')}\n}`, name);
 
 // ============================================================================
 // Scopes: where compiled code finds the nodes it binds
@@ -1116,20 +1121,32 @@ export const generateInitBindingsFunction = (
     const hasNestedRepeats = rep.nestedRepeats.length > 0;
     const hasNestedConditionals = rep.nestedConditionals.length > 0;
     const hasItemEvents = rep.itemEvents.length > 0;
+    /** Whether a row's update (`parts`) calls the row's item: the row then follows the item (see rowUpdate). */
+    const followsItem = (parts: string[]): boolean => codeCalls(parts, itemName);
     /**
      * The row's update function, of the row's new item (and index, with `usesIndex`), running `parts`. The code
      * the row keeps after it is created (`kept`: its listeners, subscriptions and directives) reads the row's
      * item and index as they are now: when it reads them, the update first assigns the new ones to the
      * factory's variables (and to `copy`, the item's copy under the source's name), and `parts` read those.
+     *
+     * A row whose `parts` call the item (`row().name`: the item is a signal, the Signal<Signal<T>[]> pattern)
+     * follows it: what the row shows is written again when the item is written, not only when the list gives
+     * the row another item. `follow.lines` declare `parts` as the function `_follow` and subscribe it to the
+     * item, `follow.cleanup` unsubscribes, and the update moves the subscription to the item the row is given.
+     * An item that is called and has no `subscribe` (a function) is read when the row is updated, as before.
      */
     const rowUpdate = (
       parts: string[],
       usesIndex: boolean,
       kept: string[],
       copy?: string,
-    ): { update: string; keeps: boolean } => {
-      const keepsItem = !!copy || codeReferences(kept, itemName);
-      const keepsIndex = usesIndex && codeReferences(kept, indexVar);
+    ): { update: string; keeps: boolean; follow?: { lines: string[]; cleanup: string } } => {
+      const follows = followsItem(parts);
+      const followLines = follows
+        ? [`const _follow = () => { ${parts.join('; ')}; };`, `let _unfollow = ${itemName}.subscribe?.(_follow, true);`]
+        : [];
+      const keepsItem = !!copy || follows || codeReferences(kept, itemName);
+      const keepsIndex = usesIndex && codeReferences([...kept, ...followLines], indexVar);
       if (!keepsItem && !keepsIndex) {
         const update = parts.length
           ? `(${itemName}${usesIndex ? `, ${indexVar}` : ''}) => { ${parts.join('; ')}; }`
@@ -1141,7 +1158,14 @@ export const generateInitBindingsFunction = (
         ...(usesIndex ? [keepsIndex ? `${indexVar} = _ix` : `const ${indexVar} = _ix`] : []),
         ...(copy ? [`${copy} = ${itemName}`] : []),
       ];
-      return { update: `(_it${usesIndex ? ', _ix' : ''}) => { ${[...head, ...parts].join('; ')}; }`, keeps: true };
+      const params = `(_it${usesIndex ? ', _ix' : ''})`;
+      if (!follows) return { update: `${params} => { ${[...head, ...parts].join('; ')}; }`, keeps: true };
+      const move = `if (${itemName} !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); }`;
+      return {
+        update: `${params} => { ${move} ${[...head, '_follow()'].join('; ')}; }`,
+        keeps: true,
+        follow: { lines: followLines, cleanup: '() => _unfollow?.()' },
+      };
     };
 
     // A row that is a child component call (`(item) => Card({ item })`) has no markup of its
@@ -1167,9 +1191,11 @@ export const generateInitBindingsFunction = (
           `        const _cd = ${use(BIND_FN.ROW_CHILD)}(${directRepeatComponent.componentName}, _el, ${propsExpr});`,
         );
         const subscriptions = follows.map((signal) => `${signal}.subscribe(() => _cd.u(${propsExpr}), true)`);
-        const { update } = rowUpdate(reads ? [`_cd.u(${propsExpr})`] : [], !!reads?.index, subscriptions);
+        const { update, follow } = rowUpdate(reads ? [`_cd.u(${propsExpr})`] : [], !!reads?.index, subscriptions);
+        for (const line of follow?.lines ?? []) lines.push(`        ${line}`);
+        const rowCleanups = ['_cd.d', ...subscriptions, ...(follow ? [follow.cleanup] : [])];
         lines.push(
-          `        return { el: _el, cleanups: [${['_cd.d', ...subscriptions].join(', ')}], value: ${itemName}, update: ${update} };`,
+          `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
         );
       } else {
         lines.push(
@@ -1465,8 +1491,6 @@ export const generateInitBindingsFunction = (
         const repMountInfo = generateMountInfo(rep.id, '        ', rowScope, rep);
         const hasRepMounts = repMountInfo.cleanupExprs.length > 0;
         const hasSignalSubs = signalSubscriptions.length > 0;
-        const needsCleanups =
-          hasSignalSubs || hasNestedConditionals || hasNestedRepeats || rep.nestedWhenElse.length > 0 || hasRepMounts;
 
         const updateParts = [...updateStatements, ...commentUpdateStatements, ...mixedUpdateStatements];
         if (useDelegation) {
@@ -1488,6 +1512,15 @@ export const generateInitBindingsFunction = (
         for (const v of rowSignalVars) {
           updateParts.push(`${v}(${v === `${rep.itemVar}$` ? itemName : indexVar})`);
         }
+
+        // A row that follows its item (see rowUpdate) has that subscription to end
+        const needsCleanups =
+          hasSignalSubs ||
+          hasNestedConditionals ||
+          hasNestedRepeats ||
+          rep.nestedWhenElse.length > 0 ||
+          hasRepMounts ||
+          followsItem(updateParts);
 
         // Rows that need no cleanups (no per-row subscriptions, nested directives or child mounts)
         // are bound by a standalone function, so the reconciler can clone them in batches of
@@ -1601,7 +1634,11 @@ export const generateInitBindingsFunction = (
           rep.itemVar && rep.itemVar !== itemName && codeReferences(directiveCalls, rep.itemVar)
             ? rep.itemVar
             : undefined;
-        const { update: rowUpdateFn, keeps } = rowUpdate(updateParts, usesIndex, kept, copy);
+        const { update: rowUpdateFn, keeps, follow } = rowUpdate(updateParts, usesIndex, kept, copy);
+        if (follow) {
+          for (const line of follow.lines) lines.push(`        ${line}`);
+          lines.push(`        _cleanups.push(${follow.cleanup});`);
+        }
         if (copy) {
           const at = lines.indexOf(`        const ${copy} = ${itemName};`);
           if (at !== -1) lines[at] = `        let ${copy} = ${itemName};`;
@@ -1693,13 +1730,15 @@ export const generateInitBindingsFunction = (
         for (const sl of fbRepMountInfo.setupLines) {
           lines.push(sl);
         }
-        const { update: fbUpdate } = rowUpdate(
+        const { update: fbUpdate, follow: fbFollow } = rowUpdate(
           fbRepMountInfo.updates,
           fbRepMountInfo.readsIndex,
           fbRepMountInfo.cleanupExprs,
         );
+        for (const line of fbFollow?.lines ?? []) lines.push(`        ${line}`);
+        const fbCleanups = [...fbRepMountInfo.cleanupExprs, ...(fbFollow ? [fbFollow.cleanup] : [])];
         lines.push(
-          `        return { el: _el, cleanups: [${fbRepMountInfo.cleanupExprs.join(', ')}], value: ${itemName}, update: ${fbUpdate} };`,
+          `        return { el: _el, cleanups: [${fbCleanups.join(', ')}], value: ${itemName}, update: ${fbUpdate} };`,
         );
         lines.push(`      },`);
         lines.push(`    ${keyArg(rep)}${fbRepMountInfo.readsIndex ? ', undefined, true' : ''});`);
