@@ -68,7 +68,7 @@ describe('THANE016', () => {
   test('a ref in a list row, or in a branch of one: each row has its own element', () => {
     const message =
       'THANE016: The ref `${input}` is in a list row, and a ref names one element while each row has one of its own. ' +
-      'Read the element in a handler (`e.currentTarget`), or give the row a component that holds the ref.';
+      'Read the element the event happened on in a handler (`e.target`), or give the row a component that holds the ref.';
     expect(() => compile('<ul>${repeat(items(), (i) => html`<li ${input}>${i.id}</li>`)}</ul>')).toThrow(message);
     expect(() =>
       compile('<ul>${repeat(items(), (i) => html`<li>${when(show(), html`<b ${input}>x</b>`)}</li>`)}</ul>'),

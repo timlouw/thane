@@ -156,7 +156,7 @@ export const refInRow = (name: string): TemplateError =>
   new TemplateError(
     ErrorCode.TAG_VALUE,
     `The ref \`\${${name}}\` is in a list row, and a ref names one element while each row has one of its own.`,
-    'Read the element in a handler (`e.currentTarget`), or give the row a component that holds the ref.',
+    'Read the element the event happened on in a handler (`e.target`), or give the row a component that holds the ref.',
     `\${${name}}`,
   );
 

@@ -319,8 +319,8 @@ The compiled template assigns the element to `input.el` when it binds, from the 
 is hidden. In the setup itself, before the template is bound, `el` is `null`: read it in `onMount` or a handler. The type
 check checks the ref's type against the tag: a `ref<HTMLCanvasElement>()` on an `<input>` is a type error.
 
-A ref names one element, so one in a list row is a build error (THANE016): read the element from the event in a handler
-(`e.currentTarget`), or give the row a component that holds the ref. Any other `${…}` alone in a tag is a build error too:
+A ref names one element, so one in a list row is a build error (THANE016): read the element the event happened on in a
+handler (`e.target`), or give the row a component that holds the ref. Any other `${…}` alone in a tag is a build error too:
 in a tag, a value is an attribute's (`name=${…}`) or a ref.
 
 ## Child Components in Templates

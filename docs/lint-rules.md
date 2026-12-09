@@ -934,8 +934,9 @@ export const Search = defineComponent(() => {
 ```
 
 A `${…}` alone in a tag would otherwise be left in the markup as text. For a `when()` there, the message is the
-line to write: the element as it is, inside the `when()`. In a row, read the element in a handler
-(`e.currentTarget`), or give the row a component of its own that holds the ref.
+line to write: the element as it is, inside the `when()`. In a row, read the element the event happened on in a
+handler (`e.target`), or give the row a component of its own that holds the ref. A row's `e.currentTarget` is the
+list's element, which holds the one listener of every row.
 
 <a id="thane017"></a>
 
