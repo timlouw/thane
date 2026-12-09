@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { RUNTIME_HELPER, type RuntimeHelperName } from '../contracts/index.js';
+import { HOT_RUNTIME_HELPER, RUNTIME_HELPER, type RuntimeHelperName } from '../contracts/index.js';
+import * as hotExports from './hot-exports.js';
 import {
   __batchRows,
   __T,
@@ -60,5 +61,10 @@ describe('runtime internal contract', () => {
     expect(expected[RUNTIME_HELPER.SIGNAL]).toBe(__sig);
     expect(expected[RUNTIME_HELPER.MOUNT_COMPONENT]).toBe(mountComponent);
     expect(expected[RUNTIME_HELPER.HOT_SIGNAL]).toBe(__hotSignal);
+  });
+
+  test('thane/runtime/hot exports a helper under every hot helper name, and nothing else', () => {
+    expect(Object.keys(hotExports).sort()).toEqual(Object.values(HOT_RUNTIME_HELPER).sort());
+    for (const name of Object.values(HOT_RUNTIME_HELPER)) expect(typeof hotExports[name]).toBe('function');
   });
 });

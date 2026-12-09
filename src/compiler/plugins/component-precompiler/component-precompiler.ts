@@ -38,6 +38,7 @@ import {
   hotModuleKey,
   hotRegistration,
   keepModuleSignals,
+  keyGlobalStyles,
   packageImports,
   recordHotModule,
   trackHotInput,
@@ -358,15 +359,18 @@ export const ComponentPrecompilerPlugin = (
       // `thane dev`: every project module registers itself in the page, for hot updates to import, and
       // the build records whether it changed, what it imports, and whether the page can swap it (see
       // hot-modules.ts). A module the compiler leaves as it is keeps its signals through hot updates, as a
-      // component file does.
+      // component file does, and the global stylesheets a module registers are its own to replace.
       const hot = ctx?.hot;
       if (!hot || args.path.includes('node_modules') || result?.errors) return result;
       const cached = await sourceCache.get(args.path);
       if (!cached) return result;
-      const code =
+      const key = hotModuleKey(args.path, ctx.projectRoot);
+      const code = keyGlobalStyles(
         typeof result?.contents === 'string'
           ? result.contents
-          : keepModuleSignals(cached.source, cached.sourceFile, hotModuleKey(args.path, ctx.projectRoot));
+          : keepModuleSignals(cached.source, cached.sourceFile, key),
+        key,
+      );
       if (mode.hotUpdate) {
         mode.packages?.set(path.resolve(args.path), packageImports(cached.sourceFile, code));
         return code === cached.source ? result : createLoaderResult(code);

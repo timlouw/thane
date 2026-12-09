@@ -49,7 +49,8 @@ The build reruns when a source file changes, and the open pages update in place 
   [Known Limitations](known-limitations.md#hot-updates-keep-signals-by-name)).
 - A changed store, helper or stylesheet file, or a component file that exports something else too, runs again with
   every module that imports it, up to the component files, which are swapped. A store keeps the values of its `const`
-  signals; the modules that import it read its new code.
+  signals; the modules that import it read its new code. The global stylesheets a module registers
+  (`registerGlobalStyles()`) are its own: the ones it registers as it runs again replace the ones it registered before.
 - The rest of the page keeps its state: its other components, its stores, the route.
 
 The pages reload when a change reaches the entry (the entry itself, or a module it imports other than through a

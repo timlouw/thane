@@ -214,6 +214,9 @@ A `thane dev` build adds what hot updates need, and a production build has none 
   import them from.
 - Each `const name = signal(…)` at the top level of a component's setup or of a module is wrapped as
   `__hotSignal(signal(…), 'name')`, so that the signal that replaces it starts from its value.
+- Each `registerGlobalStyles(…)` call names its module, `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`
+  (imported from `thane/runtime/hot`), so that the sheets a module registers when it runs again replace the ones it
+  registered before.
 - The build records each module's imports. When files change, it compiles the changed modules and every module that
   imports them, up to the component files, each on its own with its imports left to the page, and sends them; the
   page runs them and swaps the components. A change that reaches the entry reloads the page ([CLI](cli.md#thane-dev)).

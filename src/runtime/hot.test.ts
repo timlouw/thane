@@ -6,7 +6,7 @@
  * its setup's signals start from the old instance's of their names, and its children's from the old children's.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { __hotSignal, hotRegister, type HotRuntime } from './hot.js';
+import { __hotGlobalStyles, __hotSignal, hotGlobalStyles, hotRegister, type HotRuntime } from './hot.js';
 import { signal } from './signal.js';
 import type { Signal } from './types.js';
 
@@ -257,5 +257,112 @@ describe('a swapped instance keeps its state', () => {
     const hot = page();
     expect(__hotSignal(signal(2), 'count')()).toBe(2);
     expect(hot.mounting).toBeUndefined();
+  });
+});
+
+describe("a module's global stylesheets", () => {
+  const g = globalThis as { CSSStyleSheet?: unknown; document?: unknown };
+  const saved = { CSSStyleSheet: g.CSSStyleSheet, document: g.document };
+  class FakeSheet {
+    text = '';
+    replaceSync(css: string): void {
+      this.text = css;
+    }
+  }
+  const adopted = (): string[] =>
+    (g.document as { adoptedStyleSheets: FakeSheet[] }).adoptedStyleSheets.map((sheet) => sheet.text);
+  /** A page with no sheets, and its hot state */
+  const styled = (): HotRuntime => {
+    g.CSSStyleSheet = FakeSheet;
+    g.document = { adoptedStyleSheets: [] };
+    return {};
+  };
+  /** What the page does around a module it runs again (see dev-server.ts) */
+  const runAgain = (hot: HotRuntime, module: string, run: () => void): void => {
+    hot.running = module;
+    try {
+      run();
+    } finally {
+      hot.running = undefined;
+    }
+    hot.ran?.(module);
+  };
+  afterEach(() => {
+    g.CSSStyleSheet = saved.CSSStyleSheet;
+    g.document = saved.document;
+  });
+
+  test('are added once for each text, as in a built app', () => {
+    const hot = styled();
+    hotGlobalStyles(hot, 'src/theme.ts', ['a {}', 'b {}']);
+    hotGlobalStyles(hot, 'src/theme.ts', ['b {}', 'c {}']);
+    expect(adopted()).toEqual(['a {}', 'b {}', 'c {}']);
+    // Another module's sheet of the same text is its own
+    hotGlobalStyles(hot, 'src/other.ts', ['a {}']);
+    expect(adopted()).toEqual(['a {}', 'b {}', 'c {}', 'a {}']);
+  });
+
+  test('are replaced when the module runs again, each in its place among the page’s sheets', () => {
+    const hot = styled();
+    hotGlobalStyles(hot, 'src/theme.ts', ['a {}', 'b {}']);
+    hotGlobalStyles(hot, 'src/other.ts', ['o {}']);
+    const before = [...(g.document as { adoptedStyleSheets: FakeSheet[] }).adoptedStyleSheets];
+
+    runAgain(hot, 'src/theme.ts', () => hotGlobalStyles(hot, 'src/theme.ts', ['a2 {}', 'b {}']));
+    expect(adopted()).toEqual(['a2 {}', 'b {}', 'o {}']);
+    expect((g.document as { adoptedStyleSheets: FakeSheet[] }).adoptedStyleSheets).toEqual(before);
+
+    // One sheet fewer: the one it no longer registers goes; one more: it is added
+    runAgain(hot, 'src/theme.ts', () => hotGlobalStyles(hot, 'src/theme.ts', ['a3 {}']));
+    expect(adopted()).toEqual(['a3 {}', 'o {}']);
+    runAgain(hot, 'src/theme.ts', () => {
+      hotGlobalStyles(hot, 'src/theme.ts', ['a3 {}']);
+      hotGlobalStyles(hot, 'src/theme.ts', ['a3 {}', 'd {}']);
+    });
+    expect(adopted()).toEqual(['a3 {}', 'o {}', 'd {}']);
+  });
+
+  test('all go when the module runs again and registers none', () => {
+    const hot = styled();
+    hotGlobalStyles(hot, 'src/theme.ts', ['a {}']);
+    hotGlobalStyles(hot, 'src/other.ts', ['o {}']);
+    runAgain(hot, 'src/theme.ts', () => {});
+    expect(adopted()).toEqual(['o {}']);
+    // And it starts again from none
+    hotGlobalStyles(hot, 'src/theme.ts', ['a {}']);
+    expect(adopted()).toEqual(['o {}', 'a {}']);
+  });
+
+  test("another module's registration while one runs again is added once, as before", () => {
+    const hot = styled();
+    hotGlobalStyles(hot, 'src/other.ts', ['o {}']);
+    runAgain(hot, 'src/theme.ts', () => {
+      hotGlobalStyles(hot, 'src/other.ts', ['o {}', 'p {}']);
+      hotGlobalStyles(hot, 'src/theme.ts', ['a {}']);
+    });
+    expect(adopted()).toEqual(['o {}', 'p {}', 'a {}']);
+  });
+
+  test('a page that has registered none has nothing to tell it a module ran again', () => {
+    expect(styled().ran).toBeUndefined();
+  });
+
+  test('the compiled call registers by module in a page the development server serves, and as written elsewhere', () => {
+    const written: string[][] = [];
+    const register = (...styles: string[]): void => void written.push(styles);
+    const page = globalThis as { __thaneHot?: HotRuntime };
+    styled();
+    __hotGlobalStyles('src/theme.ts', register, 'a {}', 'b {}');
+    expect(written).toEqual([['a {}', 'b {}']]);
+    expect(adopted()).toEqual([]);
+    try {
+      const hot = (page.__thaneHot = {} as HotRuntime);
+      __hotGlobalStyles('src/theme.ts', register, 'a {}', 'b {}');
+      runAgain(hot, 'src/theme.ts', () => __hotGlobalStyles('src/theme.ts', register, 'a2 {}'));
+      expect(adopted()).toEqual(['a2 {}']);
+      expect(written).toHaveLength(1);
+    } finally {
+      delete page.__thaneHot;
+    }
   });
 });

@@ -2,6 +2,8 @@ export const PUBLIC_RUNTIME_SPECIFIER = 'thane';
 export const INTERNAL_RUNTIME_SPECIFIER = 'thane/runtime';
 /** Where a compiled file with a list imports Node's `cloneNode` and `insertBefore` from, as `_cloneNode` and `_insertBefore` */
 export const DOM_RUNTIME_SPECIFIER = 'thane/runtime/dom';
+/** Where a `thane dev` build's compiled code imports the helpers of HOT_RUNTIME_HELPER from: no built app imports it */
+export const HOT_RUNTIME_SPECIFIER = 'thane/runtime/hot';
 
 export const RUNTIME_HELPER = {
   IF: '__bindIf',
@@ -24,3 +26,11 @@ export const RUNTIME_HELPER = {
 } as const;
 
 export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HELPER];
+
+/** The helpers that only a `thane dev` build's compiled code calls, imported from HOT_RUNTIME_SPECIFIER */
+export const HOT_RUNTIME_HELPER = {
+  /** `registerGlobalStyles` for a module: takes the module's key, `registerGlobalStyles` and the styles (runtime/hot.ts) */
+  GLOBAL_STYLES: '__hotGlobalStyles',
+} as const;
+
+export type HotRuntimeHelperName = (typeof HOT_RUNTIME_HELPER)[keyof typeof HOT_RUNTIME_HELPER];

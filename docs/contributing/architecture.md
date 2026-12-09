@@ -38,6 +38,7 @@ src/
     index.ts                   # 'thane': the public API barrel
     router-exports.ts          # 'thane/router': the router's functions
     internal.ts                # 'thane/runtime': the helpers compiled code imports
+    hot-exports.ts             # 'thane/runtime/hot': the helpers only a thane dev build's compiled code imports
 
 e2e/                           # End-to-end Playwright browser tests
   contract-app/                # Test components exercising the compiler ↔ runtime contract
@@ -88,7 +89,11 @@ The build is then an **esbuild plugin pipeline**, registered in this order. esbu
 - **What every module gets.** In a `thane dev` build, the precompiler appends to every project module the lines that
   register, in `globalThis.__thaneModules`, its namespace (a self-import) and the bindings it imports of each package,
   merged per package (`pkg:thane`; `packageImports`). Each top-level `const name = signal(…)` of a component's setup
-  or of a module is wrapped as `__hotSignal(signal(…), 'name')`, the module's own with its key too.
+  or of a module is wrapped as `__hotSignal(signal(…), 'name')`, the module's own with its key too. Each
+  `registerGlobalStyles(…)` call becomes `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`, with its
+  module's key (`keyGlobalStyles`), imported from `thane/runtime/hot`. That entry holds what only a development
+  build calls: a built app's bundle has none of its files, so a change to it changes no built app, not even the
+  names its minifier picks.
 - **What the build records.** Which inputs changed, each module's imports at run time (`recordHotModule`), and which
   modules are component files that export nothing else (`isSwappable`).
 - **The update.** `hotUpdatePlan` runs each changed module and every module that imports one, up to those component
@@ -99,7 +104,9 @@ The build is then an **esbuild plugin pipeline**, registered in this order. esbu
   replaces each module's exports with the new ones. Each component registers again: the runtime (only while the page
   script's `__thaneHot` flag is set) mounts every live instance again with the new factory, each setup's signals
   starting from the old instance's of their names and its children's from the old children's, and replaces its
-  stylesheet.
+  stylesheet. The page tells the runtime which module runs (`__thaneHot.running`) and that it has run
+  (`__thaneHot.ran`): the global stylesheets the module registers meanwhile take the place of the ones it registered
+  before, in order, and the ones it no longer registers are removed (`hotGlobalStyles`).
 
 ### One Component File
 

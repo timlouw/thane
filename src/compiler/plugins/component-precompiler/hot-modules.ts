@@ -21,7 +21,13 @@ import ts from 'typescript';
 import type { Plugin } from 'esbuild';
 import { applyEdits, constSignalDeclarations, findComponentDeclarations, hotSignalEdits } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
-import { INTERNAL_RUNTIME_SPECIFIER } from '../../../contracts/index.js';
+import {
+  FRAMEWORK_FN,
+  HOT_RUNTIME_HELPER,
+  HOT_RUNTIME_SPECIFIER,
+  INTERNAL_RUNTIME_SPECIFIER,
+  PUBLIC_RUNTIME_SPECIFIER,
+} from '../../../contracts/index.js';
 
 /** What a `thane dev` build knows for hot updates. Files are absolute paths, as `path.resolve` writes them. */
 export interface HotState {
@@ -199,6 +205,43 @@ export const keepModuleSignals = (source: string, sourceFile: ts.SourceFile, key
   return `import { __hotSignal } from '${INTERNAL_RUNTIME_SPECIFIER}';\n${applyEdits(source, edits)}`;
 };
 
+/**
+ * `code` (a module as the compiler emits it) with each `registerGlobalStyles(…)` it calls given the module's
+ * key: `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`. The sheets are then the module's own, and
+ * a hot update that runs it again replaces them (runtime/hot.ts). The call is found under the name the module
+ * imports it by, which the new call passes on.
+ */
+export const keyGlobalStyles = (code: string, key: string): string => {
+  if (!code.includes(FRAMEWORK_FN.REGISTER_GLOBAL_STYLES)) return code;
+  const sourceFile = ts.createSourceFile('module.ts', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const locals = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || isTypeOnlyImport(statement)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (statement.moduleSpecifier.text !== PUBLIC_RUNTIME_SPECIFIER) continue;
+    for (const element of bindings.elements) {
+      const imported = (element.propertyName ?? element.name).text;
+      if (!element.isTypeOnly && imported === FRAMEWORK_FN.REGISTER_GLOBAL_STYLES) locals.add(element.name.text);
+    }
+  }
+  if (locals.size === 0) return code;
+  const edits: { start: number; end: number; replacement: string }[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && locals.has(node.expression.text)) {
+      edits.push({
+        start: node.expression.getStart(sourceFile),
+        end: node.arguments.pos,
+        replacement: `${HOT_RUNTIME_HELPER.GLOBAL_STYLES}(${JSON.stringify(key)}, ${node.expression.text}${node.arguments.length > 0 ? ', ' : ''}`,
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  if (edits.length === 0) return code;
+  return `import { ${HOT_RUNTIME_HELPER.GLOBAL_STYLES} } from '${HOT_RUNTIME_SPECIFIER}';\n${applyEdits(code, edits)}`;
+};
+
 /** Every binding a module may read of a package: its whole namespace (`import * as`, `export *`, `import()`) */
 export const WHOLE_PACKAGE = '*';
 
@@ -252,7 +295,7 @@ export const packageImports = (sourceFile: ts.SourceFile, code: string, dynamic 
   visit(sourceFile);
   // The compiler's helpers, and Node's methods for lists, which its emitted imports name
   for (const [, names, specifier] of code.matchAll(
-    /^import \{([^}]*)\} from ['"](thane\/runtime(?:\/dom)?)['"];?$/gm,
+    /^import \{([^}]*)\} from ['"](thane\/runtime(?:\/(?:dom|hot))?)['"];?$/gm,
   )) {
     add(
       specifier!,

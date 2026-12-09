@@ -109,6 +109,8 @@ const KEPT: Record<string, EntrySurface> = {
   },
   // Node's cloneNode and insertBefore, for compiled lists (it reads Node.prototype when it loads)
   'thane/runtime/dom': { values: ['_cloneNode', '_insertBefore'], types: [] },
+  // What only a `thane dev` build's compiled code calls
+  'thane/runtime/hot': { values: ['__hotGlobalStyles'], types: [] },
 };
 
 /** Names that an entry exported in 0.2.0 and no longer does: they must stay gone. */

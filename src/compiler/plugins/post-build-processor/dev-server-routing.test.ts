@@ -245,13 +245,13 @@ describe('page reloads', () => {
     expect(html).toContain("if (event.data === 'reload') location.reload();");
     expect(html).toContain('else if (!applyHotUpdates(JSON.parse(event.data).hot)) location.reload();');
     // Components register for swapping before the app's module runs
-    expect(html.indexOf('window.__thaneHot = {};')).toBeGreaterThan(-1);
+    expect(html).toContain('const hot = (window.__thaneHot = {});');
     expect(html).toContain("id.startsWith('__thane_package__:')");
   });
 
   /**
    * The page script, run with a fake socket and page: `modules` is what the page's modules registered. Returns
-   * a function that sends a hot update, and how often the page reloaded.
+   * a function that sends a hot update, how often the page reloaded, and the page's hot state.
    */
   const page = (modules: Map<string, unknown>) => {
     const script = /<script>([\s\S]*)<\/script>/.exec(DevServer.injectBrowserRelayScript(''))![1]!;
@@ -266,7 +266,11 @@ describe('page reloads', () => {
     }
     const reloads = { count: 0 };
     const location = { protocol: 'http:', host: 'x', href: 'http://x/', reload: () => reloads.count++ };
-    const window = { __thaneModules: modules, addEventListener() {} };
+    const window: {
+      __thaneModules: Map<string, unknown>;
+      __thaneHot?: { running?: string; ran?: (module: string) => void };
+      addEventListener(): void;
+    } = { __thaneModules: modules, addEventListener() {} };
     const console = { error() {} };
     new Function('window', 'WebSocket', 'location', 'console', 'setTimeout', script)(
       window,
@@ -276,7 +280,7 @@ describe('page reloads', () => {
       () => {},
     );
     const send = (update: object) => listeners.get('message')!({ data: JSON.stringify({ hot: [update] }) });
-    return { send, reloads };
+    return { send, reloads, hot: window.__thaneHot! };
   };
   const CODE = 'module.exports = { made: require("__thane_package__:thane").signal(2) };';
 
@@ -306,6 +310,27 @@ describe('page reloads', () => {
     modules.set('pkg*:thane', true);
     send({ key: 'src/card.ts', code: CODE, needs: { thane: ['*'] } });
     expect(reloads.count).toBe(4);
+  });
+
+  test('the page tells the runtime which module runs, while it runs, and that it has run', () => {
+    const seen: unknown[] = [];
+    const modules = new Map<string, unknown>([['src/theme.ts', {}]]);
+    const { send, reloads, hot } = page(modules);
+    modules.set('pkg:probe', { note: () => seen.push(hot.running) });
+    hot.ran = (module) => seen.push(`ran ${module}, running ${hot.running}`);
+    send({ key: 'src/theme.ts', code: 'require("__thane_package__:probe").note();', needs: { probe: ['note'] } });
+    expect(seen).toEqual(['src/theme.ts', 'ran src/theme.ts, running undefined']);
+    expect(reloads.count).toBe(0);
+  });
+
+  test('a module that throws has not run, and the page reloads', () => {
+    const seen: string[] = [];
+    const { send, reloads, hot } = page(new Map<string, unknown>([['src/theme.ts', {}]]));
+    hot.ran = (module) => seen.push(module);
+    send({ key: 'src/theme.ts', code: 'throw new Error("no");', needs: {} });
+    expect(seen).toEqual([]);
+    expect(hot.running).toBeUndefined();
+    expect(reloads.count).toBe(1);
   });
 });
 

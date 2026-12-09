@@ -175,6 +175,8 @@ Global styles:
 - Are **not scoped** — they apply to the entire document.
 - Are **deduplicated** — calling `registerGlobalStyles` with the same CSS text twice has no effect.
 - Use `adoptedStyleSheets` on the document for efficient application.
+- Belong, in `thane dev`, to the module that registers them: when a hot update runs the module again, the sheets it
+  registers replace the ones it registered before, in their place ([CLI](cli.md#thane-dev)).
 
 ## Toggling Classes
 

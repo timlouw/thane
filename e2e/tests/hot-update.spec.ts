@@ -127,6 +127,29 @@ test.describe('hot updates', () => {
       await state('4', '4', '1', '8');
       expect(await marker(page)).toBe('kept');
 
+      // The stylesheet of a module that registers global styles changes: the module runs again and its sheet
+      // is replaced, so the rule it no longer has is gone, and the page has as many sheets as it had
+      const sheets = () => page.evaluate(() => document.adoptedStyleSheets.length);
+      const sheetsAtFirst = await sheets();
+      await expect(page.locator('.hot-clicks')).toHaveCSS('letter-spacing', '2px');
+      await expect(page.locator('.hot-total')).toHaveCSS('letter-spacing', '1px');
+      change('theme.css', '.hot-clicks', '.hot-opened');
+      await expect(page.locator('.hot-opened')).toHaveCSS('letter-spacing', '2px', { timeout: 15_000 });
+      await expect(page.locator('.hot-clicks')).toHaveCSS('letter-spacing', 'normal');
+      await expect(page.locator('.hot-total')).toHaveCSS('letter-spacing', '1px');
+      expect(await sheets()).toBe(sheetsAtFirst);
+      await state('4', '4', '1', '8');
+      expect(await marker(page)).toBe('kept');
+
+      // The module changes, and registers one sheet where it registered two: the second one is gone
+      change('theme.ts', '.hot-total {', '.hot-title {', ['  theme,\n', '']);
+      await expect(page.locator('.hot-title')).toHaveCSS('letter-spacing', '1px', { timeout: 15_000 });
+      await expect(page.locator('.hot-total')).toHaveCSS('letter-spacing', 'normal');
+      await expect(page.locator('.hot-opened')).toHaveCSS('letter-spacing', 'normal');
+      expect(await sheets()).toBe(sheetsAtFirst - 1);
+      await state('4', '4', '1', '8');
+      expect(await marker(page)).toBe('kept');
+
       // The label now reads a binding of thane that no module of the page imported, which the page does not
       // have: the page reloads, and starts from the new code
       change('label.ts', 'css, signal }', 'css, signal, untrack }', [

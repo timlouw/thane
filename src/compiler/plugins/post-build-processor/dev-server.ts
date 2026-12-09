@@ -280,7 +280,9 @@ export class DevServer {
   // order, their imports read from the modules the page has loaded, and each one's new exports replace its
   // old ones for the modules run after it. Each update names the bindings it reads of each package, which
   // the page's modules must have registered ('*': the whole namespace). False: the page reloads instead.
-  window.__thaneHot = {};
+  // The runtime is told which module runs, and when it has run: the global stylesheets a module registers
+  // again replace the ones it registered before.
+  const hot = (window.__thaneHot = {});
   const applyHotUpdates = (updates) => {
     const modules = window.__thaneModules;
     const missing = (update) =>
@@ -300,7 +302,13 @@ export class DevServer {
           return modules.get(key);
         };
         const module = { exports: {} };
-        new Function('require', 'module', 'exports', update.code)(require, module, module.exports);
+        hot.running = update.key;
+        try {
+          new Function('require', 'module', 'exports', update.code)(require, module, module.exports);
+        } finally {
+          hot.running = undefined;
+        }
+        if (hot.ran) hot.ran(update.key);
         modules.set(update.key, module.exports);
       }
       return true;
