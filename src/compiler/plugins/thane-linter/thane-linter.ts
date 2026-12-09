@@ -5,7 +5,7 @@
 
 import type { Plugin } from 'esbuild';
 import { sourceCache, logger, PLUGIN_NAME, extendsComponentQuick } from '../../utils/index.js';
-import { hasErrors, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
+import { hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
 import { allRules } from './rules/index.js';
 import type { Diagnostic } from '../../types.js';
 import type { LintRuleDefinition } from './rules/types.js';
@@ -72,20 +72,7 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
 
           // If any rule produced an error, fail the build for this file
           if (hasErrors(diagnostics)) {
-            return {
-              errors: diagnostics
-                .filter((d) => d.severity === 'error')
-                .map((d) => ({
-                  text: d.message,
-                  location: d.location
-                    ? {
-                        file: d.location.file,
-                        line: d.location.line,
-                        column: d.location.column - 1, // esbuild uses 0-based columns
-                      }
-                    : null,
-                })),
-            };
+            return { errors: diagnostics.filter((d) => d.severity === 'error').map(toBuildMessage) };
           }
         }
 

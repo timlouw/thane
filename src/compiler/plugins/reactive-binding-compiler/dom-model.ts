@@ -17,6 +17,8 @@
  * Where the browser would restructure markup in a way this model does not follow (content moved out
  * of a table, a formatting element re-opened after an implicit close, markup the parser drops), the
  * model records a problem instead of guessing; the caller reports it when it needs a position.
+ * A start tag the browser drops (a table part outside a table, `<body>`, a form inside another) is
+ * followed, and kept in `dropped`: the caller reports one that something is bound to.
  */
 
 export interface DomNode {
@@ -39,8 +41,25 @@ export interface DomModel {
   roots: DomNode[];
   /** Every element in document order: `elements[node.order] === node` */
   elements: DomNode[];
-  /** Markup the model does not follow, in words; empty when the tree is the browser's */
-  problems: string[];
+  /** Markup the browser rebuilds, which the model does not follow; empty when the tree is the browser's */
+  problems: MarkupProblem[];
+  /** The elements whose start tag the browser drops, in document order: they are not in the tree */
+  dropped: DroppedElement[];
+}
+
+/** Markup the browser rebuilds: what it does with it, and what to write instead, one sentence each */
+export interface MarkupProblem {
+  problem: string;
+  fix: string;
+}
+
+/**
+ * An element whose start tag the browser drops. Its content stays where it is, so the tree is still the
+ * browser's; `problem` and `fix` are what to report when something is bound to the element itself.
+ */
+export interface DroppedElement extends MarkupProblem {
+  tag: string;
+  attrs: Map<string, string>;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -246,10 +265,22 @@ type Mode = 'body' | 'table' | 'tablebody' | 'row' | 'cell' | 'caption' | 'colgr
 /** Build the tree the browser makes of `html` (already cooked, see cookTemplateText). */
 export const buildDomModel = (html: string): DomModel => {
   const roots: DomNode[] = [];
-  const problems: string[] = [];
-  const problem = (message: string): void => {
-    if (!problems.includes(message)) problems.push(message);
+  const problems: MarkupProblem[] = [];
+  const problem = (message: string, fix: string): void => {
+    if (!problems.some((known) => known.problem === message)) problems.push({ problem: message, fix });
   };
+  const dropped: DroppedElement[] = [];
+  /** The browser drops this start tag: `message` and `fix` are for a caller that has something bound to it */
+  const drop = (tag: string, attrs: Map<string, string>, message: string, fix: string): void => {
+    dropped.push({ tag, attrs, problem: message, fix });
+  };
+  const dropTablePart = (tag: string, attrs: Map<string, string>): void =>
+    drop(
+      tag,
+      attrs,
+      `The browser drops \`<${tag}>\` because it is not inside a table, so what is bound to it has no element.`,
+      `Put \`<${tag}>\` inside a \`<table>\`, or write an element that can stand here.`,
+    );
 
   /** Open elements, innermost last; `foreign` marks svg / math content */
   const stack: { node: DomNode; foreign: boolean }[] = [];
@@ -328,7 +359,10 @@ export const buildDomModel = (html: string): DomModel => {
   /** Content the browser wraps in re-opened formatting elements, when some went stale */
   const reconstruct = (): void => {
     if (stale.length > 0) {
-      problem(`<${stale[0]}> is closed by another element's end tag, so the browser re-opens it: close it explicitly`);
+      problem(
+        `\`<${stale[0]}>\` is still open where the element around it ends, so the browser opens it again for what follows.`,
+        `Close \`<${stale[0]}>\` with \`</${stale[0]}>\` before the element around it ends.`,
+      );
     }
   };
   const mode = (): Mode | 'template' => {
@@ -406,7 +440,7 @@ export const buildDomModel = (html: string): DomModel => {
         if (tag === 'td' || tag === 'th') return open(tag, attrs, false, false);
         if (TABLE_PARTS.has(tag)) {
           // after a template's top-level cell, a row part has no row to close: the browser drops it
-          if (!stack.some((o) => o.node.tag === 'tr')) return;
+          if (!stack.some((o) => o.node.tag === 'tr')) return dropTablePart(tag, attrs);
           popUntil(is('tr'));
           return startTag(tag, attrs, selfClosing);
         }
@@ -435,7 +469,10 @@ export const buildDomModel = (html: string): DomModel => {
       }
       if (tag === 'script' || tag === 'style') return open(tag, attrs, false, false);
       if (tag === 'input' && attrs.get('type')?.toLowerCase() === 'hidden') return open(tag, attrs, false, true);
-      problem(`the browser moves <${tag}> out of the table: only table parts go directly in <table>, <tbody> and <tr>`);
+      problem(
+        `The browser moves \`<${tag}>\` out of the table: only table parts go directly in \`<table>\`, \`<tbody>\` and \`<tr>\`.`,
+        `Put \`<${tag}>\` inside a cell, \`<td>\` or \`<th>\`.`,
+      );
       return open(tag, attrs, false, VOID.has(tag));
     }
 
@@ -446,7 +483,12 @@ export const buildDomModel = (html: string): DomModel => {
         return startTag(tag, attrs, selfClosing);
       }
       // at the top level of a <col> template, other elements are dropped
-      return;
+      return drop(
+        tag,
+        attrs,
+        `The browser drops \`<${tag}>\` beside a \`<col>\` at the top of a template, so what is bound to it has no element.`,
+        'Keep only `<col>` elements beside a `<col>` at the top of a template.',
+      );
     }
 
     if (m === 'select') {
@@ -456,7 +498,10 @@ export const buildDomModel = (html: string): DomModel => {
         return open(tag, attrs, false, tag === 'hr');
       }
       if (tag === 'script') return open(tag, attrs, false, false);
-      problem(`<${tag}> inside <select>: browsers do not agree on whether it is kept`);
+      problem(
+        `\`<${tag}>\` is inside \`<select>\`, and browsers do not agree on whether it is kept.`,
+        'Keep only `<option>`, `<optgroup>` and `<hr>` in a `<select>`.',
+      );
       return open(tag, attrs, false, VOID.has(tag));
     }
 
@@ -470,8 +515,15 @@ export const buildDomModel = (html: string): DomModel => {
 
     // ── in body ──
     // The browser drops document-level tags, and table parts outside a table
-    if (tag === 'html' || tag === 'body' || tag === 'head' || tag === 'frameset' || tag === 'frame') return;
-    if (TABLE_PARTS.has(tag)) return;
+    if (tag === 'html' || tag === 'body' || tag === 'head' || tag === 'frameset' || tag === 'frame') {
+      return drop(
+        tag,
+        attrs,
+        `The browser drops \`<${tag}>\` inside a template, so what is bound to it has no element.`,
+        `Bind an element of the template: \`<${tag}>\` is the page's own.`,
+      );
+    }
+    if (TABLE_PARTS.has(tag)) return dropTablePart(tag, attrs);
     if (tag === 'svg' || tag === 'math') {
       reconstruct();
       return open(tag, attrs, true, selfClosing);
@@ -501,7 +553,14 @@ export const buildDomModel = (html: string): DomModel => {
     if (CLOSES_P.has(tag)) {
       closeP();
       // A <form> inside another is dropped
-      if (tag === 'form' && stack.some((o) => o.node.tag === 'form')) return;
+      if (tag === 'form' && stack.some((o) => o.node.tag === 'form')) {
+        return drop(
+          tag,
+          attrs,
+          'The browser drops a `<form>` inside another `<form>`, so what is bound to it has no element.',
+          'Close the first `<form>` before the second, or keep one form.',
+        );
+      }
       open(tag, attrs, false, tag === 'hr');
       if (tag === 'pre' || tag === 'listing') skipNewline = true;
       return;
@@ -511,7 +570,10 @@ export const buildDomModel = (html: string): DomModel => {
       popUntil(is('button'));
     }
     if ((tag === 'a' || tag === 'nobr') && inScope(tag)) {
-      problem(`<${tag}> inside another <${tag}>: the browser closes the outer one first`);
+      problem(
+        `\`<${tag}>\` is inside another \`<${tag}>\`, and the browser closes the outer one first.`,
+        `Close the outer \`<${tag}>\` before the inner one starts.`,
+      );
     }
     if ((tag === 'option' || tag === 'optgroup') && current()?.node.tag === 'option') stack.pop();
     if (tag === 'image') tag = 'img';
@@ -587,7 +649,8 @@ export const buildDomModel = (html: string): DomModel => {
       }
       if (stack.some((o) => !o.foreign && o.node.tag === tag)) {
         problem(
-          `</${tag}> does not close the innermost open element, so the browser restructures the markup around it`,
+          `\`</${tag}>\` does not close the innermost open element, so the browser rebuilds the markup around it.`,
+          `Close the elements opened inside \`<${tag}>\` before \`</${tag}>\`.`,
         );
         popUntil(is(tag));
       }
@@ -618,9 +681,17 @@ export const buildDomModel = (html: string): DomModel => {
     }
     const m = mode();
     if (m === 'table' || m === 'tablebody' || m === 'row') {
-      if (!isWhitespace(data)) problem('the browser moves text out of the table: text belongs in a cell');
+      if (!isWhitespace(data))
+        problem(
+          'The browser moves text out of the table: text belongs in a cell.',
+          'Put the text in a `<td>` or `<th>`.',
+        );
     } else if (m === 'colgroup') {
-      if (!isWhitespace(data)) problem('the browser moves text out of the table: text belongs in a cell');
+      if (!isWhitespace(data))
+        problem(
+          'The browser moves text out of the table: text belongs in a cell.',
+          'Put the text in a `<td>` or `<th>`.',
+        );
     } else if (m !== 'select') {
       reconstruct();
     }
@@ -654,5 +725,5 @@ export const buildDomModel = (html: string): DomModel => {
     }
   };
   number(roots);
-  return { roots, elements, problems };
+  return { roots, elements, problems, dropped };
 };

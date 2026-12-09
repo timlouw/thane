@@ -47,6 +47,7 @@ e2e/                           # End-to-end Playwright browser tests
   hot-app/                     # Hot update test app (thane dev)
   meta-app/                    # Route heads and prerendered pages (a project of its own)
   hardening-app/               # One probe component per fixed defect, and the shapes around it
+  findings-app/                # One probe component per reactivity finding; an open one is an expected failure
   tests/                       # Playwright spec files
   .build/, test-results/       # Generated: app builds and Playwright output (ignored)
 

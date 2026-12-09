@@ -59,13 +59,16 @@ describe('a ref in a tag is assigned its element', () => {
 describe('THANE016', () => {
   test('a value alone in a tag that is not a when() or a ref', () => {
     expect(() => compile('<input ${show} />')).toThrow(
-      'THANE016: ${show} in <input> — a ${…} alone in a tag is when(condition) or an element ref the component declares (const input = ref()). For an attribute, write name=${…}.',
+      'THANE016: `${show}` stands alone in the tag of `<input>`, where only `when(condition)` or an element ref goes. ' +
+        'For an attribute write `name=${…}`, and for a ref declare it in the component: `const input = ref()`.',
     );
-    expect(() => compile('<input ${go()} />')).toThrow('THANE016: ${go()} in <input>');
+    expect(() => compile('<input ${go()} />')).toThrow('THANE016: `${go()}` stands alone in the tag of `<input>`');
   });
 
   test('a ref in a list row, or in a branch of one: each row has its own element', () => {
-    const message = 'THANE016: ${input} in a list row — a ref names one element, and each row has one of its own.';
+    const message =
+      'THANE016: The ref `${input}` is in a list row, and a ref names one element while each row has one of its own. ' +
+      'Read the element in a handler (`e.currentTarget`), or give the row a component that holds the ref.';
     expect(() => compile('<ul>${repeat(items(), (i) => html`<li ${input}>${i.id}</li>`)}</ul>')).toThrow(message);
     expect(() =>
       compile('<ul>${repeat(items(), (i) => html`<li>${when(show(), html`<b ${input}>x</b>`)}</li>`)}</ul>'),

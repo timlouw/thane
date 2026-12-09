@@ -582,7 +582,7 @@ describe('errors thrown by binding detection', () => {
       message = (error as Error).message;
     }
     expect(message).toBe(
-      'THANE006: attribute ":src" — the ":" prefix is not a binding syntax. Write src=${…} instead.',
+      'THANE006: `:src` is not a binding: the `:` prefix means nothing in a template. Write `src=${…}`.',
     );
   });
 });

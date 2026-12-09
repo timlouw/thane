@@ -40,8 +40,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
             const tagName = decl.initializer.tag.text;
             report(
               decl,
-              `'${tagName}\`\`' tagged template must use 'const', not '${keyword}'. ` +
-                `Templates declared with '${keyword}' can be reassigned and cannot be resolved at compile time.`,
+              `\`${decl.name.getText(sourceFile)}\` holds ${tagName === 'html' ? 'an' : 'a'} \`${tagName}\` template and is declared with \`${keyword}\`, so the compiler cannot read it at build time.`,
+              'Declare it with `const`.',
             );
           }
         }

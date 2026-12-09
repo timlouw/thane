@@ -60,21 +60,26 @@ describe('when() in content', () => {
 describe('THANE014: a content when() that is not a conditional', () => {
   test('a condition alone', () =>
     expect(() => compile('<div>${when(open())}</div>')).toThrow(
-      /THANE014: \$\{when\(open\(\)\)\} has no template to show\. In an element's tag, when\(condition\) shows the element/,
+      'THANE014: `${when(open())}` is in content with a condition and no template to show. ' +
+        "Give it a template, `${when(open(), html`<p>Open</p>`)}`, or put it in an element's tag: `<p ${when(open())}>`.",
     ));
 
   test('more than three arguments', () =>
     expect(() => compile('<div>${when(open(), html`a`, html`b`, html`c`)}</div>')).toThrow(
-      /THANE014: when\(\) takes a condition and one or two templates/,
+      'THANE014: `${when(open(), html`a`, html`b`, html`c`)}` gives `when()` 4 arguments, and it takes a condition and one or two templates. ' +
+        'Write `when(condition, html`…`, html`…`)`: the second template shows while the condition is false.',
     ));
+
+  const NOT_A_TEMPLATE =
+    "Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the condition's value.";
 
   test('a branch that is not a template', () =>
     expect(() => compile('<div>${when(open(), props.label)}</div>')).toThrow(
-      /THANE014: when\(\)'s second argument is not a template: props\.label/,
+      `THANE014: \`when()\`'s second argument, \`props.label\`, is not a template. ${NOT_A_TEMPLATE}`,
     ));
 
   test('an else-branch that is not a template', () =>
     expect(() => compile('<div>${when(open(), html`a`, "b")}</div>')).toThrow(
-      /THANE014: when\(\)'s third argument is not a template: "b"/,
+      `THANE014: \`when()\`'s third argument, \`"b"\`, is not a template. ${NOT_A_TEMPLATE}`,
     ));
 });

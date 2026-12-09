@@ -72,7 +72,9 @@ may be missing is a condition, a `Signal | undefined` among them, and the narrow
 | `linkTag`      | `(rel: string, attributes?: Record<string, string>) => CustomMetaField<string>` | A custom head field for `<link rel="…" href="…">`       |
 
 Its types: `RouteMeta` (the built-in head fields), `SiteMeta` (those and `siteUrl`, `titleTemplate`), `RouteImage`,
-`HeadTag`, `CustomMetaField`, and `AppRouteMeta` (the built-in fields and the app's own, as `setMeta()` takes them).
+`HeadTag`, `CustomMetaField`, `AppRouteMeta` (the built-in fields and the app's own, as `setMeta()` takes them),
+`SearchParser<T>` (a query parameter's parser: the raw value, `undefined` when the URL has none, to the value a
+page reads) and `SearchSchema` (a route's `search`: each parameter's name with its parser).
 
 ### `thane/runtime`
 
@@ -187,10 +189,20 @@ interface MountOptions {
 ### Router Options
 
 ```typescript
-interface Route {
+// A route that shows a page
+interface PageRoute {
   component: (() => Promise<any>) | ComponentHTMLSelector<any>; // Lazy or eager component
   meta?: RouteMeta | ((route: UntypedRouteContext) => RouteMeta); // The document head (routing.md, Route Heads)
+  canEnter?: (route: UntypedRouteContext) => boolean | RoutePaths | Promise<boolean | RoutePaths>; // routing.md, Redirects and Guards
+  search?: SearchSchema; // The query parameters the page reads, each with its parser (routing.md, Search Parameters)
 }
+
+// A route that sends its path elsewhere
+interface RedirectRoute {
+  redirectTo: RoutePaths | ((route: UntypedRouteContext) => RoutePaths);
+}
+
+type Route = PageRoute | RedirectRoute;
 
 interface RouterOptions {
   meta?: SiteMeta; // siteUrl, titleTemplate, and the default of every head field

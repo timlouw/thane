@@ -28,8 +28,8 @@ import { unwrapParens } from '../../../utils/component-ast.js';
 import { createReporter, isDefineComponentExpr } from './lint-utils.js';
 
 const MESSAGE =
-  'A setup function with more than one return is not supported. ' +
-  "The compiler builds one template per component, from the last return, so this one is never used. Use 'when()' in the template instead.";
+  'This `return` is not the last of its setup, and a component has one template, built from the last, so this one is never shown.';
+const FIX = 'Return once, and choose in the template: `${when(condition, html`…`, html`…`)}`.';
 
 /** The returns of a setup's object or template alone, outside nested functions, in source order */
 const componentReturns = (setup: ts.ArrowFunction | ts.FunctionExpression): ts.ReturnStatement[] => {
@@ -55,7 +55,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const visit = (node: ts.Node) => {
     const setup = isDefineComponentExpr(node) ? getSetupFunction(node) : undefined;
     // Every return but the last, reported at its `return`
-    for (const returned of setup ? componentReturns(setup).slice(0, -1) : []) report(returned, MESSAGE);
+    for (const returned of setup ? componentReturns(setup).slice(0, -1) : []) report(returned, MESSAGE, FIX);
     ts.forEachChild(node, visit);
   };
 

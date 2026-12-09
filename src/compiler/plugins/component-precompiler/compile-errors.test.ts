@@ -1,8 +1,7 @@
 /**
- * How a component the compiler cannot process is reported: the build fails
- * with the compiler's message, and the logger prints the diagnostic. There used to be a fallback
- * plugin that compiled the file a second time, so the diagnostic was printed twice and the esbuild
- * error carried the label `[plugin: reactive-binding]`.
+ * How a component the compiler cannot process is reported: the build fails with what is wrong, and the logger
+ * prints the diagnostic once, in the one shape every diagnostic has: where, what is wrong, what to write
+ * instead, and the link to the code's entry in the docs.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { runBuild } from '../../cli/build.js';
@@ -50,11 +49,18 @@ const COLON_ATTRIBUTE = [
 ].join('\n');
 
 describe('a component the compiler cannot process', () => {
-  test('fails the build with the compiler message, printed once, labelled with the precompiler', async () => {
+  test('fails the build with what is wrong, and prints the diagnostic once, at the attribute', async () => {
     const r = await buildFailing(COLON_ATTRIBUTE);
     expect(r.outcome).toStartWith('Build failed: Build failed with 1 error:');
-    expect(r.outcome).toContain('[plugin: component-compiler] Error processing ');
-    expect(r.outcome).toContain('THANE006: attribute ":src"');
-    expect(r.errors.filter((line) => line.includes('THANE006'))).toHaveLength(1);
+    expect(r.outcome).toContain(
+      '[plugin: component-compiler] THANE006: `:src` is not a binding: the `:` prefix means nothing in a template.',
+    );
+    const printed = r.errors.filter((line) => line.includes('THANE006'));
+    expect(printed).toHaveLength(1);
+    expect(printed[0]!.replace(/^\.tmp-thane-\w+/, '<project>').split('\n')).toEqual([
+      '<project>/src/main.ts:2:79 - error THANE006: `:src` is not a binding: the `:` prefix means nothing in a template.',
+      '  fix: Write `src=${…}`.',
+      '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane006',
+    ]);
   }, 60000);
 });

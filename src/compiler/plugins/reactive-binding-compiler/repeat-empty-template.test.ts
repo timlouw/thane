@@ -61,44 +61,52 @@ describe("repeat()'s options", () => {
     [
       'a key function as the third argument',
       `repeat(items(), ${ROW}, (it) => it.id)`,
-      /THANE010: the third argument, \(it\) => it\.id, is not an object of options[\s\S]*repeat\(items, row, \{ key: 'id', empty: html`<li>None<\/li>` \}\)/,
+      "THANE010: `repeat()`'s third argument, `(it) => it.id`, is not an object of options.",
     ],
     [
       'null as the third argument',
       `repeat(items(), ${ROW}, null)`,
-      /THANE010: the third argument, null, is not an object/,
+      "THANE010: `repeat()`'s third argument, `null`, is not an object of options.",
     ],
     [
       'an empty template as the third argument',
       `repeat(items(), ${ROW}, html\`<li>none</li>\`)`,
-      /THANE010: the third argument, html`<li>none<\/li>`, is not an object/,
+      "THANE010: `repeat()`'s third argument, `html`<li>none</li>``, is not an object of options.",
     ],
-    ['options in a variable', `repeat(items(), ${ROW}, opts)`, /THANE010: the third argument, opts, is not an object/],
+    [
+      'options in a variable',
+      `repeat(items(), ${ROW}, opts)`,
+      "THANE010: `repeat()`'s third argument, `opts`, is not an object of options.",
+    ],
     [
       'an option repeat() does not have',
       `repeat(items(), ${ROW}, { trackBy: (it) => it.id })`,
-      /THANE010: 'trackBy' is not an option of repeat\(\): its options are key and empty/,
+      'THANE010: `trackBy` is not an option of `repeat()`.',
     ],
-    ['a spread of options', `repeat(items(), ${ROW}, { ...opts })`, /THANE010: '\.\.\.opts' is not an option/],
+    [
+      'a spread of options',
+      `repeat(items(), ${ROW}, { ...opts })`,
+      'THANE010: `...opts` is not written as an option of `repeat()`.',
+    ],
     [
       'a function as the empty template',
       `repeat(items(), ${ROW}, { empty: (it) => it.id })`,
-      /THANE010: the empty template, \(it\) => it\.id, is not a template/,
+      "THANE010: `repeat()`'s `empty`, `(it) => it.id`, is not a template.",
     ],
     [
       'a key that is neither a name nor a function',
       `repeat(items(), ${ROW}, { key: 1 })`,
-      /THANE010: the key, 1, is neither/,
+      "THANE010: `repeat()`'s key, `1`, is neither a property name nor a function of the item.",
     ],
     [
       'a fourth argument',
       `repeat(items(), ${ROW}, null, (it) => it.id)`,
-      /THANE010: repeat\(\) takes the items, the row and its options/,
+      'THANE010: `repeat()` is given 4 arguments, and it takes three: the items, the row and its options.',
     ],
     [
       "the old form in a row's nested repeat()",
       'repeat(items(), (it) => html`<li><ol>${repeat(it.kids, (k) => html`<li>${k.n}</li>`, (k) => k.id)}</ol></li>`)',
-      /THANE010: the third argument, \(k\) => k\.id, is not an object/,
+      "THANE010: `repeat()`'s third argument, `(k) => k.id`, is not an object of options.",
     ],
   ] as const) {
     test(`${what} is a build error`, () => expect(build(list)).rejects.toThrow(message), TIMEOUT);
@@ -126,10 +134,22 @@ describe('THANE011 the empty template is one static element', () => {
   }
 
   for (const [what, empty, message] of [
-    ['two elements', 'html`<li>no</li><li>items</li>`', /THANE011: repeat\(\)'s empty template must be one element/],
-    ['text alone', 'html`No items`', /THANE011: repeat\(\)'s empty template must be one element/],
-    ['text next to an element', 'html`No <b>items</b>`', /THANE011: repeat\(\)'s empty template must be one element/],
-    ['a binding', 'html`<li>${items().length} items</li>`', /THANE011: repeat\(\)'s empty template is static/],
+    [
+      'two elements',
+      'html`<li>no</li><li>items</li>`',
+      "THANE011: `repeat()`'s `empty` template, `<li>no</li><li>items</li>`, is not one element.",
+    ],
+    ['text alone', 'html`No items`', "THANE011: `repeat()`'s `empty` template, `No items`, is not one element."],
+    [
+      'text next to an element',
+      'html`No <b>items</b>`',
+      "THANE011: `repeat()`'s `empty` template, `No <b>items</b>`, is not one element.",
+    ],
+    [
+      'a binding',
+      'html`<li>${items().length} items</li>`',
+      "THANE011: `repeat()`'s `empty` template, `<li>${items().length} items</li>`, has a `${…}`, and it is static: the expression would be shown as written.",
+    ],
   ] as const) {
     test(
       `${what} is a build error`,

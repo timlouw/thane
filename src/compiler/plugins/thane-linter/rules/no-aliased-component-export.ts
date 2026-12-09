@@ -61,9 +61,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         if (componentVarNames.has(localName) && localName !== exportedName) {
           report(
             spec,
-            `Aliased component export is not supported: '${localName}' exported as '${exportedName}'. ` +
-              'The compiler derives the selector from the declaration name, not the exported name. ' +
-              `Use 'export const ${exportedName} = defineComponent(...)' instead.`,
+            `The component \`${localName}\` is exported as \`${exportedName}\`, and its selector comes from the name it is declared under.`,
+            `Declare and export it under one name: \`export const ${exportedName} = defineComponent(…)\`.`,
           );
         }
 
@@ -74,8 +73,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         if (componentVarNames.has(localName) && localName === exportedName) {
           report(
             spec,
-            `Deferred component export is not supported. The compiler requires the export keyword ` +
-              `on the declaration: export const ${exportedName} = defineComponent(...)`,
+            `The component \`${exportedName}\` is exported in an \`export { … }\` of its own, where the compiler does not find it.`,
+            `Export it where it is declared: \`export const ${exportedName} = defineComponent(…)\`.`,
           );
         }
       }

@@ -2,6 +2,8 @@
  * Error handling utilities for the Thane compiler
  */
 
+import { relative } from 'node:path';
+import type { PartialMessage } from 'esbuild';
 import type { Diagnostic, DiagnosticSeverity, SourceLocation } from './types.js';
 
 /**
@@ -59,65 +61,120 @@ export const withConfiguredSeverity = (
   diagnostic: Diagnostic,
   severities: LintSeverities | undefined,
 ): Diagnostic | null => {
-  const severity = diagnostic.code ? severities?.[diagnostic.code] : undefined;
+  const severity = severities?.[diagnostic.code];
   if (severity === 'off') return null;
   return severity ? { ...diagnostic, severity } : diagnostic;
 };
 
+/** The page with an entry for every code, each under an anchor of the code's own name (`#thane403`) */
+const DOCS_PAGE = 'https://github.com/timlouw/thane/blob/master/docs/lint-rules.md';
+
+/** Where a code is documented */
+export const docsFor = (code: string): string => `${DOCS_PAGE}#${code.toLowerCase()}`;
+
+/** What a diagnostic for a fault of the compiler's own says to do */
+export const REPORT_IT =
+  'This is a bug in Thane: report it with the template at https://github.com/timlouw/thane/issues.';
+
 /**
- * Create a diagnostic message
+ * Source text as a diagnostic quotes it: on one line, and cut to `max` characters, so that a sentence that
+ * quotes what the developer wrote stays one sentence.
+ */
+export const snippet = (text: string, max = 48): string => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+};
+
+/**
+ * A diagnostic: what is wrong (`message`) and what to write instead (`fix`), one sentence each, under the
+ * code that names the rule.
  */
 export function createDiagnostic(
   severity: DiagnosticSeverity,
+  code: string,
   message: string,
+  fix: string,
   location?: SourceLocation,
-  code?: string,
 ): Diagnostic {
-  return {
-    severity,
-    message,
-    location,
-    code,
-  };
+  return { severity, code, message, fix, docs: docsFor(code), location };
 }
 
 /**
- * Create an error diagnostic
+ * An error in a template, thrown where the compiler finds it; the build reports it as a diagnostic. `near` is
+ * the text of the template the error is about (an attribute's name, an expression), when the site has it, and
+ * `position` its offset in the file, when the site has a node. The error is located by `position`, else where
+ * `near` is written, else at the start of its template.
  */
-export function createError(message: string, location?: SourceLocation, code?: string): Diagnostic {
-  return createDiagnostic('error', message, location, code);
+export class TemplateError extends Error {
+  position?: number;
+  location?: SourceLocation;
+
+  constructor(
+    readonly code: ErrorCode,
+    readonly problem: string,
+    readonly fix: string,
+    readonly near?: string,
+  ) {
+    super(`${code}: ${problem} ${fix}`);
+    this.name = 'TemplateError';
+  }
+
+  /** The error located at an offset of its file */
+  at(position: number): this {
+    this.position = position;
+    return this;
+  }
+
+  /** The error's offset as a line and a column of `file`, once it has an offset */
+  locatedIn(
+    file: string,
+    source: { getLineAndCharacterOfPosition(position: number): { line: number; character: number } },
+  ): this {
+    if (this.position !== undefined && !this.location) {
+      const { line, character } = source.getLineAndCharacterOfPosition(this.position);
+      this.location = { file, line: line + 1, column: character + 1 };
+    }
+    return this;
+  }
+
+  toDiagnostic(file: string): Diagnostic {
+    return createDiagnostic('error', this.code, this.problem, this.fix, this.location ?? { file, line: 0, column: 0 });
+  }
 }
 
-/**
- * Create a warning diagnostic
- */
-export function createWarning(message: string, location?: SourceLocation, code?: string): Diagnostic {
-  return createDiagnostic('warning', message, location, code);
-}
+/** A file as a diagnostic names it: from the working directory when it is inside it, with forward slashes */
+export const displayPath = (file: string): string => {
+  const fromCwd = relative(process.cwd(), file);
+  const inside = fromCwd !== '' && !fromCwd.startsWith('..') && !/^[A-Za-z]:/.test(fromCwd);
+  return (inside ? fromCwd : file).replaceAll('\\', '/');
+};
 
 /**
- * Format a diagnostic for display
+ * A diagnostic as it is printed, in the layout `tsc` uses and tools read: where and what on the first line,
+ * then what to write instead, then the page that documents the code.
+ *
+ *     src/pages/home.ts:12:9 - error THANE403: `header` holds an `html` template and is declared with `let`.
+ *       fix: Declare it with `const`.
+ *       docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403
  */
 export function formatDiagnostic(diagnostic: Diagnostic): string {
-  const { severity, message, location, code } = diagnostic;
-
-  let result = '';
-
-  const prefix = severity === 'error' ? 'error' : severity === 'warning' ? 'warning' : 'info';
-  result += `[${prefix}]`;
-
-  if (code) {
-    result += ` ${code}:`;
-  }
-
-  if (location) {
-    result += ` ${location.file}:${location.line}:${location.column}`;
-  }
-
-  result += `\n  ${message}`;
-
-  return result;
+  const { severity, code, message, fix, docs, location } = diagnostic;
+  const where = location
+    ? `${displayPath(location.file)}${location.line > 0 ? `:${location.line}:${location.column}` : ''} - `
+    : '';
+  return `${where}${severity} ${code}: ${message}\n  fix: ${fix}\n  docs: ${docs}`;
 }
+
+/** A diagnostic as a plugin returns it to esbuild, which prints it and lists it in the failed build's error */
+export const toBuildMessage = ({ code, message, fix, docs, location }: Diagnostic): PartialMessage => ({
+  text: `${code}: ${message}`,
+  notes: [{ text: `fix: ${fix}` }, { text: `docs: ${docs}` }],
+  location: location
+    ? location.line > 0
+      ? { file: location.file, line: location.line, column: location.column - 1 } // esbuild's columns start at 0
+      : { file: location.file }
+    : null,
+});
 
 /**
  * Check if diagnostics contain any errors

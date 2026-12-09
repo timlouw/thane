@@ -30,9 +30,15 @@ export interface SourceLocation {
  */
 export interface Diagnostic {
   severity: DiagnosticSeverity;
+  /** The THANE code */
+  code: string;
+  /** What is wrong, in one sentence that names what it is about */
   message: string;
+  /** What to write instead, in one sentence */
+  fix: string;
+  /** The address of the code's entry in docs/lint-rules.md */
+  docs: string;
   location?: SourceLocation | undefined;
-  code?: string | undefined;
 }
 
 /**

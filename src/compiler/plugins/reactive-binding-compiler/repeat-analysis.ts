@@ -15,7 +15,7 @@ import type {
   SimpleBinding,
 } from './types.js';
 import { isSimpleBinding } from './types.js';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import { processSubTemplateWithNesting, reportParseDiagnostics } from './template-processing.js';
 import {
   parseHtmlTemplate,
@@ -124,9 +124,13 @@ const ensureRowElementId = (el: HtmlElement, state: IdState, prefix: 'b' | 'i'):
  * Plus navigation paths to each dynamic element.
  */
 /** THANE016 for an element ref in a list row: each row has its element, and one ref would name only one of them */
-export const refInRow = (name: string): string =>
-  `${ErrorCode.TAG_VALUE}: \${${name}} in a list row — a ref names one element, and each row has one of its own. ` +
-  'Read the element from the event in a handler (e.currentTarget), or give the row a component that holds the ref.';
+export const refInRow = (name: string): TemplateError =>
+  new TemplateError(
+    ErrorCode.TAG_VALUE,
+    `The ref \`\${${name}}\` is in a list row, and a ref names one element while each row has one of its own.`,
+    'Read the element in a handler (`e.currentTarget`), or give the row a component that holds the ref.',
+    `\${${name}}`,
+  );
 
 export const generateStaticRepeatTemplate = (
   itemTemplate: string,
@@ -142,11 +146,13 @@ export const generateStaticRepeatTemplate = (
   if (parsed.roots.length !== 1) {
     // A row that is only directives is only their anchor comments.
     const onlyDirectives = parsed.roots.length === 0 && /<!--[ib]\d+[(|).]-->/.test(itemTemplate);
-    throw new Error(
-      `${ErrorCode.REPEAT_ROW_ROOT}: a repeat() row template must have exactly one root element` +
-        (onlyDirectives
-          ? '; this row is only a directive (when(), whenElse() or repeat()). Wrap it in an element such as <li>.'
-          : ` (found ${parsed.roots.length}). Wrap the row's content in a single element.`),
+    throw new TemplateError(
+      ErrorCode.REPEAT_ROW_ROOT,
+      (onlyDirectives
+        ? 'A `repeat()` row is only a directive'
+        : `A \`repeat()\` row has ${parsed.roots.length} root elements`) +
+        ', and a row is one element, which the list clones and keeps track of.',
+      onlyDirectives ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
     );
   }
 
@@ -186,8 +192,10 @@ export const generateStaticRepeatTemplate = (
   // The root's own mark resolves to [] (findElementPath checks the element before its children)
   const pathOf = (id: string): number[] | null => findElementPath(rootEl, id, []);
   const pathError = (): Error =>
-    new Error(
-      `${ErrorCode.PLUGIN_ERROR}: internal compiler error — the element path for a bound element in a repeat() row could not be computed. Please report this with the row template.`,
+    new TemplateError(
+      ErrorCode.PLUGIN_ERROR,
+      'Internal compiler error: the path to a bound element in a `repeat()` row could not be computed.',
+      REPORT_IT,
     );
 
   // Every bound element has a path; since ids are injected before analysis this can only be
@@ -436,7 +444,7 @@ const classifyParsedBindings = (
     if (binding.type === 'when' || binding.type === 'whenElse' || binding.type === 'repeat') continue;
     const insideRange = allRanges.some((r) => binding.expressionStart >= r.start && binding.expressionStart < r.end);
     if (insideRange) continue;
-    if (binding.type === 'ref') throw new Error(refInRow(binding.handlerExpression!));
+    if (binding.type === 'ref') throw refInRow(binding.handlerExpression!);
     if (binding.type === 'event' && binding.eventName && binding.handlerExpression) {
       // Every handler on a row element is a row event, whether or not it mentions the item:
       // rows do not exist when the component binds, so a root-level listener would attach to
@@ -678,8 +686,10 @@ export const processItemTemplate = (
   reportParseDiagnostics(parsed);
   // The reconciler holds each row by its root element, which a when() would replace
   if (parsed.roots.some((root) => root.whenDirective !== undefined)) {
-    throw new Error(
-      `${ErrorCode.ROW_ROOT_WHEN}: a repeat() row's root element cannot carry when(); filter the list, or put when() on an inner element.`,
+    throw new TemplateError(
+      ErrorCode.ROW_ROOT_WHEN,
+      "A `repeat()` row's root element carries `when()`, which would replace the element the list keeps track of.",
+      'Filter the list, or put `when()` on an element inside the row.',
     );
   }
 

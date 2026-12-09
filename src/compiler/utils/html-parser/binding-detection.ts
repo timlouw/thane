@@ -8,7 +8,7 @@ import type { HtmlElement, BindingInfo } from './types.js';
 import ts from 'typescript';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
 import { parseArrowFunction } from '../ast-utils.js';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { closestName } from '../closest-name.js';
 import { EVENT_MODIFIERS } from '../event-modifiers.js';
 
@@ -64,7 +64,6 @@ function templateContent(arg: string): string | null {
   return match ? match[1]! : null;
 }
 
-/** What the signal detector knows of the names a component's templates see (see template-scope.ts) */
 /**
  * Throws THANE015 for an event attribute's modifier the compiler does not know (`@click.prevnet`), with the one
  * it is close to, and for `.passive` with `.prevent`: a passive listener cannot prevent the default.
@@ -73,19 +72,28 @@ const checkModifiers = (attribute: string, modifiers: readonly string[]): void =
   for (const modifier of modifiers) {
     if (EVENT_MODIFIERS.includes(modifier)) continue;
     const near = modifier ? closestName(modifier, EVENT_MODIFIERS) : undefined;
-    throw new Error(
-      `${ErrorCode.EVENT_MODIFIER}: ${attribute} — '${modifier}' is not an event modifier` +
-        (near ? `: did you mean '${near}'?` : '.') +
-        ` The modifiers are ${EVENT_MODIFIERS.join(', ')}.`,
+    throw new TemplateError(
+      ErrorCode.EVENT_MODIFIER,
+      modifier
+        ? `\`${attribute}\` has the modifier \`${modifier}\`, which is not an event modifier.`
+        : `\`${attribute}\` has a \`.\` with no modifier after it.`,
+      near
+        ? `Write \`${attribute.replace(`.${modifier}`, `.${near}`)}\`.`
+        : `Use one of the modifiers: ${EVENT_MODIFIERS.join(', ')}.`,
+      attribute,
     );
   }
   if (modifiers.includes('passive') && modifiers.includes('prevent')) {
-    throw new Error(
-      `${ErrorCode.EVENT_MODIFIER}: ${attribute} — a passive listener cannot prevent the default: remove .passive or .prevent.`,
+    throw new TemplateError(
+      ErrorCode.EVENT_MODIFIER,
+      `\`${attribute}\` asks a passive listener to prevent the default, which a passive listener cannot do.`,
+      'Remove `.passive` or `.prevent`.',
+      attribute,
     );
   }
 };
 
+/** What the signal detector knows of the names a component's templates see (see template-scope.ts) */
 export interface TemplateScope {
   /** Whether the name is a function the component declares (not a signal) */
   isFunction(name: string): boolean;
@@ -131,23 +139,31 @@ export function extractSignalsFromExpression(expression: string): string[] {
     } else if (ts.isCallExpression(node) && node.arguments.length === 0) {
       // `count()` reads a signal in scope; `props.count()` reads a signal passed as a prop
       const callee = node.expression;
-      // `found?.()` on a value that may be missing: the binding would subscribe to a signal that is not there
-      if (node.questionDotToken && ts.isIdentifier(callee) && templateScope?.isValue(callee.text)) {
-        const name = callee.text;
-        throw new Error(
-          `${ErrorCode.MAYBE_MISSING_SIGNAL}: ${name}?.() reads a signal that may be missing, and a binding cannot follow ` +
-            `a signal that is not there. Show what reads it inside when(${name}, (s) => html\`…\${s()}…\`), which ` +
-            'binds the branch only while there is one.',
-        );
-      }
-      const signalName = ts.isIdentifier(callee)
-        ? callee.text
-        : ts.isPropertyAccessExpression(callee) &&
-            ts.isIdentifier(callee.expression) &&
-            callee.expression.text === 'props' &&
-            ts.isIdentifier(callee.name)
+      const prop =
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === 'props' &&
+        ts.isIdentifier(callee.name)
           ? `props.${callee.name.text}`
           : undefined;
+      // `found?.()` on a value that may be missing, and `props.label?.()` on a prop that may not be passed:
+      // the binding would subscribe to a signal that is not there
+      const missing = !node.questionDotToken
+        ? undefined
+        : ts.isIdentifier(callee)
+          ? templateScope?.isValue(callee.text)
+            ? callee.text
+            : undefined
+          : prop;
+      if (missing) {
+        throw new TemplateError(
+          ErrorCode.MAYBE_MISSING_SIGNAL,
+          `\`${missing}?.()\` reads a signal that may be missing, and a binding cannot follow a signal that is not there.`,
+          `Read it inside \`when(${missing}, (s) => html\`…\${s()}…\`)\`, which binds the branch only while there is one.`,
+          `${missing}?.()`,
+        );
+      }
+      const signalName = ts.isIdentifier(callee) ? callee.text : prop;
       if (signalName !== undefined && !signals.includes(signalName)) {
         signals.push(signalName);
       }
@@ -323,21 +339,30 @@ function parseWhenContentExpression(
   const args = parsed.args.filter((a) => a.trim() !== '');
   const written = text.slice(startPos, parsed.end);
   if (args.length === 1) {
-    throw new Error(
-      `${ErrorCode.WHEN_ARGUMENTS}: ${written} has no template to show. In an element's tag, when(condition) shows the element: <p \${when(open())}>; in content it takes a template: \${when(open(), html\`<p>Open</p>\`)}.`,
+    throw new TemplateError(
+      ErrorCode.WHEN_ARGUMENTS,
+      `\`${snippet(written)}\` is in content with a condition and no template to show.`,
+      "Give it a template, `${when(open(), html`<p>Open</p>`)}`, or put it in an element's tag: `<p ${when(open())}>`.",
+      written,
     );
   }
   if (args.length > 3) {
-    throw new Error(
-      `${ErrorCode.WHEN_ARGUMENTS}: when() takes a condition and one or two templates, the second shown while the condition is false: ${written}`,
+    throw new TemplateError(
+      ErrorCode.WHEN_ARGUMENTS,
+      `\`${snippet(written)}\` gives \`when()\` ${args.length} arguments, and it takes a condition and one or two templates.`,
+      'Write `when(condition, html`…`, html`…`)`: the second template shows while the condition is false.',
+      written,
     );
   }
   const condition = args[0]!;
   const branches = args.slice(1).map(templateContent);
   const notTemplate = branches.findIndex((branch) => branch === null);
   if (notTemplate !== -1) {
-    throw new Error(
-      `${ErrorCode.WHEN_ARGUMENTS}: when()'s ${notTemplate === 0 ? 'second' : 'third'} argument is not a template: ${args[notTemplate + 1]}. A branch is an html template, a fragment, a component call, or a function (value) => html\`…\` of the condition's value.`,
+    throw new TemplateError(
+      ErrorCode.WHEN_ARGUMENTS,
+      `\`when()\`'s ${notTemplate === 0 ? 'second' : 'third'} argument, \`${snippet(args[notTemplate + 1]!)}\`, is not a template.`,
+      "Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the condition's value.",
+      written,
     );
   }
   const thenTemplate = branches[0]!;
@@ -353,15 +378,16 @@ function parseWhenContentExpression(
   };
 }
 
+const REPEAT_OPTIONS_FIX =
+  "Write the options in the call: `repeat(items, row, { key: 'id', empty: html`<li>None</li>` })`.";
+
 /**
  * A repeat()'s options, `{ key, empty }`: the key as a function of the item (a property name becomes
  * `(_k) => _k.name`), and the empty template's markup. Anything else in the third argument is THANE010.
  */
 function parseRepeatOptions(options: string, written: string): { trackByFn?: string; emptyTemplate?: string } {
-  const fail = (what: string): never => {
-    throw new Error(
-      `${ErrorCode.REPEAT_OPTIONS}: ${what}. repeat()'s third argument is its options, written in the call: repeat(items, row, { key: 'id', empty: html\`<li>None</li>\` }). In ${written}`,
-    );
+  const fail = (problem: string, fix: string): never => {
+    throw new TemplateError(ErrorCode.REPEAT_OPTIONS, problem, fix, written);
   };
   const file = ts.createSourceFile(
     '__repeat_options.ts',
@@ -374,7 +400,10 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
   let object = statement && ts.isExpressionStatement(statement) ? statement.expression : undefined;
   while (object && ts.isParenthesizedExpression(object)) object = object.expression;
   if (!object || !ts.isObjectLiteralExpression(object) || file.statements.length !== 1) {
-    return fail(`the third argument, ${options.trim()}, is not an object of options`);
+    return fail(
+      `\`repeat()\`'s third argument, \`${snippet(options)}\`, is not an object of options.`,
+      REPEAT_OPTIONS_FIX,
+    );
   }
   const result: { trackByFn?: string; emptyTemplate?: string } = {};
   for (const property of object.properties) {
@@ -389,7 +418,10 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
         ? property.name
         : undefined;
     if (!name || !value) {
-      fail(`'${property.getText(file)}' is not an option: write each one as a property, key: … or empty: …`);
+      fail(
+        `\`${snippet(property.getText(file))}\` is not written as an option of \`repeat()\`.`,
+        'Write each option as a property: `key: …` or `empty: …`.',
+      );
       continue;
     }
     if (name === 'key') {
@@ -400,14 +432,22 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
       } else if (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isIdentifier(value)) {
         result.trackByFn = value.getText(file);
       } else {
-        fail(`the key, ${value.getText(file)}, is neither a property name nor a function of the item`);
+        fail(
+          `\`repeat()\`'s key, \`${snippet(value.getText(file))}\`, is neither a property name nor a function of the item.`,
+          "Write `key: 'id'` or `key: (item) => item.id`.",
+        );
       }
     } else if (name === 'empty') {
       const markup = templateContent(value.getText(file));
-      if (markup === null) fail(`the empty template, ${value.getText(file)}, is not a template`);
+      if (markup === null) {
+        fail(
+          `\`repeat()\`'s \`empty\`, \`${snippet(value.getText(file))}\`, is not a template.`,
+          'Write it as one element: `empty: html`<li>None</li>``.',
+        );
+      }
       result.emptyTemplate = markup!;
     } else {
-      fail(`'${name}' is not an option of repeat(): its options are key and empty`);
+      fail(`\`${snippet(name)}\` is not an option of \`repeat()\`.`, 'Use `key` and `empty`, the two options it has.');
     }
   }
   return result;
@@ -434,8 +474,11 @@ function parseRepeatExpression(
 
   if (filteredArgs.length < 2) return null;
   if (filteredArgs.length > 3) {
-    throw new Error(
-      `${ErrorCode.REPEAT_OPTIONS}: repeat() takes the items, the row and its options: repeat(items, row, { key: 'id', empty: html\`<li>None</li>\` }). In ${text.slice(startPos, parsed.end)}`,
+    throw new TemplateError(
+      ErrorCode.REPEAT_OPTIONS,
+      `\`repeat()\` is given ${filteredArgs.length} arguments, and it takes three: the items, the row and its options.`,
+      REPEAT_OPTIONS_FIX,
+      text.slice(startPos, parsed.end),
     );
   }
 
@@ -690,9 +733,11 @@ export function findBindingsInAttributes(
   for (const value of element.tagValues ?? []) {
     const name = /^\$\{\s*([A-Za-z_$][\w$]*)\s*\}$/.exec(value.text)?.[1];
     if (!name || !templateScope?.isRef(name)) {
-      throw new Error(
-        `${ErrorCode.TAG_VALUE}: ${value.text} in <${element.tagName}> — a \${…} alone in a tag is when(condition) or an element ref the component declares (const input = ref()). ` +
-          'For an attribute, write name=${…}.',
+      throw new TemplateError(
+        ErrorCode.TAG_VALUE,
+        `\`${snippet(value.text)}\` stands alone in the tag of \`<${element.tagName}>\`, where only \`when(condition)\` or an element ref goes.`,
+        'For an attribute write `name=${…}`, and for a ref declare it in the component: `const input = ref()`.',
+        value.text,
       );
     }
     bindings.push({
@@ -708,18 +753,27 @@ export function findBindingsInAttributes(
 
   for (const [name, attr] of element.attributes) {
     if (name.startsWith('bind:')) {
-      throw new Error(
-        `${ErrorCode.DIRECTIVE_ATTRIBUTE}: ${name} on <${element.tagName}> — the two-way bindings are bind:value=\${signal} and bind:checked=\${signal}.`,
+      throw new TemplateError(
+        ErrorCode.DIRECTIVE_ATTRIBUTE,
+        `\`${snippet(name)}\` on \`<${element.tagName}>\` is not a two-way binding.`,
+        'Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.',
+        name,
       );
     }
     if (name.startsWith('class:') && !/^\$\{[\s\S]+\}$/.test(attr.value.trim())) {
-      throw new Error(
-        `${ErrorCode.DIRECTIVE_ATTRIBUTE}: ${name} on <${element.tagName}> — class:name takes a condition: ${name}=\${condition}.`,
+      throw new TemplateError(
+        ErrorCode.DIRECTIVE_ATTRIBUTE,
+        `\`${snippet(name)}\` on \`<${element.tagName}>\` has no condition.`,
+        `Write \`${snippet(name)}=\${condition}\`.`,
+        name,
       );
     }
     if (name.startsWith(':')) {
-      throw new Error(
-        `${ErrorCode.PREFIXED_ATTRIBUTE}: attribute "${name}" — the ":" prefix is not a binding syntax. Write ${name.slice(1)}=\${…} instead.`,
+      throw new TemplateError(
+        ErrorCode.PREFIXED_ATTRIBUTE,
+        `\`${snippet(name)}\` is not a binding: the \`:\` prefix means nothing in a template.`,
+        `Write \`${snippet(name.slice(1))}=\${…}\`.`,
+        name,
       );
     }
     if (name.startsWith('@')) {

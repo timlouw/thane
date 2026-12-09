@@ -20,7 +20,7 @@
 import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
-import { ErrorCode } from '../../../errors.js';
+import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
 import { createReporter, isTaggedWith } from './lint-utils.js';
 
@@ -84,8 +84,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       if (insideHtmlTag) {
         report(
           node,
-          "An 'html' template here is not compiled: inside another template, one is compiled where it is the whole " +
-            '${…}, a directive argument, or a branch of a ternary, && or .map() in content.',
+          `The template \`${snippet(node.getText(sourceFile), 32)}\` is inside another one in a place where it is a plain value and is not compiled.`,
+          'Make it the whole `${…}`, a directive argument, or a branch of a ternary, `&&` or `.map()` in content.',
         );
         // Still visit children to catch deeper nesting
       }

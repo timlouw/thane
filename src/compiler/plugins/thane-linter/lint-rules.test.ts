@@ -173,7 +173,7 @@ describe('THANE408 — component-const-declaration', () => {
     const d = componentConstDeclaration.check(parse(src), 'test.ts');
     expect(d).toHaveLength(1);
     expect(codes(d)).toEqual([ErrorCode.COMPONENT_CONST_DECLARATION]);
-    expect(d[0]!.message).toContain("'let'");
+    expect(d[0]!.message).toContain('declared with `let`');
   });
 
   test('fails with var declaration', () => {
@@ -181,7 +181,7 @@ describe('THANE408 — component-const-declaration', () => {
     const d = componentConstDeclaration.check(parse(src), 'test.ts');
     expect(d).toHaveLength(1);
     expect(codes(d)).toEqual([ErrorCode.COMPONENT_CONST_DECLARATION]);
-    expect(d[0]!.message).toContain("'var'");
+    expect(d[0]!.message).toContain('declared with `var`');
   });
 });
 
@@ -455,6 +455,6 @@ mount(App);
   });
 
   test('a warning set to error fails the build', async () => {
-    await expect(reported({ THANE405: 'error' })).rejects.toThrow('Conditional assignment of tagged templates');
+    await expect(reported({ THANE405: 'error' })).rejects.toThrow('`tpl` is one of two templates');
   });
 });

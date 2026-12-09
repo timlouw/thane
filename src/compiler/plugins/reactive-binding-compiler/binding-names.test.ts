@@ -62,7 +62,7 @@ describe('names in templates and the compiled bindings', () => {
   ] as const) {
     test(`${what} is a build error`, () =>
       expect(build(setup, template)).rejects.toThrow(
-        new RegExp(`THANE012: this component's template reads "${name}"`),
+        `THANE012: The template reads \`${name}\`, a name the compiled bindings declare for themselves, so it would read the compiler's value.`,
       ));
   }
 });

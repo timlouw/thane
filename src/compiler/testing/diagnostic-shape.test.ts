@@ -1,0 +1,576 @@
+/**
+ * One shape for every diagnostic. Whatever the compiler reports has a code, a sentence that says what is wrong,
+ * a sentence that says what to write instead, and the address of the code's entry in the docs. Neither sentence
+ * is longer than 160 characters, however long the code it quotes.
+ *
+ * The fixtures make the compiler report from every place it can: each lint rule's messages, each template error,
+ * and the build errors that have a code. The places are read from the compiler's own source (every
+ * `new TemplateError(…)`, `report(…)`, `problem(…)`, `fail(…)`, `drop(…)` and `createDiagnostic(…)`), so a new
+ * one that no fixture reaches fails here. The compiler's own faults (THANE202), which no source should reach,
+ * are checked as they are written.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import ts from 'typescript';
+import {
+  ErrorCode,
+  REPORT_IT,
+  TemplateError,
+  createDiagnostic,
+  docsFor,
+  formatDiagnostic,
+  snippet,
+  toBuildMessage,
+} from '../errors.js';
+import type { Diagnostic } from '../types.js';
+import { allRules } from '../plugins/thane-linter/rules/index.js';
+import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
+import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import { logger } from '../utils/index.js';
+import { buildAndReadJs } from './build-project.js';
+
+/** The longest a diagnostic's sentence may be */
+const MAX = 160;
+
+/** Expressions far longer than a sentence: a diagnostic that quotes one cuts it short */
+const LONG_CALL = `pick(${"'one more argument', ".repeat(14)}'the last')`;
+const LONG_TEXT = `'${'a long text '.repeat(25)}'`;
+
+const ROW = '(item) => html`<li>${item.label}</li>`';
+
+/** A module with one component, `App`, whose template is `template` */
+const component = (template: string, { before = '', setup = '' } = {}): string => `
+import { defineComponent, signal, html, css, when, repeat, ref } from 'thane';
+const all = signal([signal({ id: 1, title: 't' })]);
+${before}
+export const App = defineComponent(() => {
+  const open = signal(true);
+  const items = signal([{ id: 1, label: 'a', on: true }]);
+  const input = ref();
+  const found = all().find((entry) => entry().id === 1);
+  const go = () => {};
+  ${setup}
+  return { template: html\`${template}\` };
+});
+`;
+
+const list = (options: string): string => `<ul>\${repeat(items(), ${ROW}, ${options})}</ul>`;
+
+type Fixture = readonly [code: ErrorCode, source: string];
+
+/** Modules the lint rules report */
+const LINT: readonly Fixture[] = [
+  [ErrorCode.NO_DEFAULT_EXPORT_COMPONENT, 'export default defineComponent(() => ({ template: html`<p></p>` }));'],
+  [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, 'let header = html`<h1></h1>`;\nvar sheet = css`p { color: red; }`;'],
+  [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p>\${format(html\`<b>\${${LONG_CALL}}</b>\`)}</p>\`;`],
+  [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const a = on ? html`<a></a>` : null;\nconst b = on && html`<b></b>`;'],
+  [ErrorCode.COMPONENT_CONST_DECLARATION, 'export let App = defineComponent(() => ({ template: html`<p></p>` }));'],
+  [
+    ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
+    'const Inner = defineComponent(() => ({ template: html`<a></a>` }));\n' +
+      'const Plain = defineComponent(() => ({ template: html`<b></b>` }));\n' +
+      'export { Inner as Outer, Plain };',
+  ],
+  [ErrorCode.DUPLICATE_MOUNT_TARGET, `mount(App, { target: ${LONG_CALL} });\nmount(Other, { target: ${LONG_CALL} });`],
+  [
+    ErrorCode.SINGLE_RETURN_OBJECT,
+    'export const App = defineComponent(() => {\n  if (loading()) return html`<p>Loading</p>`;\n  return html`<p>Loaded</p>`;\n});',
+  ],
+  [
+    ErrorCode.NO_ALIASED_THANE_IMPORT,
+    "import { html as h } from 'thane';\nimport * as thane from 'thane';\n" +
+      'export const App = thane.defineComponent(() => ({ template: h`<p></p>` }));',
+  ],
+  [
+    ErrorCode.NO_UNCALLED_SIGNAL,
+    component(`<p \${when(open)} @click=\${open}>\${open}</p><ul>\${repeat(items, ${ROW})}</ul>`),
+  ],
+  [
+    ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
+    `export const App = defineComponent(() => ({ template: html\`<p></p>\`, onMoun: () => {}, ${'state'.repeat(40)}: 1 }));`,
+  ],
+  [
+    ErrorCode.NO_SIGNAL_SNAPSHOT_PROP,
+    component(`\${Badge({ label: open() + ${LONG_CALL} })}`, {
+      before:
+        "const Badge = defineComponent<{ label: unknown }>('x-badge', ({ props }) => ({ template: html`<b></b>` }));",
+    }),
+  ],
+];
+
+/** Templates of `App`, with what its setup declares for them, that the compiler stops at */
+const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: string])[] = [
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
+  [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
+  [
+    ErrorCode.REPEAT_ROW_ROOT,
+    '<ul>${repeat(items(), (item) => html`${when(item.on, html`<li>on</li>`, html`<li>off</li>`)}`)}</ul>',
+  ],
+  [ErrorCode.ROW_ROOT_WHEN, '<ul>${repeat(items(), (item) => html`<li ${when(item.on)}>${item.label}</li>`)}</ul>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<div><b>${open()}</div>after'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<table><div>${open()}</div></table>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<table>text<tr><td>${open()}</td></tr></table>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<select><div>${open()}</div></select>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<a href="/one"><a href="/two">${open()}</a></a>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<b><i>${open()}</b>after</i>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<!--b0--><p>${open()}</p>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<button>Home</button><tr @click=${go}><td>x</td></tr>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<col /><div title=${open()}>x</div>'],
+  [ErrorCode.REPEAT_OPTIONS, list(LONG_CALL)],
+  [ErrorCode.REPEAT_OPTIONS, list('{ ...options }')],
+  [ErrorCode.REPEAT_OPTIONS, list(`{ key: ${LONG_CALL} }`)],
+  [ErrorCode.REPEAT_OPTIONS, list(`{ empty: ${LONG_CALL} }`)],
+  [ErrorCode.REPEAT_OPTIONS, list(`{ ${'trackBy'.repeat(30)}: (item) => item.id }`)],
+  [ErrorCode.REPEAT_OPTIONS, list('null, (item) => item.id')],
+  [ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE, list(`{ empty: html\`<li>\${${LONG_CALL}}</li>\` }`)],
+  [ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE, list(`{ empty: html\`<li>no</li><li>${'items '.repeat(40)}</li>\` }`)],
+  [ErrorCode.BINDING_NAME_COLLISION, '<p>${_subs()}</p>', 'const _subs = signal(1);'],
+  [
+    ErrorCode.BINDING_NAME_COLLISION,
+    '<p title=${_b0()}>${_subs()}</p>',
+    'const _subs = signal(1);\nconst _b0 = signal(2);',
+  ],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL})}</div>`],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(open(), html\`a\`, html\`b\`, html\`c\`, ${LONG_CALL})}</div>`],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(open(), ${LONG_TEXT})}</div>`],
+  [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), html`a`, "b")}</div>'],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, (a, b) => html\`<p>\${a}</p>\`)}</div>`],
+  [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), (value) => { return html`<p>${value}</p>`; })}</div>'],
+  [ErrorCode.EVENT_MODIFIER, '<a @click.prevnet=${go}>x</a>'],
+  [ErrorCode.EVENT_MODIFIER, '<a @click.=${go}>x</a>'],
+  [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
+  [ErrorCode.TAG_VALUE, `<input \${${LONG_CALL}} />`],
+  [ErrorCode.TAG_VALUE, '<ul>${repeat(items(), (item) => html`<li ${input}>${item.id}</li>`)}</ul>'],
+  [ErrorCode.DIRECTIVE_ATTRIBUTE, `<input bind:${'text'.repeat(40)}=\${open} />`],
+  [ErrorCode.DIRECTIVE_ATTRIBUTE, '<p class:on>x</p>'],
+  [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found?.().title}</p>'],
+  [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} ? html\`<p>on</p>\` : ${LONG_TEXT}}</div>`],
+];
+
+/** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
+const reported: Diagnostic[] = [];
+const located: Diagnostic[] = [];
+/** A fixture that did not report under its code, as `code: what it did instead` */
+const missed: string[] = [];
+
+const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
+
+const lint = (source: string): Diagnostic[] => {
+  const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  return allRules.flatMap((rule) => rule.check(file, FILE));
+};
+
+/** `run` with the console quiet: the compiler also prints what it reports */
+const quietly = async <T>(run: () => T | Promise<T>): Promise<T> => {
+  const saved = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+  console.log = console.info = console.warn = console.error = () => {};
+  try {
+    return await run();
+  } finally {
+    Object.assign(console, saved);
+  }
+};
+
+let compiled = 0;
+const compile = (source: string): Promise<Diagnostic[]> =>
+  quietly(() => {
+    const file = join(process.cwd(), 'src', 'pages', `shape-${compiled++}.ts`);
+    try {
+      transformDefineComponentSource(source, file, { components: new Map(), fragments: new Map() });
+      return [];
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      return [error.toDiagnostic(file)];
+    }
+  });
+
+/** What `run` hands the logger; a build that fails rejects, after it has logged why */
+const logged = async (run: () => Promise<unknown>, rejects: boolean): Promise<Diagnostic[]> => {
+  const seen: Diagnostic[] = [];
+  const diagnostic = logger.diagnostic.bind(logger);
+  logger.diagnostic = (d) => void seen.push(d);
+  try {
+    const outcome = await quietly(() =>
+      run().then(
+        () => 'resolved',
+        () => 'rejected',
+      ),
+    );
+    expect(outcome).toBe(rejects ? 'rejected' : 'resolved');
+  } finally {
+    logger.diagnostic = diagnostic;
+  }
+  return seen;
+};
+
+/** A build of two components with one selector: written in both, or derived from one name in two files */
+const sharedSelector = (explicit: boolean): Promise<unknown> => {
+  const card = (name: string): string =>
+    explicit
+      ? `import { defineComponent } from 'thane';\nexport const ${name} = defineComponent('x-card', () => ({ template: html\`<b></b>\` }));\n`
+      : "import { defineComponent } from 'thane';\n" +
+        'const Row = defineComponent(() => ({ template: html`<i></i>` }));\n' +
+        `export const ${name} = defineComponent(() => ({ template: html\`<p>\${Row()}</p>\` }));\n`;
+  return buildAndReadJs(
+    "import { defineComponent, mount } from 'thane';\nimport { First } from './first.js';\nimport { Second } from './second.js';\n" +
+      'export const Both = defineComponent(() => ({ template: html`${First()}${Second()}` }));\nmount(Both);\n',
+    {
+      extraFiles: { 'src/first.ts': card('First'), 'src/second.ts': card('Second') },
+      config: { strictTypeCheck: false },
+    },
+  );
+};
+
+let scratch = '';
+
+beforeAll(async () => {
+  const take = (code: ErrorCode, found: Diagnostic[], into: Diagnostic[][]): void => {
+    if (!found.some((d) => d.code === code)) {
+      missed.push(`${code}: ${found.map((d) => `${d.code} ${d.message}`).join(' | ') || 'nothing reported'}`);
+    }
+    for (const pool of into) pool.push(...found);
+  };
+  for (const [code, source] of LINT) take(code, lint(source), [reported, located]);
+  for (const [code, template, setup] of TEMPLATE) {
+    take(code, await compile(component(template, { setup })), [reported, located]);
+  }
+
+  take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
+  take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
+
+  // The type check without a tsconfig.json, and with one that cannot be read
+  scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));
+  const unreadable = join(scratch, 'unreadable');
+  mkdirSync(unreadable);
+  writeFileSync(join(unreadable, 'tsconfig.json'), '{ "compilerOptions": ');
+  for (const projectRoot of [join(scratch, 'none'), unreadable]) {
+    mkdirSync(projectRoot, { recursive: true });
+    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot });
+    take(ErrorCode.FILE_NOT_FOUND, await logged(run, false), [reported]);
+  }
+}, 120_000);
+
+afterAll(() => {
+  if (scratch) rmSync(scratch, { recursive: true, force: true });
+});
+
+describe('every diagnostic', () => {
+  test('each fixture is reported under its code', () => {
+    expect(missed).toEqual([]);
+  });
+
+  test(`says what is wrong and what to write instead, a sentence each, of at most ${MAX} characters`, () => {
+    const faults: string[] = [];
+    for (const { code, message, fix } of reported) {
+      for (const [name, sentence] of [
+        ['message', message],
+        ['fix', fix],
+      ] as const) {
+        const fault = !sentence
+          ? 'is missing'
+          : sentence.length > MAX
+            ? `is ${sentence.length} characters long`
+            : !/[.…]$/.test(sentence)
+              ? 'does not end as a sentence'
+              : /[.!?] [A-Z]/.test(sentence)
+                ? 'is more than one sentence'
+                : '';
+        if (fault) faults.push(`${code}: the ${name} ${fault}: ${sentence}`);
+      }
+    }
+    expect(faults).toEqual([]);
+    expect(reported.length).toBeGreaterThanOrEqual(LINT.length + TEMPLATE.length + 4);
+  });
+
+  test('quotes a long expression cut short', () => {
+    // An ellipsis where the quoted text stops, and not one a message writes itself (`export { … }`)
+    const quoted = reported.filter((d) => d.message.includes('…`'));
+    expect(new Set(quoted.map((d) => d.code))).toEqual(
+      new Set([
+        ErrorCode.NO_NESTED_HTML_TAGS,
+        ErrorCode.DUPLICATE_MOUNT_TARGET,
+        ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
+        ErrorCode.NO_SIGNAL_SNAPSHOT_PROP,
+        ErrorCode.REPEAT_OPTIONS,
+        ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
+        ErrorCode.WHEN_ARGUMENTS,
+        ErrorCode.TAG_VALUE,
+        ErrorCode.DIRECTIVE_ATTRIBUTE,
+      ]),
+    );
+  });
+
+  test("has its code, and the address of the code's entry in the docs", () => {
+    for (const d of reported) {
+      expect(d.code).toMatch(/^THANE\d{3}$/);
+      expect(d.docs).toBe(`https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#${d.code.toLowerCase()}`);
+      expect(d.docs).toBe(docsFor(d.code));
+    }
+  });
+
+  test('of a lint rule, a template or a selector is at a line and a column of its file', () => {
+    const lost = located.filter((d) => !d.location || d.location.line < 1 || d.location.column < 1);
+    expect(lost.map((d) => `${d.code}: ${d.message}`)).toEqual([]);
+  });
+
+  test("every code has a fixture, the compiler's own faults aside", () => {
+    const codes = new Set(reported.map((d) => d.code));
+    const without = Object.values(ErrorCode).filter((code) => code !== ErrorCode.PLUGIN_ERROR && !codes.has(code));
+    expect(without).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The places the compiler reports from, read from its source
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Stands for text a place computes: an identifier it quotes, a count, a path */
+const COMPUTED = '\u0000';
+
+interface Place {
+  where: string;
+  /** A fault of the compiler's own (THANE202): no source should reach it */
+  own: boolean;
+  /** Each text the place can report, with COMPUTED where it computes a part */
+  messages: string[];
+  fixes: string[];
+  fixIsReportIt: boolean;
+}
+
+const COMPILER = join(import.meta.dir, '..');
+
+const sourcesOf = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory()
+      ? entry.name === 'testing'
+        ? []
+        : sourcesOf(join(dir, entry.name))
+      : entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
+        ? [join(dir, entry.name)]
+        : [],
+  );
+
+/** The initializer of the `const` a module declares under `name`, at its top level */
+const constantOf = (name: string, file: ts.SourceFile): ts.Expression | undefined =>
+  file.statements
+    .filter(ts.isVariableStatement)
+    .flatMap((statement) => statement.declarationList.declarations)
+    .find((declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name)?.initializer;
+
+/** Every text an expression can be: its literals as written, each branch of a conditional, COMPUTED for the rest */
+const textsOf = (node: ts.Expression, file: ts.SourceFile): string[] => {
+  if (ts.isParenthesizedExpression(node)) return textsOf(node.expression, file);
+  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return [node.text];
+  if (ts.isTemplateExpression(node)) {
+    return node.templateSpans.reduce(
+      (starts, span) =>
+        starts.flatMap((start) => textsOf(span.expression, file).map((middle) => start + middle + span.literal.text)),
+      [node.head.text],
+    );
+  }
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    return textsOf(node.left, file).flatMap((left) => textsOf(node.right, file).map((right) => left + right));
+  }
+  if (ts.isConditionalExpression(node)) return [...textsOf(node.whenTrue, file), ...textsOf(node.whenFalse, file)];
+  if (ts.isIdentifier(node)) {
+    const constant = constantOf(node.text, file);
+    return constant ? textsOf(constant, file) : [COMPUTED];
+  }
+  return [COMPUTED];
+};
+
+/** The code, message and fix arguments of a call that reports, by the name it is called under */
+const reportOf = (
+  node: ts.Node,
+): { code?: ts.Expression | undefined; message: ts.Expression; fix: ts.Expression } | null => {
+  if (!ts.isNewExpression(node) && !ts.isCallExpression(node)) return null;
+  if (!ts.isIdentifier(node.expression)) return null;
+  const name = node.expression.text;
+  const args = node.arguments ?? [];
+  if (ts.isNewExpression(node)) {
+    return name === 'TemplateError' && args.length >= 3 ? { code: args[0], message: args[1]!, fix: args[2]! } : null;
+  }
+  if (name === 'createDiagnostic' && args.length >= 4) return { code: args[1], message: args[2]!, fix: args[3]! };
+  if (name === 'report' && args.length === 3) return { message: args[1]!, fix: args[2]! };
+  if ((name === 'problem' || name === 'fail') && args.length === 2) return { message: args[0]!, fix: args[1]! };
+  if (name === 'drop' && args.length === 4) return { message: args[2]!, fix: args[3]! };
+  return null;
+};
+
+const places: Place[] = sourcesOf(COMPILER).flatMap((path) => {
+  const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const found: Place[] = [];
+  const visit = (node: ts.Node): void => {
+    const report = reportOf(node);
+    if (report) {
+      found.push({
+        where: `${relative(COMPILER, path).replaceAll('\\', '/')}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}`,
+        own: report.code?.getText(file) === 'ErrorCode.PLUGIN_ERROR',
+        messages: textsOf(report.message, file),
+        fixes: textsOf(report.fix, file),
+        fixIsReportIt: report.fix.getText(file) === 'REPORT_IT',
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+});
+
+const written = (text: string): string => text.replaceAll(COMPUTED, '');
+const shown = (text: string): string => text.replaceAll(COMPUTED, '…');
+const matcher = (text: string): RegExp =>
+  new RegExp(
+    `^${text
+      .split(COMPUTED)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[\\s\\S]*')}$`,
+  );
+
+describe('every place the compiler reports from', () => {
+  test('is found in its source', () => {
+    // The 12 rules, the template errors of the parser and the binding compiler, the selector check and the type check
+    expect(places.length).toBeGreaterThan(55);
+    expect(places.filter((place) => place.own)).toHaveLength(4);
+  });
+
+  test('is reached by a fixture, in each wording it has', () => {
+    const unreached: string[] = [];
+    for (const place of places.filter((p) => !p.own)) {
+      for (const [texts, of] of [
+        [place.messages, (d: Diagnostic) => d.message],
+        [place.fixes, (d: Diagnostic) => d.fix],
+      ] as const) {
+        for (const text of texts.filter((t) => written(t) !== '')) {
+          if (!reported.some((d) => matcher(text).test(of(d)))) unreached.push(`${place.where}: ${shown(text)}`);
+        }
+      }
+    }
+    expect(unreached).toEqual([]);
+  });
+
+  test(`is written within ${MAX} characters, and as a sentence`, () => {
+    const faults: string[] = [];
+    for (const place of places) {
+      for (const text of [...place.messages, ...place.fixes].filter((t) => written(t) !== '')) {
+        if (written(text).length > MAX)
+          faults.push(`${place.where}: ${written(text).length} characters: ${shown(text)}`);
+        if (!text.endsWith(COMPUTED) && !text.endsWith('.'))
+          faults.push(`${place.where}: no full stop: ${shown(text)}`);
+      }
+    }
+    expect(faults).toEqual([]);
+  });
+
+  test("a fault of the compiler's own says so, and says to report it", () => {
+    for (const place of places.filter((p) => p.own)) {
+      expect({ where: place.where, fixIsReportIt: place.fixIsReportIt }).toEqual({
+        where: place.where,
+        fixIsReportIt: true,
+      });
+      for (const text of place.messages) {
+        expect(shown(text)).toMatch(/^(Internal compiler error: |The compiler failed on this file: )/);
+      }
+    }
+    expect(REPORT_IT.length).toBeLessThanOrEqual(MAX);
+    expect(REPORT_IT).toMatch(/^This is a bug in Thane: report it .*\.$/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// How a diagnostic is printed
+// ---------------------------------------------------------------------------------------------------------------
+
+describe('a diagnostic as it is printed', () => {
+  const DOCS = 'https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403';
+  const at = { file: FILE, line: 12, column: 9 };
+  const diagnostic = createDiagnostic('error', 'THANE403', 'What is wrong.', 'What to write instead.', at);
+
+  test('where and what is wrong on the first line, then the fix, then the docs', () => {
+    expect(formatDiagnostic(diagnostic).split('\n')).toEqual([
+      'src/pages/home.ts:12:9 - error THANE403: What is wrong.',
+      '  fix: What to write instead.',
+      `  docs: ${DOCS}`,
+    ]);
+    expect(formatDiagnostic({ ...diagnostic, severity: 'warning' })).toStartWith(
+      'src/pages/home.ts:12:9 - warning THANE403: What is wrong.\n',
+    );
+  });
+
+  test('a file alone when there is no line, and nothing before the severity when there is no file', () => {
+    expect(formatDiagnostic({ ...diagnostic, location: { ...at, line: 0, column: 0 } })).toStartWith(
+      'src/pages/home.ts - error THANE403: What is wrong.\n',
+    );
+    expect(formatDiagnostic({ ...diagnostic, location: undefined })).toStartWith('error THANE403: What is wrong.\n');
+  });
+
+  test('a file outside the working directory is named in full', () => {
+    const outside = join(tmpdir(), 'elsewhere', 'main.ts');
+    expect(formatDiagnostic({ ...diagnostic, location: { ...at, file: outside } })).toStartWith(
+      `${outside.replaceAll('\\', '/')}:12:9 - error THANE403: `,
+    );
+  });
+
+  test('to esbuild it is the code and what is wrong, the fix and the docs as notes, and a column counted from 0', () => {
+    expect(toBuildMessage(diagnostic)).toEqual({
+      text: 'THANE403: What is wrong.',
+      notes: [{ text: 'fix: What to write instead.' }, { text: `docs: ${DOCS}` }],
+      location: { file: FILE, line: 12, column: 8 },
+    });
+    expect(toBuildMessage({ ...diagnostic, location: { ...at, line: 0 } }).location).toEqual({ file: FILE });
+    expect(toBuildMessage({ ...diagnostic, location: undefined }).location).toBeNull();
+  });
+});
+
+describe('a template error', () => {
+  test('carries its code and both sentences, and reads as one message', () => {
+    const error = new TemplateError(ErrorCode.PREFIXED_ATTRIBUTE, 'What is wrong.', 'What to write instead.', ':src');
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toBe('THANE006: What is wrong. What to write instead.');
+    expect([error.code, error.problem, error.fix, error.near]).toEqual([
+      'THANE006',
+      'What is wrong.',
+      'What to write instead.',
+      ':src',
+    ]);
+  });
+
+  test('is located once it has an offset, and keeps the first location it is given', () => {
+    const source = ts.createSourceFile('a.ts', 'one\ntwo three\n', ts.ScriptTarget.Latest);
+    const error = new TemplateError(ErrorCode.PREFIXED_ATTRIBUTE, 'What is wrong.', 'What to write instead.');
+    expect(error.locatedIn('a.ts', source).location).toBeUndefined();
+    expect(error.toDiagnostic('a.ts').location).toEqual({ file: 'a.ts', line: 0, column: 0 });
+    expect(error.at(8).locatedIn('a.ts', source).location).toEqual({ file: 'a.ts', line: 2, column: 5 });
+    expect(error.at(0).locatedIn('b.ts', source).location).toEqual({ file: 'a.ts', line: 2, column: 5 });
+    expect(error.toDiagnostic('c.ts')).toEqual({
+      severity: 'error',
+      code: 'THANE006',
+      message: 'What is wrong.',
+      fix: 'What to write instead.',
+      docs: docsFor('THANE006'),
+      location: { file: 'a.ts', line: 2, column: 5 },
+    });
+  });
+
+  test('is located in the template, at the text it is about', async () => {
+    const source = component('<p>one</p>\n<img :src=${open()} />');
+    const [diagnostic] = await compile(source);
+    const lines = source.split('\n');
+    const line = lines.findIndex((text) => text.includes(':src'));
+    expect(diagnostic!.location).toMatchObject({ line: line + 1, column: lines[line]!.indexOf(':src') + 1 });
+  });
+});
+
+describe('snippet', () => {
+  test('source text on one line, cut to a length with an ellipsis', () => {
+    expect(snippet('  count()  ')).toBe('count()');
+    expect(snippet('a\n  + b\t+ c')).toBe('a + b + c');
+    expect(snippet('x'.repeat(48))).toBe('x'.repeat(48));
+    expect(snippet('x'.repeat(49))).toBe(`${'x'.repeat(47)}…`);
+    expect(snippet('abcdefgh', 4)).toBe('abc…');
+  });
+});

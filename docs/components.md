@@ -315,6 +315,7 @@ own.
 
 A setup function returns once: one object, or one template (lint rule THANE412). The compiler builds one static template per component, so a setup cannot choose between templates with early returns. Choose inside the template instead:
 
+<!-- fails: THANE412 -->
 ```typescript
 // ❌ BAD — two returns
 export const Profile = defineComponent(() => {
@@ -322,7 +323,9 @@ export const Profile = defineComponent(() => {
   if (!user()) return html`<p>Loading…</p>`;
   return html`<p>${user()!.name}</p>`;
 });
+```
 
+```typescript
 // ✅ GOOD — one return; when() picks the branch, and narrows the user
 export const Profile = defineComponent(() => {
   const user = signal<User | null>(null);

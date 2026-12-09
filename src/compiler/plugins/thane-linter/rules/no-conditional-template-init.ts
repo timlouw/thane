@@ -55,8 +55,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         if (containsTemplateTag(init.whenTrue) || containsTemplateTag(init.whenFalse)) {
           report(
             node,
-            'Conditional assignment of tagged templates is not supported. ' +
-              "The compiler cannot determine which template to use at compile time. Use 'when()' in the template instead.",
+            `\`${node.name.getText(sourceFile)}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
+            'Choose in the template that uses it: `${when(condition, html`…`, html`…`)}`.',
           );
         }
       }
@@ -71,8 +71,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         if (containsTemplateTag(init.left) || containsTemplateTag(init.right)) {
           report(
             node,
-            'Logical expression assignment of tagged templates is not supported. ' +
-              "The compiler cannot resolve the template value at compile time. Use 'when()' in the template instead.",
+            `\`${node.name.getText(sourceFile)}\` is a template or not, decided by \`${init.operatorToken.getText(sourceFile)}\` when the code runs, and the compiler reads templates at build time.`,
+            'Decide in the template that uses it: `${when(condition, html`…`)}`.',
           );
         }
       }

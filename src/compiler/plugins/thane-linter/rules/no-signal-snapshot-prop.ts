@@ -15,7 +15,7 @@
 import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
-import { ErrorCode } from '../../../errors.js';
+import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
 import { createReporter, isTaggedWith, readsDeclaredSignal, slotsOf } from './lint-utils.js';
 
@@ -51,9 +51,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           const key = property.name.getText(sourceFile);
           report(
             read,
-            `${key}: ${property.initializer.getText(sourceFile)} reads ${signal} once, when ${node.expression.text} mounts: ` +
-              `it does not see ${signal} change. Pass the signal, ${key}: ${signal}, typed ReadonlySignal in the child's props, ` +
-              'and read it in its template.',
+            `\`${key}: ${snippet(property.initializer.getText(sourceFile), 32)}\` gives \`${node.expression.text}\` the value \`${signal}\` has when it mounts, so it never sees \`${signal}\` change.`,
+            `Pass the signal, \`${key}: ${signal}\`, typed \`ReadonlySignal\` in the child's props, and call it in the child's template.`,
           );
         }
       }

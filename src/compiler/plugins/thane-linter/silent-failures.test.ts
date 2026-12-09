@@ -5,8 +5,8 @@
  * - THANE415: a setup's return key that nothing reads (`onMoun`), with the key it is close to
  * - THANE416 (a warning): a child's prop that reads a signal, which the child reads once, when it mounts
  *
- * Each rule is shown on the code it reports and on the code next to it that it leaves alone, and a build shows
- * what each does to the build.
+ * Each rule is shown on the code it reports, with what it says is wrong and what it says to write instead, and
+ * on the code next to it that it leaves alone, and a build shows what each does to the build.
  */
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
@@ -36,20 +36,20 @@ export const App = defineComponent(() => {
 `;
 
 const messages = (rule: LintRuleDefinition, template: string, before?: string): string[] =>
-  run(rule, component(template, before)).map((d) => `${d.code} ${d.severity}: ${d.message}`);
+  run(rule, component(template, before)).map((d) => `${d.code} ${d.severity}: ${d.message} ${d.fix}`);
 
 describe('THANE414 — a signal in a template without its call', () => {
   test('in content and in an attribute: the template would get the function itself', () => {
     expect(messages(noUncalledSignal, '<p class=${total}>${count}</p>')).toEqual([
-      'THANE414 error: ${total} is the signal function itself, not its value: call it, ${total()}.',
-      'THANE414 error: ${count} is the signal function itself, not its value: call it, ${count()}.',
+      'THANE414 error: `${total}` is the signal `total` itself, a function, and not its value. Call it: `${total()}`.',
+      'THANE414 error: `${count}` is the signal `count` itself, a function, and not its value. Call it: `${count()}`.',
     ]);
   });
 
   test('in an event slot: the signal would be called with the event, and set to it', () => {
     expect(messages(noUncalledSignal, '<input @input=${query} /><b @keydown.enter="${query}">x</b>')).toEqual([
-      'THANE414 error: @input=${query} calls the signal with the event, which sets it to the event: write a handler, @input=${() => query(…)}.',
-      'THANE414 error: @keydown=${query} calls the signal with the event, which sets it to the event: write a handler, @keydown=${() => query(…)}.',
+      'THANE414 error: `@input=${query}` calls the signal `query` with the event, which sets it to the event. Write a handler: `@input=${() => query(…)}`.',
+      'THANE414 error: `@keydown=${query}` calls the signal `query` with the event, which sets it to the event. Write a handler: `@keydown=${() => query(…)}`.',
     ]);
   });
 
@@ -60,10 +60,10 @@ describe('THANE414 — a signal in a template without its call', () => {
         '<p ${when(show)}>a</p>${when(show, html`<b>b</b>`)}<ul>${repeat(items, (i) => html`<li ${when(show)}>${i.n}</li>`)}</ul>',
       ),
     ).toEqual([
-      'THANE414 error: when(show) is given the signal itself, not its value: a function is always truthy. Call it: when(show()).',
-      'THANE414 error: when(show, …) is given the signal itself, not its value: a function is always truthy. Call it: when(show(), …).',
-      'THANE414 error: repeat(items, …) is given the signal itself, not its value: it lists nothing. Call it: repeat(items(), …).',
-      'THANE414 error: when(show) is given the signal itself, not its value: a function is always truthy. Call it: when(show()).',
+      'THANE414 error: `when(show)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show())`.',
+      'THANE414 error: `when(show, …)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show(), …)`.',
+      'THANE414 error: `repeat(items, …)` is given the signal `items` itself, a function, which lists nothing. Call it: `repeat(items(), …)`.',
+      'THANE414 error: `when(show)` is given the signal `show` itself, a function, which is always truthy. Call it: `when(show())`.',
     ]);
   });
 
@@ -112,7 +112,7 @@ export const theme = signal('dark');
 export const App = defineComponent(() => ({ template: html\`<p class=\${theme}>x</p>\` }));`,
     );
     expect(d.map((x) => x.message)).toEqual([
-      '${theme} is the signal function itself, not its value: call it, ${theme()}.',
+      '`${theme}` is the signal `theme` itself, a function, and not its value.',
     ]);
     expect(d[0]!.location).toMatchObject({ line: 3 });
   });
@@ -122,7 +122,7 @@ export const App = defineComponent(() => ({ template: html\`<p class=\${theme}>x
       buildAndReadJs(component('<p>${count}</p>') + 'import { mount } from "thane";\nmount(App);\n', {
         config: { strictTypeCheck: false },
       }),
-    ).rejects.toThrow('is the signal function itself');
+    ).rejects.toThrow('is the signal `count` itself');
   });
 });
 
@@ -135,20 +135,20 @@ export const App = defineComponent(() => {
   const start = () => {};
   return { template: html\`<p>x</p>\`, ${keys} };
 });`,
-    ).map((d) => `${d.code}: ${d.message}`);
+    ).map((d) => `${d.code}: ${d.message} ${d.fix}`);
 
   test('a misspelled hook or key, with the key it is close to', () => {
     expect(returning('onMoun: () => start(), onDestory() {}, stlyes: css`p { color: red; }`')).toEqual([
-      "THANE415: 'onMoun' is not a key of a component, and nothing reads it: did you mean 'onMount'?",
-      "THANE415: 'onDestory' is not a key of a component, and nothing reads it: did you mean 'onDestroy'?",
-      "THANE415: 'stlyes' is not a key of a component, and nothing reads it: did you mean 'styles'?",
+      "THANE415: `onMoun` is not a key a component's setup returns, so nothing reads it. Write `onMount`.",
+      "THANE415: `onDestory` is not a key a component's setup returns, so nothing reads it. Write `onDestroy`.",
+      "THANE415: `stlyes` is not a key a component's setup returns, so nothing reads it. Write `styles`.",
     ]);
   });
 
   test('a key close to none of them lists the four', () => {
     expect(returning("state: { open: false }, 'data-x': 1")).toEqual([
-      "THANE415: 'state' is not a key of a component, and nothing reads it. A setup returns template, styles, onMount, onDestroy.",
-      "THANE415: 'data-x' is not a key of a component, and nothing reads it. A setup returns template, styles, onMount, onDestroy.",
+      "THANE415: `state` is not a key a component's setup returns, so nothing reads it. Return only `template`, `styles`, `onMount`, `onDestroy`, and keep anything else in the setup.",
+      "THANE415: `data-x` is not a key a component's setup returns, so nothing reads it. Return only `template`, `styles`, `onMount`, `onDestroy`, and keep anything else in the setup.",
     ]);
   });
 
@@ -189,7 +189,7 @@ mount(App);
 `,
         { config: { strictTypeCheck: false } },
       ),
-    ).rejects.toThrow("did you mean 'onMount'?");
+    ).rejects.toThrow("`onMoun` is not a key a component's setup returns");
   });
 });
 
@@ -200,7 +200,7 @@ describe("THANE416 — a child's prop that reads a signal", () => {
 
   test('reads it once, when the child mounts: a warning that says what to pass', () => {
     expect(messages(noSignalSnapshotProp, "${Badge({ label: 'n: ' + count() })}", before)).toEqual([
-      "THANE416 warning: label: 'n: ' + count() reads count once, when Badge mounts: it does not see count change. Pass the signal, label: count, typed ReadonlySignal in the child's props, and read it in its template.",
+      "THANE416 warning: `label: 'n: ' + count()` gives `Badge` the value `count` has when it mounts, so it never sees `count` change. Pass the signal, `label: count`, typed `ReadonlySignal` in the child's props, and call it in the child's template.",
     ]);
   });
 
@@ -210,9 +210,9 @@ describe("THANE416 — a child's prop that reads a signal", () => {
       '${when(show(), html`${Badge({ label: total() })}`)}<ul>${repeat(items(), (i) => html`<li>${Badge({ label: i.n + query() })}</li>`)}</ul>',
       before,
     );
-    expect(d.map((m) => m.split(' reads ')[0])).toEqual([
-      'THANE416 warning: label: total()',
-      'THANE416 warning: label: i.n + query()',
+    expect(d.map((m) => m.split(' gives ')[0])).toEqual([
+      'THANE416 warning: `label: total()`',
+      'THANE416 warning: `label: i.n + query()`',
     ]);
   });
 
@@ -247,6 +247,6 @@ describe("THANE416 — a child's prop that reads a signal", () => {
   test('the build goes on with the warning; lint turns it off, or into an error', async () => {
     expect(await reported({})).toEqual(['THANE416 warning']);
     expect(await reported({ THANE416: 'off' })).toEqual([]);
-    await expect(reported({ THANE416: 'error' })).rejects.toThrow('reads count once');
+    await expect(reported({ THANE416: 'error' })).rejects.toThrow('the value `count` has when it mounts');
   });
 });

@@ -30,11 +30,11 @@ function createHandler(root: string) {
   };
 }
 
-// Each app is served twice: its development build from e2e/.build on base+0 to base+4, and its production
+// Each app is served twice: its development build from e2e/.build on base+0 to base+5, and its production
 // build from e2e/.build-prod ten ports higher. Ports derive from E2E_PORT_BASE (default 4173), as in
 // playwright.config.ts.
 const portBase = process.env.E2E_PORT_BASE ? Number(process.env.E2E_PORT_BASE) : 4173;
-const apps = ['contract', 'router', 'cart', 'hardening', 'meta'];
+const apps = ['contract', 'router', 'cart', 'hardening', 'meta', 'findings'];
 const builds = [
   { dir: '.build', offset: 0 },
   { dir: '.build-prod', offset: 10 },

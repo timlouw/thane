@@ -54,7 +54,7 @@ describe('bind:value and bind:checked', () => {
 
   test('any other bind: is THANE017', () => {
     expect(() => compile('<input bind:text=${name} />')).toThrow(
-      'THANE017: bind:text on <input> — the two-way bindings are bind:value=${signal} and bind:checked=${signal}.',
+      'THANE017: `bind:text` on `<input>` is not a two-way binding. Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.',
     );
   });
 });
@@ -77,7 +77,7 @@ describe('class:name', () => {
 
   test('without a condition, THANE017', () => {
     expect(() => compile('<p class:on>x</p>')).toThrow(
-      'THANE017: class:on on <p> — class:name takes a condition: class:on=${condition}.',
+      'THANE017: `class:on` on `<p>` has no condition. Write `class:on=${condition}`.',
     );
   });
 });

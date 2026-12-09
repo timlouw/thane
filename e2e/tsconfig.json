@@ -17,6 +17,7 @@
     "router-app/**/*.ts",
     "cart-app/**/*.ts",
     "hardening-app/**/*.ts",
+    "findings-app/**/*.ts",
     "browser-error-app/**/*.ts",
     "hot-app/**/*.ts",
     "tests/**/*.ts",

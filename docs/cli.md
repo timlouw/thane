@@ -178,7 +178,7 @@ Create a `thane.config.json` (or `thane.config.jsonc`, which allows comments) in
 
 Use `--config <path>` to load a file from somewhere else. Relative paths in the file are resolved against the file's own directory.
 
-A key that is not in the table below prints a warning and is ignored, with the key it most likely means (`Unknown key 'outdir' in thane.config.json is ignored; did you mean 'outDir'?`). So do an unknown command in `commands` and a section that is not an object. `$schema` is allowed.
+A key that is not in the table below prints a warning and is ignored, with the key it most likely means (`Unknown key 'outdir' in thane.config.json is ignored; did you mean 'outDir'?`). So do an unknown command in `commands` and a section that is not an object. `$schema` is allowed. A file that is not valid JSON stops the command, with its path and what is wrong in it (`Invalid config file at …/thane.config.json: Expression expected.`).
 
 | Config key                                                                                                     | CLI flag                                                           |
 | :------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------- |
@@ -206,8 +206,11 @@ out, `"warning"` shows it without stopping the build, and `"error"` stops the bu
 ```
 
 A severity other than those three, or a key that is not a code such as `THANE405`, prints a warning and is
-ignored. The compiler's own template errors (THANE006 to THANE012) cannot be turned off: the template they
+ignored. The compiler's own template errors (THANE006 to THANE018) cannot be turned off: the template they
 report would not be compiled correctly.
+
+Every rule and error is printed as where it is, what is wrong, what to write instead and a link to its entry:
+see [How a Diagnostic Reads](lint-rules.md#how-a-diagnostic-reads).
 
 ### Precedence
 

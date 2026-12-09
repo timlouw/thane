@@ -178,7 +178,7 @@ describe("when() on a repeat() row's root element", () => {
         `  return { template: html\`<ul>\${repeat(items(), (it) => html\`${row}\`, { key: "id" })}</ul>\` };`,
     );
   const message =
-    "THANE008: a repeat() row's root element cannot carry when(); filter the list, or put when() on an inner element.";
+    "THANE008: A `repeat()` row's root element carries `when()`, which would replace the element the list keeps track of.";
 
   for (const [shape, row] of [
     ['on the row item', '<li ${when(it.on)}>${it.n}</li>'],

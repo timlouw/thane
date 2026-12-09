@@ -24,17 +24,21 @@ describe('Every repeat() list uses the keyed row path', () => {
       buildAndReadJs(
         app('<ul>${repeat(rows(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`, { key: "id" })}</ul>'),
       ),
-    ).rejects.toThrow(/THANE007.*one root element/);
+    ).rejects.toThrow(
+      'THANE007: A `repeat()` row has 2 root elements, and a row is one element, which the list clones and keeps track of.',
+    );
   });
 
-  test('a row that is only a when() is a build error that names the directive', async () => {
+  test('a row that is only a when() is a build error that says so', async () => {
     await expect(
       buildAndReadJs(
         app(
           '<ul>${repeat(rows(), (item) => html`${when(item.id > 1, html`<li>big</li>`, html`<li>small</li>`)}`, { key: "id" })}</ul>',
         ),
       ),
-    ).rejects.toThrow(/THANE007.*whenElse\(\)/);
+    ).rejects.toThrow(
+      'THANE007: A `repeat()` row is only a directive, and a row is one element, which the list clones and keeps track of.',
+    );
   });
 
   test('a row template without an element is a build error', async () => {

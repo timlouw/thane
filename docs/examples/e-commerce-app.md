@@ -252,9 +252,13 @@ const apiBaseURL = env?.THANE_API_BASE_URL ?? 'https://fakestoreapi.com';
 
 const sendRequest = <TRequest, TResponse>(method: HttpMethod, endpoint: string, body?: TRequest) => {
   return new Promise<TResponse>((resolve, reject: (reason?: unknown) => void) => {
-    fetch(`${apiBaseURL}${endpoint}`, { method, headers: { … }, body: body ? JSON.stringify(body) : null })
-      .then((res) => { … })
-      .catch((error: unknown) => reject(…));
+    const headers = { 'Accept': 'application/json', 'Content-Type': 'application/json' };
+    fetch(`${apiBaseURL}${endpoint}`, { method, headers, body: body ? JSON.stringify(body) : null })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP error ${res.status.toString()}`);
+        return res.json().then((data: TResponse) => resolve(data));
+      })
+      .catch((error: unknown) => reject(new Error(error instanceof Error ? error.message : 'An unknown error occurred')));
   });
 };
 

@@ -39,6 +39,7 @@ export {
   toCamelCase,
   pascalToKebab,
   replaceReferences,
+  expressionCallsIdentifier,
   expressionReferencesIdentifier,
   parseArrowFunction,
   isFunctionExpressionText,

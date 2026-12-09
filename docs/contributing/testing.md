@@ -8,6 +8,42 @@ Run all unit tests under `src/` using Bun's built-in test runner:
 bun run test
 ```
 
+### The Docs Check
+
+One of them, `src/compiler/testing/docs-check.test.ts`, reads `README.md` and every page under `docs/`, and fails
+when a page and the compiler disagree:
+
+- Every fenced `ts` or `typescript` block has to pass the lint rules and the template compiler. A block is
+  checked as what it is: a file, the content of a template (it starts with markup or `${`), or the members of an
+  object (it starts with `key:`). Where a block leaves something out, write a comment, not `...`.
+- A block that shows a mistake on purpose has the code it is reported with on the line above its fence, and
+  fails the check when the build no longer reports it. Keep the mistake and the correct form in separate
+  blocks, so that the correct form is checked as well:
+
+  ````markdown
+  <!-- fails: THANE403 -->
+  ```typescript
+  let header = html`<header>Title</header>`;
+  ```
+  ````
+
+- Every `THANE` code a page names exists in `src/compiler/errors.ts`, and every code there is named by a page.
+- Every code has an entry in `docs/lint-rules.md`: a heading that starts with the code, under the anchor a
+  diagnostic's `docs:` line links to (`<a id="thane403"></a>`, a blank line, then `## THANE403 — …`).
+- Every name a block imports from `thane` or `thane/router` is exported, and every export has an entry in
+  `docs/api-reference.md`.
+- A page that gives the number of lint rules gives the number registered in
+  `src/compiler/plugins/thane-linter/rules/index.ts`.
+
+### The Shape of a Diagnostic
+
+`src/compiler/testing/diagnostic-shape.test.ts` holds a fixture for every place the compiler reports from, and
+fails when a diagnostic has no `fix`, when its message or its fix is not one sentence of at most 160 characters,
+or when a place has no fixture. It finds the places by reading the compiler's source for `new TemplateError(…)`,
+`report(…)`, `problem(…)`, `fail(…)`, `drop(…)` and `createDiagnostic(…)`, so a new one needs a fixture there. A
+diagnostic says what is wrong in one sentence that names what it is about as the file writes it, and what to
+write instead in another; source text it quotes goes through `snippet()`, which cuts it short.
+
 ## E2E Browser Tests
 
 E2E tests use [Playwright](https://playwright.dev/) and run across Chromium, Firefox, and WebKit.

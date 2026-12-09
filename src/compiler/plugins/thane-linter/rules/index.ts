@@ -2,9 +2,13 @@
  * Barrel export for lint rules.
  *
  * To add a new rule:
- * 1. Create a file in this directory that exports a `LintRuleDefinition`.
+ * 1. Create a file in this directory that exports a `LintRuleDefinition`. Its `report(node, message, fix)` takes
+ *    what is wrong and what to write instead, one sentence each, of at most 160 characters; source text a sentence
+ *    quotes goes through `snippet()`.
  * 2. Import and re-export it below.
  * 3. Add it to the `allRules` array.
+ * 4. Give it a fixture in testing/diagnostic-shape.test.ts, and an entry in docs/lint-rules.md under the anchor of
+ *    its code (`<a id="thane403"></a>`), which is where its diagnostics link to.
  */
 
 export type { LintRule, LintRuleMeta, LintRuleDefinition } from './types.js';

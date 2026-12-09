@@ -5,7 +5,7 @@
  * Every tree here was checked against Chromium's `template.innerHTML`.
  */
 import { describe, expect, test } from 'bun:test';
-import { buildDomModel, cookTemplateText, type DomNode } from './dom-model.js';
+import { buildDomModel, cookTemplateText, type DomNode, type MarkupProblem } from './dom-model.js';
 
 const show = (nodes: DomNode[]): string =>
   nodes
@@ -21,7 +21,7 @@ const show = (nodes: DomNode[]): string =>
     .join(' ');
 
 const tree = (html: string): string => show(buildDomModel(html).roots);
-const problems = (html: string): string[] => buildDomModel(html).problems;
+const problems = (html: string): MarkupProblem[] => buildDomModel(html).problems;
 
 describe('the tree the browser builds', () => {
   const rows: [string, string, string][] = [
@@ -136,25 +136,127 @@ describe('the tree the browser builds', () => {
 });
 
 describe('markup the model reports instead of guessing', () => {
-  const rows: [string, string, RegExp][] = [
-    ['text directly in a table', '<table>x<tr><td>a</td></tr></table>', /moves text out of the table/],
-    ['an element directly in a table', '<table><div>x</div></table>', /moves <div> out of the table/],
-    ['an element directly in a row', '<table><tr><b>x</b></tr></table>', /moves <b> out of the table/],
-    ['a formatting element closed by another end tag', '<div><b>x</div>y', /re-opens it/],
-    ['a formatting element closed by a block element', '<p><i>x<div>y</div>', /re-opens it/],
-    ['misnested formatting end tags', '<b><i>x</b>y</i>', /restructures the markup/],
-    ['a link inside a link', '<a href="1"><a href="2">x</a></a>', /closes the outer one/],
-    ['a non-option element in a select', '<select><div>x</div></select>', /inside <select>/],
+  // Each row: the markup, what the model says is wrong with it, and what it says to write instead
+  const rows: [string, string, string, string][] = [
+    [
+      'text directly in a table',
+      '<table>x<tr><td>a</td></tr></table>',
+      'The browser moves text out of the table: text belongs in a cell.',
+      'Put the text in a `<td>` or `<th>`.',
+    ],
+    [
+      'an element directly in a table',
+      '<table><div>x</div></table>',
+      'The browser moves `<div>` out of the table: only table parts go directly in `<table>`, `<tbody>` and `<tr>`.',
+      'Put `<div>` inside a cell, `<td>` or `<th>`.',
+    ],
+    [
+      'an element directly in a row',
+      '<table><tr><b>x</b></tr></table>',
+      'The browser moves `<b>` out of the table: only table parts go directly in `<table>`, `<tbody>` and `<tr>`.',
+      'Put `<b>` inside a cell, `<td>` or `<th>`.',
+    ],
+    [
+      'a formatting element closed by another end tag',
+      '<div><b>x</div>y',
+      '`<b>` is still open where the element around it ends, so the browser opens it again for what follows.',
+      'Close `<b>` with `</b>` before the element around it ends.',
+    ],
+    [
+      'a formatting element closed by a block element',
+      '<p><i>x<div>y</div>',
+      '`<i>` is still open where the element around it ends, so the browser opens it again for what follows.',
+      'Close `<i>` with `</i>` before the element around it ends.',
+    ],
+    [
+      'misnested formatting end tags',
+      '<b><i>x</b>y</i>',
+      '`</b>` does not close the innermost open element, so the browser rebuilds the markup around it.',
+      'Close the elements opened inside `<b>` before `</b>`.',
+    ],
+    [
+      'a link inside a link',
+      '<a href="1"><a href="2">x</a></a>',
+      '`<a>` is inside another `<a>`, and the browser closes the outer one first.',
+      'Close the outer `<a>` before the inner one starts.',
+    ],
+    [
+      'a non-option element in a select',
+      '<select><div>x</div></select>',
+      '`<div>` is inside `<select>`, and browsers do not agree on whether it is kept.',
+      'Keep only `<option>`, `<optgroup>` and `<hr>` in a `<select>`.',
+    ],
   ];
-  for (const [name, html, message] of rows) {
+  for (const [name, html, problem, fix] of rows) {
     test(name, () => {
-      expect(problems(html).join('\n')).toMatch(message);
+      expect(problems(html)).toContainEqual({ problem, fix });
     });
   }
-
   test('a formatting element closed inside a cell is forgotten when the cell ends', () => {
     expect(problems('<table><tr><td><b>x</td><td>y</td></tr></table>')).toEqual([]);
   });
+});
+
+describe('start tags the browser drops', () => {
+  const dropped = (html: string): string[] =>
+    buildDomModel(html).dropped.map((element) => `${element.tag} ${[...element.attrs.keys()].join(',')}`);
+  const lost = (html: string): MarkupProblem[] =>
+    buildDomModel(html).dropped.map(({ problem, fix }) => ({ problem, fix }));
+
+  test('each is kept with its attributes, and is no problem of the tree: its content stays where it is', () => {
+    const html = '<div><tr class="a" data-x="1"><td>x</td></tr></div>';
+    expect(tree(html)).toBe('div("x")');
+    expect(problems(html)).toEqual([]);
+    expect(dropped(html)).toEqual(['tr class,data-x', 'td ']);
+  });
+
+  test('a tree that drops nothing has none', () => {
+    expect(dropped('<table><tbody><tr><td>x</td></tr></tbody></table><form><p>a</p></form>')).toEqual([]);
+  });
+
+  const rows: [name: string, html: string, tag: string, problem: string, fix: string][] = [
+    [
+      'a table part outside a table',
+      '<div><tr id="a"><td>x</td></tr></div>',
+      'tr',
+      'The browser drops `<tr>` because it is not inside a table, so what is bound to it has no element.',
+      'Put `<tr>` inside a `<table>`, or write an element that can stand here.',
+    ],
+    [
+      "a row after a template's top-level cell",
+      '<td>a</td><tr id="a"><td>b</td></tr>',
+      'tr',
+      'The browser drops `<tr>` because it is not inside a table, so what is bound to it has no element.',
+      'Put `<tr>` inside a `<table>`, or write an element that can stand here.',
+    ],
+    [
+      'a document-level tag',
+      '<body id="a"><p>x</p></body>',
+      'body',
+      'The browser drops `<body>` inside a template, so what is bound to it has no element.',
+      "Bind an element of the template: `<body>` is the page's own.",
+    ],
+    [
+      'a form inside another',
+      '<form><form id="a"><input></form></form>',
+      'form',
+      'The browser drops a `<form>` inside another `<form>`, so what is bound to it has no element.',
+      'Close the first `<form>` before the second, or keep one form.',
+    ],
+    [
+      "an element beside a template's top-level <col>",
+      '<col><div id="a">x</div>',
+      'div',
+      'The browser drops `<div>` beside a `<col>` at the top of a template, so what is bound to it has no element.',
+      'Keep only `<col>` elements beside a `<col>` at the top of a template.',
+    ],
+  ];
+  for (const [name, html, tag, problem, fix] of rows) {
+    test(name, () => {
+      expect(dropped(html)[0]).toBe(`${tag} id`);
+      expect(lost(html)[0]).toEqual({ problem, fix });
+    });
+  }
 });
 
 describe('cookTemplateText', () => {

@@ -1,5 +1,6 @@
 /**
- * Lint rule diagnostics, pinned in full: severity, message, code and location (file, line, column).
+ * Lint rule diagnostics, pinned in full: severity, code, what is wrong, what to write instead, the link to
+ * the code's entry in the docs, and location (file, line, column).
  *
  * lint-rules.test.ts pins codes and counts. These tests pin everything else a user sees, plus the
  * shapes each rule accepts or skips: which calls count as defineComponent, which tags count as html/css,
@@ -12,7 +13,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, docsFor } from '../../errors.js';
 import type { Diagnostic } from '../../types.js';
 import type { LintRuleDefinition } from './rules/types.js';
 import {
@@ -36,10 +37,10 @@ const run = (rule: LintRuleDefinition, src: string[]): Diagnostic[] =>
 /** A diagnostic at the first occurrence of `needle` on 1-based line `line` of `src`. */
 const diag =
   (severity: 'error' | 'warning', code: string) =>
-  (src: string[], line: number, needle: string, message: string): Diagnostic => {
+  (src: string[], line: number, needle: string, [message, fix]: readonly [string, string]): Diagnostic => {
     const column = src[line - 1]!.indexOf(needle) + 1;
     if (column === 0) throw new Error(`'${needle}' is not on line ${line}`);
-    return { severity, message, location: { file: FILE, line, column }, code };
+    return { severity, code, message, fix, docs: docsFor(code), location: { file: FILE, line, column } };
   };
 
 // ============================================================================
@@ -48,7 +49,10 @@ const diag =
 
 describe('THANE400 diagnostics', () => {
   const error = diag('error', ErrorCode.NO_DEFAULT_EXPORT_COMPONENT);
-  const MESSAGE = 'defineComponent must use a named export: export const MyComponent = defineComponent(...)';
+  const MESSAGE = [
+    'This component is the default export of its module, so it has no name to take its selector from.',
+    'Declare it under a name: `export const MyComponent = defineComponent(…)`.',
+  ] as const;
 
   test('reports at the export statement, after its doc comment', () => {
     const src = [
@@ -73,9 +77,11 @@ describe('THANE400 diagnostics', () => {
 
 describe('THANE403 diagnostics', () => {
   const error = diag('error', ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES);
-  const message = (tag: string, keyword: string) =>
-    `'${tag}\`\`' tagged template must use 'const', not '${keyword}'. ` +
-    `Templates declared with '${keyword}' can be reassigned and cannot be resolved at compile time.`;
+  const message = (name: string, template: string, keyword: string) =>
+    [
+      `\`${name}\` holds ${template} template and is declared with \`${keyword}\`, so the compiler cannot read it at build time.`,
+      'Declare it with `const`.',
+    ] as const;
 
   test('reports each html or css declarator of a let, var or using statement', () => {
     const src = [
@@ -88,10 +94,10 @@ describe('THANE403 diagnostics', () => {
       'const ok = html`<b/>`;',
     ];
     expect(run(requireConstTaggedTemplates, src)).toStrictEqual([
-      error(src, 1, 'header', message('html', 'let')),
-      error(src, 1, 'footer', message('css', 'let')),
-      error(src, 3, 'inner', message('html', 'var')),
-      error(src, 5, 'res', message('html', 'using')),
+      error(src, 1, 'header', message('header', 'an `html`', 'let')),
+      error(src, 1, 'footer', message('footer', 'a `css`', 'let')),
+      error(src, 3, 'inner', message('inner', 'an `html`', 'var')),
+      error(src, 5, 'res', message('res', 'an `html`', 'using')),
     ]);
   });
 
@@ -114,9 +120,11 @@ describe('THANE403 diagnostics', () => {
 
 describe('THANE404 diagnostics', () => {
   const error = diag('error', ErrorCode.NO_NESTED_HTML_TAGS);
-  const MESSAGE =
-    "An 'html' template here is not compiled: inside another template, one is compiled where it is the whole " +
-    '${…}, a directive argument, or a branch of a ternary, && or .map() in content.';
+  const message = (template: string) =>
+    [
+      `The template \`${template}\` is inside another one in a place where it is a plain value and is not compiled.`,
+      'Make it the whole `${…}`, a directive argument, or a branch of a ternary, `&&` or `.map()` in content.',
+    ] as const;
 
   test('reports a nested html template at its tag unless it is the whole ${}, in a directive call or a branch', () => {
     const src = [
@@ -131,14 +139,14 @@ describe('THANE404 diagnostics', () => {
       'const f = html`${on() ? fmt(html`<f/>`) : html`<f2/>`}${xs.map((i) => { return html`<f3/>`; })}`;',
     ];
     expect(run(noNestedHtmlTags, src)).toStrictEqual([
-      error(src, 3, 'html`<e/>', MESSAGE),
-      error(src, 5, 'html`<r/>', MESSAGE),
-      error(src, 7, 'html`${html', MESSAGE),
+      error(src, 3, 'html`<e/>', message('html`<e/>`')),
+      error(src, 5, 'html`<r/>', message('html`<r/>`')),
+      error(src, 7, 'html`${html', message('html`${html`<k/>`}`')),
       // In a tag, a ternary of templates is a plain value
-      error(src, 8, 'html`<g/>', MESSAGE),
+      error(src, 8, 'html`<g/>', message('html`<g/>`')),
       // A template inside a branch's call, and a .map() row with a block body, are plain values
-      error(src, 9, 'html`<f/>', MESSAGE),
-      error(src, 9, 'html`<f3/>', MESSAGE),
+      error(src, 9, 'html`<f/>', message('html`<f/>`')),
+      error(src, 9, 'html`<f3/>', message('html`<f3/>`')),
     ]);
   });
 });
@@ -149,12 +157,16 @@ describe('THANE404 diagnostics', () => {
 
 describe('THANE405 diagnostics', () => {
   const warning = diag('warning', ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT);
-  const TERNARY =
-    'Conditional assignment of tagged templates is not supported. ' +
-    "The compiler cannot determine which template to use at compile time. Use 'when()' in the template instead.";
-  const LOGICAL =
-    'Logical expression assignment of tagged templates is not supported. ' +
-    "The compiler cannot resolve the template value at compile time. Use 'when()' in the template instead.";
+  const ternary = (name: string) =>
+    [
+      `\`${name}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
+      'Choose in the template that uses it: `${when(condition, html`…`, html`…`)}`.',
+    ] as const;
+  const logical = (name: string, operator: string) =>
+    [
+      `\`${name}\` is a template or not, decided by \`${operator}\` when the code runs, and the compiler reads templates at build time.`,
+      'Decide in the template that uses it: `${when(condition, html`…`)}`.',
+    ] as const;
 
   test('reports ternaries and logical expressions whose operands contain html or css', () => {
     const src = [
@@ -169,11 +181,11 @@ describe('THANE405 diagnostics', () => {
       'const j = (on ? html`<j/>` : null);',
     ];
     expect(run(noConditionalTemplateInit, src)).toStrictEqual([
-      warning(src, 1, 'a =', TERNARY),
-      warning(src, 2, 'b =', TERNARY),
-      warning(src, 4, 'd =', LOGICAL),
-      warning(src, 6, 'g =', LOGICAL),
-      warning(src, 7, 'h =', TERNARY),
+      warning(src, 1, 'a =', ternary('a')),
+      warning(src, 2, 'b =', ternary('b')),
+      warning(src, 4, 'd =', logical('d', '??')),
+      warning(src, 6, 'g =', logical('g', '&&')),
+      warning(src, 7, 'h =', ternary('h')),
     ]);
   });
 });
@@ -184,10 +196,11 @@ describe('THANE405 diagnostics', () => {
 
 describe('THANE408 diagnostics', () => {
   const error = diag('error', ErrorCode.COMPONENT_CONST_DECLARATION);
-  const message = (keyword: string) =>
-    `Component declaration must use 'const', not '${keyword}'. ` +
-    "Reassigning a component variable breaks the compiler's static analysis " +
-    'and can cause selector collisions.';
+  const message = (name: string, keyword: string) =>
+    [
+      `The component \`${name}\` is declared with \`${keyword}\`, so it could be reassigned after the compiler has read it.`,
+      'Declare it with `const`.',
+    ] as const;
 
   test('reports each defineComponent declarator of a let, var or using statement', () => {
     const src = [
@@ -202,9 +215,9 @@ describe('THANE408 diagnostics', () => {
       'let F = (defineComponent(() => ({})));',
     ];
     expect(run(componentConstDeclaration, src)).toStrictEqual([
-      error(src, 1, 'A =', message('let')),
-      error(src, 3, 'B =', message('var')),
-      error(src, 5, 'C =', message('using')),
+      error(src, 1, 'A =', message('A', 'let')),
+      error(src, 3, 'B =', message('B', 'var')),
+      error(src, 5, 'C =', message('C', 'using')),
     ]);
   });
 });
@@ -216,12 +229,15 @@ describe('THANE408 diagnostics', () => {
 describe('THANE409 diagnostics', () => {
   const error = diag('error', ErrorCode.NO_ALIASED_COMPONENT_EXPORT);
   const aliased = (local: string, exported: string) =>
-    `Aliased component export is not supported: '${local}' exported as '${exported}'. ` +
-    'The compiler derives the selector from the declaration name, not the exported name. ' +
-    `Use 'export const ${exported} = defineComponent(...)' instead.`;
+    [
+      `The component \`${local}\` is exported as \`${exported}\`, and its selector comes from the name it is declared under.`,
+      `Declare and export it under one name: \`export const ${exported} = defineComponent(…)\`.`,
+    ] as const;
   const deferred = (name: string) =>
-    `Deferred component export is not supported. The compiler requires the export keyword ` +
-    `on the declaration: export const ${name} = defineComponent(...)`;
+    [
+      `The component \`${name}\` is exported in an \`export { … }\` of its own, where the compiler does not find it.`,
+      `Export it where it is declared: \`export const ${name} = defineComponent(…)\`.`,
+    ] as const;
 
   test('reports aliased and deferred exports of local components; a re-export is fine', () => {
     const src = [
@@ -251,10 +267,10 @@ describe('THANE409 diagnostics', () => {
 describe('THANE411 diagnostics', () => {
   const warning = diag('warning', ErrorCode.DUPLICATE_MOUNT_TARGET);
   const message = (target: string, previousLine: number) =>
-    `Duplicate mount() call targeting ${target}. ` +
-    `A previous mount() to the same target was found at line ${previousLine}. ` +
-    'Mounting multiple components to the same target appends duplicate content ' +
-    'and causes binding collisions. Use a different target element for each mount().';
+    [
+      `This \`mount()\` has the target of the one on line ${previousLine}, \`${target}\`, so both components are appended to it.`,
+      'Give each `mount()` a `target` element of its own.',
+    ] as const;
   const BODY = 'document.body';
 
   test('keys every way of writing a target, and names the first mount of each target', () => {
@@ -280,12 +296,12 @@ describe('THANE411 diagnostics', () => {
     // and a string key are the variables they name; no options, or options without a target, is document.body.
     expect(run(duplicateMountTarget, src)).toStrictEqual([
       warning(src, 2, 'mount', message(BODY, 1)),
-      warning(src, 7, 'mount', message('var:el', 4)),
+      warning(src, 7, 'mount', message('el', 4)),
       warning(src, 9, 'mount', message(BODY, 1)),
       warning(src, 10, 'mount', message("document.getElementById('app')", 8)),
       warning(src, 12, 'mount', message('els[0]', 11)),
-      warning(src, 13, 'mount', message('var:el', 4)),
-      warning(src, 14, 'mount', message('var:target', 3)),
+      warning(src, 13, 'mount', message('el', 4)),
+      warning(src, 14, 'mount', message('target', 3)),
       warning(src, 16, 'mount', message(BODY, 1)),
     ]);
   });
@@ -301,8 +317,8 @@ describe('THANE411 diagnostics', () => {
       'mount(Other, { target: el });',
     ];
     expect(run(duplicateMountTarget, src)).toStrictEqual([
-      warning(src, 5, 'mount', message('var:el', 3)),
-      warning(src, 7, 'mount', message('var:el', 1)),
+      warning(src, 5, 'mount', message('el', 3)),
+      warning(src, 7, 'mount', message('el', 1)),
     ]);
   });
 });
@@ -313,9 +329,10 @@ describe('THANE411 diagnostics', () => {
 
 describe('THANE412 diagnostics', () => {
   const error = diag('error', ErrorCode.SINGLE_RETURN_OBJECT);
-  const MESSAGE =
-    'A setup function with more than one return is not supported. ' +
-    "The compiler builds one template per component, from the last return, so this one is never used. Use 'when()' in the template instead.";
+  const MESSAGE = [
+    'This `return` is not the last of its setup, and a component has one template, built from the last, so this one is never shown.',
+    'Return once, and choose in the template: `${when(condition, html`…`, html`…`)}`.',
+  ] as const;
 
   test('a template returned alone counts as a return, before an object or another template', () => {
     const src = [
@@ -389,6 +406,11 @@ describe('THANE412 diagnostics', () => {
 
 describe('THANE413 diagnostics', () => {
   const error = diag('error', ErrorCode.NO_ALIASED_THANE_IMPORT);
+  const aliased = (name: string, alias: string) =>
+    [
+      `\`${name}\` is imported as \`${alias}\`, and the compiler finds it only under its own name.`,
+      `Import it as \`${name}\`: \`import { ${name} } from 'thane'\`.`,
+    ] as const;
 
   test('reports a marker or defineComponent imported under another name, at the specifier', () => {
     const src = [
@@ -396,25 +418,9 @@ describe('THANE413 diagnostics', () => {
       "import { css as style } from 'thane';",
     ];
     expect(run(noAliasedThaneImport, src)).toStrictEqual([
-      error(
-        src,
-        1,
-        'html as h',
-        "'html' is imported as 'h', and the compiler finds it only by its own name. Import it as 'html': import { html } from 'thane'",
-      ),
-      error(
-        src,
-        1,
-        'defineComponent as dc',
-        "'defineComponent' is imported as 'dc', and the compiler finds it only by its own name. " +
-          "Import it as 'defineComponent': import { defineComponent } from 'thane'",
-      ),
-      error(
-        src,
-        2,
-        'css as style',
-        "'css' is imported as 'style', and the compiler finds it only by its own name. Import it as 'css': import { css } from 'thane'",
-      ),
+      error(src, 1, 'html as h', aliased('html', 'h')),
+      error(src, 1, 'defineComponent as dc', aliased('defineComponent', 'dc')),
+      error(src, 2, 'css as style', aliased('css', 'style')),
     ]);
   });
 
@@ -427,7 +433,10 @@ describe('THANE413 diagnostics', () => {
       'const count = thane.signal(0);',
     ];
     const message = (text: string, name: string) =>
-      `'${text}' is not compiled: the compiler finds '${name}' only by its own name. Import it by name: import { ${name} } from 'thane'`;
+      [
+        `\`${text}\` reads \`${name}\` through a namespace import, and the compiler finds it only under its own name.`,
+        `Import it by name: \`import { ${name} } from 'thane'\`.`,
+      ] as const;
     expect(run(noAliasedThaneImport, src)).toStrictEqual([
       error(src, 2, 'thane.defineComponent', message('thane.defineComponent', 'defineComponent')),
       error(src, 3, 'thane.html', message('thane.html', 'html')),

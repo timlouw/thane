@@ -2,6 +2,29 @@
 
 This page documents current constraints, browser requirements, and by-design decisions in Thane.
 
+## Open Reactivity Findings
+
+A binding follows the signals the compiler sees it read. These are the patterns where it does not follow one
+yet, or where a mistake is not reported yet. They are open, not by design. Each has a test under its number
+(`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`), written as an
+expected failure until its fix is in.
+
+| Finding | What you write | What happens today | What will fix it |
+| :------ | :------------- | :----------------- | :--------------- |
+| 1 | `const name = user().name;` in the setup, then `${name}` | The text is the first value and never updates. The build says nothing. Read the signal in the template: `${user().name}` | A build error for a signal read into a setup variable |
+| 2 | `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}` | The child gets the first value and never updates. THANE416 warns when `count` is declared in the same file, and not when it is imported. Pass a signal (`count`, or a `computed` of the expression) and call it in the child | A prop that reads a signal stays live |
+| 3 | `const total = () => price() * 3` with `price` imported from another module, then `${total()}` | Never updates. The build says nothing. Write `computed(() => price() * 3)`, or read `price()` in the template | Bindings that follow signals by type, across files |
+| 5 | `${fmt(price())}`, where the imported `fmt` reads `currency()` itself | Updates with `price`; a change to `currency` alone leaves the text as it was. Wrap the call in a `computed` | A binding that tracks what it reads as it runs, where the compiler cannot see every read |
+| 6 | `${priceLabel()}`, where `priceLabel` is an imported plain function | `TypeError: priceLabel.subscribe is not a function` as the component mounts. Wrap the call in a `computed` | Signals told from functions by type |
+| 8 | An `effect` that reads `a` and `b`, and a `batch` that sets both | The effect runs twice, once for each signal ([Batch](signals.md#batch)) | Each effect runs once per batch |
+| 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
+| 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
+| 11 | `doubled(5)`, where `doubled` is a `computed` | The type check prints `TS2554: Expected 0 arguments, but got 1`, and `thane build` still exits 0 with a bundle. `thane typecheck` and `thane build --strict-type-check` exit 1 | A build error that names the computed, and type errors that fail every build |
+| 12 | A signal written inside a `computed`'s function | Accepted | A build error |
+
+Finding 4 is the case that works (a helper over a signal of the same file), and Finding 7 (effects and computeds
+of a destroyed component kept running) is fixed.
+
 ## Compiler Constraints
 
 ### `html` Templates Inside Others
@@ -100,16 +123,18 @@ Thane targets modern browsers and uses APIs without polyfills:
 
 ### No Async Component Setup
 
-The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. Data fetching and other async work should go in `onMount`:
+The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. Data fetching and other async work starts in `onMount` and writes its result to a signal:
 
 ```typescript
 // ❌ Not allowed
 export const Page = defineComponent(async () => {
-  const data = await fetch('/api/data');
-  ...
+  const data = await fetch('/api/data').then((res) => res.json());
+  return html`<div>${data}</div>`;
 });
+```
 
-// ✅ Correct pattern
+```typescript
+// ✅ Start the request in onMount
 export const Page = defineComponent(() => {
   const data = signal(null);
 
@@ -117,11 +142,43 @@ export const Page = defineComponent(() => {
     template: html`<div>${data()}</div>`,
     onMount: () => {
       fetch('/api/data')
-        .then(res => res.json())
-        .then(d => data(d));
+        .then((res) => res.json())
+        .then((d) => data(d));
     },
   };
 });
+```
+
+That is enough for one request that succeeds. Written like this, it does not handle two things
+([Open Reactivity Findings](#open-reactivity-findings), 9 and 10):
+
+- **An older response that arrives last.** When a second request starts before the first has answered (another
+  id, another search), each `.then()` writes the signal when its own response arrives. If the first response is
+  the slower one, it is written last, and the page shows the older data.
+- **A failed request.** A rejected promise skips `.then()`, so the signal keeps its value, a "loading" state
+  stays for ever, and the failure shows only as an uncaught error in the console.
+
+Until the framework handles both, a load that can run more than once counts its requests and has a `.catch()`:
+
+```typescript
+const data = signal<Item | null>(null);
+const status = signal<'loading' | 'ready' | 'failed'>('loading');
+let latest = 0;
+
+const load = (id: string) => {
+  const request = ++latest;
+  status('loading');
+  fetch(`/api/items/${id}`)
+    .then((res) => res.json())
+    .then((item: Item) => {
+      if (request !== latest) return; // a newer request has started: drop this answer
+      data(item);
+      status('ready');
+    })
+    .catch(() => {
+      if (request === latest) status('failed');
+    });
+};
 ```
 
 ### Single Router Instance
@@ -181,10 +238,10 @@ Route patterns starting with `/:param` are rejected at runtime. Every route must
 
 ```typescript
 // ❌ Rejected
-'/:slug': { component: ... }
+'/:slug': { component: () => import('./pages/page.js') },
 
 // ✅ Allowed
-'/pages/:slug': { component: ... }
+'/pages/:slug': { component: () => import('./pages/page.js') },
 ```
 
 ### Route Type Generation
