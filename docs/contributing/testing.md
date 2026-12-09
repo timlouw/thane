@@ -99,6 +99,14 @@ bun run bench --label my-change --interleave baseline
 bun run bench:compare baseline my-change
 ```
 
+Three more tools answer what the traces cannot:
+
+```bash
+bun run bench:same baseline my-change          # the same code under other minified names? Then there is nothing to measure
+bun run bench:micro baseline my-change         # script time alone, to under a percent
+bun run bench:first-paint baseline my-change   # when the page first paints, over 50 cold loads of each
+```
+
 See [bench/README.md](../../bench/README.md) for the workflow and how to read the results.
 
 ## Package, Size and Output Checks
