@@ -2,23 +2,27 @@
  * Thane Build Runner
  */
 
-import { build, context, type BuildOptions, type Plugin } from 'esbuild';
-import { existsSync } from 'node:fs';
+import { build, context, formatMessages, type BuildOptions, type Message, type Plugin } from 'esbuild';
+import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { BuildConfig } from './types.js';
+import type { BuildContext } from '../types.js';
+import { ReportedFailure, reportedCount } from '../errors.js';
 import {
+  ansi,
   consoleColors,
   createBuildContext,
   BROWSER_TARGETS,
   logger,
   projectRootWarning,
   resolveProjectRoot,
+  supportsColor,
 } from '../utils/index.js';
 
 import { clearAllDebounceTimers } from '../plugins/post-build-processor/file-copy.js';
 import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
-import { createTypeSource } from '../utils/callee-kinds.js';
+import { createTypeSource, type TypeSource } from '../utils/callee-kinds.js';
 import { ComponentPrecompilerPlugin } from '../plugins/component-precompiler/component-precompiler.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
 import { GlobalCSSBundlerPlugin } from '../plugins/global-css-bundler/global-css-bundler.js';
@@ -41,8 +45,58 @@ export const AnalyzePlugin = (outDir: string): Plugin => ({
   },
 });
 
-export async function runBuild(config: BuildConfig): Promise<void> {
-  // Validate that entry files exist before starting the build
+/**
+ * The line of the file as written that reads `lineText`, when there is one such line. The bundler counts the
+ * lines of the code it was given, which for a component file is what the compiler made of it: the same
+ * statement, some lines further down.
+ */
+export const lineAsWritten = (file: string, lineText: string): number | null => {
+  let lines: string[];
+  try {
+    lines = readFileSync(file, 'utf8').split(/\r?\n/);
+  } catch {
+    return null;
+  }
+  const first = lines.indexOf(lineText);
+  return first !== -1 && lines.indexOf(lineText, first + 1) === -1 ? first + 1 : null;
+};
+
+/** An error of the bundler's own, at the line its statement has in the file as written */
+const asWritten = (error: Message): Message => {
+  if (!error.location) return error;
+  const line = lineAsWritten(resolve(error.location.file), error.location.lineText);
+  return line === null ? error : { ...error, location: { ...error.location, line } };
+};
+
+/**
+ * What a failed build says at its end. The compiler's plugins print their diagnostics as they find them, and
+ * esbuild prints nothing (`logLevel: 'silent'`), so each is shown once. This prints the errors that are
+ * esbuild's own (an import that does not resolve, a syntax error), which nothing has shown yet, and then one
+ * line that counts the build's errors. It runs after every build of `thane dev` too.
+ */
+export const ReportPlugin = (): Plugin => ({
+  name: 'report',
+  setup(build) {
+    build.onEnd(async (result) => {
+      if (result.errors.length === 0) return;
+      const unprinted = result.errors.filter((error) => reportedCount(error.detail) === null);
+      if (unprinted.length > 0) {
+        const shown = await formatMessages(unprinted.map(asWritten), { kind: 'error', color: supportsColor });
+        console.error(shown.join('').trimEnd());
+      }
+      const count = result.errors.reduce((sum, error) => sum + (reportedCount(error.detail) ?? 1), 0);
+      console.error(`${ansi.red}Build failed with ${count} error${count === 1 ? '' : 's'}.${ansi.reset}`);
+    });
+  },
+});
+
+/**
+ * What a build and a check make before esbuild runs: the project the entry belongs to, its build context, and
+ * the source of types its plugins share. An entry that is not there stops both.
+ */
+export const prepareBuild = async (
+  config: BuildConfig,
+): Promise<{ projectRoot: string; buildContext: BuildContext; types: TypeSource }> => {
   for (const entry of config.entryPoints) {
     const resolved = resolve(entry);
     if (!existsSync(resolved)) {
@@ -57,49 +111,61 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     }
   }
 
-  const startTime = performance.now();
-  const environment = config.isProd ? 'prod' : 'dev';
-
-  console.info(consoleColors.blue, `Running ${environment} build...`);
-
   const firstEntry = config.entryPoints[0];
   const projectRoot = config.projectRoot ?? (firstEntry ? resolveProjectRoot(firstEntry) : process.cwd());
   const rootWarning = config.projectRoot ? null : projectRootWarning(projectRoot);
   if (rootWarning) logger.warn('build', rootWarning);
   const buildContext = await createBuildContext(projectRoot);
-
-  // Templates, stylesheets and selectors are minified by the compiler as it emits them (see
-  // plugins/minification); esbuild minifies the JavaScript. Nothing edits the emitted files.
-  buildContext.minify = config.isProd;
   buildContext.lint = config.lint;
-  // `thane dev` swaps a changed component file in the open page instead of reloading it
-  if (config.serve && !config.isProd) buildContext.hot = createHotState();
-
-  // The runtime's build constants. A production build leaves out the development checks (a cycle of
-  // signals), and the router's head renderer when the routes use no head field but `title`. A
-  // development build keeps both, so a head field added while `thane dev` runs works at once.
-  const routeTables = config.isProd
-    ? await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath)
-    : undefined;
-  const define: Record<string, string> = {
-    ...config.define,
-    __THANE_DEV__: String(!config.isProd),
-    __THANE_HEAD__: String(routeTables?.usesHead ?? true),
-    // The router's guard and redirect step, left out when no route has canEnter or redirectTo
-    __THANE_GUARDS__: String(routeTables?.usesGuards ?? true),
-    // The router's link handling, left out when no template (nor index.html) has a plain <a href>
-    __THANE_LINKS__: String(routeTables?.usesLinks ?? true),
-    // Typed search values (route.search, and search values in href() and navigate()), left out without a schema
-    __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
-  };
-
-  // Resolve esbuild targets: user-specified or built-in defaults
-  const targets = config.target.length > 0 ? config.target : [...BROWSER_TARGETS];
-
   // What a called name is by its type: the type check gives it each build's program, and the linter and the
   // component compiler ask it, for the build's hot updates too
   const types = createTypeSource();
   buildContext.types = types;
+  return { projectRoot, buildContext, types };
+};
+
+/**
+ * The runtime's build constants. A production build leaves out the development checks (a cycle of signals), and
+ * the parts of the router its route tables do not use. A development build, and a check, keep them all, so a
+ * head field added while `thane dev` runs works at once.
+ */
+export const buildDefines = (
+  config: BuildConfig,
+  routeTables?: Awaited<ReturnType<typeof routeTablesOf>>,
+): Record<string, string> => ({
+  ...config.define,
+  __THANE_DEV__: String(!config.isProd),
+  // The router's head renderer, left out when the routes use no head field but `title`
+  __THANE_HEAD__: String(routeTables?.usesHead ?? true),
+  // The router's guard and redirect step, left out when no route has canEnter or redirectTo
+  __THANE_GUARDS__: String(routeTables?.usesGuards ?? true),
+  // The router's link handling, left out when no template (nor index.html) has a plain <a href>
+  __THANE_LINKS__: String(routeTables?.usesLinks ?? true),
+  // Typed search values (route.search, and search values in href() and navigate()), left out without a schema
+  __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
+});
+
+export async function runBuild(config: BuildConfig): Promise<void> {
+  const startTime = performance.now();
+  const { projectRoot, buildContext, types } = await prepareBuild(config);
+  const environment = config.isProd ? 'prod' : 'dev';
+
+  console.info(consoleColors.blue, `Running ${environment} build...`);
+
+  // Templates, stylesheets and selectors are minified by the compiler as it emits them (see
+  // plugins/minification); esbuild minifies the JavaScript. Nothing edits the emitted files.
+  buildContext.minify = config.isProd;
+  // `thane dev` swaps a changed component file in the open page instead of reloading it
+  if (config.serve && !config.isProd) buildContext.hot = createHotState();
+
+  const define = buildDefines(
+    config,
+    config.isProd ? await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath) : undefined,
+  );
+
+  // Resolve esbuild targets: user-specified or built-in defaults
+  const targets = config.target.length > 0 ? config.target : [...BROWSER_TARGETS];
+
   const plugins = [
     TSCTypeCheckerPlugin({ strict: config.strictTypeCheck, projectRoot, types, severities: config.lint }),
     ThaneLinterPlugin({ severities: config.lint, types }),
@@ -139,6 +205,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define, target: targets }) : undefined,
     }),
     ...(config.analyze ? [AnalyzePlugin(config.outDir)] : []),
+    ReportPlugin(),
     TypesEndPlugin(types),
   ];
 
@@ -160,7 +227,8 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     target: targets,
     outdir: config.outDir,
     treeShaking: true,
-    logLevel: 'error',
+    // The plugins print their diagnostics, and ReportPlugin what is left: nothing is shown twice
+    logLevel: 'silent',
     splitting: config.splitting,
     format: 'esm',
     sourcemap: config.sourcemap,
@@ -201,6 +269,14 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       process.on('SIGTERM', shutdown);
     }
   } catch (err) {
-    throw new Error(`Build failed: ${err instanceof Error ? err.message : err}`);
+    // A failed build has been printed, error by error and with its count: the failure lists the errors again
+    // for whoever called, and the CLI adds nothing
+    const errors = (err as { errors?: { detail?: unknown }[] }).errors;
+    const message = `Build failed: ${err instanceof Error ? err.message : err}`;
+    if (!Array.isArray(errors)) throw new Error(message);
+    throw new ReportedFailure(
+      message,
+      errors.reduce((sum, error) => sum + (reportedCount(error.detail) ?? 1), 0),
+    );
   }
 }

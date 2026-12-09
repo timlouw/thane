@@ -151,13 +151,15 @@ thane serve --prod
 
 Builds the app and serves the `dist/` directory, rebuilding on changes.
 
-## Type Checking
+## Checking
 
 ```bash
-thane typecheck
+thane check
 ```
 
-Runs the TypeScript compiler in check-only mode against your project. Type errors fail the command; during `thane dev` and `thane build` they are printed as warnings unless `--strict-type-check` is set.
+Reports what a build would, without building: type errors, the [lint rules](lint-rules.md) and template errors, each with what to write instead. An error fails the command. `thane check --json` prints one JSON object for each, for a script or an AI agent to read: see the [CLI Reference](cli.md#thane-check).
+
+During `thane dev` and `thane build`, type errors are printed as warnings unless `--strict-type-check` is set.
 
 ## What's Next?
 

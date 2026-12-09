@@ -15,8 +15,7 @@
  * covered by scripts/check-exports.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { runProjectTypeCheck } from './tsc-type-checker.js';
-import { createTempProject, removeTempProject, type TempProject } from '../../testing/build-project.js';
+import { createTempProject, removeTempProject, runTypeCheck, type TempProject } from '../../testing/build-project.js';
 
 const tsconfig = (extra: Record<string, unknown>, include: string[] = []) =>
   JSON.stringify({
@@ -47,7 +46,7 @@ afterEach(async () => {
   project = null;
 });
 
-/** runProjectTypeCheck (strict) on a project importing `thane` and a stylesheet; returns the outcome and TS codes. */
+/** The strict type check on a project importing `thane` and a stylesheet; returns the outcome and TS codes. */
 const typecheck = async (compilerOptions: Record<string, unknown>, include: string[] = []) => {
   project = await createTempProject(MAIN, {
     'src/x.css': '.a { color: red; }\n',
@@ -60,7 +59,7 @@ const typecheck = async (compilerOptions: Record<string, unknown>, include: stri
   console.error = (...a: unknown[]) => output.push(a.map(String).join(' '));
   let outcome = 'resolved';
   try {
-    await runProjectTypeCheck({ strict: true, projectRoot: project.root });
+    await runTypeCheck({ strict: true, projectRoot: project.root });
   } catch (error) {
     outcome = `rejected: ${error instanceof Error ? error.message : String(error)}`;
   } finally {
@@ -69,7 +68,7 @@ const typecheck = async (compilerOptions: Record<string, unknown>, include: stri
   return { outcome, codes: [...new Set(output.join('\n').match(/TS\d{4}/g) ?? [])] };
 };
 
-describe('.css imports under thane typecheck', () => {
+describe('.css imports in the type check', () => {
   test('type-check with no thane/client in the tsconfig and without skipLibCheck', async () => {
     // types: [] keeps the repository's own @types (bun, node) out of this program
     expect(await typecheck({ types: [] })).toEqual({ outcome: 'resolved', codes: [] });

@@ -33,7 +33,7 @@ html`<button @click=${count(count() + 1)}>+1</button>`; // the same
 ## Event Object
 
 Handlers receive the standard DOM event object. The type check that `thane build`, `thane dev` and
-`thane typecheck` run gives it the event's type, as lib.dom defines it: in `@click=${(e) => …}`, `e` is a
+`thane check` run gives it the event's type, as lib.dom defines it: in `@click=${(e) => …}`, `e` is a
 `PointerEvent`, and in `@keydown=${(e) => …}` a `KeyboardEvent`. A handler written for another event is a
 type error there:
 

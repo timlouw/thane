@@ -88,7 +88,7 @@ export const initProject = (dir: string): string[] => {
             dev: 'thane dev',
             build: 'thane build --prod',
             serve: 'thane serve --prod',
-            typecheck: 'thane typecheck',
+            check: 'thane check',
           },
           devDependencies: { thane: `^${thaneVersion()}` },
         },

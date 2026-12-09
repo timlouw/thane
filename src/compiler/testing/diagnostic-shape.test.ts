@@ -17,20 +17,21 @@ import ts from 'typescript';
 import {
   ErrorCode,
   REPORT_IT,
+  ReportedFailure,
   TemplateError,
   createDiagnostic,
   docsFor,
   formatDiagnostic,
+  reportedCount,
   snippet,
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
-import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
-import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject } from './build-project.js';
+import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject, runTypeCheck } from './build-project.js';
 
 /** The longest a diagnostic's sentence may be */
 const MAX = 160;
@@ -325,14 +326,14 @@ beforeAll(async () => {
   writeFileSync(join(unreadable, 'tsconfig.json'), '{ "compilerOptions": ');
   for (const projectRoot of [join(scratch, 'none'), unreadable]) {
     mkdirSync(projectRoot, { recursive: true });
-    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot });
+    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot });
     take(ErrorCode.FILE_NOT_FOUND, await logged(run, false), [reported]);
   }
 
   // The type check of a project that writes its computeds
   const writes = await createTempProject(WRITES, { 'tsconfig.json': TEST_TSCONFIG });
   try {
-    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot: writes.root });
+    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot: writes.root });
     take(ErrorCode.NO_WRITE_TO_COMPUTED, await logged(run, true), [reported, located]);
   } finally {
     await removeTempProject(writes);
@@ -608,7 +609,16 @@ describe('a diagnostic as it is printed', () => {
       text: 'THANE403: What is wrong.',
       notes: [{ text: 'fix: What to write instead.' }, { text: `docs: ${DOCS}` }],
       location: { file: FILE, line: 12, column: 8 },
+      detail: { reported: true },
     });
+    // The plugin that returns it has printed it: at the build's end it is counted, and not printed again
+    expect(reportedCount(toBuildMessage(diagnostic).detail)).toBe(1);
+    expect(reportedCount(new ReportedFailure('TypeScript type check failed with 3 error(s)', 3))).toBe(3);
+    expect([reportedCount(undefined), reportedCount({ reported: true }), reportedCount(new Error('x'))]).toEqual([
+      null,
+      null,
+      null,
+    ]);
     expect(toBuildMessage({ ...diagnostic, location: { ...at, line: 0 } }).location).toEqual({ file: FILE });
     expect(toBuildMessage({ ...diagnostic, location: undefined }).location).toBeNull();
   });

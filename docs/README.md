@@ -150,7 +150,7 @@ export const doubled = computed(() => count() * 2);
 
 ## CLI
 
-`thane init`, `thane generate component`, `thane dev` with hot updates, `thane build`, `thane serve`, `thane typecheck`,
+`thane init`, `thane generate component`, `thane dev` with hot updates, `thane build`, `thane serve`, `thane check`,
 `thane types` — plus configuration file support.
 
 ```bash

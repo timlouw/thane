@@ -172,6 +172,11 @@
         "analyze": false,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
+      "--json": { "json": true },
+      "--json stray": {
+        "json": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
       "--verbose": { "logLevel": "verbose" },
       "--verbose stray": {
         "logLevel": "verbose",
@@ -236,7 +241,8 @@
       "dev": { "command": "dev", "serve": true },
       "serve": { "command": "serve", "serve": true },
       "types": { "command": "types" },
-      "typecheck": { "command": "typecheck" },
+      "check": { "command": "check" },
+      "check --json": { "command": "check", "json": true },
       "dev --prod": { "command": "dev", "serve": true },
       "serve --prod": { "command": "serve", "prod": true, "serve": true },
       "build dev": {},
@@ -502,6 +508,11 @@
         "analyze": false,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
+      "--json": { "json": true },
+      "--json stray": {
+        "json": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
       "--verbose": { "logLevel": "verbose" },
       "--verbose stray": {
         "logLevel": "verbose",
@@ -573,7 +584,8 @@
       },
       "serve": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
       "types": { "base": "/cfg/", "command": "types" },
-      "typecheck": { "base": "/cfg/", "command": "typecheck" },
+      "check": { "base": "/cfg/", "command": "check" },
+      "check --json": { "base": "/cfg/", "command": "check", "json": true },
       "dev --prod": {
         "base": "/cfg/",
         "command": "dev",
@@ -858,6 +870,11 @@
       "--no-analyze stray": {
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
+      "--json": { "json": true },
+      "--json stray": {
+        "json": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
       "--verbose": { "logLevel": "verbose" },
       "--verbose stray": {
         "logLevel": "verbose",
@@ -922,7 +939,8 @@
       "dev": { "command": "dev", "serve": true, "sourcemap": false },
       "serve": { "command": "serve", "port": 6001, "serve": true, "sourcemap": false },
       "types": { "command": "types", "sourcemap": false },
-      "typecheck": { "command": "typecheck", "sourcemap": false },
+      "check": { "command": "check", "sourcemap": false },
+      "check --json": { "command": "check", "sourcemap": false, "json": true },
       "dev --prod": { "command": "dev", "serve": true, "sourcemap": false },
       "serve --prod": { "command": "serve", "port": 6001, "prod": true, "serve": true, "sourcemap": false },
       "build dev": {},

@@ -13,7 +13,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { runBuild } from '../cli/build.js';
 import type { BuildConfig } from '../cli/types.js';
-import type { PluginBuild } from 'esbuild';
+import type { OnStartResult, PluginBuild } from 'esbuild';
 import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { createTypeSource, type TypeSource } from '../utils/callee-kinds.js';
 
@@ -167,4 +167,19 @@ export const typeCheckProject = async (
     Object.assign(console, saved);
   }
   return { types, printed, end: () => void onEnd?.() };
+};
+
+/**
+ * The type check a build runs before it loads a file, alone, on the project in `projectRoot`. It prints what
+ * the build prints, and rejects where the build fails: on a type error when the check is strict, and on a
+ * diagnostic of the build's own.
+ */
+export const runTypeCheck = async (options: { strict: boolean; projectRoot: string }): Promise<void> => {
+  let onStart: (() => unknown) | undefined;
+  TSCTypeCheckerPlugin(options).setup({
+    onStart: (callback: () => unknown) => (onStart = callback),
+  } as unknown as PluginBuild);
+  const result = (await onStart?.()) as OnStartResult | undefined;
+  const failed = result?.errors?.length ?? 0;
+  if (failed > 0) throw new Error(`The type check failed the build with ${failed} error(s)`);
 };

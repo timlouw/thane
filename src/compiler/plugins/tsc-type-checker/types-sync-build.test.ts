@@ -1,19 +1,19 @@
 /**
  * Characterisation of the type sync inside a real build: a build of a project with a
- * route table writes the hidden route types and logs the types-sync line once, `thane typecheck`
- * (runProjectTypeCheck) does not log that line, and a sync that cannot write its files fails the build.
+ * route table writes the hidden route types and logs the types-sync line once, `thane check`
+ * writes them as a build does, and a sync that cannot write its files fails both.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runBuild } from '../../cli/build.js';
+import { runCheck, type CheckDiagnostic } from '../../cli/check.js';
 import {
   createTempProject,
   createTestBuildConfig,
   removeTempProject,
   type TempProject,
 } from '../../testing/build-project.js';
-import { runProjectTypeCheck } from './tsc-type-checker.js';
 
 const TSCONFIG = JSON.stringify({
   compilerOptions: {
@@ -90,12 +90,16 @@ describe('type sync in a build', () => {
     expect(existsSync(join(p.root, '.thane', 'types', 'client.d.ts'))).toBe(true);
   }, 60000);
 
-  test('thane typecheck (runProjectTypeCheck) syncs without logging the sync line', async () => {
+  test('thane check writes the route types too, before its type check reads them, and builds nothing', async () => {
     const p = await routedProject();
-    const r = await captureLog(() => runProjectTypeCheck({ strict: true, projectRoot: p.root }));
+    let found: CheckDiagnostic[] | undefined;
+    const r = await captureLog(async () => void (found = await runCheck(createTestBuildConfig(p))));
     expect(r.outcome).toBe('resolved');
-    expect(r.log).toEqual(['[type-check] Running TypeScript type check...']);
+    expect(found).toEqual([]);
+    expect(r.log.filter((line) => line === SYNC_LINE)).toHaveLength(1);
+    expect(r.log.indexOf(SYNC_LINE)).toBeLessThan(r.log.indexOf('[type-check] Running TypeScript type check...'));
     expect(existsSync(join(p.root, '.thane', 'types', 'router', 'src', 'main.generated.d.ts'))).toBe(true);
+    expect(existsSync(p.outDir)).toBe(false);
   }, 60000);
 
   test('a sync that cannot write its files fails the build', async () => {
@@ -106,5 +110,17 @@ describe('type sync in a build', () => {
     const r = await captureLog(() => runBuild(createTestBuildConfig(p)));
     expect(r.outcome).toStartWith('rejected: Build failed');
     expect(r.outcome).toContain('EISDIR');
+  }, 60000);
+
+  test('and it fails a check: an error about no file', async () => {
+    const p = await routedProject();
+    mkdirSync(join(p.root, '.thane', 'types', 'client.d.ts'), { recursive: true });
+    writeFileSync(join(p.root, '.thane', 'types', 'client.d.ts', 'keep'), '');
+    let found: CheckDiagnostic[] = [];
+    await captureLog(async () => void (found = await runCheck(createTestBuildConfig(p))));
+    expect(found.map(({ code, severity, file }) => ({ code, severity, file }))).toEqual([
+      { code: 'BUILD', severity: 'error', file: null },
+    ]);
+    expect(found[0]!.message).toContain('EISDIR');
   }, 60000);
 });

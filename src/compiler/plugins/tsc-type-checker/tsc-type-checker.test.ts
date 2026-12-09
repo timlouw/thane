@@ -1,7 +1,7 @@
 /**
- * Characterisation of the type check: what runProjectTypeCheck and the plugin's
- * onStart resolve or reject with, and what they log, for clean and failing projects, strict and
- * not, with and without a tsconfig.json.
+ * Characterisation of the type check: what the plugin's onStart resolves or rejects with, and what it logs,
+ * for clean and failing projects, strict and not, with and without a tsconfig.json; and what it hands over
+ * in place of that when it is given `collect`, as `thane check` gives it.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PluginBuild } from 'esbuild';
 import { displayPath, docsFor } from '../../errors.js';
-import { TSCTypeCheckerPlugin, runProjectTypeCheck } from './tsc-type-checker.js';
+import { createTypeSource, type TypeSource } from '../../utils/callee-kinds.js';
+import { TSCTypeCheckerPlugin, type TypeCheckResult } from './tsc-type-checker.js';
 
 const TSCONFIG = JSON.stringify({
   compilerOptions: { target: 'ESNext', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true },
@@ -61,7 +62,12 @@ const capture = async (fn: () => Promise<void>) => {
 };
 
 /** The plugin's onStart callback, as esbuild would call it. */
-const onStartOf = (options: { strict?: boolean; projectRoot?: string }): (() => Promise<void>) => {
+const onStartOf = (options: {
+  strict?: boolean;
+  projectRoot?: string;
+  types?: TypeSource;
+  collect?: (result: TypeCheckResult) => void;
+}): (() => Promise<void>) => {
   let callback: (() => unknown) | undefined;
   TSCTypeCheckerPlugin(options).setup({
     onStart: (cb: () => unknown) => (callback = cb),
@@ -74,14 +80,14 @@ const onStartOf = (options: { strict?: boolean; projectRoot?: string }): (() => 
 const RUNNING = '[type-check] Running TypeScript type check...';
 const RULE = '---------------------------------------------------------------';
 
-describe('runProjectTypeCheck', () => {
+describe('TSCTypeCheckerPlugin', () => {
   test('a clean project resolves and logs only the start line', async () => {
-    const r = await capture(() => runProjectTypeCheck({ strict: true, projectRoot: clean }));
+    const r = await capture(onStartOf({ strict: true, projectRoot: clean }));
     expect(r).toEqual({ outcome: 'resolved', log: [RUNNING], warn: [], error: [] });
   }, 30000);
 
   test('strict: a type error rejects, after printing the diagnostics', async () => {
-    const r = await capture(() => runProjectTypeCheck({ strict: true, projectRoot: failing }));
+    const r = await capture(onStartOf({ strict: true, projectRoot: failing }));
     expect(r.outcome).toBe('rejected: TypeScript type check failed with 1 error(s)');
     expect(r.log).toEqual([RUNNING]);
     expect(r.warn).toEqual([]);
@@ -92,7 +98,7 @@ describe('runProjectTypeCheck', () => {
   }, 30000);
 
   test('not strict: a type error is a warning and resolves', async () => {
-    const r = await capture(() => runProjectTypeCheck({ strict: false, projectRoot: failing }));
+    const r = await capture(onStartOf({ strict: false, projectRoot: failing }));
     expect(r.outcome).toBe('resolved');
     expect(r.log).toEqual([RUNNING]);
     expect(r.warn).toEqual(['[type-check] Type check found issues']);
@@ -101,7 +107,7 @@ describe('runProjectTypeCheck', () => {
   }, 30000);
 
   test('no tsconfig.json: an error diagnostic when strict, silence otherwise', async () => {
-    const strict = await capture(() => runProjectTypeCheck({ strict: true, projectRoot: noConfig }));
+    const strict = await capture(onStartOf({ strict: true, projectRoot: noConfig }));
     expect(strict.outcome).toBe('resolved');
     expect(strict.log).toEqual([]);
     expect(strict.error.length).toBe(1);
@@ -113,22 +119,48 @@ describe('runProjectTypeCheck', () => {
       ].join('\n'),
     );
 
-    const lenient = await capture(() => runProjectTypeCheck({ strict: false, projectRoot: noConfig }));
+    const lenient = await capture(onStartOf({ strict: false, projectRoot: noConfig }));
     expect(lenient).toEqual({ outcome: 'resolved', log: [], warn: [], error: [] });
   }, 30000);
-});
 
-describe('TSCTypeCheckerPlugin', () => {
-  test('strict: onStart rejects with the type-check error', async () => {
-    const r = await capture(onStartOf({ strict: true, projectRoot: failing }));
-    expect(r.outcome).toBe('rejected: TypeScript type check failed with 1 error(s)');
-    expect(r.error[0]).toBe('[type-check] Type check failed');
+  test('given `collect`: what it found is handed over, and it prints none of it and fails nothing', async () => {
+    const collected: TypeCheckResult[] = [];
+    const collect = (result: TypeCheckResult): void => void collected.push(result);
+    const r = await capture(onStartOf({ strict: true, projectRoot: failing, collect }));
+    expect(r).toEqual({ outcome: 'resolved', log: [RUNNING], warn: [], error: [] });
+    expect(
+      collected.map(({ own, config, typeErrors }) => [own, config, typeErrors.map((error) => error.code)]),
+    ).toEqual([[[], undefined, [2322]]]);
+
+    // A project without a tsconfig.json: the diagnostic a strict build prints, and that the file is missing
+    const none = await capture(onStartOf({ projectRoot: noConfig, collect }));
+    expect(none).toEqual({ outcome: 'resolved', log: [], warn: [], error: [] });
+    expect(collected[1]!.config).toMatchObject({ missing: true, diagnostic: { code: 'THANE200', severity: 'error' } });
+    expect(collected[1]!.typeErrors).toEqual([]);
   }, 30000);
 
-  test('not strict: onStart resolves', async () => {
-    const r = await capture(onStartOf({ strict: false, projectRoot: failing }));
-    expect(r.outcome).toBe('resolved');
-    expect(r.warn).toEqual(['[type-check] Type check found issues']);
+  test('a check that cannot run: a build says so and goes on, and with `collect` it rejects', async () => {
+    // A source of types that refuses the program it is handed
+    const refusing = (): TypeSource => {
+      const types = createTypeSource();
+      return {
+        ...types,
+        use: (checked) => {
+          if (checked) throw new Error('no program today');
+        },
+      };
+    };
+    const built = await capture(onStartOf({ strict: true, projectRoot: clean, types: refusing() }));
+    expect(built.outcome).toBe('resolved');
+    expect(built.error[0]).toBe('[type-check] Type check error');
+
+    const collected: TypeCheckResult[] = [];
+    const checked = await capture(
+      onStartOf({ projectRoot: clean, types: refusing(), collect: (result) => void collected.push(result) }),
+    );
+    expect(checked.outcome).toBe('rejected: no program today');
+    expect(checked.error).toEqual([]);
+    expect(collected).toEqual([]);
   }, 30000);
 
   test('strict is the default', async () => {

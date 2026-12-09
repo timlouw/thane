@@ -16,7 +16,7 @@ bench/.build
 bench/results
 bench/traces
 
-# Generated Thane types (thane types / typecheck / build)
+# Generated Thane types (thane types / check / build)
 .thane/
 
 # Test output

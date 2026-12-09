@@ -14,7 +14,7 @@ Report it privately through one of these channels:
 Include as much of the following as you can:
 
 - The affected version of `thane` (from `package.json` or `bun pm ls thane`) and whether `master` is also affected.
-- The component: runtime (`thane`, `thane/runtime`, `thane/router`, `thane/runtime/dom`), compiler or CLI (`thane build`, `thane dev`, `thane typecheck`), development server or hot-update channel, or the TypeScript plugin (`thane/ts-plugin`).
+- The component: runtime (`thane`, `thane/runtime`, `thane/router`, `thane/runtime/dom`), compiler or CLI (`thane build`, `thane dev`, `thane check`), development server or hot-update channel, or the TypeScript plugin (`thane/ts-plugin`).
 - A minimal reproduction: the smallest component, template, route table or CLI invocation that triggers the problem, and the compiled output if the bug is in generated code.
 - The impact as you understand it: what an attacker can do, and what they need (a crafted template in the application, a malicious dependency, a page the developer visits, a request to the dev server).
 - Your environment: Bun version, operating system, and browser and version for runtime issues.

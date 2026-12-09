@@ -81,7 +81,7 @@ describe('thane init', () => {
       dev: 'thane dev',
       build: 'thane build --prod',
       serve: 'thane serve --prod',
-      typecheck: 'thane typecheck',
+      check: 'thane check',
     });
     expect(JSON.parse(readFileSync(join(dir, 'tsconfig.json'), 'utf8'))).toEqual({ extends: 'thane/tsconfig.json' });
     expect(readFileSync(join(dir, 'src/main.ts'), 'utf8')).toContain('mount(App);');
@@ -94,14 +94,15 @@ describe('thane init', () => {
     expect(existsSync(join(dir, 'src'))).toBe(false);
   });
 
-  test('the project type-checks and builds, with the base tsconfig and the editor plugin', () => {
+  test('the project passes the check and builds, with the base tsconfig and the editor plugin', () => {
     const dir = join(fresh(), 'app');
     initProject(dir);
     mkdirSync(join(dir, 'node_modules'));
     symlinkSync(REPO, join(dir, 'node_modules', 'thane'), 'junction');
     const cli = join(REPO, 'dist', 'compiler', 'cli', 'thane.js');
-    const typecheck = spawnSync(process.execPath, [cli, 'typecheck'], { cwd: dir, encoding: 'utf8' });
-    expect(typecheck.status).toBe(0);
+    const check = spawnSync(process.execPath, [cli, 'check'], { cwd: dir, encoding: 'utf8' });
+    expect(check.status).toBe(0);
+    expect(check.stdout).toContain('Check passed.');
     const build = spawnSync(process.execPath, [cli, 'build', '--prod'], { cwd: dir, encoding: 'utf8' });
     expect(build.status).toBe(0);
     expect(readFileSync(join(dir, 'dist', 'index.html'), 'utf8')).toContain('<script type="module"');

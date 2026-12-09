@@ -24,6 +24,10 @@ What is wrong and what to write instead are one sentence each, of at most 160 ch
 about as the file writes it (`header`, `@click.prevnet`, `<div>`), and source text they quote is cut short with `…`.
 Every entry below is under an anchor of its code's name, in lower case: `#thane403`.
 
+A diagnostic is printed once, by `thane build`, `thane dev` and [`thane check`](cli.md#thane-check), which reports
+everything a build would without building. `thane check --json` gives each as one JSON object with the same parts:
+`code`, `severity`, `file`, `line`, `column`, `message`, `fix` and `docs`.
+
 ## Summary
 
 | Code     | Rule                                         | Severity |
@@ -567,7 +571,7 @@ count(5);
 
 It is reported by the build's type check, in every file the check reads, in place of the type error TypeScript has
 for the call (`TS2554: Expected 0 arguments, but got 1`), which says nothing of signals. It fails the build whether
-or not type errors do ([`--strict-type-check`](cli.md#thane-typecheck)). The fix names the signals the computed
+or not type errors do ([`--strict-type-check`](cli.md#thane-check)). The fix names the signals the computed
 reads, where the computed is declared with `computed()` in the project:
 
 ```text
@@ -580,9 +584,9 @@ A read-only signal that is no computed, such as a `ReadonlySignal` a store expos
 reported the same way: write the signal behind it where that one is declared, or call what its owner exports to
 change it ([Read-Only Signals](signals.md#read-only-signals)).
 
-[`lint`](cli.md#lint-severities) sets its severity like a rule's: `"warning"` lets the build go on, and `"off"`
-leaves the type error as TypeScript words it. `thane typecheck` reports THANE419 as an error whatever `lint`
-says: the call is a type error either way.
+[`lint`](cli.md#lint-severities) sets its severity like a rule's, in a build and in
+[`thane check`](cli.md#thane-check): `"warning"` lets the build go on and the check pass, and `"off"` leaves the
+type error as TypeScript words it, which fails a check as every type error does.
 
 ---
 
@@ -948,7 +952,7 @@ A signal the component declares (`const count = signal(0)`) or imports is always
 
 ### THANE200 — no tsconfig.json for the type check
 
-The type check reads the project's own `tsconfig.json`. Where it has to pass (`thane typecheck`, and a build with
+The type check reads the project's own `tsconfig.json`. Where it has to pass (`thane check`, and a build with
 `--strict-type-check`), a project without one, or with one that cannot be read as JSON, is reported: the check cannot
 run. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
 

@@ -1,12 +1,11 @@
 /**
- * Template values in the project type check (`thane build`, `thane typecheck`): a value in content is what
+ * Template values in the project type check (`thane build`, `thane check`): a value in content is what
  * content shows, a value in a tag an attribute's, a handler gets its event's type, a handler for another event is
  * an error, an expression that runs on the event cannot be a function (nothing would call it), and every
  * diagnostic points at the source as written.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { runProjectTypeCheck } from './tsc-type-checker.js';
-import { createTempProject, removeTempProject, type TempProject } from '../../testing/build-project.js';
+import { createTempProject, removeTempProject, runTypeCheck, type TempProject } from '../../testing/build-project.js';
 
 const TSCONFIG = JSON.stringify({
   compilerOptions: {
@@ -180,7 +179,7 @@ beforeAll(async () => {
   const lines: string[] = [];
   console.error = (...a: unknown[]) => lines.push(a.map((v) => String(v).replace(/\x1b\[[0-9;]*m/g, '')).join(' '));
   try {
-    await runProjectTypeCheck({ strict: false, projectRoot: project.root });
+    await runTypeCheck({ strict: false, projectRoot: project.root });
   } finally {
     console.error = saved;
   }

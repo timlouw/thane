@@ -129,13 +129,13 @@ describe('config files', () => {
   test('per-command sections of any shape', () => {
     const cfg = {
       base: '/top/',
-      commands: { build: 'x', dev: 5, serve: [1], types: null, typecheck: { base: '/tc/' } },
+      commands: { build: 'x', dev: 5, serve: [1], types: null, check: { base: '/tc/' } },
     };
     const files = { 'thane.config.json': JSON.stringify(cfg) };
     for (const command of ['build', 'dev', 'serve', 'types']) {
       expect(resolveWith(files, [command]).result.base).toBe('/top/');
     }
-    expect(resolveWith(files, ['typecheck']).result.base).toBe('/tc/');
+    expect(resolveWith(files, ['check']).result.base).toBe('/tc/');
   });
 
   test('commands that is not an object', () => {

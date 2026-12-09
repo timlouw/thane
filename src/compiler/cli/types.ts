@@ -4,7 +4,7 @@
 
 export interface CLIOptions {
   /** Command to execute */
-  command: 'build' | 'dev' | 'serve' | 'types' | 'typecheck' | 'init' | 'generate';
+  command: 'build' | 'dev' | 'serve' | 'types' | 'check' | 'init' | 'generate';
   /** The words after `init` and `generate`: the folder, or what to generate and its path */
   positionals?: string[] | undefined;
   /** Production mode */
@@ -61,6 +61,8 @@ export interface CLIOptions {
   analyze?: boolean | undefined;
   /** The severity of each lint rule and compiler warning, by code (config file only) */
   lint?: import('../errors.js').LintSeverities | undefined;
+  /** `thane check --json`: each diagnostic as one JSON object on a line, and nothing else */
+  json?: boolean | undefined;
   /** Set when --help or --version is passed; caller should print and exit */
   exitRequested?: 'help' | 'version' | undefined;
 }
@@ -138,7 +140,7 @@ export interface ThaneConfigFile extends ThaneBuildOptions {
         dev?: ThaneBuildOptions | undefined;
         serve?: ThaneBuildOptions | undefined;
         types?: ThaneBuildOptions | undefined;
-        typecheck?: ThaneBuildOptions | undefined;
+        check?: ThaneBuildOptions | undefined;
       }
     | undefined;
 }
