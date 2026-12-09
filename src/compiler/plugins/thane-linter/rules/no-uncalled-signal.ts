@@ -90,9 +90,10 @@ export const uncalledSignals = (sourceFile: ts.SourceFile, isSignal: (node: Name
   const visit = (node: ts.Node): void => {
     if (isTaggedWith(node, [FN.HTML])) {
       for (const slot of slotsOf(node)) {
-        // A two-way binding takes the signal itself: bind:value=${name}. A `${…}` alone in a tag is the place of
-        // an element ref, and the compiler and the type check say so of anything else there
-        const taken = /\sbind:(value|checked)=["']?$/.test(slot.before) || aloneInTag(slot.markup);
+        // A two-way binding takes the signal itself: bind:value=${name}, and a bind: there is not is the
+        // compiler's to report (THANE017). A `${…}` alone in a tag is the place of an element ref, and the
+        // compiler and the type check say so of anything else there
+        const taken = /\sbind:[\w-]*=["']?$/.test(slot.before) || aloneInTag(slot.markup);
         const signal = taken ? undefined : signalItself(slot.expression);
         const event = eventOfSlot(slot);
         if (signal) {

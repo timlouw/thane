@@ -169,6 +169,26 @@ describe('what is not an uncalled signal stays as it was', () => {
     expect(printed).toContain("a ${…} alone in an element's tag is an element ref");
   }, 60000);
 
+  test('a bind: that there is not is THANE017 alone: the signal it is given is not one to call', async () => {
+    const printed = await checkExample(
+      lines(
+        "import { defineComponent, signal, html } from 'thane';",
+        '',
+        'export const Field = defineComponent(() => {',
+        "  const label = signal('');",
+        '  return html`<p bind:text=${label}></p>`;',
+        '});',
+      ),
+    );
+    expect(printed).toBe(
+      [
+        'src/main.ts:5:18 - error THANE017: `bind:text` on `<p>` is not a two-way binding.',
+        '  fix: Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.',
+        '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane017',
+      ].join('\n'),
+    );
+  }, 60000);
+
   test('a file whose type errors are turned off is reported by the lint rule', async () => {
     const printed = await checkExample(
       STORE +

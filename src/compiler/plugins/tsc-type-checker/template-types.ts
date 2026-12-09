@@ -14,7 +14,8 @@
  * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, an element ref for that kind
  *   of element;
  * - a two-way binding, `<input bind:value=${name}>`: `(name) satisfies ThaneBind<'value'>`, a writable signal of a
- *   string (of a boolean for `bind:checked`);
+ *   string (of a boolean for `bind:checked`). Any other `bind:` is left as it is: the compiler reports it, with
+ *   the two there are (THANE017);
  * - an event attribute's handler, as follows.
  *
  * Each handler the compiler registers as the listener (an arrow function, a function expression, or a reference
@@ -172,6 +173,8 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         // bind:value=${name}: a signal the binding writes, of the property's type
         const bound = /\sbind:(value|checked)=["']?$/.exec(before);
         if (bound) return wrap('(', `) satisfies ThaneBind<'${bound[1]!}'>`);
+        // Any other bind: is the compiler's to report (THANE017), which names the two there are
+        if (/\sbind:[\w-]*=["']?$/.test(before)) return;
         if (inAttributeValue(markup)) return wrap('(', ') satisfies ThaneAttribute');
         wrap(`__thaneTag<'${openTagName(markup)}'>()(`, ')');
       });
