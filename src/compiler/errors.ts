@@ -13,7 +13,8 @@ export enum ErrorCode {
   // Parse errors
   PREFIXED_ATTRIBUTE = 'THANE006',
   REPEAT_ROW_ROOT = 'THANE007',
-  ROW_ROOT_WHEN = 'THANE008',
+  // THANE008 (a conditional on a row's root element) is retired and not reused: a `when()` goes in content, and
+  // one that is a row's whole content is THANE007
   TEMPLATE_STRUCTURE = 'THANE009',
   REPEAT_OPTIONS = 'THANE010',
   REPEAT_EMPTY_TEMPLATE_SHAPE = 'THANE011',

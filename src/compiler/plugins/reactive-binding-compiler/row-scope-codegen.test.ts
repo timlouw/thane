@@ -25,7 +25,7 @@ mount(App);
 
 describe('Nested directives inside rows read the row through row-scoped signals', () => {
   test('when() with an item condition subscribes to the row signal and re-evaluates on update', async () => {
-    const js = await buildAndReadJs(app('<li><b ${when(row.on)} title=${row.name}>on</b>${row.name}</li>'));
+    const js = await buildAndReadJs(app('<li>${when(row.on, html`<b title=${row.name}>on</b>`)}${row.name}</li>'));
     // The row factory creates the signal and the row update writes it
     expect(js).toMatch(/const row\$ = (?:__sig|signal)\(row\);/);
     expect(js).toMatch(/row\$\(row2?\);/);
@@ -68,7 +68,7 @@ describe('Nested directives inside rows read the row through row-scoped signals'
   });
 
   test('the index is available to nested directives through its own signal', async () => {
-    const js = await buildAndReadJs(app('<li><b ${when(i > 0)}>${i}</b></li>', '(row, i)'));
+    const js = await buildAndReadJs(app('<li>${when(i > 0, html`<b>${i}</b>`)}</li>', '(row, i)'));
     expect(js).toMatch(/const i\$ = (?:__sig|signal)\(i\);/);
     // the update takes the row's current index (esbuild renames the shadowing parameter)
     expect(js).toMatch(/update: \(row2?, i2?\) => \{/);

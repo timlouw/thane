@@ -93,7 +93,7 @@ Conditional rendering and list rendering — `when()`, with an else branch and a
 
 ```typescript
 template: html`
-  <div ${when(isVisible())}>Shown conditionally</div>
+  ${when(isVisible(), html`<div>Shown conditionally</div>`)}
   ${repeat(items(), (item) => html`<li>${item()}</li>`, { key: (item) => item().id, empty: html`<li>No items</li>` })}
 `
 ```

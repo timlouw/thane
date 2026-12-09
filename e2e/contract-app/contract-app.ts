@@ -464,7 +464,7 @@ export const ContractApp = defineComponent('contract-app', () => {
 
         <section data-testid="when-section">
           <button data-testid="toggle-when" @click=${toggleWhen}>toggle when</button>
-          <div data-testid="when-block" ${when(showWhen())}>when-visible-${count()}</div>
+          ${when(showWhen(), html`<div data-testid="when-block">when-visible-${count()}</div>`)}
         </section>
 
         <section data-testid="when-else-section">
@@ -661,9 +661,12 @@ export const ContractApp = defineComponent('contract-app', () => {
               (row, index) => html`
                 <li data-testid="scope-row">
                   <span data-testid="scope-name">${row.name}</span>
-                  <b data-testid="scope-when" ${when(row.on)} title=${row.name}>
-                    <a data-testid="scope-when-click" @click=${() => pickScopeRow(row.id)}>${row.name}/${index}</a>
-                  </b>
+                  ${when(
+                    row.on,
+                    html`<b data-testid="scope-when" title=${row.name}>
+                      <a data-testid="scope-when-click" @click=${() => pickScopeRow(row.id)}>${row.name}/${index}</a>
+                    </b>`,
+                  )}
                   ${when(
                     row.on,
                     html`<em data-testid="scope-then">${row.name}-then</em>`,
@@ -755,10 +758,10 @@ export const ContractApp = defineComponent('contract-app', () => {
             >mixed-style</div
           >
 
-          <div data-testid="expr-local-when" ${when(localExpressionMode === 'then')}
-            >${'local-when-' + exprA() + '-' + exprSum()}</div
-          >
-
+          ${when(
+            localExpressionMode === 'then',
+            html`<div data-testid="expr-local-when">${'local-when-' + exprA() + '-' + exprSum()}</div>`,
+          )}
           ${when(
             localExpressionMeta.branch === 'then',
             html`
@@ -776,7 +779,7 @@ export const ContractApp = defineComponent('contract-app', () => {
                 >
                   styled-local
                 </div>
-                <b data-testid="expr-local-then-nested" ${when(exprSum() % 2 === 0)}>even-${exprSum()}</b>
+                ${when(exprSum() % 2 === 0, html`<b data-testid="expr-local-then-nested">even-${exprSum()}</b>`)}
               </section>
             `,
             html`<div data-testid="expr-local-else">else-local</div>`,
@@ -802,7 +805,7 @@ export const ContractApp = defineComponent('contract-app', () => {
             html`
               <div data-testid="gate-else">
                 <span data-testid="gate-else-label">outer-else</span>
-                <i data-testid="gate-else-when" ${when(innerGate())}>else-when-visible</i>
+                ${when(innerGate(), html`<i data-testid="gate-else-when">else-when-visible</i>`)}
                 ${when(
                   innerGate(),
                   html`<u data-testid="gate-else-inner">else-inner-then</u>`,
@@ -817,30 +820,33 @@ export const ContractApp = defineComponent('contract-app', () => {
           <button data-testid="toggle-when-content" @click=${toggleWhenContent}>toggle when content</button>
           <button data-testid="toggle-when-content-inner" @click=${toggleWhenContentInner}>toggle inner</button>
           <button data-testid="add-when-item" @click=${addWhenItem}>add when item</button>
-          <div data-testid="when-content" ${when(whenContentGate())}>
-            <button data-testid="when-btn-a" @click=${incWhenA}>A</button>
-            <button data-testid="when-btn-b" @click=${incWhenB}>B</button>
-            <span data-testid="when-clicks">${whenClicksA()}-${whenClicksB()}</span>
-            ${when(
-              whenContentInner(),
-              html`<em data-testid="when-inner">inner-then-${whenClicksA()}</em>`,
-              html`<em data-testid="when-inner">inner-else</em>`,
-            )}
-            <ul data-testid="when-list">
-              ${repeat(
-                whenItems(),
-                (item) => html`
-                  <li data-testid="when-item">
-                    <span>${item.name}</span>
-                    <button data-testid="when-item-btn" @click=${() => pickWhenItem(item.name)}>pick</button>
-                  </li>
-                `,
-                { key: 'id', empty: html`<li data-testid="when-empty">empty</li>` },
+          ${when(
+            whenContentGate(),
+            html`<div data-testid="when-content">
+              <button data-testid="when-btn-a" @click=${incWhenA}>A</button>
+              <button data-testid="when-btn-b" @click=${incWhenB}>B</button>
+              <span data-testid="when-clicks">${whenClicksA()}-${whenClicksB()}</span>
+              ${when(
+                whenContentInner(),
+                html`<em data-testid="when-inner">inner-then-${whenClicksA()}</em>`,
+                html`<em data-testid="when-inner">inner-else</em>`,
               )}
-            </ul>
-            <span data-testid="when-picked">${pickedWhenItem()}</span>
-            <i data-testid="when-nested" ${when(whenContentInner())}>nested-${whenClicksB()}</i>
-          </div>
+              <ul data-testid="when-list">
+                ${repeat(
+                  whenItems(),
+                  (item) => html`
+                    <li data-testid="when-item">
+                      <span>${item.name}</span>
+                      <button data-testid="when-item-btn" @click=${() => pickWhenItem(item.name)}>pick</button>
+                    </li>
+                  `,
+                  { key: 'id', empty: html`<li data-testid="when-empty">empty</li>` },
+                )}
+              </ul>
+              <span data-testid="when-picked">${pickedWhenItem()}</span>
+              ${when(whenContentInner(), html`<i data-testid="when-nested">nested-${whenClicksB()}</i>`)}
+            </div>`,
+          )}
           <p data-testid="when-content-after">after-when-content</p>
         </section>
 
@@ -884,7 +890,7 @@ export const ContractApp = defineComponent('contract-app', () => {
                 <li data-testid="nested-row">
                   <span data-testid="nested-label">${item.label}-${index}</span>
                   <span data-testid="nested-parent-a">${exprA()}</span>
-                  <div data-testid="nested-when" ${when(showWhen())}>visible</div>
+                  ${when(showWhen(), html`<div data-testid="nested-when">visible</div>`)}
                   ${when(
                     showWhen(),
                     html`<b data-testid="nested-branch">then</b>`,

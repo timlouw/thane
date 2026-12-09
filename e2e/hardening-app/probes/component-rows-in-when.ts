@@ -8,10 +8,13 @@ export const ComponentRowsInWhen = defineComponent('hardening-component-rows-in-
   const items = signal(['x', 'y']);
   expose('componentRowsInWhen', { show });
   return html`<section>
-    <div class="component-rows-when" ${when(show())}>
-      <ul>
-        ${repeat(items(), (i) => ProbeCard({ label: i }))}
-      </ul>
-    </div>
+    ${when(
+      show(),
+      html`<div class="component-rows-when">
+        <ul>
+          ${repeat(items(), (i) => ProbeCard({ label: i }))}
+        </ul>
+      </div>`,
+    )}
   </section>`;
 });

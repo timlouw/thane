@@ -9,7 +9,7 @@ export const RowWhenChild = defineComponent('hardening-row-when-child', () => {
   return html`<ul>
       ${repeat(
         rows(),
-        (r) => html`<li class="when-child-row" data-row=${r.id}><div ${when(show())}>${ProbeCard({ label: 'row-card' })}</div></li>`, { key: "id" },
+        (r) => html`<li class="when-child-row" data-row=${r.id}>${when(show(), html`<div>${ProbeCard({ label: 'row-card' })}</div>`)}</li>`, { key: "id" },
       )}
     </ul>`;
 });

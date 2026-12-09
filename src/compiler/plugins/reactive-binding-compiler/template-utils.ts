@@ -9,9 +9,6 @@ import type { Range } from '../../types.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import type { ConditionalBlock, WhenElseBlock, RepeatBlock, BindingInfo, EventBinding } from './types.js';
 import {
-  findElementsWithWhenDirective,
-  walkElements,
-  getElementHtml,
   escapeRawTemplateLiteral,
   parseHtmlTemplate,
   type HtmlElement,
@@ -43,8 +40,8 @@ export interface IdState {
 export const BOUND_MARK = 'data-thane-ref';
 
 /**
- * The comment that marks an anchor while its template is compiled: a `when()` sits between `(` and
- * `)`, a `whenElse()` has `(` then-branch `|` else-branch `)`, and `.` is a single anchor, the
+ * The comment that marks an anchor while its template is compiled: a `when()` without an else-branch sits
+ * between `(` and `)`, one with both has `(` then-branch `|` else-branch `)`, and `.` is a single anchor, the
  * end of a list or the place of a child component, each with the directive's id. A text
  * binding's marker is the id alone (`<!--b3-->`, the text node after it is the binding's). The
  * emitted HTML carries the same comments without data (`<!---->`).
@@ -63,10 +60,7 @@ export interface TemplateEdit {
   replacement: string;
 }
 
-/**
- * Result of processing a directive sub-template — a whenElse branch or the
- * content of a when() element.
- */
+/** Result of processing a directive sub-template: a branch of a `when()` */
 export interface SubTemplateResult {
   processedContent: string;
   bindings: BindingInfo[];
@@ -77,11 +71,8 @@ export interface SubTemplateResult {
   nextId: number;
 }
 
-/**
- * Processes a directive sub-template; `parentId` is the directive's (or branch's) id. `report` shows its
- * parse diagnostics: a whenElse() branch is a template of its own, a when() element's content is not.
- */
-export type SubTemplateProcessor = (template: string, parentId: string, report?: boolean) => SubTemplateResult;
+/** Processes a directive sub-template; `parentId` is the directive's (or branch's) id */
+export type SubTemplateProcessor = (template: string, parentId: string) => SubTemplateResult;
 
 // ============================================================================
 // Directive nesting helpers
@@ -102,10 +93,8 @@ export const isNestedInsideAny = (start: number, end: number, ranges: Range[]): 
   return false;
 };
 
-/** Source ranges of every repeat()/whenElse() expression and when() element in a parsed template. */
-export const collectDirectiveRanges = (
-  parsed: ParsedTemplate,
-): { repeat: Range[]; whenElse: Range[]; conditional: Range[] } => {
+/** Source ranges of every repeat() and when() expression in a parsed template. */
+export const collectDirectiveRanges = (parsed: ParsedTemplate): { repeat: Range[]; whenElse: Range[] } => {
   const repeat: Range[] = [];
   const whenElse: Range[] = [];
   for (const binding of parsed.bindings) {
@@ -115,25 +104,11 @@ export const collectDirectiveRanges = (
       whenElse.push({ start: binding.expressionStart, end: binding.expressionEnd });
     }
   }
-  const conditional = findElementsWithWhenDirective(parsed.roots).map((el) => ({
-    start: el.tagStart,
-    end: el.closeTagEnd,
-  }));
-  return { repeat, whenElse, conditional };
-};
-
-/** The element's HTML with its `${when(...)}` directive removed, ready to be processed as a plain sub-template. */
-const getElementHtmlWithoutWhenDirective = (element: HtmlElement, html: string): string => {
-  if (element.whenDirectiveStart === undefined || element.whenDirectiveEnd === undefined) {
-    return getElementHtml(element, html);
-  }
-  return (
-    html.slice(element.tagStart, element.whenDirectiveStart) + html.slice(element.whenDirectiveEnd, element.closeTagEnd)
-  );
+  return { repeat, whenElse };
 };
 
 // ============================================================================
-// collectConditionalBlocks
+// Rewritten expressions
 // ============================================================================
 
 /**
@@ -154,91 +129,15 @@ export const rewrittenSignals = (named: string[], rewritten: RewrittenExpression
   ]),
 ];
 
-/**
- * Shared conditional processing: find all when() directives in parsed HTML and
- * build ConditionalBlock entries.
- *
- * Each when() element's content is processed as a full sub-template, exactly like a
- * whenElse branch, so it supports nested when/whenElse/repeat directives, per-element
- * event bindings and child component mounts. Nested when() elements are collected by the
- * recursive processing of their parent, so only top-level ones are handled here.
- */
-export const collectConditionalBlocks = (
-  parsed: ParsedTemplate,
-  templateContent: string,
-  signalInitializers: Map<string, string | number | boolean>,
-  state: IdState,
-  opts: {
-    /** Process each when() element's content as a full sub-template (see above) */
-    processSubTemplate: SubTemplateProcessor;
-    /** Rewrite the when() condition before it is stored (row templates route item reads through a signal). */
-    rewriteExpression?: (expr: string) => RewrittenExpression;
-  },
-): {
-  conditionals: ConditionalBlock[];
-  bindings: BindingInfo[];
-} => {
-  const conditionals: ConditionalBlock[] = [];
-  const bindings: BindingInfo[] = [];
-
-  const allConditionalElements = findElementsWithWhenDirective(parsed.roots);
-  const elementsInsideConditionals = new Set<HtmlElement>();
-  for (const condEl of allConditionalElements) {
-    walkElements([condEl], (el) => {
-      if (el !== condEl) elementsInsideConditionals.add(el);
-    });
-  }
-  const targetElements = allConditionalElements.filter((el) => !elementsInsideConditionals.has(el));
-
-  for (const condEl of targetElements) {
-    const whenBinding = parsed.bindings.find((b) => b.element === condEl && b.type === 'when');
-    if (!whenBinding || !whenBinding.jsExpression) continue;
-
-    const rewritten = opts.rewriteExpression?.(whenBinding.jsExpression);
-    const jsExpression = rewritten ? rewritten.expression : whenBinding.jsExpression;
-    const signalNames = rewrittenSignals(whenBinding.signalNames || [whenBinding.signalName], rewritten);
-    // The directive's id is the compiler's: a developer's id stays on the element
-    const conditionalId = `b${state.idCounter++}`;
-    state.elementIdMap.set(condEl, conditionalId);
-    const initialValue = safeEvaluateCondition(jsExpression, signalNames, signalInitializers);
-    const base = {
-      id: conditionalId,
-      signalName: signalNames[0] ?? '',
-      signalNames,
-      jsExpression,
-      initialValue,
-      startIndex: condEl.tagStart,
-      endIndex: condEl.closeTagEnd,
-    };
-
-    const processed = opts.processSubTemplate(
-      getElementHtmlWithoutWhenDirective(condEl, templateContent),
-      conditionalId,
-    );
-    state.idCounter = processed.nextId;
-    conditionals.push({
-      ...base,
-      templateContent: processed.processedContent,
-      nestedBindings: processed.bindings,
-      nestedConditionals: processed.conditionals,
-      nestedWhenElse: processed.whenElseBlocks,
-      nestedRepeats: processed.repeatBlocks,
-      nestedEventBindings: processed.eventBindings,
-    });
-    bindings.push(...processed.bindings);
-  }
-
-  return { conditionals, bindings };
-};
-
 // ============================================================================
 // collectWhenElseBlocks
 // ============================================================================
 
 /**
- * Shared processing of the conditionals in content, `when(condition, then, otherwise?)`: each one's templates are
- * processed as sub-templates. One with an else-branch is a WhenElseBlock, bound over three anchors; one without
- * (or with an empty one) is a ConditionalBlock, bound like a when() element: over two anchors, by one binding.
+ * Shared processing of the conditionals, `when(condition, then, otherwise?)`: each one's templates are processed
+ * as sub-templates, so they hold conditionals and lists of their own, events and child components. One with an
+ * else-branch is a WhenElseBlock, bound over three anchors; one without (or with an empty one) is a
+ * ConditionalBlock, bound over two anchors, by one binding.
  */
 export const collectWhenElseBlocks = (
   parsed: ParsedTemplate,
@@ -261,7 +160,7 @@ export const collectWhenElseBlocks = (
     // Without an else-branch: a conditional of the then-branch alone
     if (binding.elseTemplate.trim() === '') {
       const id = `b${state.idCounter++}`;
-      const processed = processSubTemplate(binding.thenTemplate, id, true);
+      const processed = processSubTemplate(binding.thenTemplate, id);
       state.idCounter = processed.nextId;
       conditionals.push({
         id,
@@ -285,9 +184,9 @@ export const collectWhenElseBlocks = (
     const elseId = `b${state.idCounter++}`;
     const initialValue = safeEvaluateCondition(jsExpression, signalNames, signalInitializers);
 
-    const thenProcessed = processSubTemplate(binding.thenTemplate, thenId, true);
+    const thenProcessed = processSubTemplate(binding.thenTemplate, thenId);
     state.idCounter = thenProcessed.nextId;
-    const elseProcessed = processSubTemplate(binding.elseTemplate, elseId, true);
+    const elseProcessed = processSubTemplate(binding.elseTemplate, elseId);
     state.idCounter = elseProcessed.nextId;
 
     whenElseBlocks.push({

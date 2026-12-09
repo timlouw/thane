@@ -96,8 +96,8 @@ The compiler detects and generates different binding types from the contracts:
 | Style       | `style=${expr}`                  | `el.style.cssText = v`, or `el.style.setProperty(name, v)` per declaration |
 | Event       | `@click=${handler}`              | `el.addEventListener('click', handler)`; modifiers are written into the listener |
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
-| Conditional | `<p ${when(cond())}>`            | `__bindIf(start, end, signal, template, initNested)`             |
-| Branches    | `${when(c, a, b)}`, `${c ? a : b}`, `${c && a}` | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
+| Conditional | `${when(c, a)}`, `${c && a}`     | `__bindIf(start, end, signal, template, initNested)`             |
+| Branches    | `${when(c, a, b)}`, `${c ? a : b}` | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
 | Repeat      | `${repeat(...)}`, `${items.map(...)}` | `createKeyedReconciler(container, anchor, ...)`                  |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 

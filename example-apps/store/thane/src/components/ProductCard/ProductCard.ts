@@ -18,7 +18,7 @@ export const ProductCard = defineComponent<{ product: Signal<AppStateProduct> }>
         <button class="addToCartButton" class:added=${product().cartCount > 0} @click.stop=${addToCart(product().id)}>
           ${product().cartCount > 0 ? 'Added to cart' : 'Add to Cart'}
           <img class="addToCartIcon" src="/assets/icons/add-to-cart.svg" alt="Add to cart icon" />
-          <span class="cartCounter" ${when(product().cartCount > 0)}>${product().cartCount}</span>
+          ${when(product().cartCount > 0, html`<span class="cartCounter">${product().cartCount}</span>`)}
         </button>
       </div>
     `,

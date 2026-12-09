@@ -31,13 +31,13 @@ const cooked = (body: string | undefined): string => new Function(`return \`${bo
 describe('template text reads back as the source means it', () => {
   // Written out, the component is:
   //   const v = signal('v\\1 `2` ${3}');
-  //   template: html`<div><p>C:\\dir \${notExpr} \`q\`</p><b ${when(on())}>w\\x</b><i>${v()}</i>
+  //   template: html`<div><p>C:\\dir \${notExpr} \`q\`</p>${when(on(), html`<b>w\\x</b>`)}<i>${v()}</i>
   //     <ul>${repeat(items(), (it) => html`<li>r\\s ${it}</li>`, { empty: html`<li>e\\q</li>` })}</ul></div>`
   const body = [
     '  const on = signal(true);',
     "  const items = signal(['a']);",
     "  const v = signal('v\\\\1 `2` ${3}');",
-    '  return { template: html`<div><p>C:\\\\dir \\${notExpr} \\`q\\`</p><b ${when(on())}>w\\\\x</b><i>${v()}</i>' +
+    '  return { template: html`<div><p>C:\\\\dir \\${notExpr} \\`q\\`</p>${when(on(), html`<b>w\\\\x</b>`)}<i>${v()}</i>' +
       '<ul>${repeat(items(), (it) => html`<li>r\\\\s ${it}</li>`, { empty: html`<li>e\\\\q</li>` })}</ul></div>` };',
   ].join('\n');
 
@@ -76,7 +76,7 @@ describe('whitespace inside verbatim elements', () => {
   const body = [
     '  const on = signal(true);',
     "  const items = signal(['a']);",
-    '  return { template: html`<div>\n  <pre>p 1\n    p 2</pre>\n  <p ${when(on())}><textarea>t 1\n  t 2</textarea></p>\n' +
+    '  return { template: html`<div>\n  <pre>p 1\n    p 2</pre>\n  ${when(on(), html`<p><textarea>t 1\n  t 2</textarea></p>`)}\n' +
       '  ${when(on(), html`<pre>w 1\n  w 2</pre>`, html`<i>e</i>`)}\n' +
       '  <ul>${repeat(items(), (it) => html`<li><pre>r 1\n  ${it}</pre></li>`, { empty: html`<li><pre>x 1\n  x 2</pre></li>` })}</ul>\n</div>` };',
   ].join('\n');
@@ -133,11 +133,11 @@ describe('child components in the rows of a list inside a directive', () => {
   for (const [shape, template] of [
     [
       'a when()',
-      '<div ${when(on())}><ul>${repeat(items(), (it) => html`<li>${H40Kid({ label: it.n })}</li>`)}</ul></div>',
+      '${when(on(), html`<div><ul>${repeat(items(), (it) => html`<li>${H40Kid({ label: it.n })}</li>`)}</ul></div>`)}',
     ],
     [
       'a when() branch nested in a when()',
-      '<div ${when(on())}>${when(on(), html`<ul>${repeat(items(), (it) => html`<li>${H40Kid({ label: it.n })}</li>`)}</ul>`, html`<p>no</p>`)}</div>',
+      '${when(on(), html`<div>${when(on(), html`<ul>${repeat(items(), (it) => html`<li>${H40Kid({ label: it.n })}</li>`)}</ul>`, html`<p>no</p>`)}</div>`)}',
     ],
   ] as const) {
     test(`inside ${shape}: the row factory mounts the child with the row's item`, async () => {
@@ -171,26 +171,24 @@ describe('a row that is a component call with a template literal in its props', 
   });
 });
 
-describe("when() on a repeat() row's root element", () => {
+describe("a when() that is a repeat() row's whole content", () => {
   const rows = (row: string): string =>
     app(
       "  const on = signal(true);\n  const items = signal([{ id: 1, on: true, n: 'a' }]);\n" +
         `  return { template: html\`<ul>\${repeat(items(), (it) => html\`${row}\`, { key: "id" })}</ul>\` };`,
     );
+  // The list holds each row by its root element, which the conditional would put in and take out
   const message =
-    "THANE008: A `repeat()` row's root element carries `when()`, which would replace the element the list keeps track of.";
+    'THANE007: A `repeat()` row is only a directive, and a row is one element, which the list clones and keeps track of.';
 
-  for (const [shape, row] of [
-    ['on the row item', '<li ${when(it.on)}>${it.n}</li>'],
-    ['on a component signal', '<li class="r" ${when(on())}>${it.n}</li>'],
-  ] as const) {
+  for (const [shape, row] of [['on the row item', '${when(it.on, html`<li>${it.n}</li>`)}']] as const) {
     test(`is a build error, ${shape}`, async () => {
       await expect(buildAndReadJs(rows(row), DEV)).rejects.toThrow(message);
     });
   }
 
-  test('on an inner element it still builds', async () => {
-    const js = await buildAndReadJs(rows('<li><b ${when(it.on)}>${it.n}</b></li>'), DEV);
+  test('inside the row element it builds', async () => {
+    const js = await buildAndReadJs(rows('<li>${when(it.on, html`<b>${it.n}</b>`)}</li>'), DEV);
     expect(js).toMatch(/__bindIf/);
   });
 });
@@ -222,7 +220,7 @@ describe('duplicate attributes', () => {
         app(
           '  const on = signal(true);\n  const rows = signal([1]);\n' +
             '  return { template: html`<div><p title="a" title="b">c</p>' +
-            '<section ${when(on())}><i lang="a" lang="b">w</i></section>' +
+            '${when(on(), html`<section><i lang="a" lang="b">w</i></section>`)}' +
             '${when(on(), html`<b dir="a" dir="b">t</b>`, html`<u>e</u>`)}' +
             '<ul>${repeat(rows(), (r) => html`<li id="a" id="b">${r}</li>`)}</ul></div>` };',
         ),
@@ -260,7 +258,7 @@ describe('whitespace between a tag and an anchor comment', () => {
   const body =
     "  const on = signal(true);\n  const t = signal('t');\n  const items = signal(['a']);\n" +
     '  return { template: html`<div>\n  <table><tbody>\n    ${repeat(items(), (it) => html`<tr><td>${it}</td></tr>`)}\n  </tbody></table>\n' +
-    '  <span>a</span> <i ${when(on())}>w</i> <b>b</b> ${when(on(), html`<u>y</u>`, html`<s>n</s>`)} text ${t()}\n</div>` };';
+    '  <span>a</span> ${when(on(), html`<i>w</i>`)} <b>b</b> ${when(on(), html`<u>y</u>`, html`<s>n</s>`)} text ${t()}\n</div>` };';
   for (const mode of ['dev', 'prod'] as const) {
     test(`a list, a when() and a when() after tags; a text binding after text (${mode})`, async () => {
       const js = await buildAndReadJs(app(body), { ...DEV, config: { ...DEV.config, isProd: mode === 'prod' } });

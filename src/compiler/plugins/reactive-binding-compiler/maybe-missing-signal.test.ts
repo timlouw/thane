@@ -33,7 +33,7 @@ describe('found?.() in a binding (THANE018)', () => {
   test('in text, an attribute, a condition, and a narrowed branch', () => {
     expect(() => compile('<p>${found?.().title}</p>')).toThrow(MESSAGE);
     expect(() => compile('<p title=${found?.().title}></p>')).toThrow(MESSAGE);
-    expect(() => compile('<p ${when(found?.())}>x</p>')).toThrow(MESSAGE);
+    expect(() => compile('${when(found?.(), html`<p>x</p>`)}')).toThrow(MESSAGE);
     // The parameter stands for the condition, found?.(), in the branch
     expect(() => compile('${when(found?.(), (p) => html`<b>${p.title}</b>`)}')).toThrow(MESSAGE);
   });
@@ -65,7 +65,7 @@ export const Child = defineComponent<{ label?: ReadonlySignal<string>; close?: (
     expect(() => compileChild('<p>${props.label?.()}</p>')).toThrow(MESSAGE);
     expect(() => compileChild('<p>${props.label?.() ?? "none"}</p>')).toThrow(MESSAGE);
     expect(() => compileChild('<p title=${props.label?.()}>x</p>')).toThrow(MESSAGE);
-    expect(() => compileChild('<p ${when(props.label?.())}>x</p>')).toThrow(MESSAGE);
+    expect(() => compileChild('${when(props.label?.(), html`<p>x</p>`)}')).toThrow(MESSAGE);
   });
 
   test('is located at the read', () => {

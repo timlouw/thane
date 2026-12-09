@@ -2,15 +2,16 @@
  * Characterisation of the HTML template parser.
  *
  * Each case pins the whole parse result of `parseHtmlTemplate`: the element tree with every
- * recorded position, attributes, `when()` directives and text nodes, then the bindings in the
- * order they are reported, then the diagnostics. The expected lines were captured from the parser;
+ * recorded position, attributes and text nodes, then the bindings in the order they are reported,
+ * then the diagnostics. The expected lines were captured from the parser;
  * a line that looks wrong is still the parser's behaviour.
  */
 import { describe, expect, test } from 'bun:test';
+import { TemplateError } from '../../errors.js';
 import { parseHtmlTemplate } from './index.js';
 import type { BindingDetectionOptions, HtmlElement, ParsedTemplate } from './index.js';
 
-/** One line per element (indented by depth), attribute, directive, text node, binding and diagnostic. */
+/** One line per element (indented by depth), attribute, text node, binding and diagnostic. */
 const describeTree = (parsed: ParsedTemplate): string[] => {
   const lines: string[] = [];
   const element = (e: HtmlElement, depth: number) => {
@@ -19,9 +20,6 @@ const describeTree = (parsed: ParsedTemplate): string[] => {
     lines.push(
       `${pad}<${e.tagName}> tag ${e.tagStart}-${e.tagNameEnd} open-end ${e.openTagEnd} close ${e.closeTagStart}-${e.closeTagEnd}${flags ? ' ' + flags : ''}`,
     );
-    if (e.whenDirective !== undefined) {
-      lines.push(`${pad}  when ${JSON.stringify(e.whenDirective)} ${e.whenDirectiveStart}-${e.whenDirectiveEnd}`);
-    }
     for (const [name, a] of e.attributes) {
       lines.push(
         `${pad}  attr ${name}=${JSON.stringify(a.value)} ${a.start}-${a.end} value ${a.valueStart}-${a.valueEnd}`,
@@ -144,43 +142,41 @@ describe('attributes', () => {
 });
 
 describe('when() in a tag', () => {
-  tree(
-    'before and after other attributes',
-    '<p ${when(show())} class="a">x</p><p class="b" ${when(a() && b())}>y</p>',
-    [
-      '<p> tag 0-2 open-end 29 close 30-34',
-      '  when "${when(show())}" 3-18',
-      '  attr class="a" 19-28 value 26-27',
-      '  text "x" 29-30',
-      '<p> tag 34-36 open-end 67 close 68-72',
-      '  when "${when(a() && b())}" 47-66',
-      '  attr class="b" 37-46 value 44-45',
-      '  text "y" 67-68',
-      'binding when on <p@0> signalName="show" signalNames=["show"] expressionStart=3 expressionEnd=18 fullExpression="${when(show())}" jsExpression="show()"',
-      'binding when on <p@34> signalName="a" signalNames=["a","b"] expressionStart=47 expressionEnd=66 fullExpression="${when(a() && b())}" jsExpression="a() && b()"',
-    ],
-  );
-  tree('braces inside the condition', '<p ${when(pick({ a: on() }))}>x</p>', [
-    '<p> tag 0-2 open-end 30 close 31-35',
-    '  when "${when(pick({ a: on() }))}" 3-29',
-    '  text "x" 30-31',
-    'binding when on <p@0> signalName="on" signalNames=["on"] expressionStart=3 expressionEnd=29 fullExpression="${when(pick({ a: on() }))}" jsExpression="pick({ a: on() })"',
-  ]);
-  tree('on a void element', '<input ${when(on())} value=1>', [
-    '<input> tag 0-6 open-end 29 close 29-29 void',
-    '  when "${when(on())}" 7-20',
-    '  attr value="1" 21-28 value 27-28',
-    'binding when on <input@0> signalName="on" signalNames=["on"] expressionStart=7 expressionEnd=20 fullExpression="${when(on())}" jsExpression="on()"',
-  ]);
-  // A brace inside a string does not end the directive (it did before)
-  tree('a quoted brace inside the condition', "<p ${when(x() === '}')}>a</p>", [
-    '<p> tag 0-2 open-end 24 close 25-29',
-    '  when "${when(x() === \'}\')}" 3-23',
-    '  text "a" 24-25',
-    'binding when on <p@0> signalName="x" signalNames=["x"] expressionStart=3 expressionEnd=23 fullExpression="${when(x() === \'}\')}" jsExpression="x() === \'}\'"',
-  ]);
-});
+  /** The code a template is refused with, and the `${…}` the parser read as the directive */
+  const refused = (html: string): string => {
+    try {
+      parseHtmlTemplate(html);
+    } catch (error) {
+      if (error instanceof TemplateError) return `${error.code} ${error.near}`;
+      throw error;
+    }
+    return 'parsed';
+  };
 
+  test('is read to its closing brace, among the attributes, and refused (THANE016)', () => {
+    expect(refused('<p ${when(show())} class="a">x</p>')).toBe('THANE016 ${when(show())}');
+    expect(refused('<p class="b" ${when(a() && b())}>y</p>')).toBe('THANE016 ${when(a() && b())}');
+    expect(refused('<input ${when(on())} value=1>')).toBe('THANE016 ${when(on())}');
+    expect(refused('<input ${when(on())}/>')).toBe('THANE016 ${when(on())}');
+    expect(refused('<my-el ${when(a())} />')).toBe('THANE016 ${when(a())}');
+  });
+
+  // A brace inside a string does not end the directive (it did before)
+  test('braces in the condition, in an object and in a string, are the condition', () => {
+    expect(refused('<p ${when(pick({ a: on() }))}>x</p>')).toBe('THANE016 ${when(pick({ a: on() }))}');
+    expect(refused("<p ${when(x() === '}')}>a</p>")).toBe("THANE016 ${when(x() === '}')}");
+  });
+
+  test('the first one of a template is the one refused, once the template is read to its end', () => {
+    expect(refused('<br ${when(b())}><p ${when(a())}>x</p>')).toBe('THANE016 ${when(b())}');
+    expect(refused('<p ${when(a())}>x</p><img :src=${url()} />')).toBe('THANE006 :src');
+  });
+
+  // They were dropped and the name went on (`<pwhenx>`); a missing space is read as the start of the attributes
+  test("one right after the tag name is read as the tag's", () => {
+    expect(refused('<p${when(x())}>y</p>')).toBe('THANE016 ${when(x())}');
+  });
+});
 describe('comments and markup declarations', () => {
   tree(
     'comments at the root and inside, with a tag in the comment',
@@ -280,8 +276,7 @@ describe('text', () => {
   ]);
 });
 
-// Paths the cases above do not reach (unterminated scans, when() on self-closed tags, every binding
-// shape).
+// Paths the cases above do not reach (unterminated scans, every binding shape).
 describe('more tag and attribute paths', () => {
   tree('an unterminated ${when( in a tag is read as attribute names', '<p ${when(a()>x</p>', [
     '<p> tag 0-2 open-end 14 close 15-19',
@@ -293,17 +288,6 @@ describe('more tag and attribute paths', () => {
     '  attr a="{x()" 3-10 value 6-10',
     '  attr b="1" 11-16 value 14-15',
     '  text "t" 17-18',
-  ]);
-  tree('when() on self-closed and void tags', '<input ${when(on())}/><my-el ${when(a())} /><br ${when(b())}>', [
-    '<input> tag 0-6 open-end 22 close 22-22 void self-closing',
-    '  when "${when(on())}" 7-20',
-    '<my-el> tag 22-28 open-end 44 close 44-44 self-closing',
-    '  when "${when(a())}" 29-41',
-    '<br> tag 44-47 open-end 61 close 61-61 void',
-    '  when "${when(b())}" 48-60',
-    'binding when on <input@0> signalName="on" signalNames=["on"] expressionStart=7 expressionEnd=20 fullExpression="${when(on())}" jsExpression="on()"',
-    'binding when on <my-el@22> signalName="a" signalNames=["a"] expressionStart=29 expressionEnd=41 fullExpression="${when(a())}" jsExpression="a()"',
-    'binding when on <br@44> signalName="b" signalNames=["b"] expressionStart=48 expressionEnd=60 fullExpression="${when(b())}" jsExpression="b()"',
   ]);
   tree('unquoted values that run into /> or >', '<img src=x/><a href=y>z</a>', [
     '<img> tag 0-4 open-end 12 close 12-12 void',
@@ -369,15 +353,6 @@ describe('more tag and attribute paths', () => {
     '  attr flag="" 7-12 value 12-12',
     '  text "t" 13-14',
     'error @0: Unclosed tag <my-el> (reached end of template)',
-  ]);
-  // They were dropped and the name went on (`<pwhenx>`); a missing space is reported now, and the rest
-  // is read as the tag's attributes
-  tree('a character a tag name cannot hold starts the attributes, reported', '<p${when(x())}>y</p>', [
-    '<p> tag 0-2 open-end 15 close 16-20',
-    '  when "${when(x())}" 2-14',
-    '  text "y" 15-16',
-    'binding when on <p@0> signalName="x" signalNames=["x"] expressionStart=2 expressionEnd=14 fullExpression="${when(x())}" jsExpression="x()"',
-    'error @2: Missing space after <p: "$" cannot be part of a tag name, and is read as the start of an attribute',
   ]);
   tree(
     'event bindings with modifiers, and an event value that is not an expression',

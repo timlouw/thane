@@ -19,19 +19,19 @@ export const RowWhenAttribute = defineComponent('hardening-row-when-attribute', 
       <ul class="when-attr-a-list">
         ${repeat(
           rows(),
-          (r) => html`<li class="when-attr-a-row"><b class="when-attr-a" ${when(r.on)} title=${r.label}>A</b></li>`, { key: "id" },
+          (r) => html`<li class="when-attr-a-row">${when(r.on, html`<b class="when-attr-a" title=${r.label}>A</b>`)}</li>`, { key: "id" },
         )}
       </ul>
       <ul class="when-attr-b-list">
         ${repeat(
           rows(),
-          (r) => html`<li class="when-attr-b-row"><div ${when(r.on)}><b class="when-attr-b" title=${r.label}>B</b></div></li>`, { key: "id" },
+          (r) => html`<li class="when-attr-b-row">${when(r.on, html`<div><b class="when-attr-b" title=${r.label}>B</b></div>`)}</li>`, { key: "id" },
         )}
       </ul>
       <ul class="when-attr-c-list">
         ${repeat(
           rows(),
-          (r) => html`<li class="when-attr-c-row"><div ${when(r.on)}><b class="when-attr-c" data-tag=${tag()}>C</b></div></li>`, { key: "id" },
+          (r) => html`<li class="when-attr-c-row">${when(r.on, html`<div><b class="when-attr-c" data-tag=${tag()}>C</b></div>`)}</li>`, { key: "id" },
         )}
       </ul>
       <ul class="when-attr-d-list">

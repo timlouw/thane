@@ -86,7 +86,7 @@ const LINT: readonly Fixture[] = [
   ],
   [
     ErrorCode.NO_UNCALLED_SIGNAL,
-    component(`<p \${when(open)} @click=\${open}>\${open}</p><ul>\${repeat(items, ${ROW})}</ul>`),
+    component(`\${when(open, html\`<p @click=\${open}>\${open}</p>\`)}<ul>\${repeat(items, ${ROW})}</ul>`),
   ],
   [
     ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
@@ -126,7 +126,6 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
     ErrorCode.REPEAT_ROW_ROOT,
     '<ul>${repeat(items(), (item) => html`${when(item.on, html`<li>on</li>`, html`<li>off</li>`)}`)}</ul>',
   ],
-  [ErrorCode.ROW_ROOT_WHEN, '<ul>${repeat(items(), (item) => html`<li ${when(item.on)}>${item.label}</li>`)}</ul>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<div><b>${open()}</div>after'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<table><div>${open()}</div></table>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<table>text<tr><td>${open()}</td></tr></table>'],
@@ -163,6 +162,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
   [ErrorCode.TAG_VALUE, `<input \${${LONG_CALL}} />`],
   [ErrorCode.TAG_VALUE, '<ul>${repeat(items(), (item) => html`<li ${input}>${item.id}</li>`)}</ul>'],
+  // A when() in a tag, in each wording: with the line to write, with a line cut short, and with the form to write
+  [ErrorCode.TAG_VALUE, '<p class="a" ${when(open())}>Hello</p>'],
+  [ErrorCode.TAG_VALUE, `<div class="${'panel '.repeat(40)}" \${when(${LONG_CALL})}><p>${LONG_TEXT}</p></div>`],
+  [ErrorCode.TAG_VALUE, '<p ${when(open(), html`<b>x</b>`)}>Hello</p>'],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, `<input bind:${'text'.repeat(40)}=\${open} />`],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, '<p class:on>x</p>'],
   [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found?.().title}</p>'],

@@ -8,7 +8,9 @@ import {
   findBindingsInText,
   findBindingsInAttributes,
   isEscaped,
+  isWhenInTag,
   templateExpressionEnd,
+  whenInTagError,
   type BindingDetectionOptions,
 } from './binding-detection.js';
 import { PARSER_STATE } from '../../../contracts/index.js';
@@ -30,10 +32,7 @@ interface MutableHtmlElement {
   isSelfClosing: boolean;
   isVoid: boolean;
   textContent: import('./types.js').TextNode[];
-  whenDirective?: string | undefined;
-  whenDirectiveStart?: number | undefined;
-  whenDirectiveEnd?: number | undefined;
-  /** The other `${…}`s alone in the tag (an element ref), as written, with their spans */
+  /** The `${…}`s alone in the tag (an element ref), as written, with their spans */
   tagValues?: { text: string; start: number; end: number }[] | undefined;
 }
 
@@ -52,9 +51,6 @@ function createEmptyElement(tagName: string, tagStart: number, tagNameEnd: numbe
     isSelfClosing: false,
     isVoid,
     textContent: [],
-    whenDirective: undefined,
-    whenDirectiveStart: undefined,
-    whenDirectiveEnd: undefined,
   };
 }
 
@@ -81,6 +77,9 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   let textContent = '';
 
   let commentBuffer = '';
+
+  /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
+  let whenInTag: { element: HtmlElement; value: { text: string; start: number; end: number } } | undefined;
 
   const flushText = () => {
     if (textContent.trim()) {
@@ -176,7 +175,10 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       element.closeTagStart = end;
       element.closeTagEnd = end;
     }
-    findBindingsInAttributes(pushElement(element), bindings, options);
+    const pushed = pushElement(element);
+    findBindingsInAttributes(pushed, bindings, options);
+    const when = pushed.tagValues?.find((value) => isWhenInTag(value.text));
+    if (when && !whenInTag) whenInTag = { element: pushed, value: when };
     currentElement = null;
     state = PARSER_STATE.TEXT;
     textContent = '';
@@ -265,14 +267,6 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         } else if (char === '/' && nextChar === '>') {
           finishOpenTag(pos + 2, true);
           pos++;
-        } else if (char === '$' && html.substring(pos, pos + 7) === '${when(') {
-          const directiveEnd = templateExpressionEnd(html, pos);
-          if (directiveEnd !== -1) {
-            currentElement!.whenDirective = html.substring(pos, directiveEnd);
-            currentElement!.whenDirectiveStart = pos;
-            currentElement!.whenDirectiveEnd = directiveEnd;
-            pos = directiveEnd - 1;
-          }
         } else if (char === '$' && nextChar === '{') {
           const valueEnd = templateExpressionEnd(html, pos);
           if (valueEnd !== -1) {
@@ -390,6 +384,9 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   }
 
   flushText();
+
+  // A conditional goes in content, around its element: the error holds the line to write for this element
+  if (whenInTag) throw whenInTagError(whenInTag.element, whenInTag.value, html);
 
   // Report any tags still open at end of input
   for (let i = elementStack.length - 1; i >= 0; i--) {

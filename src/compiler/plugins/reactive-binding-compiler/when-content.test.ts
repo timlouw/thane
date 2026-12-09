@@ -27,7 +27,7 @@ const generate = (template: string, initializers = inits()) => {
 describe('when() content is processed as a sub-template', () => {
   test('event handlers on elements inside a when() block get their own element marks', () => {
     const { conditionals, eventBindings, processedContent } = processTemplate(
-      '<div ${when(show())}><button @click=${a}>A</button><button @click=${b}>B</button></div>',
+      '${when(show(), html`<div><button @click=${a}>A</button><button @click=${b}>B</button></div>`)}',
       inits([['show', true]]),
     );
 
@@ -50,7 +50,7 @@ describe('when() content is processed as a sub-template', () => {
 
   test('content following a when() block that contains an event handler is preserved', () => {
     const { processedContent } = processTemplate(
-      '<div ${when(show())}><button @click=${a}>A</button></div><p data-testid="after">AFTER</p>',
+      '${when(show(), html`<div><button @click=${a}>A</button></div>`)}<p data-testid="after">AFTER</p>',
       inits([['show', true]]),
     );
     // The content sits between the directive's two anchors (marked while compiling, <!----> once emitted)
@@ -61,7 +61,7 @@ describe('when() content is processed as a sub-template', () => {
 
   test('whenElse inside a when() block is owned by the conditional and adjacent content stays intact', () => {
     const r = processTemplate(
-      '<div ${when(outerGate())}>${when(innerGate(), html`<u>a</u>`, html`<u>b</u>`)}</div><p>AFTER-MARKER</p>',
+      '${when(outerGate(), html`<div>${when(innerGate(), html`<u>a</u>`, html`<u>b</u>`)}</div>`)}<p>AFTER-MARKER</p>',
       inits([
         ['outerGate', true],
         ['innerGate', true],
@@ -80,7 +80,7 @@ describe('when() content is processed as a sub-template', () => {
 
   test('repeat inside a when() block is owned by the conditional and anchored inside its content', () => {
     const r = processTemplate(
-      '<ul ${when(show())}>${repeat(items(), (it) => html`<li>${it.name}</li>`)}</ul><p>AFTER</p>',
+      '${when(show(), html`<ul>${repeat(items(), (it) => html`<li>${it.name}</li>`)}</ul>`)}<p>AFTER</p>',
       inits([['show', true]]),
     );
 
@@ -95,7 +95,7 @@ describe('when() content is processed as a sub-template', () => {
 
   test('bindings inside a nested when() belong to the nested block only', () => {
     const r = processTemplate(
-      '<div ${when(show())}><p ${when(count() > 0)}>inner-${count()}</p></div>',
+      '${when(show(), html`<div>${when(count() > 0, html`<p>inner-${count()}</p>`)}</div>`)}',
       inits([
         ['show', true],
         ['count', 1],
@@ -114,15 +114,15 @@ describe('when() content is processed as a sub-template', () => {
   });
 
   test('a when() condition without a known initializer defers rendering to the runtime', () => {
-    const r = processTemplate('<div ${when(localFlag === "on")}>maybe</div>');
+    const r = processTemplate('${when(localFlag === "on", html`<div>maybe</div>`)}');
     expect(r.conditionals[0]!.initialValue).toBeUndefined();
     // Nothing between the anchors: the runtime shows the content if the condition holds at mount
     expect(r.processedContent).toBe('<!--b0(--><!--b0)-->');
   });
 
-  test('a user-supplied id on a when() element stays on the element; the directive has its own id', () => {
+  test("a user-supplied id on a branch's root element stays on the element; the directive has its own id", () => {
     const r = processTemplate(
-      '<div id="box" ${when(show())} class=${cls()}>x</div>',
+      '${when(show(), html`<div id="box" class=${cls()}>x</div>`)}',
       inits([
         ['show', true],
         ['cls', 'c'],
@@ -136,7 +136,7 @@ describe('when() content is processed as a sub-template', () => {
 describe('generated initializer for when() content', () => {
   test('binds nested events, text and directives inside the conditional initializer', () => {
     const code = generate(
-      '<div ${when(show())}><button @click=${a}>A</button><span>${count()}</span>${when(inner(), html`<u>a</u>`, html`<u>b</u>`)}</div>',
+      '${when(show(), html`<div><button @click=${a}>A</button><span>${count()}</span>${when(inner(), html`<u>a</u>`, html`<u>b</u>`)}</div>`)}',
       inits([
         ['show', true],
         ['inner', true],
@@ -169,7 +169,7 @@ export const NestedApp = defineComponent('nested-app', () => {
   const show = signal(true);
   return {
     template: html\`
-      \${when(gate(), html\`<p \${when(show())}>then</p>\`, html\`<p>else</p>\`)}
+      \${when(gate(), html\`\${when(show(), html\`<p>then</p>\`)}\`, html\`<p>else</p>\`)}
     \`,
   };
 });

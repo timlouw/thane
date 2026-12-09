@@ -1983,7 +1983,7 @@
     const _a_b3 = _ns[2].lastChild;
     _b4.data = t() ?? '';
     _subs.push(t.subscribe(v => { _b4.data = v ?? ''; }, true));
-    _subs.push(__bindIf(_ws_b0, _we_b0, a, `<div><i>\`w\`\</i></div>`, () => []));
+    _subs.push(__bindIf(_ws_b0, _we_b0, a, `<div><i>\`w\`\\</i></div>`, () => []));
     const _tc_b1 = __tpl_b1.content.firstElementChild;
     const _ct_b1 = _a_b1.parentNode;
     const _bind_b1 = (_el, it, _idx) => {
@@ -2040,7 +2040,7 @@
     const _a_b3 = _ns[2].lastChild;
     _b4.data = t() ?? '';
     _subs.push(t.subscribe(v => { _b4.data = v ?? ''; }, true));
-    _subs.push(__bindIf(_ws_b0, _we_b0, a, `<div><i>\`w\`\</i></div>`, () => []));
+    _subs.push(__bindIf(_ws_b0, _we_b0, a, `<div><i>\`w\`\\</i></div>`, () => []));
     const _tc_b1 = __tpl_b1.content.firstElementChild;
     const _ct_b1 = _a_b1.parentNode;
     const _bind_b1 = (_el, it, _idx) => {

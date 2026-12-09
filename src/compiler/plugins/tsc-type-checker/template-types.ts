@@ -10,8 +10,8 @@
  *   undefined), or templates (a Fragment, or a list of them);
  * - an attribute's value, `<p class=${value}>`: `(value) satisfies ThaneAttribute`, text, a number, true or false,
  *   or nothing;
- * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, a `when()` or an element ref
- *   for that kind of element;
+ * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, an element ref for that kind
+ *   of element;
  * - a two-way binding, `<input bind:value=${name}>`: `(name) satisfies ThaneBind<'value'>`, a writable signal of a
  *   string (of a boolean for `bind:checked`);
  * - an event attribute's handler, as follows.
@@ -44,14 +44,12 @@ export const TEMPLATE_TYPES_DECLARATION =
   'type ThaneAttribute = string | number | boolean | null | undefined;\n' +
   "/** The element of a tag: lib.dom's for its name, never (no check) for one lib.dom does not know */\n" +
   'type ThaneElement<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K] : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : never;\n' +
-  '/** A `${…}` alone in a tag: a when() (a string), or a ref for that kind of element */\n' +
-  'type ThaneTagCheck<K extends string, V> = V extends string\n' +
-  '  ? unknown\n' +
-  "  : V extends import('thane').Ref<infer T>\n" +
-  '    ? ThaneElement<K> extends T\n' +
-  '      ? unknown\n' +
-  "      : 'this ref is for another kind of element than the tag it is in'\n" +
-  '    : "a ${…} alone in an element\'s tag is when(condition) or an element ref";\n' +
+  '/** A `${…}` alone in a tag: a ref for that kind of element */\n' +
+  "type ThaneTagCheck<K extends string, V> = V extends import('thane').Ref<infer T>\n" +
+  '  ? ThaneElement<K> extends T\n' +
+  '    ? unknown\n' +
+  "    : 'this ref is for another kind of element than the tag it is in'\n" +
+  '  : "a ${…} alone in an element\'s tag is an element ref";\n' +
   'declare function __thaneTag<K extends string>(): <V>(value: V & ThaneTagCheck<K, V>) => void;\n' +
   "/** What bind:value and bind:checked take: a signal they write, of the property's type */\n" +
   "type ThaneBind<P extends string> = import('thane').Signal<P extends 'checked' ? boolean : string>;\n" +

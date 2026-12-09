@@ -14,13 +14,11 @@ import type {
   StaticTemplateInfo,
   SimpleBinding,
 } from './types.js';
-import { isSimpleBinding } from './types.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import { processSubTemplateWithNesting, reportParseDiagnostics } from './template-processing.js';
 import {
   parseHtmlTemplate,
   walkElements,
-  findElementsWithWhenDirective,
   attributeDomProperty,
   findTemplateExpressions,
   stripTemplateExpressions,
@@ -30,7 +28,6 @@ import {
 } from '../../utils/html-parser/index.js';
 import { expressionReferencesIdentifier, replaceReferences } from '../../utils/index.js';
 import {
-  collectConditionalBlocks,
   collectWhenElseBlocks,
   collectDirectiveRanges,
   isNestedInsideAny,
@@ -466,8 +463,6 @@ const classifyParsedBindings = (
   itemVar: string,
   indexVar: string | undefined,
   allRanges: Range[],
-  conditionalElementSet: Set<HtmlElement>,
-  elementsInsideConditionals: Set<HtmlElement>,
   state: IdState,
   itemEvents: ItemEventBinding[],
   signalBindings: SimpleBinding[],
@@ -478,9 +473,7 @@ const classifyParsedBindings = (
   let itemEventIdCounter = 0;
 
   for (const binding of parsed.bindings) {
-    if (elementsInsideConditionals.has(binding.element)) continue;
-    if (conditionalElementSet.has(binding.element)) continue;
-    if (binding.type === 'when' || binding.type === 'whenElse' || binding.type === 'repeat') continue;
+    if (binding.type === 'whenElse' || binding.type === 'repeat') continue;
     const insideRange = allRanges.some((r) => binding.expressionStart >= r.start && binding.expressionStart < r.end);
     if (insideRange) continue;
     if (binding.type === 'ref') throw refInRow(binding.handlerExpression!);
@@ -643,15 +636,12 @@ const collectItemAttrBindings = (
   itemVar: string,
   indexVar: string | undefined,
   allRanges: Range[],
-  conditionalElementSet: Set<HtmlElement>,
-  elementsInsideConditionals: Set<HtmlElement>,
   state: IdState,
   itemBindings: ItemBinding[],
 ): ItemAttrMatch[] => {
   const itemAttrMatches: ItemAttrMatch[] = [];
 
   walkElements(parsed.roots, (el) => {
-    if (elementsInsideConditionals.has(el) || conditionalElementSet.has(el)) return;
     const insideRange = allRanges.some((r) => el.tagStart >= r.start && el.tagStart < r.end);
     if (insideRange) return;
 
@@ -734,14 +724,6 @@ export const processItemTemplate = (
 } => {
   const parsed = parseHtmlTemplate(templateContent);
   reportParseDiagnostics(parsed);
-  // The reconciler holds each row by its root element, which a when() would replace
-  if (parsed.roots.some((root) => root.whenDirective !== undefined)) {
-    throw new TemplateError(
-      ErrorCode.ROW_ROOT_WHEN,
-      "A `repeat()` row's root element carries `when()`, which would replace the element the list keeps track of.",
-      'Filter the list, or put `when()` on an element inside the row.',
-    );
-  }
 
   const itemBindings: ItemBinding[] = [];
   const itemEvents: ItemEventBinding[] = [];
@@ -751,18 +733,9 @@ export const processItemTemplate = (
   const elementIdMap = new Map<HtmlElement, string>();
   const state: IdState = { idCounter: startingId, eventIdCounter: { value: 0 }, elementIdMap };
 
-  const conditionalElements = findElementsWithWhenDirective(parsed.roots);
-  const conditionalElementSet = new Set(conditionalElements);
-  const elementsInsideConditionals = new Set<HtmlElement>();
-  for (const condEl of conditionalElements) {
-    walkElements([condEl], (el) => {
-      if (el !== condEl) elementsInsideConditionals.add(el);
-    });
-  }
-
   // ── Nested directives read the row's item and index through row-scoped signals ──
   const rowRefs = createRowRefRewriter(itemVar, indexVar);
-  const processRowSubTemplate = (template: string, id: string, report?: boolean) =>
+  const processRowSubTemplate = (template: string, id: string) =>
     processSubTemplateWithNesting(
       rowRefs.html(template),
       signalInitializers,
@@ -770,27 +743,15 @@ export const processItemTemplate = (
       id,
       undefined,
       state.eventIdCounter,
-      report,
     );
 
-  // ── Conditionals: compiled as sub-templates, like at component level ──
-  const condResult = collectConditionalBlocks(parsed, templateContent, signalInitializers, state, {
-    processSubTemplate: processRowSubTemplate,
-    rewriteExpression: rowRefs.expression,
-  });
-  const conditionals = condResult.conditionals;
-  signalBindings.push(...condResult.bindings.filter(isSimpleBinding));
-
-  // ── Directive ownership: a whenElse/repeat nested inside another directive of the row (a nested
-  //    list, a whenElse branch, a when() element) belongs to that directive's processing, as at
-  //    component level ──
+  // ── Directive ownership: a when() or repeat() nested inside another directive of the row (a nested
+  //    list, a when() branch) belongs to that directive's processing, as at component level ──
   const ranges = collectDirectiveRanges(parsed);
   const isOwnedByNestedProcessing = (start: number, end: number): boolean =>
-    isNestedInsideAny(start, end, ranges.repeat) ||
-    isNestedInsideAny(start, end, ranges.whenElse) ||
-    isNestedInsideAny(start, end, ranges.conditional);
+    isNestedInsideAny(start, end, ranges.repeat) || isNestedInsideAny(start, end, ranges.whenElse);
 
-  // ── WhenElse ──
+  // ── Conditionals: each branch compiled as a sub-template, like at component level ──
   const branches = collectWhenElseBlocks(
     {
       ...parsed,
@@ -804,7 +765,7 @@ export const processItemTemplate = (
     rowRefs.expression,
   );
   const whenElseBlocks = branches.whenElseBlocks;
-  conditionals.push(...branches.conditionals);
+  const conditionals = branches.conditionals;
 
   // ── Nested repeats ──
   for (const binding of parsed.bindings) {
@@ -839,8 +800,6 @@ export const processItemTemplate = (
     itemVar,
     indexVar,
     allRanges,
-    conditionalElementSet,
-    elementsInsideConditionals,
     state,
     itemEvents,
     signalBindings,
@@ -859,16 +818,7 @@ export const processItemTemplate = (
     itemBindings,
   );
   // Find attribute bindings that reference item/index variables using the parsed HTML tree
-  const itemAttrMatches = collectItemAttrBindings(
-    parsed,
-    itemVar,
-    indexVar,
-    allRanges,
-    conditionalElementSet,
-    elementsInsideConditionals,
-    state,
-    itemBindings,
-  );
+  const itemAttrMatches = collectItemAttrBindings(parsed, itemVar, indexVar, allRanges, state, itemBindings);
 
   const edits: TemplateEdit[] = [...buildConditionalEdits(conditionals), ...buildWhenElseEdits(whenElseBlocks)];
   for (const rep of repeatBlocks) {

@@ -70,7 +70,7 @@ describe('conditional initialization', () => {
       "<div data-value=\"${localExpressionMeta.label + '-' + exprA() + '-' + exprSum()}\">" +
       "${localExpressionMeta.label + '-' + exprA() + '-' + exprSum()}" +
       '</div>' +
-      '<b ${when(exprSum() % 2 === 0)}>even-${exprSum()}</b>' +
+      '${when(exprSum() % 2 === 0, html`<b>even-${exprSum()}</b>`)}' +
       '</section>';
 
     const result = processSubTemplateWithNesting(template, new Map(), 0, 'parent', { detectNonSignalBindings: true });
@@ -115,13 +115,14 @@ describe('conditional initialization', () => {
     expect(result.processedContent).toContain('<p>AFTER-MARKER</p>');
   });
 
-  test('whenElse inside a when() element is collected under the conditional, not at the top level', () => {
+  test('a two-branch when() inside a one-branch when() is collected under it, not at the top level', () => {
     const inits = new Map<string, string | number | boolean>([
       ['outerGate', true],
       ['innerGate', true],
     ]);
     const template =
-      '<div ${when(outerGate())}>${when(innerGate(), html`<u>a</u>`, html`<u>b</u>`)}</div>' + '<p>AFTER-MARKER</p>';
+      '${when(outerGate(), html`<div>${when(innerGate(), html`<u>a</u>`, html`<u>b</u>`)}</div>`)}' +
+      '<p>AFTER-MARKER</p>';
 
     const result = process(template, inits);
 

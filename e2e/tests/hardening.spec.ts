@@ -147,7 +147,7 @@ test.describe('hardening probes', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
-  test('hyphenated tags keep their name as a when() root and with when()', async ({ page }) => {
+  test('hyphenated tags keep their name as the root of a when() branch', async ({ page }) => {
     const probe = await mountProbe(page, 'hyphenatedTag');
     await expect(page.locator('.hyphenated-we-else')).toHaveText('B');
     await expect(page.locator('section.hyphenated my-tag')).toHaveCount(0);
@@ -343,7 +343,7 @@ test.describe('hardening probes', () => {
 
   test("attribute bindings in a row's when() land on that row's elements", async ({ page }) => {
     // A shape that never failed, kept as a regression test. Four shapes: the
-    // attribute on the when() element (A), on an element inside its content (B), bound to a component
+    // attribute on the branch's root element (A), on an element inside it (B), bound to a component
     // signal (C), and inside a when() branch (D). Row 2 starts hidden.
     const probe = await mountProbe(page, 'rowWhenAttribute');
     const toggle = (id: number) => page.evaluate((rowId) => (window as any).__probe.rowWhenAttribute.toggle(rowId), id);

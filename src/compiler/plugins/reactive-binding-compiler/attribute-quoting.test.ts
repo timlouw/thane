@@ -190,7 +190,7 @@ describe('unquoted attribute value quoting', () => {
 describe('unquoted attrs inside when-directive elements', () => {
   test('conditional element with dynamic attr followed by static class', () => {
     const { processedContent } = process(
-      '<div><span ${when(visible())} title=${tip()} class="tooltip">${tip()}</span></div>',
+      '<div>${when(visible(), html`<span title=${tip()} class="tooltip">${tip()}</span>`)}</div>',
     );
     // The when-directive element is extracted to a separate template,
     // but its attributes should still be properly quoted
@@ -449,7 +449,7 @@ describe('attribute ordering and completeness', () => {
   test('when directive element: remaining attrs preserved in conditional template', () => {
     const inits = new Map<string, string | number | boolean>([['show', true]]);
     const { processedContent: _, conditionals } = process(
-      '<div><span ${when(show())} class="tip" data-x="1">Tip</span></div>',
+      '<div>${when(show(), html`<span class="tip" data-x="1">Tip</span>`)}</div>',
       inits,
     );
     // The when-directive element is extracted to a conditional block
@@ -463,7 +463,7 @@ describe('attribute ordering and completeness', () => {
   test('when directive with dynamic attr + static attr on same element', () => {
     const inits = new Map<string, string | number | boolean>([['show', true]]);
     const { conditionals } = process(
-      '<div><span ${when(show())} title=${tip()} class="tooltip">${tip()}</span></div>',
+      '<div>${when(show(), html`<span title=${tip()} class="tooltip">${tip()}</span>`)}</div>',
       inits,
     );
     expect(conditionals.length).toBe(1);

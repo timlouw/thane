@@ -55,10 +55,10 @@ describe('a missing space after the tag name', () => {
     ]);
   });
 
-  test('<div${when(…)}>: the directive is read', () => {
-    const parsed = parseHtmlTemplate('<div${when(on())}>x</div>');
-    expect(parsed.roots[0]!.tagName).toBe('div');
-    expect(parsed.roots[0]!.whenDirective).toBe('${when(on())}');
-    expect(parsed.diagnostics).toHaveLength(1);
+  test('<div${when(…)}>: read as a value alone in the tag, where a when() does not go', () => {
+    expect(() => parseHtmlTemplate('<div${when(on())}>x</div>')).toThrow(
+      'THANE016: `${when(on())}` is in the tag of `<div>`, and a conditional goes in content, around the element it shows. ' +
+        'Write `${when(on(), html`<div>x</div>`)}`.',
+    );
   });
 });

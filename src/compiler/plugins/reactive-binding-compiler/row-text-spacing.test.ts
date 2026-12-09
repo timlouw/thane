@@ -158,7 +158,7 @@ const ROW_SHAPES: Record<string, Shape> = {
     text: 'xy John',
   },
   when: {
-    source: '${it.a} <span ${when(it.on)}>w</span> ${it.b}',
+    source: '${it.a} ${when(it.on, html`<span>w</span>`)} ${it.b}',
     template: '<!----> <!----> <!----><!----> <!----> <!---->',
     lostSpace: 'next to an element',
   },
@@ -208,12 +208,12 @@ const COMPONENT_SHAPES: Record<string, Shape> = {
 /** Component content with directives, in `<p class="d-<name>">` */
 const DIRECTIVE_SHAPES: Record<string, Shape> = {
   when: {
-    source: '${a()} <span ${when(on())}>w</span> ${b()}',
+    source: '${a()} ${when(on(), html`<span>w</span>`)} ${b()}',
     template: '<!---->A<!----> <!----><span>w</span><!----> <!---->B<!---->',
     lostSpace: 'next to an element',
   },
   whenHidden: {
-    source: '${a()} <span ${when(off())}>w</span> ${b()}',
+    source: '${a()} ${when(off(), html`<span>w</span>`)} ${b()}',
     template: '<!---->A<!----> <!----><!----> <!---->B<!---->',
     lostSpace: 'next to an element',
   },
@@ -228,7 +228,7 @@ const DIRECTIVE_SHAPES: Record<string, Shape> = {
     lostSpace: 'next to an element',
   },
   afterWhen: {
-    source: '<span ${when(on())}>w</span> ${a()}',
+    source: '${when(on(), html`<span>w</span>`)} ${a()}',
     template: '<!----><span>w</span><!----> <!---->A<!---->',
   },
 };
@@ -280,15 +280,17 @@ const fixture = (): string => {
   const parts = [
     ...Object.entries(ROW_SHAPES).map(([name, s]) => list(`<li class="r-${name}">${s.source}</li>`)),
     ...Object.entries(COMPONENT_SHAPES).map(([name, s]) => `<p class="c-${name}">${s.source}</p>`),
-    ...Object.entries(COMPONENT_SHAPES).map(([name, s]) => `<p class="w-${name}" \${when(on())}>${s.source}</p>`),
+    ...Object.entries(COMPONENT_SHAPES).map(
+      ([name, s]) => `\${when(on(), html\`<p class="w-${name}">${s.source}</p>\`)}`,
+    ),
     ...Object.entries(COMPONENT_SHAPES).map(
       ([name, s]) => `\${when(on(), html\`<p class="e-${name}">${s.source}</p>\`, html\`<p>-</p>\`)}`,
     ),
     ...Object.entries(DIRECTIVE_SHAPES).map(([name, s]) => `<p class="d-${name}">${s.source}</p>`),
     ...Object.entries(ROW_WHEN_SHAPES).map(([name, s]) =>
-      list(`<li><span class="rw-${name}" \${when(it.on)}>${s.source}</span></li>`),
+      list(`<li>\${when(it.on, html\`<span class="rw-${name}">${s.source}</span>\`)}</li>`),
     ),
-    list('<li class="rp-space"><span ${when(on())}>${it.a} ${it.b}</span></li>'),
+    list('<li class="rp-space">${when(on(), html`<span>${it.a} ${it.b}</span>`)}</li>'),
   ];
   return [
     "import { defineComponent, signal, mount } from 'thane';",

@@ -88,7 +88,7 @@ export const App = defineComponent('nesting-matrix-app', () => {
                 (item, idx) => html\`
                   <li data-testid="row-\${item.id}">
                     <span>\${item.label}-\${idx}</span>
-                    <em \${when(item.qty > 0)}>qty-\${item.qty}</em>
+                    \${when(item.qty > 0, html\`<em>qty-\${item.qty}</em>\`)}
                     \${when(item.qty > 0, html\`<b>in-stock</b>\`, html\`<b>out</b>\`)}
                   </li>
                 \`, { key: "id", empty: html\`<li data-testid="primary-empty">empty-primary</li>\` },
@@ -492,7 +492,7 @@ export const App = defineComponent('when-initial-app', () => {
   return {
     template: html\`
       <div>
-        <span \${when(product().cartCount > 0)}>\${product().cartCount}</span>
+        \${when(product().cartCount > 0, html\`<span>\${product().cartCount}</span>\`)}
       </div>
     \`,
   };
@@ -545,7 +545,7 @@ export const App = defineComponent('when-in-repeat-app', () => {
                 (product) => html\`
                   <li>
                     <span>\${product.title}</span>
-                    <span \${when(product.cartCount > 1)}>\${product.cartCount}</span>
+                    \${when(product.cartCount > 1, html\`<span>\${product.cartCount}</span>\`)}
                     <button @click=\${() => removeItem(product.id)}>Remove</button>
                   </li>
                 \`, { key: "id" },

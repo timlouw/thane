@@ -6,8 +6,7 @@ Directives extend Thane's template syntax with conditional rendering and list re
 
 | Directive | Purpose | Syntax |
 |:----------|:--------|:-------|
-| [`when()`](when.md) | Show an element while a condition is truthy | `<div ${when(condition())}>...</div>` |
-| [`when()`](when.md#in-content) | Show a template, or one of two | `${when(cond(), thenHtml, elseHtml?)}` |
+| [`when()`](when.md) | Show a template while a condition is truthy, or one of two | `${when(cond(), thenHtml, elseHtml?)}` |
 | [`when()`](when.md#narrowing) | Show a template about a value that may be missing | `${when(user(), (u) => html`…${u.name}…`)}` |
 | [`repeat()`](repeat.md) | Render a list with keyed reconciliation | `${repeat(items(), (item) => html`…`, { key: 'id', empty: emptyHtml })}` |
 
@@ -30,7 +29,7 @@ Directives can be freely nested. Every directive's content is compiled as its ow
 
 Bindings inside hidden content are disposed and re-created each time it is shown, so content that is hidden and shown again always reflects the current signal values.
 
-Two shapes are build errors, because a list moves each row by its one root element: a row with more than one root element, or none (THANE007), and a `when()` on a row's root element (THANE008).
+A list moves each row by its one root element, so a row with more than one root element, or none, is a build error (THANE007), and so is a row that is only a `when()`.
 
 ## Detail Pages
 

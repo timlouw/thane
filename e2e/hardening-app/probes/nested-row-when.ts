@@ -12,7 +12,7 @@ export const NestedRowWhen = defineComponent('hardening-nested-row-when', () => 
       (g) =>
         html`<li>
           <ol>
-            ${repeat(g.tags, (t) => html`<li><em class="nested-when-w" ${when(show())}>${t}-shown</em></li>`)}
+            ${repeat(g.tags, (t) => html`<li>${when(show(), html`<em class="nested-when-w">${t}-shown</em>`)}</li>`)}
           </ol>
         </li>`,
       { key: 'id' },

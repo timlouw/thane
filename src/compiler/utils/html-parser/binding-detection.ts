@@ -392,8 +392,8 @@ function parseWhenContentExpression(
   if (args.length === 1) {
     throw new TemplateError(
       ErrorCode.WHEN_ARGUMENTS,
-      `\`${snippet(written)}\` is in content with a condition and no template to show.`,
-      "Give it a template, `${when(open(), html`<p>Open</p>`)}`, or put it in an element's tag: `<p ${when(open())}>`.",
+      `\`${snippet(written)}\` has a condition and no template to show.`,
+      'Give it the template it shows: `${when(open(), html`<p>Open</p>`)}`.',
       written,
     );
   }
@@ -617,7 +617,7 @@ export function findBindingsInText(
   }
 
   // A conditional in content. One inside a list's row, or inside another conditional's templates, is its
-  // template's own (a `${when(cond)}` there is in an element's tag), so the scan steps over them.
+  // template's own, so the scan steps over them.
   const repeatRanges = [...complexExprPositions];
   const whenRegex = WHEN_CONTENT_REGEX();
   let whenMatch: RegExpExecArray | null;
@@ -708,6 +708,47 @@ export function findBindingsInText(
   }
 }
 
+/** Whether a `${…}` alone in a tag is a `when()` call */
+export const isWhenInTag = (text: string): boolean => /^\$\{\s*when\(/.test(text);
+
+/** The longest line a fix writes out: with `Write` before it, the sentence stays within a diagnostic's 160 characters */
+const LINE_MAX = 150;
+
+/**
+ * THANE016 for a `${when(…)}` in an element's tag: a conditional goes in content, around the element it shows.
+ * The fix is the line to write for this element, `${when(condition, html`<p>…</p>`)}`: with the element whole
+ * where the line has room for it, and with its tags around `…` where it has not.
+ */
+export const whenInTagError = (
+  element: HtmlElement,
+  value: { text: string; start: number; end: number },
+  html: string,
+): TemplateError => {
+  const args = parseDirectiveArgs(value.text, value.text.indexOf('(') + 1)?.args.filter((arg) => arg.trim() !== '');
+  const end = element.closeTagEnd || (element.isSelfClosing || element.isVoid ? element.openTagEnd : 0);
+  // The element as it is written without the directive, on one line
+  const without = (to: number): string =>
+    (html.slice(element.tagStart, value.start).replace(/\s+$/, '') + html.slice(value.end, to))
+      .replace(/\s+/g, ' ')
+      .trim();
+  let line = '';
+  if (args?.length === 1 && end !== 0) {
+    const condition = snippet(args[0]!);
+    const room = LINE_MAX - `\${when(${condition}, html\`\`)}`.length;
+    const whole = without(end);
+    const closeTag = element.closeTagEnd > element.openTagEnd ? `</${element.tagName}>` : '';
+    const cut = snippet(without(element.openTagEnd), room - closeTag.length - 1);
+    const shown = whole.length <= room ? whole : `${cut}${cut.endsWith('…') ? '' : '…'}${closeTag}`;
+    line = `\${when(${condition}, html\`${shown}\`)}`;
+  }
+  return new TemplateError(
+    ErrorCode.TAG_VALUE,
+    `\`${snippet(value.text)}\` is in the tag of \`<${element.tagName}>\`, and a conditional goes in content, around the element it shows.`,
+    line ? `Write \`${line}\`.` : 'Write it around the element: `${when(open(), html`<p>Open</p>`)}`.',
+    value.text,
+  );
+};
+
 export function findBindingsInAttributes(
   element: HtmlElement,
   bindings: BindingInfo[],
@@ -759,34 +800,15 @@ export function findBindingsInAttributes(
     });
   };
 
-  if (element.whenDirective) {
-    const whenMatch = element.whenDirective.match(/^\$\{when\((.+)\)\}$/);
-    if (whenMatch) {
-      const innerExpr = whenMatch[1];
-      if (!innerExpr) return;
-      const signals = extractSignalsFromExpression(innerExpr);
-
-      const primarySignal = signals[0] || '';
-      bindings.push({
-        element,
-        type: 'when',
-        signalName: primarySignal,
-        signalNames: signals,
-        expressionStart: element.whenDirectiveStart!,
-        expressionEnd: element.whenDirectiveEnd!,
-        fullExpression: element.whenDirective,
-        jsExpression: innerExpr,
-      });
-    }
-  }
-
-  // A ${…} alone in the tag other than when(): an element ref the component declares
+  // A ${…} alone in the tag: an element ref the component declares
   for (const value of element.tagValues ?? []) {
+    // A when() there is reported once the parser has read the element to its end (whenInTagError)
+    if (isWhenInTag(value.text)) continue;
     const name = /^\$\{\s*([A-Za-z_$][\w$]*)\s*\}$/.exec(value.text)?.[1];
     if (!name || !templateScope?.isRef(name)) {
       throw new TemplateError(
         ErrorCode.TAG_VALUE,
-        `\`${snippet(value.text)}\` stands alone in the tag of \`<${element.tagName}>\`, where only \`when(condition)\` or an element ref goes.`,
+        `\`${snippet(value.text)}\` stands alone in the tag of \`<${element.tagName}>\`, where only an element ref goes.`,
         'For an attribute write `name=${…}`, and for a ref declare it in the component: `const input = ref()`.',
         value.text,
       );

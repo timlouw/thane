@@ -39,7 +39,7 @@ const analyseRow = (row: string, initializers: [string, boolean][] = [['show', t
 describe('a row collects only its own directives', () => {
   test('a repeat() inside a row when() belongs to the when()', () => {
     const rep = analyseRow(
-      '<li><div class="w" ${when(show())}><ol>${repeat(r.tags, (t) => html`<li>${t}</li>`)}</ol></div></li>',
+      '<li>${when(show(), html`<div class="w"><ol>${repeat(r.tags, (t) => html`<li>${t}</li>`)}</ol></div>`)}</li>',
     );
     expect(rep.nestedRepeats).toHaveLength(0);
     expect(rep.nestedConditionals).toHaveLength(1);
@@ -52,7 +52,7 @@ describe('a row collects only its own directives', () => {
 
   test('a when() inside a row when() belongs to the when()', () => {
     const rep = analyseRow(
-      '<li><div ${when(show())}>${when(r.on, html`<b>y</b>`, html`<i>n</i>`)}</div><s>${r.name}</s></li>',
+      '<li>${when(show(), html`<div>${when(r.on, html`<b>y</b>`, html`<i>n</i>`)}</div>`)}<s>${r.name}</s></li>',
     );
     expect(rep.nestedWhenElse).toHaveLength(0);
     expect(rep.nestedConditionals[0]!.nestedWhenElse).toHaveLength(1);
@@ -104,7 +104,7 @@ export const App = defineComponent('test-app', () => {
   const rows = signal([{ id: 1, tags: ['t1', 't2'] }]);
   const show = signal(true);
   return {
-    template: html\`<ul>\${repeat(rows(), (r) => html\`<li><div class="w" \${when(show())}><ol>\${repeat(r.tags, (t) => html\`<li class="tag">\${t}</li>\`)}</ol></div></li>\`, { key: "id" })}</ul>\`,
+    template: html\`<ul>\${repeat(rows(), (r) => html\`<li>\${when(show(), html\`<div class="w"><ol>\${repeat(r.tags, (t) => html\`<li class="tag">\${t}</li>\`)}</ol></div>\`)}</li>\`, { key: "id" })}</ul>\`,
   };
 });
 mount(App);
@@ -162,7 +162,7 @@ describe('row directives use the branch initializer', () => {
   for (const mode of ['dev', 'prod'] as const) {
     test(`a when() pre-rendered in a row is its own template there: two bindings with a space (${mode})`, async () => {
       const js = await buildRows(
-        list('<li><span ${when(show())} title=${r.first}>${r.first} ${r.last}</span></li>'),
+        list('<li>${when(show(), html`<span title=${r.first}>${r.first} ${r.last}</span>`)}</li>'),
         mode,
       );
       const all = literals(js);
@@ -195,7 +195,7 @@ describe('row directives use the branch initializer', () => {
   });
 
   test('a child component in a pre-rendered row when() is mounted by its initializer', async () => {
-    const js = await buildRows(list('<li><div ${when(show())}>${RwNestKid({ label: r.first })}</div></li>'));
+    const js = await buildRows(list('<li>${when(show(), html`<div>${RwNestKid({ label: r.first })}</div>`)}</li>'));
     // Its props read the row's item: it follows the row's signal, and gets the props for the row's new item
     expect(js).toMatch(/__rc\(RwNestKid, [\w$]+, \{ label: r\.first \}\)/);
     expect(js).toMatch(/r\$\.subscribe\(\(\) => _cd\d+\.u\(\{ label: r\.first \}\), true\)/);
@@ -205,7 +205,7 @@ describe('row directives use the branch initializer', () => {
   });
 
   test('a child component in a row when() on the item builds and is mounted by its initializer', async () => {
-    const js = await buildRows(list('<li><div ${when(r.on)}>${RwNestKid({ label: r.first })}</div></li>'));
+    const js = await buildRows(list('<li>${when(r.on, html`<div>${RwNestKid({ label: r.first })}</div>`)}</li>'));
     expect(js).toMatch(
       /__bindIfExpr\([\w$]+, [\w$]+, \[r\$\], \(\) => r\$\(\)\.on, `[^`]*`, \(_c\) => \{[^}]*__rc\(RwNestKid, /,
     );
@@ -224,7 +224,7 @@ describe('row directives use the branch initializer', () => {
   test('a when() and a list inside a row when() are bound by its initializer', async () => {
     const js = await buildRows(
       list(
-        '<li><div ${when(show())}>${when(r.on, html`<b>${r.first}</b>`, html`<i>off</i>`)}<ol>${repeat(r.tags, (t) => html`<li>${t}</li>`)}</ol></div></li>',
+        '<li>${when(show(), html`<div>${when(r.on, html`<b>${r.first}</b>`, html`<i>off</i>`)}<ol>${repeat(r.tags, (t) => html`<li>${t}</li>`)}</ol></div>`)}</li>',
       ),
     );
     // The row's list and the one inside its when()
@@ -236,7 +236,7 @@ describe('row directives use the branch initializer', () => {
 
   test('rows whose items are signals: the directives read the value the row holds of its item', async () => {
     const js = await buildRows(
-      '<ul>${repeat(sigRows(), (row) => html`<li><b ${when(row().on)}>${row().name}</b></li>`, { key: (row) => row().id })}</ul>',
+      '<ul>${repeat(sigRows(), (row) => html`<li>${when(row().on, html`<b>${row().name}</b>`)}</li>`, { key: (row) => row().id })}</ul>',
     );
     expect(js).toMatch(/\(row, _idx, _ref\) =>/);
     // The row writes the value from the item it has now, which it follows
@@ -247,7 +247,7 @@ describe('row directives use the branch initializer', () => {
   });
 
   test('a row whose directives read the item only through its row signal declares no item alias', async () => {
-    const js = await buildRows(list('<li><span ${when(r.on)}>${r.first}</span></li>'));
+    const js = await buildRows(list('<li>${when(r.on, html`<span>${r.first}</span>`)}</li>'));
     expect(js).not.toMatch(/const r = item/);
     expect(js).not.toMatch(/_nsubs/);
   });
@@ -321,7 +321,7 @@ describe('an outer row item named item', () => {
 
   test('a row whose own item is named item reads it as item, with no alias', async () => {
     const js = await buildRows(
-      '<ul>${repeat(rows(), (item) => html`<li><b ${when(show())}>${RwNestKid({ label: item.first })}</b></li>`, { key: "id" })}</ul>',
+      '<ul>${repeat(rows(), (item) => html`<li>${when(show(), html`<b>${RwNestKid({ label: item.first })}</b>`)}</li>`, { key: "id" })}</ul>',
     );
     expect(js).not.toMatch(/_item_b\d+/);
     expect(js).toMatch(/__rc\(RwNestKid, [\w$]+, \{ label: item\.first \}\)/);

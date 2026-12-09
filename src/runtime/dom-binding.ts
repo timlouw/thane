@@ -467,7 +467,7 @@ export function createKeyedReconciler<T>(
       }
     }
 
-    // Every row element is in the container: a when() on a row's root, which replaced it, is THANE008
+    // Every row element is in the container: a row is one element, which nothing replaces (THANE007)
     applyOrder(newManagedItems, newManagedItems[0]!.el);
   };
 

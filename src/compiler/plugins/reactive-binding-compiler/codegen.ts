@@ -1935,7 +1935,7 @@ export const generateInitBindingsFunction = (
       for (const sig of binding.signalNames) sink.cleanup(`${sig}.subscribe(${updFn}, true)`);
     });
 
-    // when() element content is a full sub-template: the same initializer as a whenElse branch
+    // A when() without an else-branch: its template is a full sub-template, with the initializer a branch has
     for (const cond of parts.conditionals) sink.cleanup(whenCall(cond, scope));
     for (const we of parts.whenElse) for (const call of whenElseCalls(we, scope)) sink.cleanup(call);
     for (const rep of parts.repeats) sink.repeat(rep);

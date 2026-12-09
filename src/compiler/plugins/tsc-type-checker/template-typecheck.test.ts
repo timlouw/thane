@@ -76,11 +76,11 @@ const CASES: Record<string, string> = {
     "  const items = signal([{ id: 1, label: 'x' }]);",
     '  const badge = html`<b>new</b>`;',
     '  return {',
-    '    template: html`<p class=${name()} data-n=${n()} hidden=${!on()} ${when(on())}>',
+    '    template: html`${when(on(), html`<p class=${name()} data-n=${n()} hidden=${!on()}>',
     '      ${name()} ${n() + 1} ${on()} ${undefined} ${badge} ${Card({ label: "c" })}',
     '      ${when(on(), html`<i>on</i>`)} ${on() ? html`<b>y</b>` : null}',
     '      ${repeat(items(), (i) => html`<li>${i.label}</li>`)} ${items().map((i) => html`<li>${i.id}</li>`)}',
-    '    </p>`,',
+    '    </p>`)}`,',
     '  };',
     '});',
     '',
@@ -131,19 +131,19 @@ const CASES: Record<string, string> = {
     '  const custom = ref<HTMLDivElement>();',
     '  const open = signal(true);',
     '  return {',
-    '    template: html`<input ${input} /><div ${box} ${when(open())}></div><my-el ${custom}></my-el>`,',
+    '    template: html`<input ${input} />${when(open(), html`<div ${box}></div>`)}<my-el ${custom}></my-el>`,',
     '    onMount: () => input.el.focus(),',
     '  };',
     '});',
     '',
   ].join('\n'),
   'src/wrong-refs.ts': [
-    "import { defineComponent, html, ref, signal } from 'thane';",
+    "import { defineComponent, html, ref, signal, when } from 'thane';",
     '',
     'export const WrongRefs = defineComponent(() => {',
     '  const canvas = ref<HTMLCanvasElement>();',
     '  const open = signal(true);',
-    '  return { template: html`<input ${canvas} /><p ${open}>x</p>` };',
+    '  return { template: html`<input ${canvas} /><p ${open}>x</p><b ${when(open(), html`<i></i>`)}>y</b>` };',
     '});',
     '',
   ].join('\n'),
@@ -287,14 +287,17 @@ describe('template event handlers in the type check', () => {
     expect(errors[1]).toContain('Signal<number>');
   });
 
-  test("a ref is checked against its tag's element; any other value alone in a tag is an error", () => {
+  test("a ref is checked against its tag's element; any other value alone in a tag is an error, a when() too", () => {
     expect(errorsIn('src/refs.ts')).toEqual([]);
     const errors = errorsIn('src/wrong-refs.ts');
-    expect(errors).toHaveLength(2);
+    expect(errors).toHaveLength(3);
     expect(errors[0]).toContain(`src/wrong-refs.ts:${at('src/wrong-refs.ts', 'canvas} />')} - error TS2345`);
     expect(errors[0]).toContain('"this ref is for another kind of element than the tag it is in"');
     expect(errors[1]).toContain(`src/wrong-refs.ts:${at('src/wrong-refs.ts', 'open}>')} - error TS2345`);
-    expect(errors[1]).toContain("a ${…} alone in an element's tag is when(condition) or an element ref");
+    expect(errors[1]).toContain("a ${…} alone in an element's tag is an element ref");
+    // A conditional there too: it goes in content, around its element
+    expect(errors[2]).toContain(`src/wrong-refs.ts:${at('src/wrong-refs.ts', 'when(open(), html`<i>')} - error TS2345`);
+    expect(errors[2]).toContain("a ${…} alone in an element's tag is an element ref");
   });
 
   test('the printed source is the source as written', () => {

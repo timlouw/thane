@@ -116,9 +116,9 @@ const setup = (layout: { before?: FakeNode[]; after?: FakeNode[]; trackIndex?: b
 const rows = (...ids: string[]): Row[] => ids.map((id) => ({ id, v: 0 }));
 
 describe('general path: the order walk starts at the first wanted row', () => {
-  // Every row element is in the container: a when() on a row's root element, which replaced the row
-  // element with a placeholder, is a build error (THANE008). So the walk starts at the first row the
-  // new order wants, and a static element before the rows is never moved.
+  // Every row element is in the container: a row is one element, which nothing replaces with a
+  // placeholder (THANE007). So the walk starts at the first row the new order wants, and a static
+  // element before the rows is never moved.
   test('a static element before the rows stays first', () => {
     const { reconcile, order } = setup({ before: [new FakeNode('head')] });
     const [a, b, c] = rows('A', 'B', 'C');

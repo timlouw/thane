@@ -8,8 +8,11 @@ export const NestedWhenElseChild = defineComponent('hardening-nested-when-else-c
   const flag = signal(true);
   expose('nestedWhenElseChild', { show, flag });
   return html`<section>
-    <div class="nested-branch-when" ${when(show())}>
-      ${when(flag(), html`<p class="nested-branch-then">${ProbeCard({ label: 'branch-card' })}</p>`, html`<p class="nested-branch-else">no</p>`)}
-    </div>
+    ${when(
+      show(),
+      html`<div class="nested-branch-when">
+        ${when(flag(), html`<p class="nested-branch-then">${ProbeCard({ label: 'branch-card' })}</p>`, html`<p class="nested-branch-else">no</p>`)}
+      </div>`,
+    )}
   </section>`;
 });

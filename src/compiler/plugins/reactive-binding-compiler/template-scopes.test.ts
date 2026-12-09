@@ -1,13 +1,15 @@
 /**
  * Characterisation of the two template scopes: the component template
- * (`processHtmlTemplateWithConditionals`) and directive content (`processSubTemplateWithNesting`).
+ * (`processHtmlTemplateWithConditionals`) and a when() branch (`processSubTemplateWithNesting`).
  *
  * The golden file stores each case's full result, raw ids included, so it pins id allocation
  * order as well as structure. The two scopes allocate differently: the component template binds
  * its events after every other binding, a sub-template in document order, and a sub-template's
  * first root element takes the parent's id. Degenerate markup (`id=""`, `@=${…}`) and a
- * duplicated property-bound attribute in pre-rendered when() content are included because the
- * scopes treat them differently today.
+ * duplicated property-bound attribute in pre-rendered when() content are included: the golden
+ * file pins what the compiler makes of them (a branch's bindings are its conditional's, so the
+ * component template lists none of them, and the copy of a duplicated attribute that the branch
+ * keeps is the one its pre-rendered markup keeps).
  *
  * To regenerate after an intended change:
  * `UPDATE_GOLDEN=1 bun test ./src/compiler/plugins/reactive-binding-compiler/template-scopes.test.ts`,
@@ -40,21 +42,22 @@ const cases: Record<string, Case> = {
   },
   'component: pre-rendered when() with property-bound attributes, on a void element and inside': {
     scope: 'component',
-    template: '<div><input ${when(s())} checked=${c()} checked><p ${when(s())}><input value=${v()}></p></div>',
+    template:
+      '<div>${when(s(), html`<input checked=${c()} checked>`)}${when(s(), html`<p><input value=${v()}></p>`)}</div>',
     inits: [['s', true]],
   },
-  'component: pre-rendered when() on a non-void element with a duplicated property-bound attribute': {
+  'component: pre-rendered when() around a non-void element with a duplicated property-bound attribute': {
     scope: 'component',
-    template: '<div><button ${when(s())} disabled disabled=${d()}>B</button><b>${n()}</b></div>',
+    template: '<div>${when(s(), html`<button disabled disabled=${d()}>B</button>`)}<b>${n()}</b></div>',
     inits: [
       ['s', true],
       ['d', false],
     ],
   },
   // The parser keeps the first of two duplicates, so the bound copy has to come first to be bound
-  'component: pre-rendered when() on a non-void element with a duplicated property-bound attribute, bound first': {
+  'component: pre-rendered when() around a non-void element with a duplicated property-bound attribute, bound first': {
     scope: 'component',
-    template: '<div><button ${when(s())} disabled=${d()} disabled>B</button><b>${n()}</b></div>',
+    template: '<div>${when(s(), html`<button disabled=${d()} disabled>B</button>`)}<b>${n()}</b></div>',
     inits: [
       ['s', true],
       ['d', false],
@@ -71,7 +74,7 @@ const cases: Record<string, Case> = {
   'component: nested when() with events and attributes': {
     scope: 'component',
     template:
-      '<div ${when(a())}><span ${when(b())} @click=${h}>${n()}</span><i title=${t()} @click=${k}>x</i></div><b>${n()}</b>',
+      '${when(a(), html`<div>${when(b(), html`<span @click=${h}>${n()}</span>`)}<i title=${t()} @click=${k}>x</i></div>`)}<b>${n()}</b>',
     inits: [
       ['a', true],
       ['b', false],
@@ -97,7 +100,7 @@ const cases: Record<string, Case> = {
   'sub: nested whenElse and when() with events': {
     scope: 'sub',
     template:
-      '<div>${when(f(), html`<p @click=${a}>${n()}</p>`, html`<p>${m()}</p>`)}<em ${when(g())} @click=${z}>${m()}</em><u @click=${y}>u</u></div>',
+      '<div>${when(f(), html`<p @click=${a}>${n()}</p>`, html`<p>${m()}</p>`)}${when(g(), html`<em @click=${z}>${m()}</em>`)}<u @click=${y}>u</u></div>',
     inits: [
       ['f', false],
       ['g', true],

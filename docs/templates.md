@@ -319,7 +319,7 @@ check checks the ref's type against the tag: a `ref<HTMLCanvasElement>()` on an 
 
 A ref names one element, so one in a list row is a build error (THANE016): read the element from the event in a handler
 (`e.currentTarget`), or give the row a component that holds the ref. Any other `${…}` alone in a tag is a build error too:
-in a tag, a value is an attribute's (`name=${…}`), `when()` or a ref.
+in a tag, a value is an attribute's (`name=${…}`) or a ref.
 
 ## Child Components in Templates
 
@@ -388,7 +388,7 @@ A branch is a template: an `html` template, a fragment, a child component call, 
 chain of ternaries is a chain of `when()`s), or nothing: `null`, `undefined`, `false` or `''`. A `.map()` row
 is an `html` template or a child component call, written as the arrow function's expression body. The compiled
 code is the directive's, so a branch or a row costs the same either way; write `when()` or `repeat()` for what
-only they take: the tag form of `when()`, its narrowing form, and `repeat()`'s `key` and `empty`.
+only they take: `when()`'s narrowing form, and `repeat()`'s `key` and `empty`.
 
 A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with
 `when(found, (s) => html`…`)`, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
