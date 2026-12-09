@@ -60,7 +60,7 @@ export const Greeter = defineComponent<{ name: string }>('app-greeter', ({ props
 ## Templates
 
 Tagged template literals — `html` templates, text, attribute and style bindings, `class:` toggles, `bind:value`,
-element refs, ternaries, `&&` and `.map()`, and fragments.
+element refs, and fragments.
 
 ```typescript
 template: html`

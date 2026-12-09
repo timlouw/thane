@@ -1751,8 +1751,8 @@ test.describe('a keyed list reordered while a row goes', () => {
   });
 });
 
-test.describe('JavaScript control flow in templates', () => {
-  test('a ternary, &&, a chain of ternaries and .map() rows show and update like the directives they mean', async ({
+test.describe('conditionals and lists in the shapes JavaScript writes with ?:, && and .map()', () => {
+  test('a when() with two branches, with one and in an else-branch, and repeat() rows without a key', async ({
     page,
   }) => {
     const probe = await mountProbe(page, 'controlFlow');
@@ -1774,7 +1774,7 @@ test.describe('JavaScript control flow in templates', () => {
     await expect(page.locator('.flow-on')).toHaveText('on 3');
     await expect(page.locator('.flow-chain')).toHaveText('many');
 
-    // .map() rows are keyed by index: the rows stay, and show the items now at their positions
+    // Rows without a key are keyed by index: the rows stay, and show the items now at their positions
     await set('items', ['c', 'a', 'b']);
     await expect(page.locator('.flow-row')).toHaveText(['0:c', '1:a', '2:b']);
     await expect(page.locator('.flow-cards .card')).toHaveText(['c', 'a', 'b']);
@@ -2120,6 +2120,7 @@ test.describe('a value in a row that reads neither the item nor a signal', () =>
       .poll(() => rows(page, '.rk-mixed'))
       .toEqual(['rk-row calm|Edit|no. 1 Edit GO!a|1', 'rk-row calm|Edit|no. 2 Edit GO!b|1']);
     expect(await rows(page, '.rk-only')).toEqual(['|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0']);
+    expect(await rows(page, '.rk-none')).toEqual(['|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0']);
 
     // A new item under a key, a row that moves and a row that is new
     await setProbe(page, 'rowConstants', 'items', [
@@ -2135,6 +2136,7 @@ test.describe('a value in a row that reads neither the item nor a signal', () =>
         'rk-row calm|Edit|no. 1 Edit GO!z|1',
       ]);
     expect(await rows(page, '.rk-only')).toEqual(['|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0']);
+    expect(await rows(page, '.rk-none')).toEqual(['|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0']);
     expect(probe.pageErrors).toEqual([]);
   });
 });

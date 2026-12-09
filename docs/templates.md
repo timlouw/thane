@@ -231,7 +231,8 @@ Use ternary operators for conditional text:
 html`<span>${count() > 0 ? 'Positive' : 'Zero or negative'}</span>`;
 ```
 
-A ternary of templates chooses between them: see [JavaScript Control Flow](#javascript-control-flow).
+A ternary chooses between values. Between templates, the conditional is [`when()`](directives/when.md): see
+[Coming from React or Lit](#coming-from-react-or-lit).
 
 ## Nullish Coalescing
 
@@ -282,7 +283,7 @@ The type check that `thane build`, `thane dev` and `thane typecheck` run (and th
 
 | Position | Takes |
 |:---------|:------|
-| Content, `<p>${value}</p>` | text, a number, `true` or `false`, nothing (`null`, `undefined`), or templates: an `html` template, a child component call, a directive, or a list of them (`.map()`) |
+| Content, `<p>${value}</p>` | text, a number, `true` or `false`, nothing (`null`, `undefined`), or a template: an `html` template, a fragment, a child component call or a directive |
 | In a tag, `<p class=${value}>` | text, a number, `true` or `false`, or nothing |
 | An event attribute, `@click=${…}` | a handler for that event, or an expression that runs on it (see [Event Handling](event-handling.md)) |
 
@@ -361,43 +362,50 @@ export const Orders = defineComponent(() => {
 });
 ```
 
-#### JavaScript Control Flow
+#### Coming from React or Lit
 
-In content, a ternary, an `&&` or a `.map()` of templates is compiled as the directive it means:
+A template has one conditional, `when()`, and one list, `repeat()`. JavaScript's own control flow of templates, a
+ternary, an `&&` and a `.map()`, is a build error (THANE404), and its message is the line to write:
 
+<!-- fails: THANE404 -->
 ```typescript
+// ❌ BAD
 html`
   ${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}
-  ${open() && html`<p>Open</p>`}
-  ${error() ? html`<p class="error">${error()}</p>` : null}
-  ${role() === 'admin' ? AdminPanel() : role() === 'user' ? UserPanel() : html`<p>Sign in</p>`}
+  ${error() && html`<p class="error">${error()}</p>`}
   <ul>${items().map((item) => html`<li>${item.name}</li>`)}</ul>
-  <div>${cards().map((card) => Card({ card }))}</div>
 `;
 ```
 
-| Written                     | Compiled as                     |
-| :-------------------------- | :------------------------------ |
-| `c ? A : B`                 | `when(c, A, B)`                 |
-| `c ? A : null`              | `when(c, A)`                    |
-| `c ? null : B`              | `when(!(c), B)`                 |
-| `c && A`                    | `when(c, A)`                    |
-| `items.map((item, i) => A)` | `repeat(items, (item, i) => A)` |
+```typescript
+// ✅ GOOD
+html`
+  ${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}
+  ${when(error(), html`<p class="error">${error()}</p>`)}
+  <ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>
+`;
+```
 
-A branch is a template: an `html` template, a fragment, a child component call, another such expression (a
-chain of ternaries is a chain of `when()`s), or nothing: `null`, `undefined`, `false` or `''`. A `.map()` row
-is an `html` template or a child component call, written as the arrow function's expression body. The compiled
-code is the directive's, so a branch or a row costs the same either way; write `when()` or `repeat()` for what
-only they take: `when()`'s narrowing form, and `repeat()`'s `key` and `empty`.
+| Written                     | Write                                    |
+| :-------------------------- | :--------------------------------------- |
+| `c ? A : B`                 | `when(c, A, B)`                          |
+| `c ? A : null`              | `when(c, A)`                             |
+| `c ? null : B`              | `when(!c, B)`                            |
+| `c && A`                    | `when(c, A)`                             |
+| `a ? A : b ? B : C`         | `` when(a, A, html`${when(b, B, C)}`) `` |
+| `items.map((item, i) => A)` | `repeat(items, (item, i) => A)`          |
+
+`A`, `B` and `C` are templates: an `html` template, a fragment or a child component call. A ternary or an `&&` of
+text is a value, and stays one: `${n > 0 ? 'Positive' : 'None'}` is a text binding, and so is a `.map()` whose
+result is text (`${tags().map((tag) => tag.name).join(', ')}`).
 
 A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with
 `when(found, (s) => html`…`)`, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
 binding is a build error (THANE018, [Narrowing](directives/when.md#narrowing)).
 
-A ternary whose branches are both text is a text binding, as before (`${n > 0 ? 'Positive' : 'None'}`). One
-with a template on one side and text on the other is a build error (THANE404): the template would never be
-compiled. A template given to a child component as a prop is a slot ([Slots](components.md#slots)). An `html`
-template anywhere else in a `${…}`, such as an argument of your own function, is reported too.
+A template given to a child component as a prop is a slot ([Slots](components.md#slots)). An `html` template
+anywhere else in a `${…}`, such as an argument of your own function, would be a plain value, and is reported too
+(THANE404).
 
 #### Fragments Shared Across Files
 

@@ -78,8 +78,8 @@ const CASES: Record<string, string> = {
     '  return {',
     '    template: html`${when(on(), html`<p class=${name()} data-n=${n()} hidden=${!on()}>',
     '      ${name()} ${n() + 1} ${on()} ${undefined} ${badge} ${Card({ label: "c" })}',
-    '      ${when(on(), html`<i>on</i>`)} ${on() ? html`<b>y</b>` : null}',
-    '      ${repeat(items(), (i) => html`<li>${i.label}</li>`)} ${items().map((i) => html`<li>${i.id}</li>`)}',
+    '      ${when(on(), html`<i>on</i>`)} ${on() ? "y" : null}',
+    '      ${repeat(items(), (i) => html`<li>${i.label}</li>`)} ${items().map((i) => i.id).join(", ")}',
     '    </p>`)}`,',
     '  };',
     '});',
@@ -253,7 +253,7 @@ describe('template event handlers in the type check', () => {
     expect(errorsIn('src/row-dropped-handler.ts')).toHaveLength(1);
   });
 
-  test('the values content shows and a tag takes pass: text, numbers, booleans, nothing, templates and their lists', () => {
+  test('the values content shows and a tag takes pass: text, numbers, booleans, nothing and templates', () => {
     expect(errorsIn('src/values.ts')).toEqual([]);
     expect(errorsIn('src/card.ts')).toEqual([]);
   });

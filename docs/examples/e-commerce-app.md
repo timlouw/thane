@@ -422,12 +422,15 @@ export const ProductsPage = defineComponent(() => ({
   template: html`
     <h1 class="productsTitle">Explore Our Products</h1>
     <p class="introText">…</p>
-    ${productsLoading()
-      ? Loader({ text: 'Loading Products...' })
-      : productsError() !== null
-        ? html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`
-        : ProductGrid({ products: products() })}
-  `,
+    ${when(
+      productsLoading(),
+      Loader({ text: 'Loading Products...' }),
+      html`${when(
+        productsError() !== null,
+        html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`,
+        ProductGrid({ products: products() }),
+      )}`,
+    )}  `,
   styles,
   onMount: () => {
     if (products().length > 0) {
@@ -447,8 +450,8 @@ export const ProductsPage = defineComponent(() => ({
 1. `onMount` runs once the page is on screen.
 2. Products already loaded (a visit back, or the saved state) are not fetched again.
 3. Otherwise the page shows the loader, fetches, and stores the products or the error.
-4. A ternary in the template chooses one of three: the loader, the error, or the grid. Each branch is compiled like a
-   `when()` branch, and only the one that shows is on the page.
+4. A `when()` with another in its else-branch chooses one of three: the loader, the error, or the grid. Only the
+   branch that shows is on the page.
 
 ### Cart
 
@@ -596,7 +599,7 @@ The `notFound` route's page, for every path no route matches. `navigate('/')` ta
 | `when()` with one branch | `Navbar`, `ProductCard`, `Cart`, `ProductDetails`: the counters and the unit price |
 | `when()` with two branches | `Cart`: empty or not |
 | `when(value, (v) => …)` | `ProductDetails`: a product that may not exist |
-| A ternary in a template | `Products`: loader, error or grid |
+| `when()` in an else-branch | `Products`: loader, error or grid |
 | `repeat()` with `key` | `ProductGrid`, `Cart` |
 | `repeat()` with `empty` | `ProductGrid` |
 | `navigate()` | `ProductCard`, `NotFound` |

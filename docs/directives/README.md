@@ -10,7 +10,7 @@ Directives extend Thane's template syntax with conditional rendering and list re
 | [`when()`](when.md#narrowing) | Show a template about a value that may be missing | `${when(user(), (u) => html`…${u.name}…`)}` |
 | [`repeat()`](repeat.md) | Render a list with keyed reconciliation | `${repeat(items(), (item) => html`…`, { key: 'id', empty: emptyHtml })}` |
 
-In content, a ternary, an `&&` and a `.map()` of templates compile to these directives too ([JavaScript Control Flow](../templates.md#javascript-control-flow)).
+These are the one conditional and the one list. JavaScript's own control flow of templates, a ternary, an `&&` or a `.map()`, is a build error (THANE404) that prints the `when()` or `repeat()` to write ([Coming from React or Lit](../templates.md#coming-from-react-or-lit)).
 
 ## How They Work
 

@@ -49,9 +49,10 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 
 ### `html` Templates Inside Others
 
-An `html` template inside another is compiled where it is the whole `${…}`, a directive argument, a branch of a
-ternary, an `&&` or a `.map()` row in content, or a child component's prop (a slot). Anywhere else, such as an argument of your own function, it would
-be a plain value (THANE404). A ternary with a template on one side and text on the other is a build error too.
+An `html` template inside another is compiled where it is the whole `${…}`, an argument of `when()` or `repeat()`,
+or a child component's prop (a slot). Anywhere else, such as an argument of your own function, it would be a plain
+value (THANE404). So it is in a ternary, after `&&` and in a `.map()`: a conditional is `when()` and a list is
+`repeat()`, and the message prints the one to write.
 
 ### Unique Selectors
 
@@ -60,7 +61,7 @@ A component's selector is the class of its host element, which scopes its styles
 
 ### One Return Object per Setup
 
-A setup function returns one object (THANE412). The compiler builds one static template per component, so an early `return { template: … }` in a branch cannot work. Choose in the template instead, with `when()` or a ternary.
+A setup function returns one object (THANE412). The compiler builds one static template per component, so an early `return { template: … }` in a branch cannot work. Choose in the template instead, with `when()`.
 
 ### Hot Updates Keep Signals by Name
 
@@ -86,8 +87,7 @@ it, or reload the page. A change that reaches the entry reloads the page ([CLI](
 ### No Conditional Template Variables
 
 A template variable is one template: `const body = ok ? html`…` : html`…`` is a build error (THANE405). Choose in
-the template instead, where a ternary of templates is compiled as `when()`: `${ok ? html`…` : html`…`}`
-([JavaScript Control Flow](templates.md#javascript-control-flow)).
+the template instead, with `when()`: `${when(ok, html`…`, html`…`)}`.
 
 ### User IDs
 

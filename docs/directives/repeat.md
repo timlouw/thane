@@ -170,8 +170,8 @@ value every time: declare it outside the row. This holds wherever the child is i
 it, or in a list inside it whose props read the outer row. To keep one instance and update it in place, pass it the
 item's signal (the `Signal<Signal<T>[]>` pattern above) and change that signal instead.
 
-A `.map()` in content is compiled as `repeat()` without a key: `${products().map((product) => ProductCard({ product }))}`
-(see [JavaScript Control Flow](../templates.md#javascript-control-flow)).
+A `.map()` of templates or child components in content is not a list: `${products().map((product) => ProductCard({ product }))}`
+is a build error (THANE404), and its message is the `repeat()` to write.
 
 ## Nested Directives
 

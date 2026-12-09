@@ -123,10 +123,10 @@ describe('THANE404 diagnostics', () => {
   const message = (template: string) =>
     [
       `The template \`${template}\` is inside another one in a place where it is a plain value and is not compiled.`,
-      'Make it the whole `${…}`, a directive argument, or a branch of a ternary, `&&` or `.map()` in content.',
+      'Make it the whole `${…}`, an argument of `when()` or `repeat()`, or a prop of a child component.',
     ] as const;
 
-  test('reports a nested html template at its tag unless it is the whole ${}, in a directive call or a branch', () => {
+  test("reports a nested html template at its tag unless it is the whole ${} or in a directive call; control flow in content is the compiler's to report", () => {
     const src = [
       'const t = html`<div>${html`<p>${html`<i/>`}</p>`}</div>`;',
       'const u = html`${when(x(), html`<b/>`)}${when(x(), html`<c/>`, html`<d/>`)}`;',

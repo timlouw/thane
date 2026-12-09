@@ -7,7 +7,8 @@
  * substitution of an `html` template is rewritten with the type its position takes:
  *
  * - content, `<p>${value}</p>`: `(value) satisfies ThaneContent`, text, a number, true or false, nothing (null or
- *   undefined), or templates (a Fragment, or a list of them);
+ *   undefined), or a template (a Fragment). A list of templates passes too, so that the `.map()` that makes one
+ *   is reported once, by the compiler, with the `repeat()` to write (THANE404);
  * - an attribute's value, `<p class=${value}>`: `(value) satisfies ThaneAttribute`, text, a number, true or false,
  *   or nothing;
  * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, an element ref for that kind
@@ -38,7 +39,7 @@ import { needsOwnListener } from '../../utils/event-modifiers.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
-  "/** What a `${…}` in a template's content shows: text, a number, true or false, nothing (null or undefined), or templates */\n" +
+  "/** What a `${…}` in a template's content shows: text, a number, true or false, nothing (null or undefined), or a template */\n" +
   "type ThaneContent = string | number | boolean | null | undefined | import('thane').Fragment | ReadonlyArray<import('thane').Fragment>;\n" +
   "/** What a `${…}` in an element's tag gives an attribute: text, a number, true or false, or nothing (null or undefined) */\n" +
   'type ThaneAttribute = string | number | boolean | null | undefined;\n' +
@@ -112,8 +113,7 @@ const rawText = (part: ts.TemplateLiteralLikeNode): string => part.rawText ?? pa
 const openTagName = (markup: string): string => /<([a-zA-Z][\w-]*)[^<>]*$/.exec(markup)?.[1]?.toLowerCase() ?? '';
 
 /**
- * Whether a template is (inside) a list row: a function that is `repeat()`'s row argument holds it, or the
- * callback of a `.map()` in a template, which the compiler turns into a repeat()
+ * Whether a template is (inside) a list row: a function that is `repeat()`'s row argument holds it
  */
 const isInRow = (node: ts.Node): boolean => {
   for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
@@ -121,7 +121,6 @@ const isInRow = (node: ts.Node): boolean => {
     if (!(ts.isArrowFunction(at) || ts.isFunctionExpression(at)) || !call || !ts.isCallExpression(call)) continue;
     const callee = call.expression;
     if (ts.isIdentifier(callee) && callee.text === FN.REPEAT && call.arguments[1] === at) return true;
-    if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'map' && call.arguments[0] === at) return true;
   }
   return false;
 };

@@ -68,9 +68,9 @@ html`
 When the condition changes, every node of the old branch goes, rows and child components at its top level
 included, and every node of the new one comes in.
 
-A `when()` can also be written with JavaScript's own operators: ``${open() ? html`…` : html`…`}`` and
-``${open() && html`…`}`` compile to the same `when()` (see
-[JavaScript Control Flow](../templates.md#javascript-control-flow)).
+JavaScript's own operators do not choose between templates: ``${open() ? html`…` : html`…`}`` and
+``${open() && html`…`}`` are build errors (THANE404), and the message is the `when()` to write. A ternary of
+text is a value, and stays one: `${open() ? 'Open' : 'Closed'}` is a text binding.
 
 ## Narrowing
 

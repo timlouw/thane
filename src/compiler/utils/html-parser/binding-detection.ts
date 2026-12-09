@@ -544,9 +544,9 @@ function parseRepeatExpression(
     return null;
   }
 
+  // A row function without a parameter reads no item: its rows are given a name no template can read
   const params = arrowParsed.params.split(',').map((p) => p.trim());
-  const itemVar = params[0];
-  if (!itemVar) return null;
+  const itemVar = params[0] || '_item';
   const indexVar = params[1];
 
   // A row that is a template, or a child component call (read as one: `(item) => Card({ item })`)

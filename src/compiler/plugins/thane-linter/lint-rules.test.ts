@@ -114,7 +114,7 @@ describe('THANE404 — no-nested-html-tags', () => {
     expect(noNestedHtmlTags.check(parse(src), 'test.ts')).toEqual([]);
   });
 
-  test('passes with an html template in a ternary in content', () => {
+  test('leaves an html template in a ternary in content to the compiler, which reports it with the when() to write', () => {
     const src = `export const A = defineComponent(() => ({
       template: html\`<div>\${show() ? html\`<span>nested</span>\` : ''}</div>\`,
     }));`;

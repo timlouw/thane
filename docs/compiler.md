@@ -96,12 +96,12 @@ The compiler detects and generates different binding types from the contracts:
 | Style       | `style=${expr}`                  | `el.style.cssText = v`, or `el.style.setProperty(name, v)` per declaration |
 | Event       | `@click=${handler}`              | `el.addEventListener('click', handler)`; modifiers are written into the listener |
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
-| Conditional | `${when(c, a)}`, `${c && a}`     | `__bindIf(start, end, signal, template, initNested)`             |
-| Branches    | `${when(c, a, b)}`, `${c ? a : b}` | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
-| Repeat      | `${repeat(...)}`, `${items.map(...)}` | `createKeyedReconciler(container, anchor, ...)`                  |
+| Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signal, template, initNested)`             |
+| Branches    | `${when(c, a, b)}`               | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
+| Repeat      | `${repeat(...)}`                 | `createKeyedReconciler(container, anchor, ...)`                  |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 
-A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are rewritten to `when()` and `repeat()` before the template is compiled, so they compile the same.
+A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
 
 ## Component Registration
 

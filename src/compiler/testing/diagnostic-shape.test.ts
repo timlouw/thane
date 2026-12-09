@@ -173,7 +173,15 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.DIRECTIVE_ATTRIBUTE, `<input bind:${'text'.repeat(40)}=\${open} />`],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, '<p class:on>x</p>'],
   [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found?.().title}</p>'],
+  // JavaScript control flow of templates, in each wording: the line to write, and the form to write when the
+  // line would be too long for a sentence
+  [ErrorCode.NO_NESTED_HTML_TAGS, '<div>${open() && html`<p>on</p>`}</div>'],
   [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} ? html\`<p>on</p>\` : ${LONG_TEXT}}</div>`],
+  [ErrorCode.NO_NESTED_HTML_TAGS, '<ul>${items().map((item) => html`<li>${item.label}</li>`)}</ul>'],
+  [
+    ErrorCode.NO_NESTED_HTML_TAGS,
+    `<ul>\${items().filter(() => ${LONG_CALL}).map((item) => html\`<li>\${item.label}</li>\`)}</ul>`,
+  ],
 ];
 
 /**

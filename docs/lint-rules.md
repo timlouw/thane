@@ -122,29 +122,47 @@ const styles = css`
 **Severity:** Error
 
 An `html` template inside another is compiled where it is the whole `${…}` (it is inlined), an argument of a
-directive (a `when()` branch, a `repeat()` row or its `empty` template), a branch of a ternary, an `&&` or a
-`.map()` row in content (each is compiled as the directive it means; see
-[JavaScript Control Flow](templates.md#javascript-control-flow)), or the value of a child component's prop (a slot,
-see [Slots](components.md#slots)). Anywhere else, such as an argument of your own
-function or an attribute's value, it would be a plain value, and it is reported. The compiler also stops at a
-ternary in content with a template on one side and text on the other.
+directive (a `when()` branch, a `repeat()` row or its `empty` template), or the value of a child component's prop
+(a slot, see [Slots](components.md#slots)). Anywhere else, such as an argument of your own function or an
+attribute's value, it would be a plain value, and it is reported.
 
 <!-- fails: THANE404 -->
 ```typescript
-// ❌ BAD — a template passed to a function, and a ternary of a template and text
+// ❌ BAD — a template passed to a function
 html`<div>${wrap(html`<p>Open</p>`)}</div>`;
-html`<div>${open() ? html`<p>Open</p>` : 'closed'}</div>`;
 ```
 
 ```typescript
-// ✅ GOOD — control flow or a directive chooses, or repeats
-html`<div>${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}</div>`;
-html`<ul>${items().map((i) => html`<li>${i}</li>`)}</ul>`;
-html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
-
 // ✅ GOOD — a whole ${…} is inlined, like a const fragment
 html`<div>${html`<span>nested</span>`}</div>`;
 ```
+
+JavaScript's own control flow of templates is reported under this code too, by the compiler: a template has one
+conditional, `when()`, and one list, `repeat()`. The message is the line to write, built from the expression as it
+is written.
+
+<!-- fails: THANE404 -->
+```typescript
+// ❌ BAD — a ternary. fix: Write `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`.
+html`<div>${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}</div>`;
+// ❌ BAD — an &&. fix: Write `${when(error(), html`<p>${error()}</p>`)}`.
+html`<div>${error() && html`<p>${error()}</p>`}</div>`;
+// ❌ BAD — a .map(). fix: Write `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.
+html`<ul>${items().map((item) => html`<li>${item.name}</li>`)}</ul>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<div>${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}</div>`;
+html`<div>${when(error(), html`<p>${error()}</p>`)}</div>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>`;
+```
+
+A branch that shows nothing (`null`, `undefined`, `false`, `''`) is left out, a chain of ternaries becomes a
+`when()` in the else-branch of another, and text beside a template becomes the template that shows it:
+``open() ? html`<b>on</b>` : 'off'`` is written ``when(open(), html`<b>on</b>`, html`off`)``. A ternary, an `&&` or
+a `.map()` of text is a value, and is not reported: `${n > 0 ? 'Positive' : 'None'}` is a text binding. A line too
+long for a message has its templates cut short.
 
 ---
 
@@ -166,8 +184,8 @@ const content = show && html`<div>Content</div>`;
 ```
 
 ```typescript
-// ✅ GOOD — the template chooses: a ternary of templates is compiled as when()
-html`<div>${isAdmin() ? html`<p>Admin</p>` : html`<p>User</p>`}</div>`;
+// ✅ GOOD — the template chooses, with when()
+html`<div>${when(isAdmin(), html`<p>Admin</p>`, html`<p>User</p>`)}</div>`;
 ```
 
 ---

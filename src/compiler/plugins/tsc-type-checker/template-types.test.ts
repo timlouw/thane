@@ -29,12 +29,6 @@ describe('rewriteTemplates', () => {
     );
   });
 
-  test('a handler in a .map() row is delegated like a repeat() row: typed without its element', () => {
-    expect(rewritten('<ul>${items().map((i) => html`<li @click=${(e) => go(i, e)}>x</li>`)}</ul>')).toContain(
-      "((e) => go(i, e)) satisfies ThaneEventListener<'click'>}",
-    );
-  });
-
   test("a row's handler with a listener of its element's own (.self, .once, .passive, .capture) is typed with it", () => {
     for (const modifier of ['self', 'once', 'passive', 'capture']) {
       expect(

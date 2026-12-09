@@ -395,15 +395,20 @@ describe('the docs check itself', () => {
 
   test('takes a capitalised name a block calls and does not declare for a component the file imports', () => {
     const branch = (other: string): string[] =>
-      checkBlocks(page('```ts', `html\`<div>\${open() ? html\`<p>None</p>\` : ${other}}</div>\`;`, '```'));
+      checkBlocks(page('```ts', `html\`<div>\${when(open(), html\`<p>None</p>\`, ${other})}</div>\`;`, '```'));
     expect(branch('Card({ card })')).toEqual([]);
-    // One of JavaScript's own, and a function the block declares, are calls like any other: text
-    expect(branch('String(count())')[0]).toStartWith('docs/page.md:2: THANE404: ');
+    // One of JavaScript's own, and a function the block declares, are calls like any other: no template
+    expect(branch('String(count())')[0]).toStartWith('docs/page.md:2: THANE014: ');
     expect(
       checkBlocks(
-        page('```ts', 'const Label = () => "x";', 'html`<div>${open() ? html`<p>None</p>` : Label()}</div>`;', '```'),
+        page(
+          '```ts',
+          'const Label = () => "x";',
+          'html`<div>${when(open(), html`<p>None</p>`, Label())}</div>`;',
+          '```',
+        ),
       )[0],
-    ).toStartWith('docs/page.md:2: THANE404: ');
+    ).toStartWith('docs/page.md:2: THANE014: ');
   });
 
   test('compiles a template outside a component with the fragments the block declares', () => {

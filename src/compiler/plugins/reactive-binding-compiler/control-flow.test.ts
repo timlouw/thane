@@ -1,11 +1,12 @@
 /**
- * JavaScript's control flow in a template compiles to the directive it means: a ternary of templates and
- * `cond && html\`…\`` to when(), a chain of ternaries to nested when()s, `items.map((item) => html\`…\`)` to an
- * index-keyed repeat(). And when()'s narrowing form, `when(user(), (u) => html\`…\`)`, reads the value again
- * wherever the branch reads its parameter. Each case is pinned against the directive it stands for: both compile
- * to the same code.
+ * JavaScript's control flow of templates is not a form a template takes: a ternary of templates, `cond &&
+ * html\`…\`` and `items.map((item) => html\`…\`)` are build errors (THANE404) whose fix is the `when()` or the
+ * `repeat()` to write, and that line compiles. A ternary, an `&&` and a `.map()` of text are values. And when()'s
+ * narrowing form, `when(user(), (u) => html\`…\`)`, reads the value again wherever the branch reads its
+ * parameter.
  */
 import { describe, expect, test } from 'bun:test';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { transformDefineComponentSource } from './index.js';
 
 let fileId = 0;
@@ -35,66 +36,145 @@ export const App = defineComponent(() => {
 /** The two templates compile to the same code */
 const same = (written: string, means: string) => expect(compile(written)).toBe(compile(means));
 
-describe('control flow in content compiles to the directive it means', () => {
-  test('a ternary of templates is when() with an else-branch', () =>
-    same(
-      '<div>${open() ? html`<p>on</p>` : html`<p>off</p>`}</div>',
-      '<div>${when(open(), html`<p>on</p>`, html`<p>off</p>`)}</div>',
-    ));
+/** The template error a template is refused with */
+const refused = (template: string): TemplateError => {
+  try {
+    compile(template);
+  } catch (error) {
+    if (error instanceof TemplateError) return error;
+    throw error;
+  }
+  throw new Error(`compiled: ${template}`);
+};
 
-  test('a ternary with null on one side is a when() with one branch, negated when the template is the else', () => {
-    same('<div>${open() ? html`<p>on</p>` : null}</div>', '<div>${when(open(), html`<p>on</p>`)}</div>');
-    same("<div>${open() ? '' : html`<p>off</p>`}</div>", '<div>${when(!(open()), html`<p>off</p>`)}</div>');
+describe('JavaScript control flow of templates is THANE404, with the directive to write', () => {
+  const TERNARY = ' picks a template with a ternary, and in a template a conditional is `when()`.';
+  const AND = ' shows a template with `&&`, and in a template a conditional is `when()`.';
+  const MAP = ' makes rows with `.map()`, and in a template a list is `repeat()`.';
+
+  /** `${written}` in content is refused for `why`; its fix is `line`, which compiles in its place */
+  const writes = (written: string, why: string, line: string): void => {
+    const error = refused(`<div>\${${written}}</div>`);
+    expect(error.code).toBe(ErrorCode.NO_NESTED_HTML_TAGS);
+    expect(error.problem).toBe(`\`${snippet(written)}\`${why}`);
+    expect(error.fix).toBe(`Write \`\${${line}}\`.`);
+    expect(error.near).toBe(written);
+    expect(() => compile(`<div>\${${line}}</div>`)).not.toThrow();
+  };
+
+  test('a ternary of templates is a when() with two branches', () =>
+    writes('open() ? html`<p>on</p>` : html`<p>off</p>`', TERNARY, 'when(open(), html`<p>on</p>`, html`<p>off</p>`)'));
+
+  test('a ternary with nothing on one side is a when() with one branch, negated when the template is the else', () => {
+    writes('open() ? html`<p>on</p>` : null', TERNARY, 'when(open(), html`<p>on</p>`)');
+    writes("open() ? '' : html`<p>off</p>`", TERNARY, 'when(!open(), html`<p>off</p>`)');
+    writes('n() > 1 ? undefined : html`<p>off</p>`', TERNARY, 'when(!(n() > 1), html`<p>off</p>`)');
   });
 
   test('cond && template is a when() with one branch', () =>
-    same('<div>${open() && html`<p>on</p>`}</div>', '<div>${when(open(), html`<p>on</p>`)}</div>'));
+    writes('open() && html`<p>on</p>`', AND, 'when(open(), html`<p>on</p>`)'));
 
   test('a chain of ternaries is one when() in the else-branch of another', () =>
-    same(
-      '<div>${n() > 2 ? html`<b>many</b>` : n() > 0 ? html`<i>some</i>` : html`<u>none</u>`}</div>',
-      '<div>${when(n() > 2, html`<b>many</b>`, html`${when(n() > 0, html`<i>some</i>`, html`<u>none</u>`)}`)}</div>',
+    writes(
+      'n() > 2 ? html`<b>many</b>` : n() > 0 ? html`<i>some</i>` : html`<u>none</u>`',
+      TERNARY,
+      'when(n() > 2, html`<b>many</b>`, html`${when(n() > 0, html`<i>some</i>`, html`<u>none</u>`)}`)',
     ));
 
-  test('fragments and child calls are branches', () =>
-    same('<div>${ready() ? Card({ n: 1 }) : spinner}</div>', '<div>${when(ready(), Card({ n: 1 }), spinner)}</div>'));
-
-  test('.map() of a template is an index-keyed repeat()', () => {
-    same(
-      '<ul>${items().map((item, i) => html`<li>${i}: ${item}</li>`)}</ul>',
-      '<ul>${repeat(items(), (item, i) => html`<li>${i}: ${item}</li>`)}</ul>',
-    );
-    expect(compile('<ul>${items().map((item) => html`<li>${item}</li>`)}</ul>')).toContain('(_, i) => i');
+  test('fragments and child calls are branches, as they are written', () => {
+    writes('ready() ? Card({ n: 1 }) : spinner', TERNARY, 'when(ready(), Card({ n: 1 }), spinner)');
+    writes('open() && Card({ n: 1 })', AND, 'when(open(), Card({ n: 1 }))');
   });
 
-  test('.map() whose row is a child call mounts the component for each item', () =>
-    same('<ul>${users().map((u) => Card({ n: u.id }))}</ul>', '<ul>${repeat(users(), (u) => Card({ n: u.id }))}</ul>'));
+  test('text beside a template is the template that shows it', () => {
+    writes("open() ? html`<p>on</p>` : 'off'", TERNARY, 'when(open(), html`<p>on</p>`, html`off`)');
+    writes('open() ? html`<p>on</p>` : n() + 1', TERNARY, 'when(open(), html`<p>on</p>`, html`${n() + 1}`)');
+    writes("open() ? html`<p>on</p>` : 'a < b'", TERNARY, "when(open(), html`<p>on</p>`, html`${'a < b'}`)");
+  });
 
-  test('control flow nests in branches and rows', () =>
-    same(
-      '<ul>${users().map((u) => html`<li>${u.tags.length ? html`<b>${u.name}</b>` : null}</li>`)}</ul>',
-      '<ul>${repeat(users(), (u) => html`<li>${when(u.tags.length, html`<b>${u.name}</b>`)}</li>`)}</ul>',
-    ));
+  test('.map() of a template is a repeat(), with the row as it is written', () => {
+    writes(
+      'items().map((item, i) => html`<li>${i}: ${item}</li>`)',
+      MAP,
+      'repeat(items(), (item, i) => html`<li>${i}: ${item}</li>`)',
+    );
+    writes('items().map(() => html`<li>row</li>`)', MAP, 'repeat(items(), () => html`<li>row</li>`)');
+  });
 
-  test('a ternary of text is a text binding, in content and in attributes', () => {
-    const out = compile('<p class=${open() ? "on" : "off"}>${open() ? \'yes\' : \'no\'}</p>');
+  test('.map() whose row is a child call is a repeat() of the component', () =>
+    writes('users().map((u) => Card({ n: u.id }))', MAP, 'repeat(users(), (u) => Card({ n: u.id }))'));
+
+  test('the control flow in a branch or a row is written out with it', () => {
+    writes(
+      'users().map((u) => html`<li>${u.tags.length ? html`<b>${u.name}</b>` : null}</li>`)',
+      MAP,
+      'repeat(users(), (u) => html`<li>${when(u.tags.length, html`<b>${u.name}</b>`)}</li>`)',
+    );
+    writes(
+      'open() && html`<ul title=${open() ? "a" : "b"}>${items().map((item) => html`<li>${item}</li>`)}</ul>`',
+      AND,
+      'when(open(), html`<ul title=${open() ? "a" : "b"}>${repeat(items(), (item) => html`<li>${item}</li>`)}</ul>`)',
+    );
+  });
+
+  test('a line longer than a sentence has its templates cut short', () => {
+    const long = `<p class="${'note '.repeat(20)}">on</p>`;
+    const error = refused(`<div>\${open() ? html\`${long}\` : html\`<p>off</p>\`}</div>`);
+    expect(error.fix).toBe(
+      'Write `${when(open(), html`<p class="note note note note note note note no…`, html`<p>off</p>`)}`.',
+    );
+    expect(error.fix.length).toBeLessThanOrEqual(160);
+  });
+
+  test('with a condition or a list too long for a line, the fix is the form to write', () => {
+    const long = `pick(${'1, '.repeat(60)}1)`;
+    expect(refused(`<div>\${${long} ? html\`<p>on</p>\` : null}</div>`).fix).toBe(
+      'Write it with `when()`: `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`.',
+    );
+    expect(refused(`<div>\${${long} && html\`<p>on</p>\`}</div>`).fix).toBe(
+      'Write it with `when()`: `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`.',
+    );
+    expect(refused(`<ul>\${items().filter(() => ${long}).map((item) => html\`<li>\${item}</li>\`)}</ul>`).fix).toBe(
+      'Write it with `repeat()`: `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.',
+    );
+  });
+
+  test('the error is located at the expression', () => {
+    const error = refused('<div>\n  ${open() && html`<p>on</p>`}</div>');
+    expect(error.position).toBeGreaterThan(0);
+    expect(error.near).toBe('open() && html`<p>on</p>`');
+  });
+
+  test('a ternary and an && of text are values: text bindings, in content and in attributes', () => {
+    const out = compile('<p class=${open() ? "on" : "off"}>${open() ? \'yes\' : \'no\'} ${open() && "shown"}</p>');
     expect(out).not.toContain('__bindIf');
     expect(out).toContain('open() ? "on" : "off"');
     expect(out).toContain("open() ? 'yes' : 'no'");
+    expect(out).toContain('open() && "shown"');
   });
 
-  test('a ternary of a template and text is THANE404', () =>
-    expect(() => compile("<div>${open() ? html`<p>on</p>` : 'off'}</div>")).toThrow(
-      "THANE404: One branch of `open() ? html`<p>on</p>` : 'off'` is a template and the other, `'off'`, is not. " +
-        'Make each branch a template, a fragment, a component call or `null`.',
-    ));
-
-  test('.map() of text is a text binding', () =>
+  test('.map() of text, and of a call that is no component, is a text binding', () => {
     expect(compile("<p>${items().map((item) => item.toUpperCase()).join(', ')}</p>")).not.toContain(
       'createKeyedReconciler',
-    ));
+    );
+    expect(compile('<p>${items().map((item) => pick(item.length))}</p>')).not.toContain('createKeyedReconciler');
+  });
 });
 
+describe('a repeat() without a key, and a row function without a parameter', () => {
+  test('rows without a key are keyed by their index', () =>
+    expect(compile('<ul>${repeat(items(), (item) => html`<li>${item}</li>`)}</ul>')).toContain('(_, i) => i'));
+
+  test('a row function without a parameter is compiled like a row that does not read its item', () => {
+    const none = compile('<ul>${repeat(items(), () => html`<li>row ${n()}</li>`)}</ul>');
+    expect(none).toContain('createKeyedReconciler');
+    expect(none).toContain('__T(`<li>row <!----> <!----></li>`)');
+    same(
+      '<ul>${repeat(items(), () => html`<li>row ${n()}</li>`)}</ul>',
+      '<ul>${repeat(items(), (_item) => html`<li>row ${n()}</li>`)}</ul>',
+    );
+  });
+});
 describe("when()'s narrowing form", () => {
   test('the branch reads the value again where it reads the parameter', () =>
     same(
