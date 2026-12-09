@@ -81,7 +81,7 @@ describe('Developer ids are kept on bound elements and not used to find them', (
   test("a comment written in the form of the compiler's markers is reported, not taken for one", async () => {
     // Ids count from 0 in every file, so the first text binding's marker is <!--b0--> too
     await expect(buildAndReadJs(app('<!--b0--><p>${kind()}</p>'))).rejects.toThrow(
-      /THANE009: a comment in this template/,
+      "THANE009: A comment in this template, `<!--b0-->`, has the form of the compiler's own markers, so the node it marks cannot be told apart.",
     );
   });
 

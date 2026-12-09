@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { OnStartResult, Plugin } from 'esbuild';
 import { syncProjectTypes } from '../router-typegen/router-typegen.js';
 import { collectFilesRecursively, logger, PLUGIN_NAME, sourceCache } from '../../utils/index.js';
-import { ErrorCode, createError } from '../../errors.js';
+import { ErrorCode, createDiagnostic, displayPath, snippet } from '../../errors.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
@@ -29,7 +29,12 @@ async function checkProject(strict: boolean, projectRoot: string): Promise<void>
   if (!ts.sys.fileExists(configPath)) {
     if (strict) {
       logger.diagnostic(
-        createError(`Could not find tsconfig.json in ${projectRoot}`, undefined, ErrorCode.FILE_NOT_FOUND),
+        createDiagnostic(
+          'error',
+          ErrorCode.FILE_NOT_FOUND,
+          `There is no tsconfig.json in ${displayPath(projectRoot) || 'the project folder'}, so the type check cannot run.`,
+          'Add one that extends `thane/tsconfig.json`, as `thane init` writes it.',
+        ),
       );
     } else {
       logger.verbose(`${NAME}: no tsconfig.json in ${projectRoot}, skipping type check`);
@@ -39,9 +44,19 @@ async function checkProject(strict: boolean, projectRoot: string): Promise<void>
 
   logger.info(NAME, 'Running TypeScript type check...');
 
-  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  // TypeScript names the file with forward slashes in a parse error, and fails an assertion when it was given
+  // the path with a backslash
+  const configFile = ts.readConfigFile(configPath.replaceAll('\\', '/'), ts.sys.readFile);
   if (configFile.error) {
-    logger.diagnostic(createError('Error reading tsconfig.json', undefined, ErrorCode.FILE_NOT_FOUND));
+    logger.diagnostic(
+      createDiagnostic(
+        'error',
+        ErrorCode.FILE_NOT_FOUND,
+        `tsconfig.json could not be read: ${snippet(ts.flattenDiagnosticMessageText(configFile.error.messageText, ' '), 110)}`,
+        'Correct the file: it is JSON, and comments are allowed.',
+        { file: configPath, line: 0, column: 0 },
+      ),
+    );
     return;
   }
 

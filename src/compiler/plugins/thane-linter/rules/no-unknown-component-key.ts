@@ -12,7 +12,7 @@
 import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
-import { ErrorCode } from '../../../errors.js';
+import { ErrorCode, snippet } from '../../../errors.js';
 import { getSetupFunction } from '../../../utils/component-ast.js';
 import { closestName } from '../../../utils/closest-name.js';
 import { findReturnObjects } from '../../reactive-binding-compiler/index.js';
@@ -40,8 +40,10 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         const near = closestName(key, COMPONENT_KEYS);
         report(
           property.name ?? property,
-          `'${key}' is not a key of a component, and nothing reads it` +
-            (near ? `: did you mean '${near}'?` : `. A setup returns ${COMPONENT_KEYS.join(', ')}.`),
+          `\`${snippet(key, 32)}\` is not a key a component's setup returns, so nothing reads it.`,
+          near
+            ? `Write \`${near}\`.`
+            : `Return only ${COMPONENT_KEYS.map((name) => `\`${name}\``).join(', ')}, and keep anything else in the setup.`,
         );
       }
     }

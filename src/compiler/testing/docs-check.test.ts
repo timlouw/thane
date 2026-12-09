@@ -12,6 +12,8 @@
  *   of a file, so a capitalised name it calls and does not declare (`Card({ card })`) is a component the file
  *   imports;
  * - a page names a THANE code that errors.ts does not have, or errors.ts has one no page under docs/ names;
+ * - a code of errors.ts has no entry in docs/lint-rules.md under the anchor its diagnostics link to
+ *   (`<a id="thane404"></a>` above a heading that starts with the code);
  * - a block imports a name `thane` or `thane/router` does not export, or an export is missing from
  *   docs/api-reference.md;
  * - a page gives a number of lint rules that is not the number registered in rules/index.ts.
@@ -20,7 +22,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
-import { ErrorCode } from '../errors.js';
+import { ErrorCode, docsFor } from '../errors.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { TemplateNames } from '../plugins/reactive-binding-compiler/types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
@@ -307,6 +309,16 @@ describe('the docs show what the compiler accepts', () => {
   test('every THANE code is named by a page under docs/', () => {
     const undocumented = Object.values(ErrorCode).filter((code) => !docs.some((page) => page.text.includes(code)));
     expect(undocumented).toEqual([]);
+  });
+
+  test("every code has an entry in docs/lint-rules.md, under the anchor a diagnostic's docs line links to", () => {
+    const rules = pages.find((page) => page.path === 'docs/lint-rules.md')!.text;
+    expect(docsFor(ErrorCode.NO_NESTED_HTML_TAGS)).toEndWith('/docs/lint-rules.md#thane404');
+    const without = Object.values(ErrorCode).filter((code) => {
+      const anchor = docsFor(code).split('#')[1]!;
+      return !new RegExp(`<a id="${anchor}"></a>\r?\n\r?\n#{2,3} ${code} — `).test(rules);
+    });
+    expect(without).toEqual([]);
   });
 
   test("every import from 'thane' and 'thane/router' in a block names an export", () => {

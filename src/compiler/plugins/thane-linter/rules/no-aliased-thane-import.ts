@@ -48,8 +48,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       if (element.isTypeOnly || !COMPILED_BY_NAME.has(imported) || element.name.text === imported) continue;
       report(
         element,
-        `'${imported}' is imported as '${element.name.text}', and the compiler finds it only by its own name. ` +
-          `Import it as '${imported}': ${importLine(imported)}`,
+        `\`${imported}\` is imported as \`${element.name.text}\`, and the compiler finds it only under its own name.`,
+        `Import it as \`${imported}\`: \`${importLine(imported)}\`.`,
       );
     }
   }
@@ -64,8 +64,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       ) {
         report(
           node,
-          `'${node.getText(sourceFile)}' is not compiled: the compiler finds '${node.name.text}' only by its own name. ` +
-            `Import it by name: ${importLine(node.name.text)}`,
+          `\`${node.getText(sourceFile)}\` reads \`${node.name.text}\` through a namespace import, and the compiler finds it only under its own name.`,
+          `Import it by name: \`${importLine(node.name.text)}\`.`,
         );
       }
       ts.forEachChild(node, visit);

@@ -6,7 +6,7 @@
  */
 
 import type { Range } from '../../types.js';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import type { ConditionalBlock, WhenElseBlock, RepeatBlock, BindingInfo, EventBinding } from './types.js';
 import {
   findElementsWithWhenDirective,
@@ -333,16 +333,20 @@ const emptyTemplateOf = (binding: ParsedBindingInfo): string | undefined => {
   if (!binding.emptyTemplate) return undefined;
   const template = collapseEmptyTemplate(binding.emptyTemplate);
   if (/(^|[^\\])\$\{/.test(template)) {
-    throw new Error(
-      `${ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE}: repeat()'s empty template is static, so a \${…} in it would be shown as written: ${template}. Compute the text outside the template, or put a when() next to the list.`,
+    throw new TemplateError(
+      ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
+      `\`repeat()\`'s \`empty\` template, \`${snippet(template)}\`, has a \`\${…}\`, and it is static: the expression would be shown as written.`,
+      'Compute the text outside the template, or put a `when()` next to the list.',
     );
   }
   const { roots } = parseHtmlTemplate(template);
   const root = roots[0];
   const end = root ? (root.isSelfClosing || root.closeTagEnd === 0 ? root.openTagEnd : root.closeTagEnd) : 0;
   if (roots.length !== 1 || template.slice(0, root!.tagStart).trim() || template.slice(end).trim()) {
-    throw new Error(
-      `${ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE}: repeat()'s empty template must be one element, like a row: ${template}. Wrap its content in one element, for example html\`<li class="empty">No items</li>\`.`,
+    throw new TemplateError(
+      ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
+      `\`repeat()\`'s \`empty\` template, \`${snippet(template)}\`, is not one element.`,
+      'Wrap its content in one element: `empty: html`<li class="empty">No items</li>``.',
     );
   }
   return template;

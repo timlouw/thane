@@ -3,28 +3,47 @@
 Thane includes 12 compile-time lint rules (THANE400–THANE416; THANE401, THANE402, THANE406, THANE407 and THANE410 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
+The two codes of the build itself are under [Build Errors](#build-errors).
 
 A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)).
 
+## How a Diagnostic Reads
+
+Every lint rule and every error of the compiler is printed in one layout, the one `tsc` uses: the file, the line and
+the column, the code and what is wrong on the first line, then what to write instead, then the address of the code's
+entry on this page.
+
+```text
+src/pages/home.ts:12:5 - error THANE403: `header` holds an `html` template and is declared with `let`, so the compiler cannot read it at build time.
+  fix: Declare it with `const`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403
+```
+
+What is wrong and what to write instead are one sentence each, of at most 160 characters. They name what they are
+about as the file writes it (`header`, `@click.prevnet`, `<div>`), and source text they quote is cut short with `…`.
+Every entry below is under an anchor of its code's name, in lower case: `#thane403`.
+
 ## Summary
 
-| Code     | Rule                                                                        | Severity |
-| :------- | :-------------------------------------------------------------------------- | :------- |
-| THANE400 | [no-default-export-component](#thane400--no-default-export-component)       | Error    |
-| THANE403 | [require-const-tagged-templates](#thane403--require-const-tagged-templates) | Error    |
-| THANE404 | [no-nested-html-tags](#thane404--no-nested-html-tags)                       | Error    |
-| THANE405 | [no-conditional-template-init](#thane405--no-conditional-template-init)     | Warning  |
-| THANE408 | [component-const-declaration](#thane408--component-const-declaration)       | Error    |
-| THANE409 | [no-aliased-component-export](#thane409--no-aliased-component-export)       | Error    |
-| THANE411 | [duplicate-mount-target](#thane411--duplicate-mount-target)                 | Warning  |
-| THANE412 | [single-return-object](#thane412--single-return-object)                     | Error    |
-| THANE413 | [no-aliased-thane-import](#thane413--no-aliased-thane-import)               | Error    |
-| THANE414 | [no-uncalled-signal](#thane414--no-uncalled-signal)                         | Error    |
-| THANE415 | [no-unknown-component-key](#thane415--no-unknown-component-key)             | Error    |
-| THANE416 | [no-signal-snapshot-prop](#thane416--no-signal-snapshot-prop)               | Warning  |
+| Code     | Rule                                         | Severity |
+| :------- | :------------------------------------------- | :------- |
+| THANE400 | [no-default-export-component](#thane400)     | Error    |
+| THANE403 | [require-const-tagged-templates](#thane403)  | Error    |
+| THANE404 | [no-nested-html-tags](#thane404)             | Error    |
+| THANE405 | [no-conditional-template-init](#thane405)    | Warning  |
+| THANE408 | [component-const-declaration](#thane408)     | Error    |
+| THANE409 | [no-aliased-component-export](#thane409)     | Error    |
+| THANE411 | [duplicate-mount-target](#thane411)          | Warning  |
+| THANE412 | [single-return-object](#thane412)            | Error    |
+| THANE413 | [no-aliased-thane-import](#thane413)         | Error    |
+| THANE414 | [no-uncalled-signal](#thane414)              | Error    |
+| THANE415 | [no-unknown-component-key](#thane415)        | Error    |
+| THANE416 | [no-signal-snapshot-prop](#thane416)         | Warning  |
 
 ---
+
+<a id="thane400"></a>
 
 ## THANE400 — no-default-export-component
 
@@ -63,6 +82,8 @@ function (`onMount: start`, `{ onDestroy }`). The code is not reused.
 
 ---
 
+<a id="thane403"></a>
+
 ## THANE403 — require-const-tagged-templates
 
 **Severity:** Error
@@ -91,6 +112,8 @@ const styles = css`
 ```
 
 ---
+
+<a id="thane404"></a>
 
 ## THANE404 — no-nested-html-tags
 
@@ -122,6 +145,8 @@ html`<div>${html`<span>nested</span>`}</div>`;
 ```
 
 ---
+
+<a id="thane405"></a>
 
 ## THANE405 — no-conditional-template-init
 
@@ -161,6 +186,8 @@ compiled only the first. Each component of a file is now compiled on its own (se
 
 ---
 
+<a id="thane408"></a>
+
 ## THANE408 — component-const-declaration
 
 **Severity:** Error
@@ -180,6 +207,8 @@ export const MyCounter = defineComponent(() => html`<p>0</p>`);
 ```
 
 ---
+
+<a id="thane409"></a>
 
 ## THANE409 — no-aliased-component-export
 
@@ -216,6 +245,8 @@ the compiler could not see an imported template. A template can now use a fragme
 
 ---
 
+<a id="thane411"></a>
+
 ## THANE411 — duplicate-mount-target
 
 **Severity:** Warning
@@ -241,6 +272,8 @@ mount(Nav, { target: document.getElementById('nav')! });
 ```
 
 ---
+
+<a id="thane412"></a>
 
 ## THANE412 — single-return-object
 
@@ -268,6 +301,8 @@ export const Card = defineComponent(() => {
 
 ---
 
+<a id="thane413"></a>
+
 ## THANE413 — no-aliased-thane-import
 
 **Severity:** Error
@@ -291,6 +326,8 @@ export const App = defineComponent(() => html`<p>Hi</p>`);
 ```
 
 ---
+
+<a id="thane414"></a>
 
 ## THANE414 — no-uncalled-signal
 
@@ -329,17 +366,19 @@ it; the type check reports that one, since a function is not a value a template 
 
 ---
 
+<a id="thane415"></a>
+
 ## THANE415 — no-unknown-component-key
 
 **Severity:** Error
 
 A setup function returns `template`, `styles`, `onMount` and `onDestroy`, and nothing reads any other key. TypeScript
 does not report one (an object literal returned from a callback gets no excess-property check), so a misspelled
-hook would never run. The message names the key it is close to.
+hook would never run. The fix names the key it is close to.
 
 <!-- fails: THANE415 -->
 ```typescript
-// ❌ BAD — 'onMoun' is not a key of a component, and nothing reads it: did you mean 'onMount'?
+// ❌ BAD — `onMoun` is not a key a component's setup returns, so nothing reads it. fix: Write `onMount`.
 export const Chart = defineComponent(() => {
   return { template: html`<canvas></canvas>`, onMoun: () => start() };
 });
@@ -353,6 +392,8 @@ export const Chart = defineComponent(() => {
 ```
 
 ---
+
+<a id="thane416"></a>
 
 ## THANE416 — no-signal-snapshot-prop
 
@@ -388,7 +429,9 @@ When a snapshot is what you want, turn the rule off with `lint` in `thane.config
 
 ## Template Errors
 
-These are reported by the compiler while it compiles a template, as build errors.
+These are reported by the compiler while it compiles a template, as build errors. They are located in the template:
+at the text they are about when the compiler knows it (an attribute, an expression), and at the start of the template
+otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -406,6 +449,25 @@ These are reported by the compiler while it compiles a template, as build errors
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
 | THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
+<a id="thane006"></a>
+
+### THANE006 — an attribute with a `:` prefix
+
+The `:` prefix of other frameworks means nothing in a template: an attribute is bound by its value.
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD
+html`<img :src=${url()} />`;
+```
+
+```typescript
+// ✅ GOOD
+html`<img src=${url()} />`;
+```
+
+<a id="thane007"></a>
+
 ### THANE007 — one root element per row
 
 <!-- fails: THANE007 -->
@@ -419,6 +481,8 @@ html`<dl>${repeat(terms(), (t) => html`<dt>${t.term}</dt><dd>${t.def}</dd>`)}</d
 html`<dl>${repeat(terms(), (t) => html`<div><dt>${t.term}</dt><dd>${t.def}</dd></div>`)}</dl>`;
 ```
 
+<a id="thane008"></a>
+
 ### THANE008 — no `when()` on a row's root
 
 <!-- fails: THANE008 -->
@@ -431,6 +495,33 @@ html`<ul>${repeat(items(), (item) => html`<li ${when(item.visible)}>${item.name}
 // ✅ GOOD — filter the list
 html`<ul>${repeat(items().filter((item) => item.visible), (item) => html`<li>${item.name}</li>`)}</ul>`;
 ```
+
+<a id="thane009"></a>
+
+### THANE009 — markup the browser rebuilds
+
+The compiler finds every bound node by its place in the template, as the browser's parser builds it. Markup the
+parser moves or rebuilds has no place the compiler can rely on, so it is reported, with the element it is about:
+text or an element directly in a `<table>`, `<tbody>` or `<tr>`, a formatting element (`<b>`, `<i>`) left open
+where the element around it ends, end tags that cross, an `<a>` inside an `<a>`, and anything but `<option>`,
+`<optgroup>` and `<hr>` in a `<select>`. A comment written like one of the compiler's own markers (`<!--b0-->`) is
+reported too: change or remove it.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — the browser moves the <div> out of the table
+html`<table><div>${status()}</div></table>`;
+// ❌ BAD — <b> is still open where the <p> ends
+html`<p><b>${status()}</p>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<table><tr><td>${status()}</td></tr></table>`;
+html`<p><b>${status()}</b></p>`;
+```
+
+<a id="thane010"></a>
 
 ### THANE010 — repeat()'s options are an object
 
@@ -447,6 +538,8 @@ html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })
 html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: (item) => item.id, empty: html`<li>None</li>` })}</ul>`;
 ```
 
+<a id="thane011"></a>
+
 ### THANE011 — the empty template is one static element
 
 <!-- fails: THANE011 -->
@@ -461,6 +554,8 @@ html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`
 // ✅ GOOD
 html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li class="empty">No items</li>` })}</ul>`;
 ```
+
+<a id="thane012"></a>
 
 ### THANE012 — names the compiled bindings keep for themselves
 
@@ -483,6 +578,27 @@ export const Feed = defineComponent(() => {
 });
 ```
 
+<a id="thane013"></a>
+
+### THANE013 — one selector, one component
+
+A component's selector is its host class, the scope of its styles and the name its hot updates go by. Two components
+of a build with one selector would share all three, so the build stops: two selectors written alike, or two components
+of one name in different files, each with the selector derived from its name.
+
+```typescript
+// ❌ BAD — src/pages/home.ts and src/pages/admin.ts each declare a Row: both get the selector `row`
+const Row = defineComponent<{ label: string }>(({ props }) => html`<li>${props.label}</li>`);
+```
+
+```typescript
+// ✅ GOOD — another name, or a selector of its own as the first argument
+const AdminRow = defineComponent<{ label: string }>(({ props }) => html`<li>${props.label}</li>`);
+const Row = defineComponent<{ label: string }>('admin-row', ({ props }) => html`<li>${props.label}</li>`);
+```
+
+<a id="thane014"></a>
+
 ### THANE014 — a conditional in content has a template
 
 <!-- fails: THANE014 -->
@@ -499,11 +615,13 @@ html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
 ```
 
+<a id="thane015"></a>
+
 ### THANE015 — an event modifier the compiler knows
 
 <!-- fails: THANE015 -->
 ```typescript
-// ❌ BAD — 'prevnet' is not an event modifier: did you mean 'prevent'?
+// ❌ BAD — `prevnet` is not an event modifier. fix: Write `@submit.prevent`.
 html`<form @submit.prevnet=${save}>…</form>`;
 // ❌ BAD — a passive listener cannot prevent the default
 html`<div @wheel.passive.prevent=${zoom}>…</div>`;
@@ -516,6 +634,8 @@ html`<form @submit.prevent=${save}>…</form>`;
 
 The modifiers are listed in [Event Handling](event-handling.md#modifiers). An unknown one would otherwise be dropped
 without a word, and the handler run without the `preventDefault()` it asked for.
+
+<a id="thane016"></a>
 
 ### THANE016 — a value alone in a tag is when() or a ref
 
@@ -538,6 +658,8 @@ export const Search = defineComponent(() => {
 A `${…}` alone in a tag would otherwise be left in the markup as text. In a row, read the element in a handler
 (`e.currentTarget`), or give the row a component of its own that holds the ref.
 
+<a id="thane017"></a>
+
 ### THANE017 — `bind:` and `class:`
 
 <!-- fails: THANE017 -->
@@ -550,6 +672,8 @@ html`<p bind:text=${label} class:active>…</p>`;
 // ✅ GOOD
 html`<input bind:value=${label} /><p class:active=${selected()}>…</p>`;
 ```
+
+<a id="thane018"></a>
 
 ### THANE018 — a signal that may be missing
 
@@ -569,5 +693,24 @@ html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>Not f
 ```
 
 A signal the component declares (`const count = signal(0)`) or imports is always there: `count?.()` binds as `count()`.
+
+---
+
+## Build Errors
+
+<a id="thane200"></a>
+
+### THANE200 — no tsconfig.json for the type check
+
+The type check reads the project's own `tsconfig.json`. Where it has to pass (`thane typecheck`, and a build with
+`--strict-type-check`), a project without one, or with one that cannot be read as JSON, is reported: the check cannot
+run. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
+
+<a id="thane202"></a>
+
+### THANE202 — a fault of the compiler's own
+
+The compiler stopped on something it should have handled. Whatever the source that led to it, this is a bug in Thane:
+report it, with the template it stopped on, at https://github.com/timlouw/thane/issues.
 
 ← [Back to Docs](README.md)

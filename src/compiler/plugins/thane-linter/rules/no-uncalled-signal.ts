@@ -45,9 +45,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         const rest = directive === FN.REPEAT ? ', …' : node.arguments.length > 1 ? ', …' : '';
         report(
           name,
-          `${directive}(${name.text}${rest}) is given the signal itself, not its value: ` +
-            (directive === FN.WHEN ? 'a function is always truthy. ' : 'it lists nothing. ') +
-            `Call it: ${directive}(${name.text}()${rest}).`,
+          `\`${directive}(${name.text}${rest})\` is given the signal \`${name.text}\` itself, a function, which ` +
+            (directive === FN.WHEN ? 'is always truthy.' : 'lists nothing.'),
+          `Call it: \`${directive}(${name.text}()${rest})\`.`,
         );
       }
     }
@@ -63,11 +63,15 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         if (name && event) {
           report(
             name,
-            `@${event}=\${${name.text}} calls the signal with the event, which sets it to the event: ` +
-              `write a handler, @${event}=\${() => ${name.text}(…)}.`,
+            `\`@${event}=\${${name.text}}\` calls the signal \`${name.text}\` with the event, which sets it to the event.`,
+            `Write a handler: \`@${event}=\${() => ${name.text}(…)}\`.`,
           );
         } else if (name) {
-          report(name, `\${${name.text}} is the signal function itself, not its value: call it, \${${name.text}()}.`);
+          report(
+            name,
+            `\`\${${name.text}}\` is the signal \`${name.text}\` itself, a function, and not its value.`,
+            `Call it: \`\${${name.text}()}\`.`,
+          );
         }
         visitExpression(slot.expression);
       }

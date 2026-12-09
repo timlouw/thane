@@ -206,8 +206,11 @@ out, `"warning"` shows it without stopping the build, and `"error"` stops the bu
 ```
 
 A severity other than those three, or a key that is not a code such as `THANE405`, prints a warning and is
-ignored. The compiler's own template errors (THANE006 to THANE012) cannot be turned off: the template they
+ignored. The compiler's own template errors (THANE006 to THANE018) cannot be turned off: the template they
 report would not be compiled correctly.
+
+Every rule and error is printed as where it is, what is wrong, what to write instead and a link to its entry:
+see [How a Diagnostic Reads](lint-rules.md#how-a-diagnostic-reads).
 
 ### Precedence
 

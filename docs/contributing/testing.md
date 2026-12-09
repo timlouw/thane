@@ -28,10 +28,21 @@ when a page and the compiler disagree:
   ````
 
 - Every `THANE` code a page names exists in `src/compiler/errors.ts`, and every code there is named by a page.
+- Every code has an entry in `docs/lint-rules.md`: a heading that starts with the code, under the anchor a
+  diagnostic's `docs:` line links to (`<a id="thane403"></a>`, a blank line, then `## THANE403 — …`).
 - Every name a block imports from `thane` or `thane/router` is exported, and every export has an entry in
   `docs/api-reference.md`.
 - A page that gives the number of lint rules gives the number registered in
   `src/compiler/plugins/thane-linter/rules/index.ts`.
+
+### The Shape of a Diagnostic
+
+`src/compiler/testing/diagnostic-shape.test.ts` holds a fixture for every place the compiler reports from, and
+fails when a diagnostic has no `fix`, when its message or its fix is not one sentence of at most 160 characters,
+or when a place has no fixture. It finds the places by reading the compiler's source for `new TemplateError(…)`,
+`report(…)`, `problem(…)`, `fail(…)` and `createDiagnostic(…)`, so a new one needs a fixture there. A diagnostic
+says what is wrong in one sentence that names what it is about as the file writes it, and what to write instead
+in another; source text it quotes goes through `snippet()`, which cuts it short.
 
 ## E2E Browser Tests
 

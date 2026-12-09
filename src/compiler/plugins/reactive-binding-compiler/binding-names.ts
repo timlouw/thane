@@ -9,7 +9,7 @@
  * a handler's `(e) =>`) are the developer's, and are not counted.
  */
 import ts from 'typescript';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, TemplateError } from '../../errors.js';
 
 const COMPILER_NAME = /^_/;
 
@@ -78,9 +78,12 @@ export const checkBindingNames = (setup: ts.Node, bindingsBody: string): void =>
   const declared = compilerNames(bindingsBody);
   const clashes = candidates.filter((name) => declared.has(name));
   if (clashes.length > 0) {
-    const list = clashes.map((name) => `"${name}"`).join(', ');
-    throw new Error(
-      `${ErrorCode.BINDING_NAME_COLLISION}: this component's template reads ${list}, a name the compiled bindings use for a variable of their own, so it would read the compiler's value. Rename it: names that start with "_" are the compiler's.`,
+    const list = clashes.map((name) => `\`${name}\``).join(', ');
+    throw new TemplateError(
+      ErrorCode.BINDING_NAME_COLLISION,
+      `The template reads ${list}, ${clashes.length > 1 ? 'names' : 'a name'} the compiled bindings declare for themselves, so it would read the compiler's value.`,
+      "Use a name that does not start with `_`: every name that does is the compiler's.",
+      clashes[0],
     );
   }
 };

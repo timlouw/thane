@@ -5,7 +5,7 @@
  * Every tree here was checked against Chromium's `template.innerHTML`.
  */
 import { describe, expect, test } from 'bun:test';
-import { buildDomModel, cookTemplateText, type DomNode } from './dom-model.js';
+import { buildDomModel, cookTemplateText, type DomNode, type MarkupProblem } from './dom-model.js';
 
 const show = (nodes: DomNode[]): string =>
   nodes
@@ -21,7 +21,7 @@ const show = (nodes: DomNode[]): string =>
     .join(' ');
 
 const tree = (html: string): string => show(buildDomModel(html).roots);
-const problems = (html: string): string[] => buildDomModel(html).problems;
+const problems = (html: string): MarkupProblem[] => buildDomModel(html).problems;
 
 describe('the tree the browser builds', () => {
   const rows: [string, string, string][] = [
@@ -136,22 +136,62 @@ describe('the tree the browser builds', () => {
 });
 
 describe('markup the model reports instead of guessing', () => {
-  const rows: [string, string, RegExp][] = [
-    ['text directly in a table', '<table>x<tr><td>a</td></tr></table>', /moves text out of the table/],
-    ['an element directly in a table', '<table><div>x</div></table>', /moves <div> out of the table/],
-    ['an element directly in a row', '<table><tr><b>x</b></tr></table>', /moves <b> out of the table/],
-    ['a formatting element closed by another end tag', '<div><b>x</div>y', /re-opens it/],
-    ['a formatting element closed by a block element', '<p><i>x<div>y</div>', /re-opens it/],
-    ['misnested formatting end tags', '<b><i>x</b>y</i>', /restructures the markup/],
-    ['a link inside a link', '<a href="1"><a href="2">x</a></a>', /closes the outer one/],
-    ['a non-option element in a select', '<select><div>x</div></select>', /inside <select>/],
+  // Each row: the markup, what the model says is wrong with it, and what it says to write instead
+  const rows: [string, string, string, string][] = [
+    [
+      'text directly in a table',
+      '<table>x<tr><td>a</td></tr></table>',
+      'The browser moves text out of the table: text belongs in a cell.',
+      'Put the text in a `<td>` or `<th>`.',
+    ],
+    [
+      'an element directly in a table',
+      '<table><div>x</div></table>',
+      'The browser moves `<div>` out of the table: only table parts go directly in `<table>`, `<tbody>` and `<tr>`.',
+      'Put `<div>` inside a cell, `<td>` or `<th>`.',
+    ],
+    [
+      'an element directly in a row',
+      '<table><tr><b>x</b></tr></table>',
+      'The browser moves `<b>` out of the table: only table parts go directly in `<table>`, `<tbody>` and `<tr>`.',
+      'Put `<b>` inside a cell, `<td>` or `<th>`.',
+    ],
+    [
+      'a formatting element closed by another end tag',
+      '<div><b>x</div>y',
+      '`<b>` is still open where the element around it ends, so the browser opens it again for what follows.',
+      'Close `<b>` with `</b>` before the element around it ends.',
+    ],
+    [
+      'a formatting element closed by a block element',
+      '<p><i>x<div>y</div>',
+      '`<i>` is still open where the element around it ends, so the browser opens it again for what follows.',
+      'Close `<i>` with `</i>` before the element around it ends.',
+    ],
+    [
+      'misnested formatting end tags',
+      '<b><i>x</b>y</i>',
+      '`</b>` does not close the innermost open element, so the browser rebuilds the markup around it.',
+      'Close the elements opened inside `<b>` before `</b>`.',
+    ],
+    [
+      'a link inside a link',
+      '<a href="1"><a href="2">x</a></a>',
+      '`<a>` is inside another `<a>`, and the browser closes the outer one first.',
+      'Close the outer `<a>` before the inner one starts.',
+    ],
+    [
+      'a non-option element in a select',
+      '<select><div>x</div></select>',
+      '`<div>` is inside `<select>`, and browsers do not agree on whether it is kept.',
+      'Keep only `<option>`, `<optgroup>` and `<hr>` in a `<select>`.',
+    ],
   ];
-  for (const [name, html, message] of rows) {
+  for (const [name, html, problem, fix] of rows) {
     test(name, () => {
-      expect(problems(html).join('\n')).toMatch(message);
+      expect(problems(html)).toContainEqual({ problem, fix });
     });
   }
-
   test('a formatting element closed inside a cell is forgotten when the cell ends', () => {
     expect(problems('<table><tr><td><b>x</td><td>y</td></tr></table>')).toEqual([]);
   });

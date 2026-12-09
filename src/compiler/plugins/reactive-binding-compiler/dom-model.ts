@@ -39,8 +39,14 @@ export interface DomModel {
   roots: DomNode[];
   /** Every element in document order: `elements[node.order] === node` */
   elements: DomNode[];
-  /** Markup the model does not follow, in words; empty when the tree is the browser's */
-  problems: string[];
+  /** Markup the browser rebuilds, which the model does not follow; empty when the tree is the browser's */
+  problems: MarkupProblem[];
+}
+
+/** Markup the browser rebuilds: what it does with it, and what to write instead, one sentence each */
+export interface MarkupProblem {
+  problem: string;
+  fix: string;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -246,9 +252,9 @@ type Mode = 'body' | 'table' | 'tablebody' | 'row' | 'cell' | 'caption' | 'colgr
 /** Build the tree the browser makes of `html` (already cooked, see cookTemplateText). */
 export const buildDomModel = (html: string): DomModel => {
   const roots: DomNode[] = [];
-  const problems: string[] = [];
-  const problem = (message: string): void => {
-    if (!problems.includes(message)) problems.push(message);
+  const problems: MarkupProblem[] = [];
+  const problem = (message: string, fix: string): void => {
+    if (!problems.some((known) => known.problem === message)) problems.push({ problem: message, fix });
   };
 
   /** Open elements, innermost last; `foreign` marks svg / math content */
@@ -328,7 +334,10 @@ export const buildDomModel = (html: string): DomModel => {
   /** Content the browser wraps in re-opened formatting elements, when some went stale */
   const reconstruct = (): void => {
     if (stale.length > 0) {
-      problem(`<${stale[0]}> is closed by another element's end tag, so the browser re-opens it: close it explicitly`);
+      problem(
+        `\`<${stale[0]}>\` is still open where the element around it ends, so the browser opens it again for what follows.`,
+        `Close \`<${stale[0]}>\` with \`</${stale[0]}>\` before the element around it ends.`,
+      );
     }
   };
   const mode = (): Mode | 'template' => {
@@ -435,7 +444,10 @@ export const buildDomModel = (html: string): DomModel => {
       }
       if (tag === 'script' || tag === 'style') return open(tag, attrs, false, false);
       if (tag === 'input' && attrs.get('type')?.toLowerCase() === 'hidden') return open(tag, attrs, false, true);
-      problem(`the browser moves <${tag}> out of the table: only table parts go directly in <table>, <tbody> and <tr>`);
+      problem(
+        `The browser moves \`<${tag}>\` out of the table: only table parts go directly in \`<table>\`, \`<tbody>\` and \`<tr>\`.`,
+        `Put \`<${tag}>\` inside a cell, \`<td>\` or \`<th>\`.`,
+      );
       return open(tag, attrs, false, VOID.has(tag));
     }
 
@@ -456,7 +468,10 @@ export const buildDomModel = (html: string): DomModel => {
         return open(tag, attrs, false, tag === 'hr');
       }
       if (tag === 'script') return open(tag, attrs, false, false);
-      problem(`<${tag}> inside <select>: browsers do not agree on whether it is kept`);
+      problem(
+        `\`<${tag}>\` is inside \`<select>\`, and browsers do not agree on whether it is kept.`,
+        'Keep only `<option>`, `<optgroup>` and `<hr>` in a `<select>`.',
+      );
       return open(tag, attrs, false, VOID.has(tag));
     }
 
@@ -511,7 +526,10 @@ export const buildDomModel = (html: string): DomModel => {
       popUntil(is('button'));
     }
     if ((tag === 'a' || tag === 'nobr') && inScope(tag)) {
-      problem(`<${tag}> inside another <${tag}>: the browser closes the outer one first`);
+      problem(
+        `\`<${tag}>\` is inside another \`<${tag}>\`, and the browser closes the outer one first.`,
+        `Close the outer \`<${tag}>\` before the inner one starts.`,
+      );
     }
     if ((tag === 'option' || tag === 'optgroup') && current()?.node.tag === 'option') stack.pop();
     if (tag === 'image') tag = 'img';
@@ -587,7 +605,8 @@ export const buildDomModel = (html: string): DomModel => {
       }
       if (stack.some((o) => !o.foreign && o.node.tag === tag)) {
         problem(
-          `</${tag}> does not close the innermost open element, so the browser restructures the markup around it`,
+          `\`</${tag}>\` does not close the innermost open element, so the browser rebuilds the markup around it.`,
+          `Close the elements opened inside \`<${tag}>\` before \`</${tag}>\`.`,
         );
         popUntil(is(tag));
       }
@@ -618,9 +637,17 @@ export const buildDomModel = (html: string): DomModel => {
     }
     const m = mode();
     if (m === 'table' || m === 'tablebody' || m === 'row') {
-      if (!isWhitespace(data)) problem('the browser moves text out of the table: text belongs in a cell');
+      if (!isWhitespace(data))
+        problem(
+          'The browser moves text out of the table: text belongs in a cell.',
+          'Put the text in a `<td>` or `<th>`.',
+        );
     } else if (m === 'colgroup') {
-      if (!isWhitespace(data)) problem('the browser moves text out of the table: text belongs in a cell');
+      if (!isWhitespace(data))
+        problem(
+          'The browser moves text out of the table: text belongs in a cell.',
+          'Put the text in a `<td>` or `<th>`.',
+        );
     } else if (m !== 'select') {
       reconstruct();
     }

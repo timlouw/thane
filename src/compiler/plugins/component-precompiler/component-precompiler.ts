@@ -25,7 +25,15 @@ import {
   isCssTaggedTemplate,
   KEYFRAME_SCOPING,
 } from '../minification/css-transform.js';
-import { ErrorCode, createError } from '../../errors.js';
+import {
+  ErrorCode,
+  REPORT_IT,
+  TemplateError,
+  createDiagnostic,
+  displayPath,
+  snippet,
+  toBuildMessage,
+} from '../../errors.js';
 import {
   hotModuleKey,
   hotRegistration,
@@ -64,17 +72,19 @@ export const ComponentPrecompilerPlugin = (
     // their host class, its styles and its hot swaps: the build fails (THANE013).
     let selectorOwners = new Map<string, { name: string; file: string }>();
     const checkSharedSelectors = (sourceFile: ts.SourceFile, file: string): void => {
-      for (const { name, selector, explicitSelector } of findComponentDeclarations(sourceFile)) {
+      for (const { name, selector, explicitSelector, call } of findComponentDeclarations(sourceFile)) {
         const owner = selectorOwners.get(selector);
         if (!owner) selectorOwners.set(selector, { name, file });
         if (!owner || (owner.name === name && owner.file === file)) continue;
-        throw new Error(
-          `${ErrorCode.SHARED_SELECTOR}: ${name} has the selector '${selector}', and so does ${owner.name} (${owner.file}). ` +
-            'Two components of an app with one selector would share their host class, its styles and its hot updates. ' +
-            (explicitSelector
-              ? 'Give one of them another selector.'
-              : 'Give one of them another name, or a selector of its own: the first argument of defineComponent.'),
-        );
+        throw new TemplateError(
+          ErrorCode.SHARED_SELECTOR,
+          `\`${name}\` has the selector \`${selector}\`, and so does \`${owner.name}\` in ${displayPath(owner.file)}: they would share a host class and its styles.`,
+          explicitSelector
+            ? 'Give one of them another selector.'
+            : 'Give one of them another name, or a selector of its own as the first argument of `defineComponent`.',
+        )
+          .at(call.getStart(sourceFile))
+          .locatedIn(file, sourceFile);
       }
     };
 
@@ -326,14 +336,20 @@ export const ComponentPrecompilerPlugin = (
         const fragments = resolver ? await resolver.fragmentsInScope(sourceFile) : new Map();
         return buildTransformedResult(source, args.path, { components, fragments }, sourceFile);
       } catch (error) {
-        const diagnostic = createError(
-          `Error processing ${args.path}: ${error instanceof Error ? error.message : error}`,
-          { file: args.path, line: 0, column: 0 },
-          ErrorCode.PLUGIN_ERROR,
-        );
+        // A template error says what to write instead; anything else is a fault of the compiler's own
+        const diagnostic =
+          error instanceof TemplateError
+            ? error.toDiagnostic(args.path)
+            : createDiagnostic(
+                'error',
+                ErrorCode.PLUGIN_ERROR,
+                `The compiler failed on this file: ${snippet(error instanceof Error ? error.message : String(error), 110)}`,
+                REPORT_IT,
+                { file: args.path, line: 0, column: 0 },
+              );
         logger.diagnostic(diagnostic);
         // A component the compiler cannot process must fail the build rather than ship uncompiled
-        return { errors: [{ text: diagnostic.message, location: { file: args.path } }] };
+        return { errors: [toBuildMessage(diagnostic)] };
       }
     };
 

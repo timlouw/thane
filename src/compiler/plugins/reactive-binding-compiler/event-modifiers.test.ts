@@ -29,33 +29,38 @@ const listeners = (out: string): string[] => out.match(/addEventListener\([^\n]*
 describe('an unknown modifier is a build error', () => {
   test('with the modifier it is close to', () => {
     expect(() => compile('<a @click.prevnet=${go}>x</a>')).toThrow(
-      "THANE015: @click.prevnet — 'prevnet' is not an event modifier: did you mean 'prevent'?",
+      'THANE015: `@click.prevnet` has the modifier `prevnet`, which is not an event modifier. Write `@click.prevent`.',
     );
-    expect(() => compile('<input @keydown.entr=${go} />')).toThrow("did you mean 'enter'?");
-    expect(() => compile('<a @click.onc=${go}>x</a>')).toThrow("did you mean 'once'?");
+    expect(() => compile('<input @keydown.entr=${go} />')).toThrow('Write `@keydown.enter`.');
+    expect(() => compile('<a @click.onc=${go}>x</a>')).toThrow('Write `@click.once`.');
   });
+
+  const MODIFIERS =
+    'Use one of the modifiers: prevent, stop, self, once, passive, capture, enter, tab, delete, esc, escape, space, up, down, left, right.';
 
   test('with the list of modifiers when none is close, and for an empty one', () => {
     expect(() => compile('<a @click.debounce=${go}>x</a>')).toThrow(
-      "THANE015: @click.debounce — 'debounce' is not an event modifier. The modifiers are prevent, stop, self, once, passive, capture, enter,",
+      `THANE015: \`@click.debounce\` has the modifier \`debounce\`, which is not an event modifier. ${MODIFIERS}`,
     );
-    expect(() => compile('<a @click.=${go}>x</a>')).toThrow("THANE015: @click. — '' is not an event modifier.");
+    expect(() => compile('<a @click.=${go}>x</a>')).toThrow(
+      `THANE015: \`@click.\` has a \`.\` with no modifier after it. ${MODIFIERS}`,
+    );
   });
 
   test('in a row and a branch too', () => {
     expect(() => compile('<ul>${repeat(items(), (i) => html`<li @click.sotp=${() => go(i)}>x</li>`)}</ul>')).toThrow(
-      "did you mean 'stop'?",
+      'Write `@click.stop`.',
     );
-    expect(() => compile('${when(show(), html`<a @click.slef=${go}>x</a>`)}')).toThrow("did you mean 'self'?");
+    expect(() => compile('${when(show(), html`<a @click.slef=${go}>x</a>`)}')).toThrow('Write `@click.self`.');
   });
 
   test('.passive with .prevent: a passive listener cannot prevent the default', () => {
     expect(() => compile('<div @wheel.passive.prevent=${go}></div>')).toThrow(
-      'THANE015: @wheel.passive.prevent — a passive listener cannot prevent the default: remove .passive or .prevent.',
+      'THANE015: `@wheel.passive.prevent` asks a passive listener to prevent the default, which a passive listener cannot do. ' +
+        'Remove `.passive` or `.prevent`.',
     );
   });
 });
-
 describe('.once, .passive and .capture are options of the listener', () => {
   test('at component level, alone or together, with the handler as written', () => {
     expect(listeners(compile('<a @click.once=${go}>x</a><div @scroll.passive.capture=${() => go(1)}></div>'))).toEqual([

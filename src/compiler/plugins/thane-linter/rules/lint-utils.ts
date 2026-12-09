@@ -12,8 +12,8 @@ export const locate = (sourceFile: ts.SourceFile, node: ts.Node): { line: number
   return { line: line + 1, column: character + 1 };
 };
 
-/** Records a diagnostic located at `node`. */
-export type Report = (node: ts.Node, message: string) => void;
+/** Records a diagnostic located at `node`: what is wrong there, and what to write instead. */
+export type Report = (node: ts.Node, message: string, fix: string) => void;
 
 /**
  * The diagnostics of one rule run, and `report`, which adds one with the rule's code and severity,
@@ -26,8 +26,8 @@ export const createReporter = (
   severity: DiagnosticSeverity,
 ): { diagnostics: Diagnostic[]; report: Report } => {
   const diagnostics: Diagnostic[] = [];
-  const report: Report = (node, message) => {
-    diagnostics.push(createDiagnostic(severity, message, { file: filePath, ...locate(sourceFile, node) }, code));
+  const report: Report = (node, message, fix) => {
+    diagnostics.push(createDiagnostic(severity, code, message, fix, { file: filePath, ...locate(sourceFile, node) }));
   };
   return { diagnostics, report };
 };

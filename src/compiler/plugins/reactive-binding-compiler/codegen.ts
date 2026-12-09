@@ -31,7 +31,7 @@ import {
 import { escapeTemplateLiteral } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import type { ImportInfo } from '../../types.js';
 import type { ChildMountInfo } from './types.js';
 import type { GeneratedInitBindingsArtifact, RuntimeHelperName } from '../../../contracts/index.js';
@@ -144,13 +144,13 @@ function* nodesOf(nodes: DomNode[]): Generator<DomNode> {
 }
 
 const structureError = (model: DomModel): Error =>
-  new Error(
-    `${ErrorCode.TEMPLATE_STRUCTURE}: the browser rebuilds this template's markup, so the compiler cannot tell where its bound nodes end up: ${model.problems[0]}.`,
-  );
+  new TemplateError(ErrorCode.TEMPLATE_STRUCTURE, model.problems[0]!.problem, model.problems[0]!.fix);
 
 const lostNode = (): Error =>
-  new Error(
-    `${ErrorCode.PLUGIN_ERROR}: internal compiler error — a bound node's position in its template could not be found. Please report this with the template.`,
+  new TemplateError(
+    ErrorCode.PLUGIN_ERROR,
+    "Internal compiler error: a bound node's position in its template could not be found.",
+    REPORT_IT,
   );
 
 /**
@@ -164,8 +164,11 @@ const markedNode = (model: DomModel, id: string): DomNode => {
     n.kind === 'comment' ? n.data === id : n.attrs.get(BOUND_MARK) === id,
   );
   if (found.length > 1) {
-    throw new Error(
-      `${ErrorCode.TEMPLATE_STRUCTURE}: a comment in this template has the form of the compiler's own markers (<!--${id}-->), so the compiler cannot tell which node it binds: change or remove the comment.`,
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `A comment in this template, \`<!--${id}-->\`, has the form of the compiler's own markers, so the node it marks cannot be told apart.`,
+      'Change or remove the comment.',
+      `<!--${id}-->`,
     );
   }
   if (!found[0]) throw lostNode();
@@ -240,8 +243,10 @@ const shortestPath = (model: DomModel, sources: NavSource[], target: DomNode): s
       if (!done.has(next)) open.push({ node: next, expr: `${cur.expr}.${prop}`, cost: cur.cost + prop.length + 1 });
     }
   }
-  throw new Error(
-    `${ErrorCode.PLUGIN_ERROR}: internal compiler error — no path to a bound node. Please report this with the template.`,
+  throw new TemplateError(
+    ErrorCode.PLUGIN_ERROR,
+    'Internal compiler error: there is no path to a bound node.',
+    REPORT_IT,
   );
 };
 

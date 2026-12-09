@@ -85,7 +85,7 @@ describe('several components in one file', () => {
 });
 
 describe('two components of a build with one selector fail it (THANE013)', () => {
-  /** The build's error when `files` are built, mounted from src/lists.ts's Lists */
+  /** What the build prints for its error when `files` are built, mounted from src/lists.ts's Lists */
   const failure = async (files: Record<string, string>, lists: string[]): Promise<string> => {
     const error = spyOn(console, 'error').mockImplementation(() => {});
     try {
@@ -100,8 +100,8 @@ describe('two components of a build with one selector fail it (THANE013)', () =>
         config: DEV,
       });
       return 'built';
-    } catch (thrown) {
-      return thrown instanceof Error ? thrown.message : String(thrown);
+    } catch {
+      return error.mock.calls.map((printed) => printed.join(' ')).join('\n');
     } finally {
       error.mockRestore();
     }
@@ -116,8 +116,12 @@ describe('two components of a build with one selector fail it (THANE013)', () =>
       { 'src/first.ts': privateRow('First', 'a'), 'src/second.ts': privateRow('Second', 'b') },
       ['First', 'Second'],
     );
-    expect(message).toMatch(/THANE013: Row has the selector 'row', and so does Row \(.*(first|second)\.ts\)/);
-    expect(message).toContain('Give one of them another name, or a selector of its own');
+    expect(message).toMatch(
+      /(first|second)\.ts:2:\d+ - error THANE013: `Row` has the selector `row`, and so does `Row` in \S+(first|second)\.ts: they would share a host class and its styles\./,
+    );
+    expect(message).toContain(
+      'fix: Give one of them another name, or a selector of its own as the first argument of `defineComponent`.',
+    );
   });
 
   test('two explicit selectors', async () => {
@@ -127,8 +131,10 @@ describe('two components of a build with one selector fail it (THANE013)', () =>
       'First',
       'Second',
     ]);
-    expect(message).toMatch(/THANE013: (First|Second) has the selector 'x-card', and so does (First|Second)/);
-    expect(message).toContain('Give one of them another selector.');
+    expect(message).toMatch(
+      /THANE013: `(First|Second)` has the selector `x-card`, and so does `(First|Second)` in \S+(first|second)\.ts: /,
+    );
+    expect(message).toContain('fix: Give one of them another selector.');
   });
 
   test('one name in two files, with a selector of its own in one: builds', async () => {

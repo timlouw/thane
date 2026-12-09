@@ -30,9 +30,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           if (decl.initializer && isDefineComponentExpr(decl.initializer)) {
             report(
               decl,
-              `Component declaration must use 'const', not '${keyword}'. ` +
-                "Reassigning a component variable breaks the compiler's static analysis " +
-                'and can cause selector collisions.',
+              `The component \`${decl.name.getText(sourceFile)}\` is declared with \`${keyword}\`, so it could be reassigned after the compiler has read it.`,
+              'Declare it with `const`.',
             );
           }
         }

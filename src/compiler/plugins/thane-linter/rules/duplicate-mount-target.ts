@@ -22,7 +22,7 @@
 import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
-import { ErrorCode } from '../../../errors.js';
+import { ErrorCode, snippet } from '../../../errors.js';
 import { isFunctionCall } from '../../../utils/ast-utils.js';
 import { createReporter, locate } from './lint-utils.js';
 
@@ -80,12 +80,11 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       const scope = scopeStack[scopeStack.length - 1]!;
       const existing = scope.get(targetKey);
       if (existing) {
+        const target = snippet(targetKey.replace(/^var:/, ''));
         report(
           node,
-          `Duplicate mount() call targeting ${targetKey}. ` +
-            `A previous mount() to the same target was found at line ${locate(sourceFile, existing).line}. ` +
-            'Mounting multiple components to the same target appends duplicate content ' +
-            'and causes binding collisions. Use a different target element for each mount().',
+          `This \`mount()\` has the target of the one on line ${locate(sourceFile, existing).line}, \`${target}\`, so both components are appended to it.`,
+          'Give each `mount()` a `target` element of its own.',
         );
       } else {
         scope.set(targetKey, node as ts.CallExpression);

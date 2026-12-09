@@ -20,7 +20,7 @@
  * condition's signals.
  */
 import ts from 'typescript';
-import { ErrorCode } from '../../errors.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { findTemplateExpressions } from '../../utils/html-parser/index.js';
 import { isHtmlTemplate, replaceReferences } from '../../utils/index.js';
 import { FN } from '../../utils/constants.js';
@@ -96,10 +96,11 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, text: Br
       if (!kinds.includes('template')) return false;
       if (kinds.includes('text')) {
         const other = kinds[0] === 'text' ? n.whenTrue : n.whenFalse;
-        throw new Error(
-          `${ErrorCode.NO_NESTED_HTML_TAGS}: one branch of ${source(n)} is a template and the other is not: ${source(other)}. ` +
-            'Each branch of a ternary of templates is a template, a fragment, a component call, or null.',
-        );
+        throw new TemplateError(
+          ErrorCode.NO_NESTED_HTML_TAGS,
+          `One branch of \`${snippet(source(n))}\` is a template and the other, \`${snippet(source(other), 32)}\`, is not.`,
+          'Make each branch a template, a fragment, a component call or `null`.',
+        ).at(n.getStart(sourceFile));
       }
       return true;
     }
@@ -159,15 +160,16 @@ export const narrowing = (
 ): { param: string; value: string; body: ts.TaggedTemplateExpression } => {
   const written = call.getText(sourceFile);
   const fail = (what: string): never => {
-    throw new Error(
-      `${ErrorCode.WHEN_ARGUMENTS}: when()'s then-branch is a function of the condition's value ${what}: ${written}. ` +
-        'Write it (value) => html`…`, which receives the value without null and undefined.',
-    );
+    throw new TemplateError(
+      ErrorCode.WHEN_ARGUMENTS,
+      `The then-branch of \`${snippet(written)}\` is a function ${what}.`,
+      "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
+    ).at(call.getStart(sourceFile));
   };
   const [param, ...rest] = fn.parameters;
-  if (!param || rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that takes one parameter, a name');
+  if (!param || rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that does not take one named parameter');
   const body = ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrap(fn.body) : undefined;
-  if (!body || !isHtml(body)) return fail('whose body is an html template');
+  if (!body || !isHtml(body)) return fail('whose body is not an `html` template');
   const condition = call.arguments[0]!;
   const value = isSimple(condition) ? condition.getText(sourceFile) : `(${condition.getText(sourceFile)})`;
   return { param: (param.name as ts.Identifier).text, value, body };

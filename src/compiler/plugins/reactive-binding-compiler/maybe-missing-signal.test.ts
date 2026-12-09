@@ -27,8 +27,8 @@ export const Page = defineComponent(() => {
 
 describe('found?.() in a binding (THANE018)', () => {
   const MESSAGE =
-    'THANE018: found?.() reads a signal that may be missing, and a binding cannot follow a signal that is not ' +
-    'there. Show what reads it inside when(found, (s) => html`…${s()}…`), which binds the branch only while there is one.';
+    'THANE018: `found?.()` reads a signal that may be missing, and a binding cannot follow a signal that is not ' +
+    'there. Read it inside `when(found, (s) => html`…${s()}…`)`, which binds the branch only while there is one.';
 
   test('in text, an attribute, a condition, and a narrowed branch', () => {
     expect(() => compile('<p>${found?.().title}</p>')).toThrow(MESSAGE);

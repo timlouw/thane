@@ -120,9 +120,9 @@ html`
 | `.capture` | runs the handler in the capture phase, before the handlers of the element the event happened on |
 
 Modifiers combine in any order: `@keydown.enter.prevent`, `@click.self.once`. The guards (`.self` and the keys) are checked
-first, then `.prevent` and `.stop` run, then the handler. An unknown modifier is a build error that names the one it is
-close to (THANE015: `'prevnet' is not an event modifier: did you mean 'prevent'?`), and so is `.passive` with
-`.prevent`.
+first, then `.prevent` and `.stop` run, then the handler. An unknown modifier is a build error whose fix names the one
+it is close to (THANE015: `@submit.prevnet` has the modifier `prevnet`, which is not an event modifier; fix: write
+`@submit.prevent`), and so is `.passive` with `.prevent`.
 
 In a list row, a handler is delegated: the list has one listener on its container for each event. `.self`, `.once`,
 `.passive` and `.capture` give each row's element a listener of its own instead, since each depends on the element

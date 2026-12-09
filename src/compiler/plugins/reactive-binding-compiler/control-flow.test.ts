@@ -85,7 +85,8 @@ describe('control flow in content compiles to the directive it means', () => {
 
   test('a ternary of a template and text is THANE404', () =>
     expect(() => compile("<div>${open() ? html`<p>on</p>` : 'off'}</div>")).toThrow(
-      /THANE404: one branch of open\(\) \? html`<p>on<\/p>` : 'off' is a template and the other is not: 'off'/,
+      "THANE404: One branch of `open() ? html`<p>on</p>` : 'off'` is a template and the other, `'off'`, is not. " +
+        'Make each branch a template, a fragment, a component call or `null`.',
     ));
 
   test('.map() of text is a text binding', () =>
@@ -131,12 +132,16 @@ describe("when()'s narrowing form", () => {
     ));
 
   test('a function that does not take one named parameter, or whose body is not a template, is THANE014', () => {
+    const fix = "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.";
     expect(() => compile('<div>${when(user(), (u, v) => html`<p>${u.name}</p>`)}</div>')).toThrow(
-      /THANE014: when\(\)'s then-branch is a function of the condition's value that takes one parameter, a name/,
+      'THANE014: The then-branch of `when(user(), (u, v) => html`<p>${u.name}</p>`)` is a function that does not take one named parameter. ' +
+        fix,
     );
-    expect(() => compile('<div>${when(user(), ({ name }) => html`<p>${name}</p>`)}</div>')).toThrow(/THANE014/);
+    expect(() => compile('<div>${when(user(), ({ name }) => html`<p>${name}</p>`)}</div>')).toThrow(
+      'is a function that does not take one named parameter.',
+    );
     expect(() => compile('<div>${when(user(), (u) => { return html`<p>${u.name}</p>`; })}</div>')).toThrow(
-      /THANE014: when\(\)'s then-branch is a function of the condition's value whose body is an html template/,
+      'is a function whose body is not an `html` template. ' + fix,
     );
   });
 });

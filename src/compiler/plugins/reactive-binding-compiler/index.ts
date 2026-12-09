@@ -20,6 +20,7 @@ import {
   FN,
 } from '../../utils/index.js';
 import { getSetupFunction, unwrapParens } from '../../utils/component-ast.js';
+import { TemplateError } from '../../errors.js';
 import { checkBindingNames } from './binding-names.js';
 import type {
   BindingInfo,
@@ -749,6 +750,14 @@ export const transformDefineComponentSource = (
 ): string | null => {
   try {
     return transformComponent(source, filePath, names, options, parsed);
+  } catch (error) {
+    if (error instanceof TemplateError) {
+      // An error of the whole component (a name it reads) is located where that text is first written
+      if (error.position === undefined && error.near && source.includes(error.near))
+        error.at(source.indexOf(error.near));
+      error.locatedIn(filePath, parsed?.text === source ? parsed : sourceCache.parse(filePath, source));
+    }
+    throw error;
   } finally {
     // A component's scope is its own alone
     setTemplateScope(undefined);
@@ -972,7 +981,7 @@ interface CompiledTemplates {
  * is one, is declared as `templateName`. For an exported fragment (`fragment`), the binding code places the
  * copy it binds (see generateInitBindingsFunction).
  */
-const compileTemplates = (
+const compileTemplatesOf = (
   file: FileCompilation,
   templates: readonly ts.TaggedTemplateExpression[],
   scopeRoot: ts.Node,
@@ -1064,7 +1073,7 @@ const compileTemplates = (
   // A ref in a branch of a list row would name one row's element (THANE016), as a ref in the row itself does
   const refsIn = (events: readonly EventBinding[] | undefined, rows: readonly RepeatBlock[]): void => {
     const ref = rows.length > 0 ? events?.find((e) => e.ref) : undefined;
-    if (ref) throw new Error(refInRow(ref.handlerExpression));
+    if (ref) throw refInRow(ref.handlerExpression);
   };
   walkDirectives(roots, {
     cond: (c, rows) => refsIn(c.nestedEventBindings, rows),
@@ -1136,6 +1145,24 @@ const compileTemplates = (
     domPrototype: domPrototype || slots.some((slot) => slot.domPrototype),
     hasAnyBindings,
   };
+};
+
+/**
+ * compileTemplatesOf, with a template error that has no place of its own located in these templates: where
+ * the text it is about is written, or else at the start of the template.
+ */
+const compileTemplates = (...args: Parameters<typeof compileTemplatesOf>): CompiledTemplates => {
+  try {
+    return compileTemplatesOf(...args);
+  } catch (error) {
+    const [{ sourceFile }, templates] = args;
+    if (error instanceof TemplateError && error.position === undefined && templates.length > 0) {
+      const last = templates[templates.length - 1]!;
+      const written = error.near ? last.getText(sourceFile).indexOf(error.near) : -1;
+      error.at(last.getStart(sourceFile) + Math.max(written, 0));
+    }
+    throw error;
+  }
 };
 
 /**

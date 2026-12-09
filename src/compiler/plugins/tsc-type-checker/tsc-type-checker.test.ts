@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PluginBuild } from 'esbuild';
+import { displayPath, docsFor } from '../../errors.js';
 import { TSCTypeCheckerPlugin, runProjectTypeCheck } from './tsc-type-checker.js';
 
 const TSCONFIG = JSON.stringify({
@@ -102,7 +103,13 @@ describe('runProjectTypeCheck', () => {
     expect(strict.outcome).toBe('resolved');
     expect(strict.log).toEqual([]);
     expect(strict.error.length).toBe(1);
-    expect(strict.error[0]).toContain(`Could not find tsconfig.json in ${noConfig}`);
+    expect(strict.error[0]).toBe(
+      [
+        `error THANE200: There is no tsconfig.json in ${displayPath(noConfig)}, so the type check cannot run.`,
+        '  fix: Add one that extends `thane/tsconfig.json`, as `thane init` writes it.',
+        `  docs: ${docsFor('THANE200')}`,
+      ].join('\n'),
+    );
 
     const lenient = await capture(() => runProjectTypeCheck({ strict: false, projectRoot: noConfig }));
     expect(lenient).toEqual({ outcome: 'resolved', log: [], warn: [], error: [] });

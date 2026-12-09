@@ -20,7 +20,11 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   for (const stmt of sourceFile.statements) {
     // export default defineComponent(...)
     if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && isDefineComponentExpr(stmt.expression)) {
-      report(stmt, 'defineComponent must use a named export: export const MyComponent = defineComponent(...)');
+      report(
+        stmt,
+        'This component is the default export of its module, so it has no name to take its selector from.',
+        'Declare it under a name: `export const MyComponent = defineComponent(…)`.',
+      );
     }
   }
 
