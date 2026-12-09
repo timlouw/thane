@@ -133,10 +133,10 @@ test.describe('reactivity findings', () => {
     await expect(page.locator('.f5-formatted')).toHaveText('10 EUR');
 
     await setStore(page, 'currency', 'USD');
-    expect(probe.pageErrors).toEqual([]);
-
-    test.fail(true, 'Finding 5 is open: only the argument is followed, not what the helper reads (task 8)');
     expect(await textNow(page, '.f5-formatted')).toBe('10 USD');
+    await setStore(page, 'price', 12);
+    expect(await textNow(page, '.f5-formatted')).toBe('12 USD');
+    expect(probe.pageErrors).toEqual([]);
   });
 
   test('Finding 6: an imported plain function called with no arguments renders and updates', async ({ page }) => {

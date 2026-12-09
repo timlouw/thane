@@ -1854,6 +1854,149 @@ test.describe('a child component in a row reads the row in its props', () => {
   });
 });
 
+test.describe('bindings that call a function of another module', () => {
+  /** What the trackedBindings probe shows, each part as text */
+  const shown = (page: Page) =>
+    page.evaluate(() => {
+      const text = (node: Element | null): string => (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const all = (selector: string): string[] => [...document.querySelectorAll(selector)].map(text);
+      const paragraph = document.querySelector('.tb-text')!;
+      return {
+        text: `${text(paragraph)}|${paragraph.getAttribute('title')}|${paragraph.classList.contains('tb-over')}`,
+        fixed: text(document.querySelector('.tb-static')),
+        when: text(document.querySelector('.tb-when')),
+        else: text(document.querySelector('.tb-else')),
+        list: all('.tb-list li'),
+        rows: [...document.querySelectorAll('.tb-rows li')].map(
+          (li) => `${li.getAttribute('title')}|${text(li.querySelector('b'))}|${text(li.querySelector('em'))}`,
+        ),
+        kid: all('.tb-kid'),
+      };
+    });
+  /** Live subscribers of the two signals the imported functions read */
+  const followers = (page: Page): Promise<{ unit: number; limit: number }> =>
+    page.evaluate(() => {
+      const live = (signal: any): number => {
+        if (!Array.isArray(signal._s))
+          throw new Error('signal internals changed: update followers in hardening.spec.ts');
+        return signal._s.filter((callback: unknown) => callback != null).length;
+      };
+      const { unit, limit } = (window as any).__probe.trackedBindings;
+      return { unit: live(unit), limit: live(limit) };
+    });
+
+  test('follow what the function reads, at every kind of binding', async ({ page }) => {
+    const probe = await mountProbe(page, 'trackedBindings');
+    expect(await shown(page)).toEqual({
+      text: '1m t/m 2m|1m|false',
+      fixed: '7m',
+      when: '',
+      else: '0m',
+      list: ['1: 1m', '2: 2m'],
+      rows: ['1m|0m|', '2m|1m|', '3m|2m|3m'],
+      kid: ['4m'],
+    });
+
+    // A signal that only the functions read
+    await setProbe(page, 'trackedBindings', 'unit', 'cm');
+    expect(await shown(page)).toEqual({
+      text: '1cm t/cm 2cm|1cm|false',
+      fixed: '7cm',
+      when: '',
+      else: '0cm',
+      list: ['1: 1cm', '2: 2cm'],
+      rows: ['1cm|0cm|', '2cm|1cm|', '3cm|2cm|3cm'],
+      kid: ['4cm'],
+    });
+
+    // The other one: a class, both forms of when(), a list's source and a when() in each row
+    await setProbe(page, 'trackedBindings', 'limit', 0);
+    expect(await shown(page)).toEqual({
+      text: '1cm t/cm 2cm|1cm|true',
+      fixed: '7cm',
+      when: '1cm',
+      else: 'over',
+      list: [],
+      rows: ['1cm|0cm|1cm', '2cm|1cm|2cm', '3cm|2cm|3cm'],
+      kid: ['4cm'],
+    });
+
+    // The signal in the call's argument is followed as before
+    await setProbe(page, 'trackedBindings', 'size', 5);
+    expect((await shown(page)).text).toBe('5cm t/cm 10cm|5cm|true');
+    expect((await shown(page)).when).toBe('5cm');
+
+    await setProbe(page, 'trackedBindings', 'limit', 9);
+    expect(await shown(page)).toEqual({
+      text: '5cm t/cm 10cm|5cm|false',
+      fixed: '7cm',
+      when: '',
+      else: '0cm',
+      list: ['1: 1cm', '2: 2cm', '3: 3cm'],
+      rows: ['1cm|0cm|', '2cm|1cm|', '3cm|2cm|'],
+      kid: ['4cm'],
+    });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a row follows its item and index, and what goes stops following', async ({ page }) => {
+    const probe = await mountProbe(page, 'trackedBindings');
+    await setProbe(page, 'trackedBindings', 'unit', 'cm');
+    await setProbe(page, 'trackedBindings', 'limit', 9);
+    await setProbe(page, 'trackedBindings', 'size', 5);
+
+    // Row 3 gets a new item under its key and moves to the front; row 2 goes
+    await setProbe(page, 'trackedBindings', 'rows', [
+      { id: 3, n: 30 },
+      { id: 1, n: 1 },
+    ]);
+    const now = await shown(page);
+    expect(now.list).toEqual(['3: 30cm', '1: 1cm']);
+    expect(now.rows).toEqual(['30cm|0cm|30cm', '1cm|1cm|']);
+
+    // One subscription for each binding that is there: the paragraph's four, the fixed text, the else branch,
+    // two list rows, two rows with a title and an index each and one with its when() content, and the child
+    expect(await followers(page)).toEqual({ unit: 14, limit: 6 });
+
+    // A destroyed child, removed rows and a hidden branch follow nothing any more
+    await setProbe(page, 'trackedBindings', 'kid', false);
+    expect(await followers(page)).toEqual({ unit: 13, limit: 6 });
+    await setProbe(page, 'trackedBindings', 'rows', []);
+    expect(await followers(page)).toEqual({ unit: 6, limit: 4 });
+    await setProbe(page, 'trackedBindings', 'limit', 0);
+    // The else branch went with its text, and the when() content came with one
+    expect(await followers(page)).toEqual({ unit: 6, limit: 4 });
+    expect((await shown(page)).else).toBe('over');
+
+    await setProbe(page, 'trackedBindings', 'unit', 'km');
+    expect((await shown(page)).text).toBe('5km t/km 10km|5km|true');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a function that throws as the component mounts is reported, and the binding follows it when it returns', async ({
+    page,
+  }) => {
+    const parts = () =>
+      page.evaluate(() => {
+        const text = (selector: string): string =>
+          (document.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+        return [text('.tt-text'), text('.tt-when'), text('.tt-list'), text('.tt-after')];
+      });
+    const probe = await openProbe(page, 'trackedThrows');
+    // The component is mounted: what comes after the three bindings is there, and each of them is empty
+    expect(await probe.mountErrors()).toEqual([]);
+    expect(await parts()).toEqual(['', '', '', 'after']);
+    // One report for each binding, after the mount
+    await expect.poll(() => [...probe.pageErrors].sort()).toEqual(['fragile: list', 'fragile: text', 'fragile: when']);
+
+    await setProbe(page, 'trackedThrows', 'broken', false);
+    expect(await parts()).toEqual(['text', 'shown', '12', 'after']);
+    await setProbe(page, 'trackedThrows', 'rows', [{ id: 3 }]);
+    expect((await parts())[2]).toBe('3');
+    expect(probe.pageErrors).toHaveLength(3);
+  });
+});
+
 test.describe('a value in a row that reads neither the item nor a signal', () => {
   /** Each row of a list of the rowConstants probe, as `class|title|text|disabled buttons` */
   const rows = (page: Page, list: string) =>

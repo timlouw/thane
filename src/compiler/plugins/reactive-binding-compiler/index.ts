@@ -908,10 +908,9 @@ const transformComponent = (
     if (hasStyles) used.add(BIND_FN.ENABLE_STYLES);
     // The components' and the lists' templates are built by the runtime's __T
     if (hasTemplates) used.add(BIND_FN.TEMPLATE);
-    if (keepsSignals) used.add(BIND_FN.HOT_SIGNAL);
     const requiredFunctions = [...used].sort((a, b) => importRank(a) - importRank(b));
 
-    const newImport = generateUpdatedImport(filteredImport, requiredFunctions, importsDomPrototype);
+    const newImport = generateUpdatedImport(filteredImport, requiredFunctions, importsDomPrototype, keepsSignals);
     edits.push({
       start: servicesImport.start,
       end: servicesImport.end,

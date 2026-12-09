@@ -65,6 +65,8 @@ import { SeveralComponents } from './probes/several-components.js';
 import { SignalItemBindings } from './probes/signal-item-bindings.js';
 import { SignalRows } from './probes/signal-rows.js';
 import { StaticSibling } from './probes/static-sibling.js';
+import { TrackedBindings } from './probes/tracked-bindings.js';
+import { TrackedThrows } from './probes/tracked-throws.js';
 import { TextNextToElements } from './probes/text-next-to-elements.js';
 import { TextPositions } from './probes/text-positions.js';
 import { TopLevelBranches } from './probes/top-level-branches.js';
@@ -128,6 +130,8 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   signalItemBindings: SignalItemBindings,
   signalRows: SignalRows,
   staticSibling: StaticSibling,
+  trackedBindings: TrackedBindings,
+  trackedThrows: TrackedThrows,
   textNextToElements: TextNextToElements,
   textPositions: TextPositions,
   topLevelBranches: TopLevelBranches,

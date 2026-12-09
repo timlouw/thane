@@ -2,7 +2,8 @@
 
 import ts from 'typescript';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
-import { BIND_FN as RUNTIME_HELPER, FN } from './constants.js';
+import { FN } from './constants.js';
+import { HOT_RUNTIME_HELPER } from '../../contracts/index.js';
 
 // ============================================================================
 // Source File Creation
@@ -51,7 +52,7 @@ export const hotSignalEdits = (
   const names = [name, ...(module === undefined ? [] : [module])].map((text) => JSON.stringify(text));
   const start = call.getStart(sourceFile);
   return [
-    { start, end: start, replacement: `${RUNTIME_HELPER.HOT_SIGNAL}(` },
+    { start, end: start, replacement: `${HOT_RUNTIME_HELPER.SIGNAL}(` },
     { start: call.getEnd(), end: call.getEnd(), replacement: `, ${names.join(', ')})` },
   ];
 };

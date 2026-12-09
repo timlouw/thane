@@ -20,7 +20,7 @@ What holds the compiler and the runtime together is `RUNTIME_HELPER` and two tes
 
 - The compiler emits and imports every runtime helper through `RUNTIME_HELPER` (`BIND_FN` in `src/compiler/utils/constants.ts` is the same object), from `INTERNAL_RUNTIME_SPECIFIER` (`thane/runtime`).
 - `src/runtime/internal-contract.test.ts` checks that `thane/runtime` exports a helper under every `RUNTIME_HELPER` name.
-- A helper that only a `thane dev` build's compiled code calls is in `HOT_RUNTIME_HELPER`, and is imported from `HOT_RUNTIME_SPECIFIER` (`thane/runtime/hot`, `src/runtime/hot-exports.ts`): `__hotGlobalStyles`. The same test checks that the entry exports exactly those names. No built app imports the entry, so its files are in no production bundle.
+- A helper that only a `thane dev` build's compiled code calls is in `HOT_RUNTIME_HELPER`, and is imported from `HOT_RUNTIME_SPECIFIER` (`thane/runtime/hot`, `src/runtime/hot-exports.ts`): `__hotGlobalStyles` and `__hotSignal`. The same test checks that the entry exports exactly those names. No built app imports the entry, so its files are in no production bundle.
 - A compiled file with a list imports `_cloneNode` and `_insertBefore` (Node's `cloneNode` and `insertBefore`) from `DOM_RUNTIME_SPECIFIER` (`thane/runtime/dom`), a module of its own: it reads `Node.prototype` when it loads, so only an app with a list includes it, and `thane/runtime` still loads where there is no DOM. Every such file shares the one read. A file that imports `thane` by a path of its own (a test) declares the pair itself instead.
 - `src/compiler/plugins/reactive-binding-compiler/contract-conformance.test.ts` builds components and checks that the compiled output calls the helpers by those names; `helper-imports.test.ts` checks that a component imports exactly the helpers its code calls.
 
@@ -74,8 +74,15 @@ components must be rebuilt with the matching version.
   props read the row: `u(props)` mounts it again when one of them is not the value it has (`Object.is`), `d()`
   destroys it; `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
   `mountComponent(component, target?, props?)`.
-- `thane dev` only: `__hotSignal(signal, name, module?) → signal` registers a setup's (or, with `module`, a module's)
-  signal with the page's hot state, and starts it from the value of the signal of that name it replaces.
+- `__track(fn) → dispose`: the update of a binding whose expression calls, with arguments, a function the compiler
+  cannot read (one of another module, a function prop, a value the setup was given). It is an `effect` that no
+  setup and no running effect owns: `fn` runs now and when a signal it read has changed, and only `dispose` ends
+  it, which the compiled code keeps among the cleanups of the component, the branch or the row. A `when()` or a
+  `repeat()` over such an expression gets a signal of its own (`__sig()`), which a `__track` writes and
+  `__bindIf`, `__bindIfExpr` or the list's subscription reads. An app without such a binding does not bundle it.
+- `thane dev` only, from `thane/runtime/hot`: `__hotSignal(signal, name, module?) → signal` registers a setup's
+  (or, with `module`, a module's) signal with the page's hot state, and starts it from the value of the signal of
+  that name it replaces.
 
 ## Policy
 

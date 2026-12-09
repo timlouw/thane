@@ -139,7 +139,7 @@ describe('what a module imports at run time, and the modules a change runs again
 test("a module the compiler leaves as it is keeps its top-level signals, by the module's key", () => {
   const text = "import { signal } from 'thane';\nexport const clicks = signal(0);\nlet other = signal(1);\n";
   expect(keepModuleSignals(text, parse(text), 'src/store.ts')).toBe(
-    "import { __hotSignal } from 'thane/runtime';\nimport { signal } from 'thane';\n" +
+    "import { __hotSignal } from 'thane/runtime/hot';\nimport { signal } from 'thane';\n" +
       'export const clicks = __hotSignal(signal(0), "clicks", "src/store.ts");\nlet other = signal(1);\n',
   );
   const plain = 'export const step = 1;\n';
@@ -405,8 +405,7 @@ describe('the updates of a change', () => {
     expect(updates[0]!.code).toContain('body { margin: 0; }');
     expect(updates[0]!.needs).toEqual({
       'thane': ['css', 'registerGlobalStyles', 'signal'],
-      'thane/runtime/hot': ['__hotGlobalStyles'],
-      'thane/runtime': ['__hotSignal'],
+      'thane/runtime/hot': ['__hotGlobalStyles', '__hotSignal'],
     });
   });
 

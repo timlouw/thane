@@ -29,7 +29,7 @@ import {
   expressionCallsIdentifier,
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
-import { escapeTemplateLiteral } from '../../utils/html-parser/index.js';
+import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
@@ -38,6 +38,8 @@ import type { ChildMountInfo } from './types.js';
 import type { GeneratedInitBindingsArtifact, RuntimeHelperName } from '../../../contracts/index.js';
 import {
   DOM_RUNTIME_SPECIFIER,
+  HOT_RUNTIME_HELPER,
+  HOT_RUNTIME_SPECIFIER,
   INTERNAL_RUNTIME_SPECIFIER,
   PUBLIC_RUNTIME_SPECIFIER,
 } from '../../../contracts/index.js';
@@ -988,6 +990,9 @@ export const generateInitBindingsFunction = (
     );
     const template = escapeTemplateLiteral(stripMarks(emit.html(cond.templateContent)));
     const range = `${scope.at(`${cond.id}(`, `_ws_${cond.id}`)}, ${scope.at(`${cond.id})`, `_we_${cond.id}`)}`;
+    if (cond.signalNames.includes(TRACKED)) {
+      return trackedWhen(cond.jsExpression, [`${use(BIND_FN.IF)}(${range}, _tv, \`${template}\`, ${initCode})`]);
+    }
     if (isSimpleConditional(cond)) {
       return `${use(BIND_FN.IF)}(${range}, ${cond.signalName}, \`${template}\`, ${initCode})`;
     }
@@ -995,10 +1000,16 @@ export const generateInitBindingsFunction = (
     return `${use(BIND_FN.IF_EXPR)}(${range}, [${signals}], () => ${cond.jsExpression}, \`${template}\`, ${initCode})`;
   };
 
+  // A condition that is followed as it runs (TRACKED): a signal holds its value, written by a tracked
+  // function, and `calls` bind their blocks on that signal, `_tv`. One cleanup ends them all.
+  const trackedWhen = (condition: string, calls: string[]): string =>
+    `((_tv) => { const _te = [${use(BIND_FN.TRACK)}(() => { _tv(!!(${condition})); }), ${calls.join(', ')}]; ` +
+    `return () => { for (const _end of _te) _end(); }; })(${use(BIND_FN.SIGNAL)}())`;
+
   // The two `__bindIfExpr` calls that bind a whenElse() block over its three anchors: the then
   // branch between the first two on the condition, the else branch between the last two on its
   // negation. Callers add their wrapper.
-  const whenElseCalls = (we: WhenElseBlock, scope: NavScope): [string, string] => {
+  const whenElseCalls = (we: WhenElseBlock, scope: NavScope): string[] => {
     const thenInit = generateNestedInitializer(
       we.thenBindings,
       we.thenConditionals,
@@ -1021,8 +1032,16 @@ export const generateInitBindingsFunction = (
     const [start, middle, end] = (['(', '|', ')'] as const).map((kind, i) =>
       scope.at(`${we.thenId}${kind}`, `_w${'sme'[i]}_${we.thenId}`),
     );
-    const call = (range: string, condition: string, template: string, init: string) =>
-      `${use(BIND_FN.IF_EXPR)}(${range}, [${signals}], () => ${condition}, \`${escapeTemplateLiteral(stripMarks(emit.html(template)))}\`, ${init})`;
+    const call = (range: string, condition: string, template: string, init: string, sources = signals) =>
+      `${use(BIND_FN.IF_EXPR)}(${range}, [${sources}], () => ${condition}, \`${escapeTemplateLiteral(stripMarks(emit.html(template)))}\`, ${init})`;
+    if (we.signalNames.includes(TRACKED)) {
+      return [
+        trackedWhen(we.jsExpression, [
+          call(`${start}, ${middle}`, '_tv()', we.thenTemplate, thenInit, '_tv'),
+          call(`${middle}, ${end}`, '!_tv()', we.elseTemplate, elseInit, '_tv'),
+        ]),
+      ];
+    }
     return [
       call(`${start}, ${middle}`, we.jsExpression, we.thenTemplate, thenInit),
       call(`${middle}, ${end}`, `!(${we.jsExpression})`, we.elseTemplate, elseInit),
@@ -1043,7 +1062,13 @@ export const generateInitBindingsFunction = (
     const itemsVar = `_items_${rep.id}`;
     const emptyVar = `_empty_${rep.id}`;
     const syncVar = `_syncEmpty_${rep.id}`;
-    lines.push(`    const ${itemsVar} = () => ${rep.itemsExpression};`);
+    // A list whose source is followed as it runs (TRACKED): a signal holds it, written by a tracked function.
+    // It starts empty, which is what the list shows when the function's first run throws.
+    const tracked = rep.signalNames.includes(TRACKED);
+    if (tracked) {
+      lines.push(`    const ${itemsVar} = ${use(BIND_FN.SIGNAL)}([]);`);
+      lines.push(`    ${cleanups}.push(${use(BIND_FN.TRACK)}(() => { ${itemsVar}(${rep.itemsExpression}); }));`);
+    } else lines.push(`    const ${itemsVar} = () => ${rep.itemsExpression};`);
     if (rep.emptyTemplate) {
       const escapedEmptyTemplate = escapeTemplateLiteral(emit.html(rep.emptyTemplate));
       lines.push(`    let ${emptyVar};`);
@@ -1056,7 +1081,8 @@ export const generateInitBindingsFunction = (
     const onChange = rep.emptyTemplate
       ? `const items = ${itemsVar}(); ${reconcilerVar}.reconcile(items); ${syncVar}(items);`
       : `${reconcilerVar}.reconcile(${itemsVar}());`;
-    buildRepeatSubscriptionSources(rep).forEach((source, sourceIdx) => {
+    if (tracked) lines.push(`    ${cleanups}.push(${itemsVar}.subscribe(() => { ${onChange} }, true));`);
+    (tracked ? [] : buildRepeatSubscriptionSources(rep)).forEach((source, sourceIdx) => {
       const sourceVar = `_rsrc_${rep.id}_${sourceIdx}`;
       lines.push(`    const ${sourceVar} = ${source};`);
       lines.push(
@@ -1079,6 +1105,11 @@ export const generateInitBindingsFunction = (
     const fill: string[] = [];
     const subscriptions: string[] = [];
     const bind = (write: string, signalNames: string[] | undefined, signalName: string) => {
+      // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
+      if (signalNames?.includes(TRACKED)) {
+        subscriptions.push(`_cleanups.push(${use(BIND_FN.TRACK)}(() => { ${write}; }))`);
+        return;
+      }
       fill.push(write);
       for (const s of signalNames ?? [signalName]) {
         subscriptions.push(`_cleanups.push(${s}.subscribe(() => { ${write}; }, true))`);
@@ -1820,9 +1851,14 @@ export const generateInitBindingsFunction = (
       if (!write) return;
       const updFn = `_upd_${binding.id}_${idx}`;
       const guard = `_pv_${binding.id}_${idx}`;
-      sink.statement(
-        `let ${guard}; const ${updFn} = () => { ${guardedWrite(guard, write, binding.expression).update}; };`,
-      );
+      const update = `() => { ${guardedWrite(guard, write, binding.expression).update}; }`;
+      // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
+      if (binding.signalNames.includes(TRACKED)) {
+        sink.statement(`let ${guard};`);
+        sink.cleanup(`${use(BIND_FN.TRACK)}(${update})`);
+        return;
+      }
+      sink.statement(`let ${guard}; const ${updFn} = ${update};`);
       sink.statement(`${updFn}();`);
       for (const sig of binding.signalNames) sink.cleanup(`${sig}.subscribe(${updFn}, true)`);
     });
@@ -1956,6 +1992,7 @@ export const generateUpdatedImport = (
   importInfo: ImportInfo,
   requiredBindFunctions: string[],
   domPrototype = false,
+  hotSignals = false,
 ): string => {
   const q = importInfo.quoteChar;
   const userImports = importInfo.namedImports;
@@ -1977,5 +2014,7 @@ export const generateUpdatedImport = (
     lines.push(`import { ${internalImports.join(', ')} } from ${q}${internalSpec}${q}`);
   }
   if (domPrototype) lines.push(`import { _cloneNode, _insertBefore } from ${q}${DOM_RUNTIME_SPECIFIER}${q}`);
+  // `thane dev`: the file's signals are kept through hot updates by a helper no built app imports
+  if (hotSignals) lines.push(`import { ${HOT_RUNTIME_HELPER.SIGNAL} } from ${q}${HOT_RUNTIME_SPECIFIER}${q}`);
   return lines.join('\n');
 };

@@ -1,6 +1,6 @@
 /** Internal runtime exports used by compiler-generated code. */
 
-export { signal as __sig } from './signal.js';
+export { signal as __sig, __track } from './signal.js';
 export {
   __registerComponent,
   __registerComponentLean,
@@ -13,4 +13,3 @@ export {
 } from './component.js';
 export { __bindIf, __bindIfExpr, createKeyedReconciler, __batchRows, __nc } from './dom-binding.js';
 export { __mf } from './fragment.js';
-export { __hotSignal } from './hot.js';

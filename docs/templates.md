@@ -57,21 +57,49 @@ html`<p>${label()}: ${total()}, ${format(price())}</p>`;
 ```
 
 This covers the functions declared in the component's setup and at the top of its file, and the helpers they
-call. The compiler reads one file at a time, and today it stops there:
+call.
+
+### Functions of Another File
+
+The compiler reads one file at a time, so it cannot see what a function of another file reads. A binding that
+calls one **with arguments** is followed as it runs instead: it runs once, the signals that were read meanwhile are
+noted, whichever function read them, and it runs again when one of them changes.
+
+```typescript
+import { fmt } from './format.js'; // export const fmt = (n: number) => `${n} ${currency()}`;
+
+html`<p>${fmt(price())}</p>`; // follows price, and the currency that fmt reads
+```
+
+A binding is followed this way when it calls, with arguments:
+
+- a function imported from another module, or a member of an imported object: `fmt(price())`, `i18n.t('title')`
+- a function the setup gets from a call or takes out of an object: `t('title')` after `const t = useI18n()` or
+  `const { t } = i18n`
+- a function prop: `props.format(price())`
+- a helper of the component that calls one of these
+
+It can be a text, an attribute, a `class:name`, a style, the condition of `when()` or the list of `repeat()`, at any
+depth. In a row it follows the row's item and index too.
+
+Such a binding is an [effect](signals.md#effects): it runs again after the write that caused it has notified its
+subscribers, and once for a `batch()`. An error its function throws does not stop the component from mounting:
+it is reported as an uncaught error, and the binding runs again at the next change. The first one in an app adds the
+effect code to the bundle (about 0.6 KB, 0.3 KB gzipped), unless the app calls `effect()` already.
+
+Every other binding subscribes to the signals it names, as before. A global (`String(count())`), a method of a
+value (`price().toFixed(2)`, `item.name.trim()`) and thane's own functions read no signal the compiler does not see,
+and a prop of a child component (`Card({ label: fmt(price()) })`) is read once, when the child mounts.
+
+Two cases are still open ([Open Reactivity Findings](known-limitations.md#open-reactivity-findings)):
 
 - **A helper that reads an imported signal is not followed.** With `price` imported from a store module,
   `const total = () => price() * 3` and `${total()}` show the first value and never update, and the build says
   nothing. Write `const total = computed(() => price() * 3)`, which follows what it reads as it runs, or read
   the signal in the template itself: `${price() * 3}`.
-- **An imported function is followed through its arguments only.** `${fmt(price())}` updates when `price`
-  changes. When `fmt` reads a signal of its own (`currency()`), a change to that signal alone leaves the text as
-  it was. Wrap the call: `const label = computed(() => fmt(price()))`.
 - **An imported name called without arguments is read as a signal.** An imported store signal,
   `${visitCount()}`, works that way. An imported plain function, `${priceLabel()}`, does not: the component
-  throws as it mounts (`TypeError: priceLabel.subscribe is not a function`). Wrap the call in a `computed` here
-  too.
-
-These three are open ([Open Reactivity Findings](known-limitations.md#open-reactivity-findings)).
+  throws as it mounts (`TypeError: priceLabel.subscribe is not a function`). Wrap the call in a `computed`.
 
 ## Attribute Bindings
 
@@ -377,7 +405,7 @@ Expression order in the template is preserved. The compiler generates bindings i
 2. **Static template:** The template string, with the signals' initial values and an empty comment on each side of every text binding, becomes a `<template>` element in the compiled output.
 3. **Binding function:** The compiler generates a `__b(ctx, elements)` function. When the component mounts, the runtime clones the static template and passes the clone's elements to it, and the function:
    - Reaches every bound node by a path computed at build time (`elements[2].firstChild.nextSibling`), without searching the DOM and without ids
-   - Creates signal subscriptions for each binding (text, attribute, style, or event)
+   - Creates signal subscriptions for each binding (text, attribute, style, or event), or, for a binding that calls a [function of another file](#functions-of-another-file), an effect that runs it
 4. **Runtime:** When the component mounts, the binding function runs once. From then on, only signal subscriptions drive DOM updates — no diffing, no reconciliation.
 
 ← [Back to Docs](README.md)

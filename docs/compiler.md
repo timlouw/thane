@@ -213,7 +213,8 @@ A `thane dev` build adds what hot updates need, and a production build has none 
 - Each module registers its namespace in the page, and the bindings it imports of each package, for an update to
   import them from.
 - Each `const name = signal(…)` at the top level of a component's setup or of a module is wrapped as
-  `__hotSignal(signal(…), 'name')`, so that the signal that replaces it starts from its value.
+  `__hotSignal(signal(…), 'name')` (imported from `thane/runtime/hot`), so that the signal that replaces it starts
+  from its value.
 - Each `registerGlobalStyles(…)` call names its module, `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`
   (imported from `thane/runtime/hot`), so that the sheets a module registers when it runs again replace the ones it
   registered before.

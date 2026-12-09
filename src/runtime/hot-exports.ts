@@ -3,4 +3,4 @@
  * of its own: a built app's bundle holds none of its files, so a change here changes no built app.
  */
 
-export { __hotGlobalStyles } from './hot.js';
+export { __hotGlobalStyles, __hotSignal } from './hot.js';

@@ -267,8 +267,11 @@ export function batch(fn: () => void): void {
  */
 let _owner: (() => void)[] | null = null;
 
-/** Runs `fn` with `owner` as the owner of what it creates, and returns its value. @internal */
-export const __owning = <T>(owner: (() => void)[], fn: () => T): T => {
+/**
+ * Runs `fn` with `owner` as the owner of what it creates (with null, nothing owns it), and returns its value.
+ * @internal
+ */
+export const __owning = <T>(owner: (() => void)[] | null, fn: () => T): T => {
   const prev = _owner;
   _owner = owner;
   try {
@@ -650,6 +653,16 @@ export function effect(fn: () => void | (() => void)): () => void {
   _owner?.push(dispose);
   return dispose;
 }
+
+/**
+ * A binding the compiler cannot follow by reading its expression, such as one that calls a function of another
+ * file: `fn` runs now, and again when a signal it read has changed. It is an effect, so it runs after the
+ * subscribers of what it reads, once for a batch. The bindings it is one of dispose it, with their component,
+ * branch or row: the setup or the effect that happens to be running owns nothing of it.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export const __track = (fn: () => void): (() => void) => __owning(null, () => effect(fn));
 
 // ─────────────────────────────────────────────────────────────
 //  Untrack

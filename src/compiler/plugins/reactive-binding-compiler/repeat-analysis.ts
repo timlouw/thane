@@ -25,6 +25,7 @@ import {
   findTemplateExpressions,
   stripTemplateExpressions,
   extractSignalsFromExpression,
+  TRACKED,
   type HtmlElement,
 } from '../../utils/html-parser/index.js';
 import { expressionReferencesIdentifier, replaceReferences } from '../../utils/index.js';
@@ -472,6 +473,7 @@ const classifyParsedBindings = (
   signalBindings: SimpleBinding[],
   elementIdMap: Map<HtmlElement, string>,
   textBindingSpans: Map<number, { spanId: string; exprEnd: number; signalName: string }>,
+  rewriteExpression: (expr: string) => RewrittenExpression,
 ): void => {
   let itemEventIdCounter = 0;
 
@@ -506,7 +508,10 @@ const classifyParsedBindings = (
         fullExpr &&
         (expressionReferencesIdentifier(fullExpr, itemVar) ||
           (indexVar ? expressionReferencesIdentifier(fullExpr, indexVar) : false));
-      if (isMixed) continue;
+      // A binding that is followed as it runs (TRACKED) is the row's own function, whatever it reads: it reads
+      // the row's item and index through the row's signals, as what a row nests does, and so follows them
+      const tracked = (binding.signalNames ?? [binding.signalName]).includes(TRACKED);
+      if (isMixed && !tracked) continue;
 
       const spanId = `b${state.idCounter++}`;
 
@@ -529,7 +534,8 @@ const classifyParsedBindings = (
       // Keep the expression when it is more than a bare read, so `user().name` writes the
       // member and not the object, and subscribe to every signal it reads.
       // The parser records a bare read as its full ${…} text; strip the braces before deciding
-      const exprText = fullExpr.replace(/^\s*\$\{([\s\S]*)\}\s*$/, '$1').trim();
+      const written = fullExpr.replace(/^\s*\$\{([\s\S]*)\}\s*$/, '$1').trim();
+      const exprText = tracked ? rewriteExpression(written).expression : written;
       const bareRead = /^[A-Za-z_$][\w$]*\(\)$/.test(exprText);
       // A property with the attribute's meaning is written instead (`disabled`, `checked`, `value`), as at a
       // component's top level: setAttribute('disabled', false) would disable the element
@@ -572,9 +578,11 @@ const collectItemTextBindings = (
     if (insideRange) continue;
     const refsItem = expressionReferencesIdentifier(innerExpr, itemVar);
     const refsIndex = indexVar ? expressionReferencesIdentifier(innerExpr, indexVar) : false;
-    // A value that reads a signal and nothing of the row is a signal binding (classifyParsedBindings). Every
-    // other one is the row's to write: one that reads neither (`${label}`) is written like one that reads the item
-    if (!refsItem && !refsIndex && extractSignalsFromExpression(innerExpr).length > 0) continue;
+    // A value that reads a signal and nothing of the row is a signal binding (classifyParsedBindings), and so
+    // is one that is followed as it runs. Every other one is the row's to write: one that reads neither
+    // (`${label}`) is written like one that reads the item
+    const signals = extractSignalsFromExpression(innerExpr);
+    if (signals.includes(TRACKED) || (!refsItem && !refsIndex && signals.length > 0)) continue;
 
     // Check if we're inside an attribute — use parser element positions instead of regex
     const isInAttr =
@@ -655,9 +663,10 @@ const collectItemAttrBindings = (
       const exprs = findTemplateExpressions(attr.value).map((e) => e.expression);
       const refsRow = (e: string) =>
         expressionReferencesIdentifier(e, itemVar) || (indexVar ? expressionReferencesIdentifier(e, indexVar) : false);
-      // As for a text: an attribute that reads a signal and nothing of the row is a signal binding
-      const readsSignal = (e: string) => extractSignalsFromExpression(e).length > 0;
-      if (exprs.length === 0 || (!exprs.some(refsRow) && exprs.some(readsSignal))) continue;
+      // As for a text: an attribute that reads a signal and nothing of the row is a signal binding, and so is
+      // one that is followed as it runs
+      const signals = exprs.flatMap((e) => extractSignalsFromExpression(e));
+      if (exprs.length === 0 || signals.includes(TRACKED) || (!exprs.some(refsRow) && signals.length > 0)) continue;
       const staticText = stripTemplateExpressions(attr.value);
       const hasStatic = exprs.length > 1 || staticText.trim() !== '';
       {
@@ -837,6 +846,7 @@ export const processItemTemplate = (
     signalBindings,
     elementIdMap,
     textBindingSpans,
+    rowRefs.expression,
   );
   // Find ${...} expressions that reference the item variable (text bindings)
   const itemTextMatches = collectItemTextBindings(

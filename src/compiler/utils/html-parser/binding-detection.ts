@@ -93,11 +93,26 @@ const checkModifiers = (attribute: string, modifiers: readonly string[]): void =
   }
 };
 
+/**
+ * In a binding's list of signals: its expression calls a function the compiler cannot read (TemplateScope's
+ * `callsUnseen`), so the names of the signals it reads are not known. The binding is followed as it runs, by the
+ * runtime's `__track`. It stands alone in the list.
+ */
+export const TRACKED = '*';
+
+/** A list of signals; one that holds TRACKED is TRACKED alone */
+const signalList = (signals: string[]): string[] => (signals.includes(TRACKED) ? [TRACKED] : signals);
+
 /** What the signal detector knows of the names a component's templates see (see template-scope.ts) */
 export interface TemplateScope {
+  /**
+   * Whether the call runs a function whose body the compiler cannot read, so that only running it tells which
+   * signals it reads: `fmt(price())` with `fmt` imported from another module
+   */
+  callsUnseen(call: ts.CallExpression): boolean;
   /** Whether the name is a function the component declares (not a signal) */
   isFunction(name: string): boolean;
-  /** The signals such a function reads, its helpers' included */
+  /** The signals such a function reads, its helpers' included; TRACKED among them when it calls an unseen one */
   readsOf(name: string): string[];
   /** Whether the name is a ref the component declares (`const input = ref()`) */
   isRef(name: string): boolean;
@@ -116,6 +131,10 @@ export const setTemplateScope = (scope: TemplateScope | undefined): void => {
   templateScope = scope;
 };
 
+/**
+ * The signals an expression reads, by name: the binding subscribes to each. TRACKED alone when the expression
+ * calls a function the compiler cannot read.
+ */
 export function extractSignalsFromExpression(expression: string): string[] {
   const signals: string[] = [];
   const sourceFile = ts.createSourceFile(
@@ -127,6 +146,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
   );
 
   const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && templateScope?.callsUnseen(node)) signals.push(TRACKED);
     // A function of the component is not a signal: the binding follows the signals it reads
     if (
       ts.isCallExpression(node) &&
@@ -173,7 +193,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
   };
 
   visit(sourceFile);
-  return signals;
+  return signalList(signals);
 }
 
 /** Whether the character at `pos` is escaped: an odd run of backslashes before it (`\${` is text). */
@@ -693,7 +713,7 @@ export function findBindingsInAttributes(
     start: number,
     expressions: TemplateExpressionSpan[],
   ): void => {
-    const signals = [...new Set(expressions.flatMap((e) => extractSignalsFromExpression(e.expression)))];
+    const signals = signalList([...new Set(expressions.flatMap((e) => extractSignalsFromExpression(e.expression)))]);
     if (signals.length === 0 && !options?.detectNonSignalBindings) return;
     bindings.push({
       element,

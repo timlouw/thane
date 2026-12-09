@@ -59,7 +59,7 @@ ${Greeter({ name: 'World' })}
 
 ### Signal Props
 
-Props can be signals for reactive references. The child reads the signal and automatically updates when the parent changes it. A zero-argument call on a prop in a template, `props.count()`, is compiled as a signal read, so pass a signal (not a plain function) for any prop the template calls. A child that only reads it takes a `ReadonlySignal`, which a `computed()` is too:
+Props can be signals for reactive references. The child reads the signal and automatically updates when the parent changes it. A zero-argument call on a prop in a template, `props.count()`, is compiled as a signal read, so pass a signal (not a plain function) for any prop the template calls without arguments. A prop the template calls with arguments, `props.format(price())`, is a function of the parent: the binding follows the signals read as the call runs ([Functions of Another File](templates.md#functions-of-another-file)). A child that only reads a signal prop takes a `ReadonlySignal`, which a `computed()` is too:
 
 ```typescript
 import { defineComponent, html } from 'thane';
