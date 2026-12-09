@@ -884,10 +884,11 @@ export function findBindingsInAttributes(
         name,
       );
     }
-    if (name.startsWith(':')) {
+    // The prefixes other frameworks bind with: Vue's `:src`, Lit's `.value` and `?disabled`
+    if (/^[:.?]/.test(name)) {
       throw new TemplateError(
         ErrorCode.PREFIXED_ATTRIBUTE,
-        `\`${snippet(name)}\` is not a binding: the \`:\` prefix means nothing in a template.`,
+        `\`${snippet(name)}\` is not a binding: the \`${name[0]}\` prefix means nothing in a template.`,
         `Write \`${snippet(name.slice(1))}=\${…}\`.`,
         name,
       );

@@ -122,6 +122,8 @@ const list = [computed(() => count(1))];`,
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
 const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: string])[] = [
   [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<input .value=${label()} />'],
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<button ?disabled=${open()}>Save</button>'],
   [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
   [
     ErrorCode.REPEAT_ROW_ROOT,

@@ -279,7 +279,8 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
             (currentElement!.tagValues ??= []).push({ text: html.substring(pos, valueEnd), start: pos, end: valueEnd });
             pos = valueEnd - 1;
           }
-        } else if (/[a-zA-Z_:@]/.test(char)) {
+        } else if (/[a-zA-Z_:@.?]/.test(char)) {
+          // `.` and `?` start no attribute of HTML: a name that begins with one is reported (THANE006)
           state = PARSER_STATE.ATTR_NAME;
           attrName = char;
           attrStart = pos;

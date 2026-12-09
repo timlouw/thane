@@ -635,15 +635,29 @@ describe('quotes and escapes in directive arguments', () => {
 });
 
 describe('errors thrown by binding detection', () => {
-  test('a ":" prefixed attribute is rejected with THANE006', () => {
-    let message = '';
+  const refusal = (template: string): string => {
     try {
-      parseHtmlTemplate('<img :src=${url()} />');
+      parseHtmlTemplate(template);
     } catch (error) {
-      message = (error as Error).message;
+      return (error as Error).message;
     }
-    expect(message).toBe(
+    return '';
+  };
+
+  test('a ":" prefixed attribute is rejected with THANE006', () => {
+    expect(refusal('<img :src=${url()} />')).toBe(
       'THANE006: `:src` is not a binding: the `:` prefix means nothing in a template. Write `src=${…}`.',
     );
+  });
+
+  test("so are Lit's property and boolean attribute prefixes, which would be attributes nothing reads", () => {
+    expect(refusal('<input .value=${name()} />')).toBe(
+      'THANE006: `.value` is not a binding: the `.` prefix means nothing in a template. Write `value=${…}`.',
+    );
+    expect(refusal('<button ?disabled=${busy()}>Save</button>')).toBe(
+      'THANE006: `?disabled` is not a binding: the `?` prefix means nothing in a template. Write `disabled=${…}`.',
+    );
+    // With no value too
+    expect(refusal('<details ?open></details>')).toContain('THANE006: `?open` is not a binding');
   });
 });

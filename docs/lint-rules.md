@@ -622,7 +622,7 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a `:` prefix (`:src=${url()}`). Write `src=${url()}` instead                                                                                                                                                        |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
@@ -637,9 +637,12 @@ otherwise.
 
 <a id="thane006"></a>
 
-### THANE006 — an attribute with a `:` prefix
+### THANE006 — an attribute with a prefix
 
-The `:` prefix of other frameworks means nothing in a template: an attribute is bound by its value.
+The prefixes other frameworks bind with mean nothing in a template: Vue's `:src`, and Lit's `.value` for a
+property and `?disabled` for an attribute that is there or not. An attribute is bound by its value, and the
+compiler writes it the way the attribute needs: `value`, `checked`, `disabled` and the other form and state
+attributes as DOM properties ([Attribute Bindings](templates.md#attribute-bindings)).
 
 <!-- fails: THANE006 -->
 ```typescript
@@ -647,9 +650,21 @@ The `:` prefix of other frameworks means nothing in a template: an attribute is 
 html`<img :src=${url()} />`;
 ```
 
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD — `.value` is not a binding: the `.` prefix means nothing in a template. fix: Write `value=${…}`.
+html`<input .value=${name()} />`;
+```
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD
+html`<button ?disabled=${busy()}>Save</button>`;
+```
+
 ```typescript
 // ✅ GOOD
-html`<img src=${url()} />`;
+html`<img src=${url()} /><input value=${name()} /><button disabled=${busy()}>Save</button>`;
 ```
 
 <a id="thane007"></a>

@@ -166,8 +166,9 @@ Static text around an expression is kept: `class="btn ${kind()}"` writes `btn pr
 attributes are written with `setAttribute`. Form and state attributes are written as DOM
 properties, so their values keep their JavaScript meaning: `value`, `checked`, `selected`,
 `disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate` and `muted`
-(`checked=${false}` unchecks; `value=${name()}` moves the field's live value). A `:`-prefixed
-attribute name is rejected at build time (THANE006).
+(`checked=${false}` unchecks; `value=${name()}` moves the field's live value). A prefix on the
+name means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are
+written `src`, `value` and `disabled`.
 
 ### Class Toggles
 
