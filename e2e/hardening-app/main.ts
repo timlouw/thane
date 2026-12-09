@@ -59,6 +59,7 @@ import { RowWhenAttribute } from './probes/row-when-attribute.js';
 import { RowWhenChild } from './probes/row-when-child.js';
 import { RowWhenElseEvent } from './probes/row-when-else-event.js';
 import { RowWhenRepeat } from './probes/row-when-repeat.js';
+import { RowConstants } from './probes/row-constants.js';
 import { RowWhenSignal } from './probes/row-when-signal.js';
 import { SeveralComponents } from './probes/several-components.js';
 import { SignalItemBindings } from './probes/signal-item-bindings.js';
@@ -121,6 +122,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   rowWhenChild: RowWhenChild,
   rowWhenElseEvent: RowWhenElseEvent,
   rowWhenRepeat: RowWhenRepeat,
+  rowConstants: RowConstants,
   rowWhenSignal: RowWhenSignal,
   severalComponents: SeveralComponents,
   signalItemBindings: SignalItemBindings,

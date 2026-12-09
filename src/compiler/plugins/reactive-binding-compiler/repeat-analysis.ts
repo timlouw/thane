@@ -572,7 +572,9 @@ const collectItemTextBindings = (
     if (insideRange) continue;
     const refsItem = expressionReferencesIdentifier(innerExpr, itemVar);
     const refsIndex = indexVar ? expressionReferencesIdentifier(innerExpr, indexVar) : false;
-    if (!refsItem && !refsIndex) continue;
+    // A value that reads a signal and nothing of the row is a signal binding (classifyParsedBindings). Every
+    // other one is the row's to write: one that reads neither (`${label}`) is written like one that reads the item
+    if (!refsItem && !refsIndex && extractSignalsFromExpression(innerExpr).length > 0) continue;
 
     // Check if we're inside an attribute — use parser element positions instead of regex
     const isInAttr =
@@ -653,7 +655,9 @@ const collectItemAttrBindings = (
       const exprs = findTemplateExpressions(attr.value).map((e) => e.expression);
       const refsRow = (e: string) =>
         expressionReferencesIdentifier(e, itemVar) || (indexVar ? expressionReferencesIdentifier(e, indexVar) : false);
-      if (exprs.length === 0 || !exprs.some(refsRow)) continue;
+      // As for a text: an attribute that reads a signal and nothing of the row is a signal binding
+      const readsSignal = (e: string) => extractSignalsFromExpression(e).length > 0;
+      if (exprs.length === 0 || (!exprs.some(refsRow) && exprs.some(readsSignal))) continue;
       const staticText = stripTemplateExpressions(attr.value);
       const hasStatic = exprs.length > 1 || staticText.trim() !== '';
       {

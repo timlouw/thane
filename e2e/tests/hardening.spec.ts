@@ -1854,6 +1854,47 @@ test.describe('a child component in a row reads the row in its props', () => {
   });
 });
 
+test.describe('a value in a row that reads neither the item nor a signal', () => {
+  /** Each row of a list of the rowConstants probe, as `class|title|text|disabled buttons` */
+  const rows = (page: Page, list: string) =>
+    page.evaluate(
+      (selector) =>
+        [...document.querySelectorAll(`${selector} li`)].map((li) =>
+          [
+            li.className,
+            li.getAttribute('title'),
+            li.textContent,
+            [...li.querySelectorAll('button')].filter((button) => button.disabled).length,
+          ].join('|'),
+        ),
+      list,
+    );
+
+  test('is written in every row, and stays when the rows change', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowConstants');
+    await expect
+      .poll(() => rows(page, '.rk-mixed'))
+      .toEqual(['rk-row calm|Edit|no. 1 Edit GO!a|1', 'rk-row calm|Edit|no. 2 Edit GO!b|1']);
+    expect(await rows(page, '.rk-only')).toEqual(['|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0']);
+
+    // A new item under a key, a row that moves and a row that is new
+    await setProbe(page, 'rowConstants', 'items', [
+      { id: 3, name: 'c' },
+      { id: 2, name: 'b' },
+      { id: 1, name: 'z' },
+    ]);
+    await expect
+      .poll(() => rows(page, '.rk-mixed'))
+      .toEqual([
+        'rk-row calm|Edit|no. 3 Edit GO!c|1',
+        'rk-row calm|Edit|no. 2 Edit GO!b|1',
+        'rk-row calm|Edit|no. 1 Edit GO!z|1',
+      ]);
+    expect(await rows(page, '.rk-only')).toEqual(['|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0', '|Edit|no. EDIT!|0']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
 test.describe("a row's code reads its item and index as they are now", () => {
   /** Row 1 gets a new object with the label 'c' under its key; row 2 keeps its object */
   const relabel = (page: Page) =>
