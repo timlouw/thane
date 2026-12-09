@@ -10,7 +10,8 @@
  *   content of a template, one that starts with `key:` is the members of an object, and anything else has to
  *   parse as it stands (write a comment where the page leaves something out, not `...`). A block is an excerpt
  *   of a file, so a capitalised name it calls and does not declare (`Card({ card })`) is a component the file
- *   imports;
+ *   imports. The blocks of docs/reactivity-rules.md are whole files, and reactivity-rules.test.ts builds each
+ *   with its types, which checks more: they are left to it;
  * - a page names a THANE code that errors.ts does not have, or errors.ts has one no page under docs/ names;
  * - a code of errors.ts has no entry in docs/lint-rules.md under the anchor its diagnostics link to
  *   (`<a id="thane404"></a>` above a heading that starts with the code);
@@ -63,6 +64,9 @@ const readPages = (): Page[] => {
     text: readFileSync(file, 'utf8'),
   }));
 };
+
+/** The page whose blocks are whole files, each built as a project of its own by reactivity-rules.test.ts */
+const RUN_AS_WRITTEN = 'docs/reactivity-rules.md';
 
 const MARKER = /^\s*<!--\s*fails:\s*([A-Z0-9,\s]+?)\s*-->\s*$/;
 
@@ -293,7 +297,8 @@ describe('the docs show what the compiler accepts', () => {
   const docs = pages.filter((page) => page.path.startsWith('docs/'));
 
   test('every TypeScript block passes the lint rules and the template compiler, or says which code it fails with', () => {
-    expect(checkBlocks(pages)).toEqual([]);
+    expect(checkBlocks(pages.filter((page) => page.path !== RUN_AS_WRITTEN))).toEqual([]);
+    expect(pages.some((page) => page.path === RUN_AS_WRITTEN)).toBe(true);
   });
 
   test('every THANE code a page names exists', () => {

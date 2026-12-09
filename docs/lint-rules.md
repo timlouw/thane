@@ -5,6 +5,9 @@ Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE4
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
 The three codes of the build itself are under [Build Errors](#build-errors).
 
+The codes that are about what changes on a page (signals, bindings, props, conditionals and lists) are also the
+failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the form that builds.
+
 A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)).
 
