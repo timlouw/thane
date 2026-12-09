@@ -1878,6 +1878,18 @@ test.describe("a row's code reads its item and index as they are now", () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a text beside other text that reads the item and another signal', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowClosures');
+    await expect(page.locator('.rc-beside li')).toHaveText(['1: a!', '2: b!']);
+    await setProbe(page, 'rowClosures', 'suffix', '?');
+    await expect(page.locator('.rc-beside li')).toHaveText(['1: a?', '2: b?']);
+    await relabel(page);
+    await expect(page.locator('.rc-beside li')).toHaveText(['1: c?', '2: b?']);
+    await setProbe(page, 'rowClosures', 'suffix', '.');
+    await expect(page.locator('.rc-beside li')).toHaveText(['1: c.', '2: b.']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a listener on a row element (.self) reads the new item', async ({ page }) => {
     const probe = await mountProbe(page, 'rowClosures');
     await relabel(page);

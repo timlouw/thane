@@ -1342,6 +1342,8 @@ export const generateInitBindingsFunction = (
         );
         const commentFillStatements: string[] = [];
         const commentUpdateStatements: string[] = [];
+        // A text that reads a signal of the component beside the item follows that signal too
+        const commentSubscriptions: string[] = [];
         commentBindings.forEach((cb, i) => {
           const expr = inRow(rep, cb.expression);
           // The text node after the marker, reached by path once per row; fill and update write to it
@@ -1351,6 +1353,9 @@ export const generateInitBindingsFunction = (
           const gw = guardedWrite(guard, (v) => `${textVar}.data = (${v}) ?? ''`, expr);
           commentFillStatements.push(gw.fill);
           commentUpdateStatements.push(gw.update);
+          for (const sigName of cb.outerSignalNames ?? []) {
+            commentSubscriptions.push(`_cleanups.push(${sigName}.subscribe(() => { ${gw.update}; }, true))`);
+          }
           const rec = recordField(textVar);
           leanCommentUpdateStatements.push(
             guardedWrite(guard, (v) => `${rec}.data = (${v}) ?? ''`, expr, undefined, recordField(guard)).update,
@@ -1363,6 +1368,7 @@ export const generateInitBindingsFunction = (
           fill: signalFillStatements,
           subscriptions: signalSubscriptions,
         } = emitRowSignalBindings(staticInfo, rowScope);
+        signalSubscriptions.push(...commentSubscriptions);
 
         // Mixed signal+item binding navigation, fill, subscription & update (Step 13c)
         const mixedNavStatements: string[] = [];

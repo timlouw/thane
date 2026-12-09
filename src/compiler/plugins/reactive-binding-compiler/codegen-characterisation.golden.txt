@@ -1286,6 +1286,7 @@
         _c0.data = (_p3 = i) ?? ''; _c1.data = (_p4 = it().n + n()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
+        _cleanups.push(n.subscribe(() => { if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; }, true));
         const _follow = () => { if (_p0 !== (_p0 = it().cls)) _e0.className = _p0; if (_p1 !== (_p1 = it().t)) _e0.setAttribute('title', _p1); if (_p2 !== (_p2 = it().label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); if (_p3 !== (_p3 = i)) _c0.data = (_p3) ?? ''; if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; };
         let _unfollow = it.subscribe?.(_follow, true);
         _cleanups.push(() => _unfollow?.());

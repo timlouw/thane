@@ -220,6 +220,7 @@ The simplification and hardening round fixed these defects in valid code:
 - `--analyze` writes `metafile.json` in `thane dev` and `thane serve` too, after every rebuild. It did in `thane build` only.
 - A folder without its own `package.json` or `tsconfig.json` builds as part of the enclosing one, as before, but the build now warns about it, naming both folders.
 - A keyed list reordered while rows are added or removed keeps its rows in place for the next change. When the last row moved to the front and a row went (`A, B, C` to `C, A`), a row could be placed after the list's comment anchor, and the next added row then showed before it (`C, D, A` instead of `C, A, D`). The reconciler's tests modelled the anchor as an element, which hid it.
+- **A row's text beside other text follows a signal it reads next to the item.** In `` (item) => html`<li>${item.id}: ${item.label + suffix()}</li>` `` the second text was written when the row was made and when its item changed, and a change to `suffix` alone left it as it was. Where the text was its element's whole content (`<li>${item.label + suffix()}</li>`) it already followed the signal.
 
 ### Removed
 
