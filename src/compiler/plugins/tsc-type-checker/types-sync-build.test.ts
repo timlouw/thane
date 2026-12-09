@@ -81,7 +81,7 @@ afterEach(async () => {
 describe('type sync in a build', () => {
   test('a build with a route table writes the route types and logs the sync line once', async () => {
     const p = await routedProject();
-    const r = await captureLog(() => runBuild(createTestBuildConfig(p)));
+    const r = await captureLog(() => runBuild(createTestBuildConfig(p, { strictTypeCheck: true })));
     expect(r.outcome).toBe('resolved');
     expect(r.log.filter((line) => line === SYNC_LINE)).toHaveLength(1);
     // One sync, in the type checker's onStart: its line always comes before the check starts
@@ -107,7 +107,7 @@ describe('type sync in a build', () => {
     // A directory where the sync writes the client types file: the write throws
     mkdirSync(join(p.root, '.thane', 'types', 'client.d.ts'), { recursive: true });
     writeFileSync(join(p.root, '.thane', 'types', 'client.d.ts', 'keep'), '');
-    const r = await captureLog(() => runBuild(createTestBuildConfig(p)));
+    const r = await captureLog(() => runBuild(createTestBuildConfig(p, { strictTypeCheck: true })));
     expect(r.outcome).toStartWith('rejected: Build failed');
     expect(r.outcome).toContain('EISDIR');
   }, 60000);

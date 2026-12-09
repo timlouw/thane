@@ -29,6 +29,7 @@ export enum ErrorCode {
   // Build errors
   FILE_NOT_FOUND = 'THANE200',
   PLUGIN_ERROR = 'THANE202',
+  UNCHECKED_SOURCE = 'THANE203',
 
   // Lint rules
   NO_DEFAULT_EXPORT_COMPONENT = 'THANE400',

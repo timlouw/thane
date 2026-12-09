@@ -39,7 +39,8 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
   ([When an Effect Runs Again](signals.md#when-an-effect-runs-again)).
 - Finding 11: `doubled(5)`, where `doubled` is a `computed`, wrote nothing. The type check printed
   `TS2554: Expected 0 arguments, but got 1`, and `thane build` still made a bundle. It is now a build error that
-  names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)).
+  names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)), and every other type
+  error fails the build too ([`thane build`](cli.md#thane-build)).
 - Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
   something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and a write that a
   function the computed calls makes is an error in a development build

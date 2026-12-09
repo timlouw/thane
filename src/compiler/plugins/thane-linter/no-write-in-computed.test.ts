@@ -11,7 +11,6 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { ErrorCode } from '../../errors.js';
 import {
-  TEST_TSCONFIG,
   createTempProject,
   removeTempProject,
   typeCheckProject,
@@ -219,7 +218,6 @@ const lintFile = (file: string): string[] => lint(FILES[`src/${file}`]!, join(pr
 beforeAll(async () => {
   const { 'src/store.ts': _store, ...sources } = FILES;
   project = await createTempProject("import './stored.js';\nimport './taken.js';\nimport './loose.js';\n", {
-    'tsconfig.json': TEST_TSCONFIG,
     'src/store.ts': STORE,
     ...sources,
   });

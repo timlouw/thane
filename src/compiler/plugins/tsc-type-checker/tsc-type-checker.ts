@@ -28,10 +28,10 @@ export interface TypeCheckResult {
    */
   own: Diagnostic[];
   /**
-   * Why no check ran (THANE200): the project has no tsconfig.json (`missing`), or it cannot be read. A build
-   * goes on without types, and says so unless the file is missing and the check is not strict.
+   * Why no check ran (THANE200): the project has no tsconfig.json, or it cannot be read. It fails the build,
+   * strict or not: without the types the compiler cannot tell which values are signals.
    */
-  config?: { diagnostic: Diagnostic; missing: boolean };
+  config?: Diagnostic;
   /**
    * The type check's own diagnostics, located in the sources as written. The one for a call that is reported as
    * THANE419 is left out.
@@ -46,8 +46,8 @@ export interface TypeCheckResult {
  */
 const reportTypeCheck = ({ own, config, typeErrors }: TypeCheckResult, strict: boolean): number => {
   if (config) {
-    if (strict || !config.missing) logger.diagnostic(config.diagnostic);
-    return 0;
+    logger.diagnostic(config);
+    return 1;
   }
   logger.diagnostics(own);
   const ownErrors = own.filter((diagnostic) => diagnostic.severity === 'error').length;
@@ -83,19 +83,15 @@ async function checkProject(
 ): Promise<TypeCheckResult> {
   const configPath = path.join(projectRoot, 'tsconfig.json');
   if (!ts.sys.fileExists(configPath)) {
-    logger.verbose(`${NAME}: no tsconfig.json in ${projectRoot}, skipping type check`);
     return {
       own: [],
       typeErrors: [],
-      config: {
-        missing: true,
-        diagnostic: createDiagnostic(
-          'error',
-          ErrorCode.FILE_NOT_FOUND,
-          `There is no tsconfig.json in ${displayPath(projectRoot) || 'the project folder'}, so the type check cannot run.`,
-          'Add one that extends `thane/tsconfig.json`, as `thane init` writes it.',
-        ),
-      },
+      config: createDiagnostic(
+        'error',
+        ErrorCode.FILE_NOT_FOUND,
+        `There is no tsconfig.json in ${displayPath(projectRoot) || 'the project folder'}, so the type check cannot run.`,
+        'Add one that extends `thane/tsconfig.json`, as `thane init` writes it.',
+      ),
     };
   }
 
@@ -108,16 +104,13 @@ async function checkProject(
     return {
       own: [],
       typeErrors: [],
-      config: {
-        missing: false,
-        diagnostic: createDiagnostic(
-          'error',
-          ErrorCode.FILE_NOT_FOUND,
-          `tsconfig.json could not be read: ${snippet(ts.flattenDiagnosticMessageText(configFile.error.messageText, ' '), 110)}`,
-          'Correct the file: it is JSON, and comments are allowed.',
-          { file: configPath, line: 0, column: 0 },
-        ),
-      },
+      config: createDiagnostic(
+        'error',
+        ErrorCode.FILE_NOT_FOUND,
+        `tsconfig.json could not be read: ${snippet(ts.flattenDiagnosticMessageText(configFile.error.messageText, ' '), 110)}`,
+        'Correct the file: it is JSON, and comments are allowed.',
+        { file: configPath, line: 0, column: 0 },
+      ),
     };
   }
 
@@ -292,17 +285,25 @@ export const TSCTypeCheckerPlugin = (options?: {
   collect?: ((result: TypeCheckResult) => void) | undefined;
 }): Plugin => {
   const strict = options?.strict ?? true;
+  /** Whether the build's check made a program: only then is a file it did not read a file left out of it */
+  let checked = false;
+  const projectRoot = (): string => path.resolve(options?.projectRoot ?? process.cwd());
+  /** A source of the project itself: not a package's, and not a file from outside the project's folder */
+  const ofProject = (file: string): boolean => {
+    const inside = path.relative(projectRoot(), file);
+    return inside !== '' && !inside.startsWith('..') && !path.isAbsolute(inside) && !file.includes('node_modules');
+  };
 
   /** Runs in onStart: esbuild waits for it, and never overlaps two builds of one context. */
   const runTypeCheck = async (): Promise<OnStartResult | undefined> => {
     // A build that makes no program (a failed sync, no tsconfig.json) has no types to ask
     options?.types?.use(null);
-    const projectRoot = path.resolve(options?.projectRoot ?? process.cwd());
+    checked = false;
     // The build's only type sync, before the check reads its files. A sync that fails still fails
     // the build, reported under the sync's name as when it was a plugin of its own.
     let generatedCount: number;
     try {
-      generatedCount = await syncProjectTypes(projectRoot);
+      generatedCount = await syncProjectTypes(projectRoot());
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
       return { errors: [{ text, pluginName: PLUGIN_NAME.TYPES_SYNC }] };
@@ -310,20 +311,16 @@ export const TSCTypeCheckerPlugin = (options?: {
     if (generatedCount > 0) {
       logger.info(PLUGIN_NAME.TYPES_SYNC, `Generated hidden type file(s) for ${generatedCount} route table(s)`);
     }
-    let result: TypeCheckResult;
-    try {
-      result = await checkProject(projectRoot, options?.types, options?.severities);
-    } catch (error) {
-      // A check that could not run is not a check that passed
-      if (options?.collect) throw error;
-      logger.error(NAME, 'Type check error', error);
-      return undefined;
-    }
+    // A check that cannot run throws, and the build fails on it: a check that did not run has not passed
+    const result = await checkProject(projectRoot(), options?.types, options?.severities);
+    checked = !result.config;
     if (options?.collect) {
       options.collect(result);
       return undefined;
     }
     const failed = reportTypeCheck(result, strict);
+    // Without a tsconfig.json there are no types, and the build stops, strict or not
+    if (result.config) return { errors: [toBuildMessage(result.config)] };
     // A strict check fails the build on a type error. It has printed them: the failure says how many there are
     if (strict && result.typeErrors.length > 0) {
       throw new ReportedFailure(`TypeScript type check failed with ${failed} error(s)`, failed);
@@ -339,6 +336,27 @@ export const TSCTypeCheckerPlugin = (options?: {
     name: NAME,
     setup(build) {
       build.onStart(() => runTypeCheck());
+      // A source of the project that the build compiles and the check did not read: the entry, or a file it
+      // reaches, outside what tsconfig.json includes. The compiler would tell its signals from its functions by
+      // syntax alone. A file from outside the project's folder (a package's, the framework's own) is not the
+      // project's to include
+      const types = options?.types;
+      if (!types) return;
+      build.onLoad({ filter: /\.ts$/ }, (args) => {
+        if (!checked || args.namespace !== 'file' || !ofProject(args.path) || types.has(args.path)) {
+          return undefined;
+        }
+        const diagnostic = createDiagnostic(
+          'error',
+          ErrorCode.UNCHECKED_SOURCE,
+          'The build compiles this file, and the type check did not read it: `tsconfig.json` does not include it.',
+          "Add the file's folder to `include` in `tsconfig.json`: the compiler follows signals by their types.",
+          { file: args.path, line: 0, column: 0 },
+        );
+        logger.diagnostic(diagnostic);
+        // A check reports it with the rest, and goes on to the files this one imports
+        return options.collect ? undefined : { errors: [toBuildMessage(diagnostic)] };
+      });
     },
   };
 };

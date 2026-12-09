@@ -10,7 +10,6 @@ import { existsSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { formatCheck, runCheck, type CheckDiagnostic } from './check.js';
 import {
-  TEST_TSCONFIG,
   createTempProject,
   createTestBuildConfig,
   removeTempProject,
@@ -68,7 +67,7 @@ afterEach(async () => {
 });
 
 const projectOf = async (main: string, files: Record<string, string> = {}): Promise<TempProject> =>
-  (project = await createTempProject(main, { 'tsconfig.json': TEST_TSCONFIG, ...files }));
+  (project = await createTempProject(main, files));
 
 /** `thane check` with these arguments, in a project holding `main` */
 const cli = async (
@@ -275,7 +274,7 @@ describe('what a check finds', () => {
   }, 60_000);
 
   test('a project without a tsconfig.json fails the check with THANE200', async () => {
-    project = await createTempProject(CLEAN);
+    project = await createTempProject(CLEAN, { 'tsconfig.json': null });
     const found = await runCheck(createTestBuildConfig(project));
     expect(found.map(({ code, severity, file, line }) => ({ code, severity, file, line }))).toEqual([
       { code: 'THANE200', severity: 'error', file: null, line: null },

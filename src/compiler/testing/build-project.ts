@@ -13,7 +13,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { runBuild } from '../cli/build.js';
 import type { BuildConfig } from '../cli/types.js';
-import type { OnStartResult, PluginBuild } from 'esbuild';
+import type { OnLoadResult, OnStartResult, PluginBuild } from 'esbuild';
 import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { createTypeSource, type TypeSource } from '../utils/callee-kinds.js';
 
@@ -27,10 +27,13 @@ export interface TempProject {
 
 const INDEX_HTML = '<!doctype html><html><head><meta charset="UTF-8"></head><body><div id="app"></div></body></html>';
 
-/** Create a project with index.html, src/main.ts and any extra files (paths relative to the project root). */
+/**
+ * Create a project with index.html, src/main.ts, a tsconfig.json and any extra files (paths relative to the
+ * project root). A file given as null is left out: `{ 'tsconfig.json': null }` makes a project without one.
+ */
 export const createTempProject = async (
   entrySource: string,
-  extraFiles: Record<string, string> = {},
+  extraFiles: Record<string, string | null> = {},
 ): Promise<TempProject> => {
   const root = await mkdtemp(join(process.cwd(), '.tmp-thane-'));
   const srcDir = join(root, 'src');
@@ -42,7 +45,8 @@ export const createTempProject = async (
   await writeFile(htmlPath, INDEX_HTML, 'utf8');
   await writeFile(entryPath, entrySource, 'utf8');
 
-  for (const [relativePath, contents] of Object.entries(extraFiles)) {
+  for (const [relativePath, contents] of Object.entries({ 'tsconfig.json': TEST_TSCONFIG, ...extraFiles })) {
+    if (contents === null) continue;
     const fullPath = join(root, relativePath);
     await mkdir(join(fullPath, '..'), { recursive: true });
     await writeFile(fullPath, contents, 'utf8');
@@ -54,7 +58,11 @@ export const createTempProject = async (
 export const removeTempProject = (project: TempProject): Promise<void> =>
   rm(project.root, { recursive: true, force: true });
 
-/** Development build config for a temp project; override any field per test. */
+/**
+ * Development build config for a temp project; override any field per test. Type errors are warnings here: most
+ * fixtures are a few lines about the compiler's output, with names nothing declares. A test about the type
+ * check sets `strictTypeCheck`.
+ */
 export const createTestBuildConfig = (project: TempProject, overrides: Partial<BuildConfig> = {}): BuildConfig => ({
   entryPoints: [project.entryPath],
   outDir: project.outDir,
@@ -64,7 +72,7 @@ export const createTestBuildConfig = (project: TempProject, overrides: Partial<B
   isProd: false,
   serve: false,
   useGzip: false,
-  strictTypeCheck: true,
+  strictTypeCheck: false,
   dropConsole: false,
   dropDebugger: false,
   sourcemap: true,
@@ -118,7 +126,7 @@ export const readBuiltJs = async (outDir: string): Promise<string> => {
 /** Build a one-off project from source and return its emitted JavaScript. */
 export const buildAndReadJs = async (
   entrySource: string,
-  options: { extraFiles?: Record<string, string>; config?: Partial<BuildConfig> } = {},
+  options: { extraFiles?: Record<string, string | null>; config?: Partial<BuildConfig> } = {},
 ): Promise<string> => {
   const project = await createTempProject(entrySource, options.extraFiles);
   try {
@@ -129,7 +137,7 @@ export const buildAndReadJs = async (
   }
 };
 
-/** A tsconfig.json for a temp project whose files the type check is to read */
+/** The tsconfig.json of a temp project: the type check reads its `src` folder */
 export const TEST_TSCONFIG = JSON.stringify({
   compilerOptions: {
     target: 'ESNext',
@@ -144,25 +152,41 @@ export const TEST_TSCONFIG = JSON.stringify({
 });
 
 /**
- * Runs the build's type check on a temp project (which needs a tsconfig.json), as a build does before it loads
- * a file. Returns what a lint rule or the component compiler asks about the project's sources (`types`), what
- * the check printed, and `end`, which lets the program go as the end of a build does.
+ * What the type check's plugin registers with a build, to call as esbuild would: `start` as a build starts, and
+ * `load` for a source the build reads (undefined where the plugin has nothing to say about the file).
+ */
+export const typeCheckHooks = (
+  options: Parameters<typeof TSCTypeCheckerPlugin>[0],
+): { start: () => Promise<OnStartResult | undefined>; load: (file: string) => OnLoadResult | undefined } => {
+  let onStart: (() => unknown) | undefined;
+  let onLoad: ((args: { path: string; namespace: string }) => unknown) | undefined;
+  TSCTypeCheckerPlugin(options).setup({
+    onStart: (callback: typeof onStart) => (onStart = callback),
+    onLoad: (_filter: unknown, callback: typeof onLoad) => (onLoad = callback),
+  } as unknown as PluginBuild);
+  return {
+    start: async () => (await onStart?.()) as OnStartResult | undefined,
+    load: (file) => onLoad?.({ path: file, namespace: 'file' }) as OnLoadResult | undefined,
+  };
+};
+
+/**
+ * Runs the build's type check on a temp project, as a build does before it loads a file. Returns what a lint
+ * rule or the component compiler asks about the project's sources (`types`), what the check printed, and `end`,
+ * which lets the program go as the end of a build does.
  */
 export const typeCheckProject = async (
   project: TempProject,
 ): Promise<{ types: TypeSource; printed: string[]; end: () => void }> => {
   const types = createTypeSource();
-  let onStart: (() => unknown) | undefined;
   let onEnd: (() => unknown) | undefined;
-  TSCTypeCheckerPlugin({ strict: false, projectRoot: project.root, types }).setup({
-    onStart: (callback: () => unknown) => (onStart = callback),
-  } as unknown as PluginBuild);
+  const { start } = typeCheckHooks({ strict: false, projectRoot: project.root, types });
   TypesEndPlugin(types).setup({ onEnd: (callback: () => unknown) => (onEnd = callback) } as unknown as PluginBuild);
   const printed: string[] = [];
   const saved = { log: console.log, warn: console.warn, error: console.error };
   console.log = console.warn = console.error = (...args: unknown[]) => void printed.push(args.join(' '));
   try {
-    await onStart?.();
+    await start();
   } finally {
     Object.assign(console, saved);
   }
@@ -175,11 +199,7 @@ export const typeCheckProject = async (
  * diagnostic of the build's own.
  */
 export const runTypeCheck = async (options: { strict: boolean; projectRoot: string }): Promise<void> => {
-  let onStart: (() => unknown) | undefined;
-  TSCTypeCheckerPlugin(options).setup({
-    onStart: (callback: () => unknown) => (onStart = callback),
-  } as unknown as PluginBuild);
-  const result = (await onStart?.()) as OnStartResult | undefined;
+  const result = await typeCheckHooks(options).start();
   const failed = result?.errors?.length ?? 0;
   if (failed > 0) throw new Error(`The type check failed the build with ${failed} error(s)`);
 };

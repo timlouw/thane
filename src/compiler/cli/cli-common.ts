@@ -62,7 +62,7 @@ const OPTIONS: OptionSpec[] = [
   toggle('dropConsole', 'drop-console'),
   toggle('dropDebugger', 'drop-debugger'),
   toggle('sourcemap', 'sourcemap'),
-  { key: 'strictTypeCheck', set: { '--strict-type-check': true }, config: true },
+  toggle('strictTypeCheck', 'strict-type-check'),
   { key: 'port', flag: '--port', parse: (v) => (v ? parsePort(v) : 4200), config: true },
   toggle('open', 'open'),
   { key: 'host', flag: '--host', parse: (v) => v || '0.0.0.0', config: true },
@@ -326,7 +326,8 @@ Options:
   --no-drop-debugger  Keep debugger statements (even in prod)
   --sourcemap         Generate source maps (default: on in dev)
   --no-sourcemap      Disable source maps (even in dev)
-  --strict-type-check Fail build on TypeScript type errors (default: warn only)
+  --strict-type-check Fail the build on a TypeScript type error (default: on)
+  --no-strict-type-check  Print type errors as warnings, and build anyway
   --port <number>     Dev server port (default: 4200)
   --open              Auto-open browser on dev server start
   --no-open           Do not auto-open browser
@@ -410,7 +411,7 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     dropConsole: options.dropConsole ?? options.prod,
     dropDebugger: options.dropDebugger ?? options.prod,
     sourcemap: options.sourcemap ?? !options.prod,
-    strictTypeCheck: options.strictTypeCheck ?? false,
+    strictTypeCheck: options.strictTypeCheck ?? true,
     port: options.port ?? 4200,
     open: options.open ?? false,
     host: typeof options.host === 'boolean' ? (options.host ? '0.0.0.0' : 'localhost') : (options.host ?? 'localhost'),

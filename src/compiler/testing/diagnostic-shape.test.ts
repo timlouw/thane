@@ -319,19 +319,29 @@ beforeAll(async () => {
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
 
-  // The type check without a tsconfig.json, and with one that cannot be read
+  // The type check without a tsconfig.json, and with one that cannot be read: both stop the build
   scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));
   const unreadable = join(scratch, 'unreadable');
   mkdirSync(unreadable);
   writeFileSync(join(unreadable, 'tsconfig.json'), '{ "compilerOptions": ');
   for (const projectRoot of [join(scratch, 'none'), unreadable]) {
     mkdirSync(projectRoot, { recursive: true });
-    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot });
-    take(ErrorCode.FILE_NOT_FOUND, await logged(run, false), [reported]);
+    const run = (): Promise<void> => runTypeCheck({ strict: false, projectRoot });
+    take(ErrorCode.FILE_NOT_FOUND, await logged(run, true), [reported]);
   }
 
+  // A build whose entry the type check did not read: its tsconfig.json includes another folder
+  const unread = (): Promise<unknown> =>
+    buildAndReadJs('export const n = 1;\n', {
+      extraFiles: {
+        'tsconfig.json': TEST_TSCONFIG.replace('./src/**/*.ts', './lib/**/*.ts'),
+        'lib/a.ts': 'export const a = 1;\n',
+      },
+    });
+  take(ErrorCode.UNCHECKED_SOURCE, await logged(unread, true), [reported]);
+
   // The type check of a project that writes its computeds
-  const writes = await createTempProject(WRITES, { 'tsconfig.json': TEST_TSCONFIG });
+  const writes = await createTempProject(WRITES);
   try {
     const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot: writes.root });
     take(ErrorCode.NO_WRITE_TO_COMPUTED, await logged(run, true), [reported, located]);

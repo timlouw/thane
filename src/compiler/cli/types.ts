@@ -33,7 +33,7 @@ export interface CLIOptions {
   dropDebugger?: boolean | undefined;
   /** Generate source maps (default: true in dev, false in prod) */
   sourcemap?: boolean | undefined;
-  /** Fail build on TypeScript type errors (default: false — warn only) */
+  /** Fail the build on a TypeScript type error (default: true; false prints them as warnings) */
   strictTypeCheck?: boolean | undefined;
   /** Dev server port (default: 4200) */
   port?: number | undefined;
@@ -91,7 +91,7 @@ export interface ThaneBuildOptions {
   dropDebugger?: boolean | undefined;
   /** Generate source maps (default: true in dev, false in prod) */
   sourcemap?: boolean | undefined;
-  /** Fail build on TypeScript type errors (default: false — warn only) */
+  /** Fail the build on a TypeScript type error (default: true; false prints them as warnings) */
   strictTypeCheck?: boolean | undefined;
   /** Dev server port (default: 4200) */
   port?: number | undefined;
@@ -177,7 +177,7 @@ export interface BuildConfig {
   dropDebugger: boolean;
   /** Whether to generate source maps */
   sourcemap: boolean;
-  /** Whether to fail the build on type errors (default: false = warn only) */
+  /** Whether a type error fails the build; when false, type errors are printed as warnings */
   strictTypeCheck: boolean;
   /** Dev server port */
   port: number;

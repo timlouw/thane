@@ -29,7 +29,8 @@ Options:
   --no-drop-debugger  Keep debugger statements (even in prod)
   --sourcemap         Generate source maps (default: on in dev)
   --no-sourcemap      Disable source maps (even in dev)
-  --strict-type-check Fail build on TypeScript type errors (default: warn only)
+  --strict-type-check Fail the build on a TypeScript type error (default: on)
+  --no-strict-type-check  Print type errors as warnings, and build anyway
   --port <number>     Dev server port (default: 4200)
   --open              Auto-open browser on dev server start
   --no-open           Do not auto-open browser

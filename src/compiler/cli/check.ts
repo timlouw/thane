@@ -117,7 +117,7 @@ export async function runCheck(config: BuildConfig): Promise<CheckDiagnostic[]> 
           severities: config.lint,
           // A check never stops at the types: what they say is shown with the rest
           collect: ({ own, config: unread, typeErrors }) => {
-            if (unread) found.push(ofDiagnostic(unread.diagnostic));
+            if (unread) found.push(ofDiagnostic(unread));
             found.push(...own.map(ofDiagnostic), ...typeErrors.map(ofTypeError));
           },
         }),

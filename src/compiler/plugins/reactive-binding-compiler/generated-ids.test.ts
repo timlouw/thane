@@ -28,7 +28,8 @@ describe('no generated id in any emitted template', () => {
           await runBuild(
             createTestBuildConfig(
               {
-                root: join(repo, 'e2e', `${app}-app`),
+                // The project the app belongs to, as the CLI finds it: the folder with the tsconfig.json
+                root: join(repo, 'e2e'),
                 srcDir: join(repo, 'e2e', `${app}-app`),
                 outDir,
                 htmlPath: join(repo, 'e2e', `${app}-app`, 'index.html'),

@@ -7,18 +7,17 @@
  * src/compiler/findings.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { OnStartResult, PluginBuild } from 'esbuild';
+import type { OnStartResult } from 'esbuild';
 import type { LintSeverities } from '../../errors.js';
 import {
-  TEST_TSCONFIG,
   createTempProject,
   createTestBuildConfig,
   removeTempProject,
+  typeCheckHooks,
   type TempProject,
 } from '../../testing/build-project.js';
 import { runCheck } from '../../cli/check.js';
 import { createTypeSource } from '../../utils/callee-kinds.js';
-import { TSCTypeCheckerPlugin } from './tsc-type-checker.js';
 
 const STORE = `import { signal, computed, type ReadonlySignal } from 'thane';
 
@@ -95,19 +94,18 @@ const check = async (
   root: string,
   options: { strict?: boolean; severities?: LintSeverities } = {},
 ): Promise<{ printed: string[]; errors: string[]; outcome: string }> => {
-  let onStart: (() => Promise<OnStartResult | undefined>) | undefined;
   const types = createTypeSource();
-  TSCTypeCheckerPlugin({
+  const { start } = typeCheckHooks({
     strict: options.strict ?? false,
     projectRoot: root,
     types,
     severities: options.severities,
-  }).setup({ onStart: (callback: typeof onStart) => (onStart = callback) } as unknown as PluginBuild);
+  });
   let result: OnStartResult | undefined;
   let outcome = 'resolved';
   const printed = await printedBy(async () => {
     try {
-      result = await onStart?.();
+      result = await start();
     } catch (error) {
       outcome = `rejected: ${(error as Error).message}`;
     }
@@ -132,11 +130,10 @@ let other: TempProject;
 
 beforeAll(async () => {
   project = await createTempProject(MAIN, {
-    'tsconfig.json': TEST_TSCONFIG,
     'src/store.ts': STORE,
     'src/plain.ts': PLAIN,
   });
-  other = await createTempProject(OTHER, { 'tsconfig.json': TEST_TSCONFIG, 'src/store.ts': STORE });
+  other = await createTempProject(OTHER, { 'src/store.ts': STORE });
 }, 60000);
 
 afterAll(async () => {

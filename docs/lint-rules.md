@@ -570,8 +570,8 @@ count(5);
 ```
 
 It is reported by the build's type check, in every file the check reads, in place of the type error TypeScript has
-for the call (`TS2554: Expected 0 arguments, but got 1`), which says nothing of signals. It fails the build whether
-or not type errors do ([`--strict-type-check`](cli.md#thane-check)). The fix names the signals the computed
+for the call (`TS2554: Expected 0 arguments, but got 1`), which says nothing of signals. It fails the build with
+[`--no-strict-type-check`](cli.md#thane-build) too. The fix names the signals the computed
 reads, where the computed is declared with `computed()` in the project:
 
 ```text
@@ -586,7 +586,7 @@ change it ([Read-Only Signals](signals.md#read-only-signals)).
 
 [`lint`](cli.md#lint-severities) sets its severity like a rule's, in a build and in
 [`thane check`](cli.md#thane-check): `"warning"` lets the build go on and the check pass, and `"off"` leaves the
-type error as TypeScript words it, which fails a check as every type error does.
+type error as TypeScript words it, which fails a check and a build as every type error does.
 
 ---
 
@@ -952,9 +952,10 @@ A signal the component declares (`const count = signal(0)`) or imports is always
 
 ### THANE200 — no tsconfig.json for the type check
 
-The type check reads the project's own `tsconfig.json`. Where it has to pass (`thane check`, and a build with
-`--strict-type-check`), a project without one, or with one that cannot be read as JSON, is reported: the check cannot
-run. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
+Every build and every [`thane check`](cli.md#thane-check) runs the type check, which reads the project's own
+`tsconfig.json`. A project without one, or with one that cannot be read as JSON, stops the build: the check cannot
+run, and without the types the compiler cannot tell which values are signals. `--no-strict-type-check` does not
+change this. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
 
 <a id="thane202"></a>
 
@@ -962,5 +963,32 @@ run. `thane init` writes a `tsconfig.json` that extends `thane/tsconfig.json`.
 
 The compiler stopped on something it should have handled. Whatever the source that led to it, this is a bug in Thane:
 report it, with the template it stopped on, at https://github.com/timlouw/thane/issues.
+
+<a id="thane203"></a>
+
+### THANE203 — a source the type check did not read
+
+The build compiles a file of the project that the type check did not read: the project's `tsconfig.json` does not
+include it. It is most often the entry, in a folder that `include` leaves out. A file that an included file imports
+is read wherever it is.
+
+```text
+app/main.ts - error THANE203: The build compiles this file, and the type check did not read it: `tsconfig.json` does not include it.
+  fix: Add the file's folder to `include` in `tsconfig.json`: the compiler follows signals by their types.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane203
+```
+
+Without its types the compiler would tell the file's signals from its functions by how they are written, and a
+signal that an object or a list's item holds would not be followed. Add the folder to `include`, beside the two
+entries `thane/tsconfig.json` has:
+
+```jsonc
+{
+  "extends": "thane/tsconfig.json",
+  "include": ["src/**/*.ts", "app/**/*.ts", ".thane/types/**/*.d.ts"],
+}
+```
+
+It stops the build with `--no-strict-type-check` too, and [`thane check`](cli.md#thane-check) reports it.
 
 ← [Back to Docs](README.md)

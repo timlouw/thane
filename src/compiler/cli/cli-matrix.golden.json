@@ -122,6 +122,11 @@
         "strictTypeCheck": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
+      "--no-strict-type-check": { "strictTypeCheck": false },
+      "--no-strict-type-check stray": {
+        "strictTypeCheck": false,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
       "--open": { "open": true },
       "--open stray": {
         "open": true,
@@ -461,6 +466,11 @@
       },
       "--strict-type-check": {},
       "--strict-type-check stray": {
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
+      "--no-strict-type-check": { "strictTypeCheck": false },
+      "--no-strict-type-check stray": {
+        "strictTypeCheck": false,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--open": {},
@@ -823,6 +833,10 @@
       "--strict-type-check": { "strictTypeCheck": true },
       "--strict-type-check stray": {
         "strictTypeCheck": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
+      "--no-strict-type-check": {},
+      "--no-strict-type-check stray": {
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--open": { "open": true },

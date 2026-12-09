@@ -54,7 +54,7 @@ const buildRoutedProject = async (homeTarget: string): Promise<string> => {
     'src/pages/about.ts': page('AboutPage', '/'),
   });
   try {
-    await runBuild(createTestBuildConfig(project));
+    await runBuild(createTestBuildConfig(project, { strictTypeCheck: true }));
     return await readFile(join(project.root, '.thane', 'types', 'router', 'src', 'routes.generated.d.ts'), 'utf8');
   } finally {
     await removeTempProject(project);
@@ -112,7 +112,7 @@ const buildMetaProject = async (homeMeta: string, setMetaArgument: string): Prom
     'src/pages/about.ts': page('AboutPage', '/'),
   });
   try {
-    await runBuild(createTestBuildConfig(project));
+    await runBuild(createTestBuildConfig(project, { strictTypeCheck: true }));
     return await readFile(join(project.root, '.thane', 'types', 'router', 'src', 'routes.generated.d.ts'), 'utf8');
   } finally {
     await removeTempProject(project);
@@ -171,7 +171,7 @@ describe('Two route tables in one project', () => {
       ...appFiles('b', targetOfB),
     });
     try {
-      await runBuild(createTestBuildConfig(project));
+      await runBuild(createTestBuildConfig(project, { strictTypeCheck: true }));
       const read = (name: string) =>
         readFile(join(project.root, '.thane', 'types', 'router', 'src', name, 'routes.generated.d.ts'), 'utf8');
       return [await read('a'), await read('b')];
@@ -219,7 +219,7 @@ describe('The error route', () => {
       ].join('\n'),
     });
     try {
-      await runBuild(createTestBuildConfig(project));
+      await runBuild(createTestBuildConfig(project, { strictTypeCheck: true }));
       const generated = await readFile(
         join(project.root, '.thane', 'types', 'router', 'src', 'routes.generated.d.ts'),
         'utf8',
@@ -270,7 +270,7 @@ describe('Typed search values', () => {
       ].join('\n'),
     });
     try {
-      await runBuild(createTestBuildConfig(project));
+      await runBuild(createTestBuildConfig(project, { strictTypeCheck: true }));
       return await readFile(join(project.root, '.thane', 'types', 'router', 'src', 'routes.generated.d.ts'), 'utf8');
     } finally {
       await removeTempProject(project);

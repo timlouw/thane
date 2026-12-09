@@ -110,6 +110,7 @@ const BOOLEAN_FLAGS = [
   '--sourcemap',
   '--no-sourcemap',
   '--strict-type-check',
+  '--no-strict-type-check',
   '--open',
   '--no-open',
   '--hash-file-names',
