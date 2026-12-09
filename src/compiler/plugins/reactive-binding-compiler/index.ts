@@ -741,6 +741,11 @@ export interface CompileOptions {
    * not declare is compiled as what it is (see template-scope.ts). Without it the syntax decides.
    */
   types?: CalleeKinds | undefined;
+  /**
+   * Edits of another transform, positioned on the same parse of the file (its async computeds,
+   * plugins/async-computed): applied with the compiler's own, and after them where two start at one position
+   */
+  edits?: readonly SourceEdit[] | undefined;
 }
 
 /** The type check's answers for one file, or undefined when the build has none, or its check did not read the file */
@@ -966,7 +971,7 @@ const transformComponent = (
   };
   emptyTemplates(sourceFile);
 
-  return applyEdits(source, edits);
+  return applyEdits(source, options.edits ? [...edits, ...options.edits] : edits);
 };
 
 /**

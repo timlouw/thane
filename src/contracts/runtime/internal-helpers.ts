@@ -29,6 +29,8 @@ export const RUNTIME_HELPER = {
   PROPS_FOLLOWED: '__pf',
   /** Several signals as one thing to subscribe to */
   ANY: '__any',
+  /** An async computed, `computed(async …)`: takes a function of the run that returns the app's function (runtime/async-computed.ts) */
+  ASYNC_COMPUTED: '__ac',
 } as const;
 
 export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HELPER];

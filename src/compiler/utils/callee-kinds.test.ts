@@ -40,10 +40,14 @@ export const maybe: Signal<number> | undefined = price;
 export const either: Signal<number> | (() => number) = price;
 export const cart = { total: computed(() => price()), count: signal(0), clear: (): void => {} };
 export { price as cost };
+export const loadName = async (): Promise<string> => 'x';
+export const user = computed(async () => price() + 1);
+export const byName = computed(loadName);
+export const promised = computed(() => Promise.resolve(1));
 `;
 
 const MAIN = `import { defineComponent, html, signal, computed, type Signal } from 'thane';
-import { price, doubled, label, format, plain, maybe, either, cart, cost } from './store.js';
+import { price, doubled, label, format, plain, maybe, either, cart, cost, user } from './store.js';
 import * as store from './store.js';
 
 declare const untyped: any;
@@ -65,6 +69,7 @@ export const App = defineComponent<{ title?: Signal<string> }>(({ props }) => {
         \${cost()} \${store.price()} \${cart.total()} \${cart.count()} \${maybe?.()}
         \${either()} \${props.title?.()} \${lookalike()} \${size}
         \${names.join()} \${Date.now()} \${String(size)} \${names.map(helper).length}
+        \${user()} \${user.loading()} \${String(user.error())} \${store.byName()} \${void user.reload()}
       </p>
     \`,
   };
@@ -140,6 +145,30 @@ describe('what a called name is, by its type', () => {
     expect(kind('main.ts', '${', 'doubled')).toBe('readonly-signal');
     expect(kind('main.ts', '${', 'label')).toBe('readonly-signal');
     expect(kind('main.ts', '${', 'cart.total')).toBe('readonly-signal');
+  });
+
+  test('an async computed: imported, a member, where it is declared, and the call that makes one', () => {
+    expect(kind('main.ts', '${', 'user')).toBe('async-computed');
+    expect(kind('main.ts', '${', 'store.byName')).toBe('async-computed');
+    expect(kind('main.ts', 'cost, ', 'user')).toBe('async-computed');
+    expect(kind('store.ts', 'const ', 'promised')).toBe('async-computed');
+    // The call, whose type the overload of `computed` gives: an async function, one by name, one that returns a promise
+    expect(kind('store.ts', '= ', 'computed(async () => price() + 1)')).toBe('async-computed');
+    expect(kind('store.ts', '= ', 'computed(loadName)')).toBe('async-computed');
+    expect(kind('store.ts', '= ', 'computed(() => Promise.resolve(1))')).toBe('async-computed');
+    expect(kind('store.ts', '= ', 'computed(() => price() * 2)')).toBe('readonly-signal');
+  });
+
+  test('the members of an async computed: its states are read-only signals, the rest are functions', () => {
+    expect(kind('main.ts', '${', 'user.loading')).toBe('readonly-signal');
+    expect(kind('main.ts', '${String(', 'user.error')).toBe('readonly-signal');
+    expect(kind('main.ts', '${void ', 'user.reload')).toBe('function');
+    const member = (name: string): CalleeKind => {
+      const start = readFileSync(mainPath, 'utf8').indexOf('cost, user') + 'cost, '.length;
+      return types.kindAt(mainPath, start, start + 'user'.length, [name]);
+    };
+    expect(member('loading')).toBe('readonly-signal');
+    expect(member('load')).toBe('function');
   });
 
   test('a plain function: local, imported, a member, and one that only looks like a signal', () => {

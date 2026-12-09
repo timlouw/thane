@@ -34,7 +34,7 @@
  *     changed without notifying yet, a computed computes again when any signal was written since
  */
 
-import type { Signal, ReadonlySignal } from './types.js';
+import type { AsyncComputed, Signal, ReadonlySignal } from './types.js';
 
 /**
  * False in a production build (`thane build --prod` defines it), which leaves the development checks
@@ -81,16 +81,24 @@ const _deriving: [derivation: () => unknown, component: string | undefined][] = 
 function _refuseInComputed(): void {
   const deriving = _deriving[_deriving.length - 1];
   if (deriving) {
-    const source = String(deriving[0]).replace(/\s+/g, ' ');
     throw new Error(
-      '[thane] A signal is written while the computed `' +
-        (source.length > 80 ? source.slice(0, 79) + '…' : source) +
-        '`' +
-        (deriving[1] ? ' of the component `' + deriving[1] + '`' : '') +
+      '[thane] A signal is written while ' +
+        _named(deriving) +
         ' works out its value. A computed only reads signals: make what is written a computed of its own, ' +
         'or write it in an effect().',
     );
   }
+}
+
+/** Development builds: a computed as an error names it, by its function and by its component */
+function _named(deriving: (typeof _deriving)[number]): string {
+  const source = String(deriving[0]).replace(/\s+/g, ' ');
+  return (
+    'the computed `' +
+    (source.length > 80 ? source.slice(0, 79) + '…' : source) +
+    '`' +
+    (deriving[1] ? ' of the component `' + deriving[1] + '`' : '')
+  );
 }
 
 /** @internal */
@@ -102,7 +110,7 @@ type SignalInternal<T> = Signal<T> & {
 };
 
 /** Subscriber slots, shared by signals and computeds. @internal */
-type Slots<T> = Pick<SignalInternal<T>, '_s' | '_nc' | '_nn'>;
+export type Slots<T> = Pick<SignalInternal<T>, '_s' | '_nc' | '_nn'>;
 
 /** Drop the null slots left by unsubscribes. Only called while the signal is not notifying. */
 function _compact<T>(fn: Slots<T>): void {
@@ -319,6 +327,15 @@ export const __owning = <T>(owner: Owner | null, fn: () => T): T => {
 };
 
 /**
+ * Adds `dispose` to the cleanups of what is running now, when something is (see _owner): what a `computed()` or
+ * an `effect()` does with its own, for what is made in another module (async-computed.ts).
+ * @internal
+ */
+export const __owned = (dispose: () => void): void => {
+  _owner?.push(dispose);
+};
+
+/**
  * Registers `fn` to run when what is running now ends: the component whose setup or `onMount` is running, when it
  * is destroyed, or the effect whose run this is, before its next run and when it is disposed.
  *
@@ -341,12 +358,52 @@ export function onCleanup(fn: () => void): void {
 //  Computed
 // ─────────────────────────────────────────────────────────────
 
+/** What the signals that are read register with: a computed's or an effect's run. @internal */
+export type Tracker = { _track: (sig: Signal<unknown>) => void };
+
 /** @internal */
-let _activeTracker: { _track: (sig: Signal<unknown>) => void } | null = null;
+let _activeTracker: Tracker | null = null;
 
 /** Deferred computed notifications; dropped by tree-shaking when `computed()` is never imported. */
 const _computedPendingQueue: (() => void)[] = [];
 
+/**
+ * Makes `tracker` what the signals read from now on register with (null: nothing), and returns what they
+ * registered with before. An async computed's (async-computed.ts): its function is followed from one `await` to
+ * the next, a stretch that no callback spans.
+ *
+ * It stands after the two declarations above, not between them: the bundler writes those as one statement, and a
+ * declaration between them, though no app without an async computed keeps it, made that two (4 B in every app
+ * with a computed).
+ * @internal
+ */
+export const __tracking = (tracker: Tracker | null): Tracker | null => {
+  const before = _activeTracker;
+  _activeTracker = tracker;
+  return before;
+};
+
+/**
+ * With an `async` function, a value that is loaded: `user()` is the last value it loaded, and `undefined` until
+ * the first one is in.
+ *
+ * It starts when it is first read, and runs again when a signal its function read has changed, wherever in the
+ * function the read is: before an `await` or after one. Of two runs the newest wins: the older one's `signal` is
+ * aborted, and its code stops at its next `await`. While it loads again, `user()` keeps the value it had.
+ * `user.loading()` says that a run is in flight, `user.error()` is what the latest run threw, `user.reload()` runs it
+ * again now, and `await user.load()` is the value for other async code: it waits for the run in flight, and rejects
+ * when that fails. One created in a component's setup is disposed with the component, which aborts its run.
+ * The function is written in the call, so that the build can follow it across each `await`.
+ *
+ * @example
+ * const user = computed(async (signal) => {
+ *   const response = await fetch(`/api/users/${id()}`, { signal });
+ *   if (!response.ok) throw new Error(response.statusText);
+ *   return (await response.json()) as User;
+ * });
+ * user(); // User | undefined
+ */
+export function computed<T>(derivation: (signal: AbortSignal) => Promise<T>): AsyncComputed<T>;
 /**
  * Create a derived signal that auto-tracks dependencies and re-evaluates lazily.
  *
@@ -365,7 +422,12 @@ const _computedPendingQueue: (() => void)[] = [];
  * const fullName = computed(() => `${firstName()} ${lastName()}`);
  * fullName(); // 'John Doe'
  */
-export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose: () => void } {
+export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose: () => void };
+// The synchronous computed: the build makes an async one a call of `__ac` (async-computed.ts), so this is given
+// no `signal`. The types are as wide as the two signatures above need
+export function computed<T>(
+  derivation: (...none: never[]) => T,
+): (ReadonlySignal<T> & { dispose: () => void }) | AsyncComputed<T> {
   // Install deferred-notification flush hook on first computed creation
   _computedFlushHook ??= () => {
     if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
@@ -396,7 +458,19 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
     derivation = () => {
       _deriving.push(deriving);
       try {
-        return derive();
+        const derived = derive();
+        // The build compiles `computed(async …)` into an async computed. This one it could not see for one (a
+        // function it has no type for), and its value would be the promise
+        if (derived instanceof Promise) {
+          derived.catch(() => {});
+          throw new Error(
+            '[thane] A promise is what ' +
+              _named(deriving) +
+              ' returned, and the build did not compile it into an async computed. Write the function in the ' +
+              'call, `computed(async (signal) => …)`, or give it a type the build can read.',
+          );
+        }
+        return derived;
       } finally {
         _deriving.pop();
       }

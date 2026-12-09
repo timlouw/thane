@@ -28,7 +28,7 @@
 
 import ts from 'typescript';
 import { isNameOnly, propsNames } from '../../utils/ast-utils.js';
-import type { CalleeKind } from '../../utils/callee-kinds.js';
+import { isSignalKind, type CalleeKind } from '../../utils/callee-kinds.js';
 import { PROPS, TRACKED, type TemplateScope } from '../../utils/html-parser/index.js';
 
 /** What the build's type check says the expression from `start` to `end` of the file is, or that member of it */
@@ -41,8 +41,6 @@ export type KindAt = (start: number, end: number, members?: readonly string[]) =
 export type ComponentScope = TemplateScope & { readonly unsure: ReadonlySet<string>; followsProps(): boolean };
 
 const SIGNAL_FACTORIES = new Set(['signal', 'computed']);
-
-const isSignalKind = (kind: CalleeKind): boolean => kind === 'signal' || kind === 'readonly-signal';
 
 /** Through `!` and parentheses, which change nothing of what is called */
 const bare = (node: ts.Expression): ts.Expression => {

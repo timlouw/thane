@@ -160,11 +160,16 @@ test.describe('reactivity findings', () => {
 
   test('Finding 9: of two loads, the one started last wins', async ({ page }) => {
     const probe = await mountProbe(page, 'finding9');
-    await page.waitForFunction(() => (window as any).__counts?.finding9?.settled === 2);
-    expect(probe.pageErrors).toEqual([]);
+    await expect(page.locator('.f9-result')).toHaveText('second-request');
+    await expect(page.locator('.f9-state')).toHaveText('idle');
 
-    test.fail(true, 'Finding 9 is open: the older result overwrites the newer one (tasks 18 and 21)');
+    // The first request answers after the second. Its run was overtaken: what follows its `await` never runs
+    await page.waitForFunction(() => (window as any).__counts?.finding9?.answered === 2);
+    await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 20)));
     expect(await textNow(page, '.f9-result')).toBe('second-request');
+    expect(await textNow(page, '.f9-state')).toBe('idle');
+    expect(await counts(page, 'finding9')).toEqual({ started: 2, answered: 2, afterAwait: 1 });
+    expect(probe.pageErrors).toEqual([]);
   });
 
   test('Finding 10: a load that fails shows as failed', async ({ page }) => {
@@ -199,6 +204,94 @@ test.describe('reactivity findings', () => {
     });
     expect(result).toEqual({ sameRows: true, changes: ['characterData in row 1'] });
     await expect(page.locator('.kl-row')).toHaveText(['one', 'TWO', 'three']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
+test.describe('async computeds', () => {
+  const userRuns = async (page: Page): Promise<number | undefined> => (await counts(page, 'asyncComputed')).user;
+
+  test('an async computed loads when it is read, and one that awaits it follows', async ({ page }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    // As the mount left the page: nothing has loaded, and the user says that it is loading
+    const atMount: string = await page.evaluate(() => (window as any).__atMount);
+    expect(atMount.replace(/\s+/g, '')).toBe('noneloadingnoerrornoteamnoerrorneithernoneReload');
+
+    await expect(page.locator('.ac-user')).toHaveText('1 eu');
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in eu');
+    // The async computed of a module without a template, and one that awaits two
+    await expect(page.locator('.ac-settings')).toHaveText('dark 12');
+    await expect(page.locator('.ac-both')).toHaveText('1 dark 12');
+    // The three that read the user started one run of it
+    expect(await userRuns(page)).toBe(1);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a signal read after an await is followed, in a component and in a store', async ({ page }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    await expect(page.locator('.ac-both')).toHaveText('1 dark 12');
+
+    await setLocal(page, 'asyncComputed', 'region', 'us');
+    await expect(page.locator('.ac-user')).toHaveText('1 us');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in us');
+    expect(await userRuns(page)).toBe(2);
+
+    await setLocal(page, 'asyncComputed', 'size', 14);
+    await expect(page.locator('.ac-settings')).toHaveText('dark 14');
+    await expect(page.locator('.ac-both')).toHaveText('1 dark 14');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a run that fails keeps the value and sets error(), for it and for what awaits it, and reload() loads again', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in eu');
+
+    await setLocal(page, 'asyncComputed', 'down', true);
+    await expect(page.locator('.ac-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ac-team-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+    expect(await textNow(page, '.ac-user')).toBe('1 eu');
+    expect(await textNow(page, '.ac-team')).toBe('team 10 in eu');
+
+    // The signal that failed it was read after the `await`: writing it loads again, which clears the error
+    await setLocal(page, 'asyncComputed', 'down', false);
+    await expect(page.locator('.ac-error')).toHaveText('no error');
+    await expect(page.locator('.ac-team-error')).toHaveText('no error');
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+
+    const before = (await userRuns(page))!;
+    const duringReload = await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.ac-reload')!.click();
+      return [document.querySelector('.ac-state')!.textContent, document.querySelector('.ac-user')!.textContent];
+    });
+    expect(duringReload).toEqual(['loading', '1 eu']);
+    await expect(page.locator('.ac-state')).toHaveText('idle');
+    expect(await userRuns(page)).toBe(before + 1);
+    // `both` awaits the user and failed with it. The page shows no error of it, so its failure was reported
+    expect(probe.pageErrors).toEqual(['user is down']);
+  });
+
+  test("destroying the component aborts its async computed's request, and nothing loads after", async ({ page }) => {
+    const probe = await mountProbe(page, 'asyncComputed');
+    await expect(page.locator('.ac-team')).toHaveText('team 10 in eu');
+
+    const result = await page.evaluate(async () => {
+      const { id, signals } = (window as any).__probe.asyncComputed;
+      id(2);
+      // The run for the new id starts when the write has been notified
+      await Promise.resolve();
+      const started = signals.length;
+      const abortedBefore = signals[started - 1].aborted;
+      (window as any).__handle.destroy();
+      const abortedAfter = signals[started - 1].aborted;
+      id(3);
+      await new Promise((done) => setTimeout(done, 50));
+      return { started, abortedBefore, abortedAfter, runs: signals.length };
+    });
+    expect(result).toEqual({ started: 2, abortedBefore: false, abortedAfter: true, runs: 2 });
     expect(probe.pageErrors).toEqual([]);
   });
 });

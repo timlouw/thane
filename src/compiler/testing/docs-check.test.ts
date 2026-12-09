@@ -5,7 +5,7 @@
  * copy llms.txt), and fails when:
  *
  * - a fenced `ts` or `typescript` block does not pass the build's checks that need no types: it parses, the
- *   lint rules report nothing, and its templates compile. A block that shows a mistake on purpose carries the
+ *   lint rules report nothing, and its templates and its async computeds compile. A block that shows a mistake on purpose carries the
  *   code it is reported with on the line above it, `<!-- fails: THANE404 -->`, and fails the check when it is
  *   not. No block is exempt: a fragment is checked as what it is. One that starts with markup or `${` is the
  *   content of a template, one that starts with `key:` is the members of an object, and anything else has to
@@ -26,6 +26,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { ErrorCode, docsFor } from '../errors.js';
+import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { TemplateNames } from '../plugins/reactive-binding-compiler/types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
@@ -170,14 +171,23 @@ const checksOf = (source: string): Found[] => {
     }
   }
 
-  const compile = (text: string): void => {
+  /** Runs a step of the compiler, and takes what it throws as what it reports */
+  const attempt = (step: () => unknown): void => {
     try {
-      transformDefineComponentSource(text, `/virtual/docs-check-${virtualFile++}.ts`, namesOf(parse(text)));
+      step();
     } catch (error) {
       const message = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
       add(/THANE\d{3}/.exec(message)?.[0] ?? 'error', message.replace(/^THANE\d{3}:\s*/, ''));
     }
   };
+  const compile = (text: string): void =>
+    attempt(() =>
+      transformDefineComponentSource(text, `/virtual/docs-check-${virtualFile++}.ts`, namesOf(parse(text))),
+    );
+
+  // An async computed is compiled in a file that imports `computed`: a block is an excerpt, which may leave the
+  // import out
+  attempt(() => asyncComputedEdits(parse(`import { computed } from 'thane';\n${source}`), 'doc.ts'));
 
   let hasComponent = false;
   const loose: string[] = [];

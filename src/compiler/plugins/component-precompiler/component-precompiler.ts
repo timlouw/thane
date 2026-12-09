@@ -46,6 +46,8 @@ import {
   trackHotInput,
 } from './hot-modules.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
+import type { SourceEdit } from '../../utils/source-editor.js';
+import { MAY_HOLD_COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
 import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
 
 const NAME = PLUGIN_NAME.COMPONENT;
@@ -268,13 +270,17 @@ export const ComponentPrecompilerPlugin = (
     /**
      * Apply reactive binding transformation, strip template tags, and produce loader result. `names` are the
      * components the file can call and the fragments it imports, which the binding compiler mounts where its
-     * templates use them; `parsed` is the file's one parse.
+     * templates use them; `parsed` is the file's one parse. `asyncEdits` are the edits of the file's async
+     * computeds, on that parse, and `withAsync` the source with them applied: the binding compiler applies
+     * them with its own, and a file it leaves alone is compiled from the second.
      */
     const buildTransformedResult = (
       source: string,
       filePath: string,
       names: TemplateNames,
       parsed: ts.SourceFile,
+      asyncEdits: readonly SourceEdit[],
+      withAsync: string,
     ): { contents: string; loader: 'ts' } => {
       let keyframes = false;
       const options = {
@@ -282,6 +288,7 @@ export const ComponentPrecompilerPlugin = (
         onKeyframes: () => (keyframes = true),
         // `thane dev`: the components' signals keep their values through hot updates
         hotModule: ctx?.hot ? hotModuleKey(filePath, ctx.projectRoot) : undefined,
+        edits: asyncEdits,
       };
       // The binding compiler strips the templates' tags along with its other edits
       const transformed =
@@ -292,7 +299,7 @@ export const ComponentPrecompilerPlugin = (
       // tag of its own, which only a parse of the compiled code finds
       const result =
         transformed === null
-          ? stripTemplateTags(source, filePath, options, parsed)
+          ? stripTemplateTags(withAsync, filePath, options, withAsync === source ? parsed : undefined)
           : transformed.includes(FN.HTML + '`')
             ? stripTemplateTags(transformed, filePath, options)
             : transformed;
@@ -315,8 +322,20 @@ export const ComponentPrecompilerPlugin = (
 
         // The file as read and parsed once for the build (the scan and the linter read the same)
         const cached = await sourceCache.get(args.path);
-        const source = cached?.source ?? (await fs.promises.readFile(args.path, 'utf8'));
-        const parse = (): ts.SourceFile => cached?.sourceFile ?? sourceCache.parse(args.path, source);
+        const written = cached?.source ?? (await fs.promises.readFile(args.path, 'utf8'));
+        const parseWritten = (): ts.SourceFile => cached?.sourceFile ?? sourceCache.parse(args.path, written);
+
+        // ── Async computeds ──
+        // `computed(async …)` → the runtime's async computed, as edits on the file's parse. The binding
+        // compiler applies them with its own (it asks the type check by positions of the file as written); every
+        // other path compiles `source`, the file with them applied.
+        const asyncEdits = MAY_HOLD_COMPUTED.test(written)
+          ? asyncComputedEdits(parseWritten(), args.path, ctx?.types)
+          : [];
+        const source = asyncEdits.length > 0 ? applyEdits(written, asyncEdits) : written;
+        let parsed: ts.SourceFile | undefined;
+        const parse = (): ts.SourceFile =>
+          source === written ? parseWritten() : (parsed ??= sourceCache.parse(args.path, source));
 
         // ── Mount-call optimiser ──
         // A component's mount, mount(X) → mountComponent(X), so the generic mount() wrapper + router hook
@@ -337,16 +356,16 @@ export const ComponentPrecompilerPlugin = (
           if (source.includes(FN.CSS + '`')) {
             return createLoaderResult(compileCssOnly(source, args.path, parse()));
           }
-          return undefined;
+          return source === written ? undefined : createLoaderResult(source);
         }
 
         // The components this file declares or imports, and the fragments it imports: the binding compiler
         // mounts each where a template calls or uses it
-        const sourceFile = parse();
+        const sourceFile = parseWritten();
         checkSharedSelectors(sourceFile, args.path);
         const components = resolver ? await resolver.componentsInScope(sourceFile) : new Map();
         const fragments = resolver ? await resolver.fragmentsInScope(sourceFile) : new Map();
-        return buildTransformedResult(source, args.path, { components, fragments }, sourceFile);
+        return buildTransformedResult(written, args.path, { components, fragments }, sourceFile, asyncEdits, source);
       } catch (error) {
         // A template error says what to write instead; anything else is a fault of the compiler's own
         const diagnostic =

@@ -27,7 +27,8 @@ import {
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
-import { allRules } from '../plugins/thane-linter/rules/index.js';
+import { allRules, asyncComputedByName } from '../plugins/thane-linter/rules/index.js';
+import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
@@ -238,6 +239,20 @@ export const App = defineComponent(
 );
 `;
 
+/**
+ * Modules with an async computed the compiler stops at (THANE426), in each wording: a `for await` and an
+ * `await using` in one, and a generator given to one with a name and to one without
+ */
+const STREAMS: readonly string[] = [
+  `const ${'prices'.repeat(20)} = computed(async () => {\n  for await (const price of feed()) return price;\n});`,
+  'const rows = computed(async () => {\n  await using connection = await open();\n  return connection.rows();\n});',
+  'const prices = computed(async function* () {\n  yield 1;\n});',
+  'use(computed(async function* () {\n  yield 1;\n}));',
+];
+
+/** A module that passes `computed` a function by name (THANE429), which only the type of the call says */
+const BY_NAME = `import { computed } from 'thane';\nconst user = computed(loadUser);\nconst other = computed(${LONG_CALL});`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -329,6 +344,23 @@ beforeAll(async () => {
     take(code, await compile(component(template, { setup })), [reported, located]);
   }
 
+  for (const statements of STREAMS) {
+    const source = `import { computed } from 'thane';\n${statements}`;
+    const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    let found: Diagnostic[] = [];
+    try {
+      asyncComputedEdits(file, FILE);
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      found = [error.toDiagnostic(FILE)];
+    }
+    take(ErrorCode.ASYNC_COMPUTED_STREAM, found, [reported, located]);
+  }
+  // The type check's word for each call: an async computed
+  const asyncCalls: CalleeKinds = { ...NO_KINDS, kindAt: () => 'async-computed' };
+  const byName = ts.createSourceFile(FILE, BY_NAME, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  take(ErrorCode.ASYNC_COMPUTED_BY_NAME, asyncComputedByName.check(byName, FILE, asyncCalls), [reported, located]);
+
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
 
@@ -416,6 +448,8 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.NO_WRITE_TO_COMPUTED,
+        ErrorCode.ASYNC_COMPUTED_STREAM,
+        ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
@@ -555,7 +589,8 @@ const matcher = (text: string): RegExp =>
 
 describe('every place the compiler reports from', () => {
   test('is found in its source', () => {
-    // The 13 rules, the template errors of the parser and the binding compiler, the selector check and the type check
+    // The 14 rules, the template errors of the parser and the binding compiler, the async computed's, the
+    // selector check and the type check
     expect(places.length).toBeGreaterThan(55);
     expect(places.filter((place) => place.own)).toHaveLength(4);
   });

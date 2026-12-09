@@ -21,6 +21,7 @@ import {
   __pk,
   __pf,
   __any,
+  __ac,
 } from './internal.js';
 
 describe('runtime internal contract', () => {
@@ -44,6 +45,7 @@ describe('runtime internal contract', () => {
     [RUNTIME_HELPER.PROPS_KEY]: __pk,
     [RUNTIME_HELPER.PROPS_FOLLOWED]: __pf,
     [RUNTIME_HELPER.ANY]: __any,
+    [RUNTIME_HELPER.ASYNC_COMPUTED]: __ac,
   };
 
   test('expected map covers all runtime helper names', () => {

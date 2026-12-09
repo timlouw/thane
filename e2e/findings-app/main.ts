@@ -2,8 +2,9 @@
  * Findings app: one probe component per reactivity finding, each written the way a developer would write it.
  *
  * `/?probe=<id>` mounts that one probe into #app, so every test sees only its own component and errors. A mount
- * that throws is recorded in `window.__mountErrors`. The spec (tests/findings.spec.ts) asserts the correct
- * behaviour for each; a finding that is still open is marked there as an expected failure.
+ * that throws is recorded in `window.__mountErrors`, and the text of the page as the mount left it in
+ * `window.__atMount`. The spec (tests/findings.spec.ts) asserts the correct behaviour for each; a finding that
+ * is still open is marked there as an expected failure.
  */
 import { mount, type ComponentHTMLSelector } from 'thane';
 import { Finding1 } from './probes/finding-1.js';
@@ -18,6 +19,7 @@ import { Finding7 } from './probes/finding-7.js';
 import { Finding9 } from './probes/finding-9.js';
 import { Finding10 } from './probes/finding-10.js';
 import { KeyedList } from './probes/keyed-list.js';
+import { AsyncComputedProbe } from './probes/async-computed.js';
 
 const probes: Record<string, ComponentHTMLSelector<any>> = {
   finding1: Finding1,
@@ -32,6 +34,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   finding9: Finding9,
   finding10: Finding10,
   keyedList: KeyedList,
+  asyncComputed: AsyncComputedProbe,
 };
 
 const win = window as any;
@@ -45,6 +48,7 @@ if (!component || !target) {
 } else {
   try {
     win.__handle = mount(component, { target });
+    win.__atMount = target.textContent;
   } catch (error) {
     win.__mountErrors.push(String(error));
   }

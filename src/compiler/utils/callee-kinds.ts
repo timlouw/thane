@@ -10,21 +10,31 @@
  *
  * A kind is decided by where the type's members are declared, not by a name: a signal has the brand that the
  * `Signal` type `thane` exports declares, and a read-only signal (a `ReadonlySignal`, or the
- * `ReadonlySignal & { dispose }` that `computed()` returns) has that file's `subscribe` without the brand. So
- * an import, a re-export under another name and an alias are what they refer to.
+ * `ReadonlySignal & { dispose }` that `computed()` returns) has that file's `subscribe` without the brand. An
+ * async computed is a read-only signal with that file's `load`. So an import, a re-export under another name and
+ * an alias are what they refer to.
  */
 import ts from 'typescript';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
  * - `readonly-signal`: a `ReadonlySignal` (a computed), which is read
+ * - `async-computed`: an `AsyncComputed`, what `computed(async …)` returns: read as a read-only signal is, with
+ *   `loading`, `error`, `reload` and `load` of its own
  * - `builtin`: a function the language or the browser declares (`label.trim`, `items.join`, `Date.now`,
  *   `String`): it reads no signal
  * - `function`: anything else that can be called, which may read any signal
  * - `unknown`: no program, a file or a span the program does not have, a value that cannot be called, `any`,
  *   or a union of different kinds. A caller keeps what it decides from syntax.
  */
-export type CalleeKind = 'signal' | 'readonly-signal' | 'builtin' | 'function' | 'unknown';
+export type CalleeKind = 'signal' | 'readonly-signal' | 'async-computed' | 'builtin' | 'function' | 'unknown';
+
+/** Whether a name of the kind is read as a signal is: `name()` is its value, and a binding subscribes to it */
+export const isSignalKind = (kind: CalleeKind): boolean =>
+  kind === 'signal' || kind === 'readonly-signal' || kind === 'async-computed';
+
+/** Whether a name of the kind is a signal that is only read: a computed, an async one, or a `ReadonlySignal` */
+export const isReadonlyKind = (kind: CalleeKind): boolean => kind === 'readonly-signal' || kind === 'async-computed';
 
 /** The kinds of what the files of one build call */
 export interface CalleeKinds {
@@ -124,6 +134,7 @@ export const createTypeSource = (): TypeSource => {
     if (apparent.getCallSignatures().length === 0) return 'unknown';
     // The brand is a unique symbol: its member's name starts with the symbol's own
     if (declares(apparent, (name) => name.startsWith('__@writable'))) return 'signal';
+    if (declares(apparent, (name) => name === 'load')) return 'async-computed';
     if (declares(apparent, (name) => name === 'subscribe')) return 'readonly-signal';
     // Declared by the libraries the compiler ships (lib.es*.d.ts, lib.dom.d.ts): no code of the app runs in it
     const program = checked!.program;

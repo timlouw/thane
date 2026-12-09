@@ -26,7 +26,7 @@ import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import { UNTYPED, isSignalKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { aloneInTag } from '../../../utils/template-markup.js';
 import { createReporter, eventOfSlot, isTaggedWith, readsDeclaredSignal, slotsOf } from './lint-utils.js';
 
@@ -131,8 +131,7 @@ export const uncalledSignals = (sourceFile: ts.SourceFile, isSignal: (node: Name
 export const isSignalByType =
   (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) =>
   (node: Named): boolean => {
-    const kind = types.kindAt(filePath, node.getStart(sourceFile), node.end);
-    return kind === 'signal' || kind === 'readonly-signal';
+    return isSignalKind(types.kindAt(filePath, node.getStart(sourceFile), node.end));
   };
 
 /** Whether the file declares the name as a signal or a computed */

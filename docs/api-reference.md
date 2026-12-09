@@ -22,10 +22,76 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | :--------- | :------------------------------------------------------------------------ | :------------------------------------------------------------------------------- |
 | `signal`   | `<T>(initialValue: T) => Signal<T>`                                       | Create a reactive signal                                                         |
 | `computed` | `<T>(derivation: () => T) => ReadonlySignal<T> & { dispose: () => void }` | Create a derived signal that auto-tracks dependencies; one created in a setup is disposed with its component |
+| `computed` | `<T>(derivation: (signal: AbortSignal) => Promise<T>) => AsyncComputed<T>` | With an `async` function, a value that is loaded: [Async Computeds](#async-computeds) |
 | `effect`   | `(fn: () => void \| (() => void)) => () => void`                         | Create a side-effect that re-runs on dependency change, once for a batch, after the subscribers of the signal that changed. Returns dispose function; `fn` may return a cleanup, run before each re-run and on dispose |
 | `onCleanup` | `(fn: () => void) => void`                                               | Run `fn` when what is running ends: the component whose setup or `onMount` calls it, when it is destroyed; the effect whose run calls it, before its next run |
 | `batch`    | `(fn: () => void) => void`                                                | Batch multiple signal updates — each changed signal notifies once, after `fn`    |
 | `untrack`  | `<T>(fn: () => T) => T`                                                   | Read signals without creating dependencies                                       |
+
+#### Async Computeds
+
+`computed()` with an `async` function is an async computed: a value that is loaded. The rules it follows, each with
+an example that runs, are [AS-1 to AS-6](reactivity-rules.md#async-computeds).
+
+```typescript
+const id = signal(1);
+
+const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  if (!response.ok) throw new Error(response.statusText);
+  return (await response.json()) as User;
+});
+
+user(); // User | undefined: the last value that loaded
+user.loading(); // true while a run is in flight
+user.error(); // what the latest run threw
+user.reload(); // runs it again now
+await user.load(); // the value, for other async code
+```
+
+| Member      | Type                      | Description                                                                                         |
+| :---------- | :------------------------ | :-------------------------------------------------------------------------------------------------- |
+| `user()`    | `T \| undefined`          | The last value that loaded, and `undefined` until the first run has ended. It is kept while a later run is in flight and when one fails |
+| `loading`   | `ReadonlySignal<boolean>` | `true` from the start of a run to its end: the first load, and each one after it                    |
+| `error`     | `ReadonlySignal<unknown>` | What the latest run threw, and `undefined` when it threw nothing. A new run clears it               |
+| `reload`    | `() => void`              | Runs the function again now. A run in flight is overtaken                                            |
+| `load`      | `() => Promise<T>`        | A promise of the value: it waits for the run in flight, and rejects with what that run threw. One async computed reads another with `await user.load()`, and runs again when `user` does |
+| `subscribe` | as a signal's             | Called with each value that loads                                                                   |
+| `dispose`   | `() => void`              | Stops it: the run in flight is aborted, and nothing starts another                                  |
+
+- **When it runs.** The first read starts it, whether of the value, of `loading()` or `error()`, or a call of
+  `load()`. It runs again when a signal its function read has changed: once for the changes that are made
+  together, while a binding, an effect or another computed follows it, and at its next read otherwise.
+- **What it follows.** Every signal the function reads, before and after each `await`: the build compiles the
+  function so that a run goes on following when it resumes. A read in a function it calls is followed up to that
+  function's first `await`.
+- **The newest run wins.** A run that is overtaken (a signal it read changed, or `reload()` was called) has its
+  `signal` aborted, and stops at its next `await` with an `AbortError`, the error an aborted `fetch` throws. A
+  `catch` in the function is not given that error, and a `finally` runs. What the run would have returned is
+  dropped.
+- **A failure** is the value of `error()`, and the rejection of `load()`. A run that throws `undefined` or `null`
+  gives an `Error` in its place, so an `error()` that is not `undefined` is a run that failed. `error()` is
+  `unknown`: a template shows it through `String()`, or after a check of what it is. A failure that no binding,
+  effect or computed follows through `error()`, and no `load()` waits for, is reported as an uncaught error, so
+  that none is lost.
+- **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
+  its run and so cancels a request that was given `signal`. It cannot be written
+  ([THANE419](lint-rules.md#thane419)), and its function writes no signal
+  ([THANE418](lint-rules.md#thane418)).
+
+**The function is written in the call.** The build compiles `computed(async (signal) => …)` where it stands, in
+any file of the build, a store module among them. What that leaves out:
+
+- A function given by name, `computed(loadUser)`, is an async computed that is followed up to its first `await`
+  only. The build warns ([THANE429](lint-rules.md#thane429)).
+- A function without `async` that returns a promise, `computed(() => api.user(id()))`, is an async computed by its
+  type. With a type the build cannot read (`any`), it is compiled as a plain computed, and a development build
+  throws when it gives a promise: `[thane] A promise is what the computed … returned, and the build did not compile
+  it into an async computed.`
+- An `await` in a function written inside the async computed's function (`ids.map(async (id) => …)`) is that
+  function's own: what it reads after it is not followed, and an overtaken run does not stop there.
+- `for await`, a generator and `await using` are build errors ([THANE426](lint-rules.md#thane426)). Values that
+  keep arriving are a signal's, written by an effect.
 
 #### Component API
 
@@ -90,6 +156,7 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 | :------------------------- | :------------------------------------------------------------------------------------------ |
 | `Signal<T>`                | A read/write signal: component fields, signal props, service state                          |
 | `ReadonlySignal<T>`        | A signal that others may only read, such as state a service owns and exposes; a `computed()` is one, and is not a `Signal<T>` |
+| `AsyncComputed<T>`         | What `computed()` returns for an `async` function: a prop or a parameter that receives one ([Async Computeds](#async-computeds)) |
 | `ComponentContext<P>`      | The setup function's parameter, for example in a helper shared by several setup functions  |
 | `ComponentHTMLSelector<P>` | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
 | `Fragment`                 | An `html` template as a value: a fragment a module exports, a prop that holds one (a slot)  |
@@ -101,6 +168,7 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 import type {
   Signal,
   ReadonlySignal,
+  AsyncComputed,
   ComponentContext,
   ComponentHTMLSelector,
   Fragment,
@@ -121,6 +189,14 @@ type ReadonlySignal<T> = {
 type Signal<T> = ReadonlySignal<T> & {
   (newValue: T): T; // Write
   readonly [writable]: true; // A brand a ReadonlySignal lacks: a computed() is not a Signal
+};
+
+type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
+  loading: ReadonlySignal<boolean>; // A run is in flight
+  error: ReadonlySignal<unknown>; // What the latest run threw
+  reload: () => void; // Run again now
+  load: () => Promise<T>; // The value, once the run in flight has ended
+  dispose: () => void;
 };
 ```
 

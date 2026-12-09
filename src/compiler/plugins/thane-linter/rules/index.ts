@@ -26,6 +26,7 @@ import { noUncalledSignal } from './no-uncalled-signal.js';
 import { noUnknownComponentKey } from './no-unknown-component-key.js';
 import { noSnapshotInTemplate } from './no-snapshot-in-template.js';
 import { noWriteInComputed } from './no-write-in-computed.js';
+import { asyncComputedByName } from './async-computed-by-name.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -41,6 +42,7 @@ export { noUncalledSignal } from './no-uncalled-signal.js';
 export { noUnknownComponentKey } from './no-unknown-component-key.js';
 export { noSnapshotInTemplate } from './no-snapshot-in-template.js';
 export { noWriteInComputed } from './no-write-in-computed.js';
+export { asyncComputedByName } from './async-computed-by-name.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -60,4 +62,5 @@ export const allRules: readonly LintRuleDefinition[] = [
   noUnknownComponentKey,
   noSnapshotInTemplate,
   noWriteInComputed,
+  asyncComputedByName,
 ];

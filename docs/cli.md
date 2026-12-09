@@ -47,7 +47,7 @@ thane dev --port 3000 --open
 thane dev --host 0.0.0.0
 ```
 
-Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 13 lint rules are active. `console.*` calls are preserved.
+Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 14 lint rules are active. `console.*` calls are preserved.
 
 The build reruns when a source file changes, and the open pages update in place where they can:
 
@@ -290,8 +290,8 @@ reads it as a build does: a warning does not fail the check, and an error does.
 ```
 
 A severity other than those three, or a key that is not a code such as `THANE405`, prints a warning and is
-ignored. The compiler's own template errors (THANE006 to THANE018) cannot be turned off: the template they
-report would not be compiled correctly.
+ignored. The compiler's own errors, of a template (THANE006 to THANE018) and of an async computed (THANE426),
+cannot be turned off: what they report would not be compiled correctly.
 
 Every rule and error is printed as where it is, what is wrong, what to write instead and a link to its entry:
 see [How a Diagnostic Reads](lint-rules.md#how-a-diagnostic-reads).

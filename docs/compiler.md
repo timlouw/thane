@@ -14,7 +14,7 @@ esbuild then runs these plugins, in this order:
 Source (.ts, .css)
   │
   ├─ 1. Type Checker       → (build start) writes .thane/types, then runs the TypeScript check
-  ├─ 2. Thane Linter       → 13 lint rules (THANE400–THANE418) on each component and entry file, and on a store that creates a computed
+  ├─ 2. Thane Linter       → 14 lint rules (THANE400–THANE418, THANE429) on each component and entry file, and on a store that creates a computed
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources
@@ -26,7 +26,7 @@ Output (dist/)
 
 - **Type Checker.** At the start of every build it generates the hidden type files in `.thane/types` (the `.css` declarations and the route types) and then type-checks the project with its own `tsconfig.json`, with each template value typed for its position: a handler for its event, content and attribute values, refs and `bind:` signals ([Templates](templates.md#what-a--takes)). esbuild waits for it. A type error fails the build, unless `--no-strict-type-check` makes type errors warnings; a computed called with an argument is a build error of its own ([THANE419](lint-rules.md#thane419)), reported in place of the type error. A project without a `tsconfig.json` ([THANE200](lint-rules.md#thane200)) and a source the check did not read ([THANE203](lint-rules.md#thane203)) stop the build either way. Its parse of each source is the one the rest of the build reads, and under `thane dev` every parse of a file that has not changed is kept for the next rebuild. Its program stays until the build ends: the linter and the component compiler ask it what a called name is (a signal, a `computed`, a function), for the build's hot updates too.
 - **Thane Linter.** Runs the lint rules on each `.ts` file that defines a component or calls `mount()`. An error stops that file; warnings are printed.
-- **Component Compiler** (log tag `component-compiler`). For each `.ts` file that holds an `html` template it replaces child component calls with anchors, compiles the component (see [Template Compilation](#template-compilation)), compiles its `css` templates and removes the `html` tags. A module that holds only `css` templates has them compiled too. In a file without templates that calls `mount(App)` once (usually the entry file), with a component it can name and no routes, it rewrites the call to a direct mount that leaves the router out of the bundle. A component it cannot compile fails the build with the error, once.
+- **Component Compiler** (log tag `component-compiler`). For each `.ts` file that holds an `html` template it replaces child component calls with anchors, compiles the component (see [Template Compilation](#template-compilation)), compiles its `css` templates and removes the `html` tags. A module that holds only `css` templates has them compiled too. In a file without templates that calls `mount(App)` once (usually the entry file), with a component it can name and no routes, it rewrites the call to a direct mount that leaves the router out of the bundle. A component it cannot compile fails the build with the error, once. In any file, a store module among them, it compiles each async computed, `computed(async (signal) => …)`, so that the run is followed across each `await` ([Async Computeds](api-reference.md#async-computeds)).
 - **Global CSS Bundler.** Loads every imported `.css` file, applies the same stylesheet transforms as `css` templates, and exports the result as a string.
 - **Minification.** In production builds, decides before anything is compiled which component selectors can be shortened (see [Selector minification](#selector-minification)).
 - **Post-Build.** At the start it empties the output directory (unless `--no-empty-out-dir`). At the end it copies the assets, writes `index.html` with a `<script>` for each entry, compresses the output with `--gzip`, prints the size report and starts the server for `dev` and `serve`.
@@ -203,6 +203,7 @@ The compiler is designed for aggressive tree-shaking:
 - Router code is eliminated if nothing imports from `thane/router`
 - The style subsystem is eliminated if no component uses `styles`
 - `registerGlobalStyles` is eliminated if never imported
+- The async computed is a module of its own, bundled only by an app that writes `computed(async …)`
 - Lifecycle hooks are optimized away when absent
 - Each component imports exactly the runtime helpers its compiled code calls
 

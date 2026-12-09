@@ -22,6 +22,12 @@ export const shown = computed(() => todos().filter((todo) => !openOnly() || !tod
 export const left = computed(() => todos().filter((todo) => !todo.done()).length);
 export const firstDone = computed(() => todos().find((todo) => todo.done()));
 export const summary = () => `${left()} of ${todos().length} left`; // a plain function: a binding that calls it follows what it reads
+// An async computed loads its value: tip() is undefined until then; tip.loading(), tip.error(), tip.reload(), and
+// await tip.load() in another one. It follows reads before and after an await, and the newest run wins
+export const tip = computed(async (signal) => {
+  const response = await fetch(`/api/tip?left=${left()}`, { signal }); // aborted when a newer run starts
+  return (await response.json()) as string;
+});
 
 let nextId = 1;
 export const add = (title: string) => list([...list(), { id: nextId++, title, done: signal(false) }]);
@@ -39,7 +45,7 @@ effect(() => localStorage.setItem('todos', `${left()} left of ${untrack(() => to
 ```ts
 // app/todo-list.component.ts
 import { defineComponent, html, onCleanup, ref, repeat, signal, when, type Fragment, type ReadonlySignal } from 'thane';
-import { add, clearDone, firstDone, left, openOnly, shown, summary } from './todos.store.js';
+import { add, clearDone, firstDone, left, openOnly, shown, summary, tip } from './todos.store.js';
 import styles from './todo-list.component.css'; // or styles: css`…` in the file; both are scoped to the component
 
 // A signal prop is typed Signal or ReadonlySignal, passed without its call and read with it
@@ -77,6 +83,8 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       </ul>
       ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} to go</p>`)}
       ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" and the rest</button>`)}
+      <p class:busy=${tip.loading()}>${tip()}</p>
+      ${when(tip.error(), html`<button @click=${tip.reload()}>Try again</button>`)}
       ${props.footer}
     `,
     styles,
@@ -198,9 +206,9 @@ mount(Shell, { routes }); // mount(App) without a router, mount(routes) without 
 
 `mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it too. A setup's argument is its
 `ComponentContext`: `props`, `route`, and `root`, the host element. The other types are `Ref` (what `ref()` returns),
-`RoutePaths` (a path of the route table) and `ComponentHTMLSelector` (a component). `thane/router` also has
-`setMeta()`, for a head that depends on loaded data, and `metaName()`, `metaProperty()` and `linkTag()`, for head
-fields of the app's own.
+`AsyncComputed` (an async `computed()`), `RoutePaths` (a path of the route table) and `ComponentHTMLSelector` (a
+component). `thane/router` also has `setMeta()`, for a head that depends on loaded data, and `metaName()`,
+`metaProperty()` and `linkTag()`, for head fields of the app's own.
 
 ## `thane check`
 
@@ -239,6 +247,8 @@ as JSON. `thane dev` serves the app with hot updates, `thane build --prod` build
 - THANE417 a setup variable filled from a signal or a prop (`const n = count() * 2`) and shown in the template never changes: read it in the template, or make it a `computed()`; `untrack()` when once is meant.
 - THANE418 a `computed()` that writes a signal: a `computed()` of its own, or the write in an `effect()`.
 - THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads, where it is declared.
+- THANE426 `for await`, a generator or `await using` in an async computed: values that keep arriving are a `signal()` an `effect()` writes.
+- THANE429 an async function given to `computed()` by name: its body in the call, `computed(async (signal) => …)`.
 
 A `TS1360` that names `ThaneContent`, `ThaneAttribute` or `ThaneEventListener` is a `${…}` that holds what its
 position does not take: an object, a promise, a function, or a handler written for another event.

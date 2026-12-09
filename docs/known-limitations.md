@@ -14,7 +14,6 @@ expected failure until its fix is in.
 
 | Finding | What you write | What happens today | What will fix it |
 | :------ | :------------- | :----------------- | :--------------- |
-| 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
 | 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
@@ -28,6 +27,10 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 - Finding 3: `const total = () => price() * 3`, with `price` imported from a store module, and `${total()}` never
   updated. The compiler now knows `price` for a signal by its type, and the binding follows it
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+- Finding 9: two loads started one after the other, each ending in `.then((value) => result(value))`, and the
+  first answered last: the older answer replaced the newer one. A value that is loaded is now an async computed,
+  `computed(async (signal) => …)`, whose newest run wins: the run it overtakes is aborted, and none of that run's
+  code after its `await` runs ([AS-3](reactivity-rules.md#as-3)).
 - Finding 5: `${fmt(price())}`, where the imported `fmt` reads `currency()` itself, did not follow `currency`. The
   binding now follows what is read as it runs
   ([Functions of Another File](templates.md#functions-of-another-file)).
@@ -143,7 +146,7 @@ Thane targets modern browsers and uses APIs without polyfills:
 
 ### No Async Component Setup
 
-The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. Data fetching and other async work starts in `onMount` and writes its result to a signal:
+The `defineComponent()` setup function must be synchronous. It cannot be `async` and cannot `await` promises. What a component loads is an async computed, which its setup creates and its template reads ([Async Computeds](api-reference.md#async-computeds)):
 
 ```typescript
 // ❌ Not allowed
@@ -154,52 +157,27 @@ export const Page = defineComponent(async () => {
 ```
 
 ```typescript
-// ✅ Start the request in onMount
+// ✅ An async computed: `undefined` until it has loaded
 export const Page = defineComponent(() => {
-  const data = signal(null);
+  const data = computed(async (signal) => {
+    const response = await fetch('/api/data', { signal });
+    return (await response.json()) as Data;
+  });
 
-  return {
-    template: html`<div>${data()}</div>`,
-    onMount: () => {
-      fetch('/api/data')
-        .then((res) => res.json())
-        .then((d) => data(d));
-    },
-  };
+  return html`<div class:busy=${data.loading()}>${data()?.title}</div>`;
 });
 ```
 
-That is enough for one request that succeeds. Written like this, it does not handle two things
-([Open Reactivity Findings](#open-reactivity-findings), 9 and 10):
+A load written by hand, a request started in `onMount` whose `.then()` writes a signal, gets two things wrong:
 
 - **An older response that arrives last.** When a second request starts before the first has answered (another
   id, another search), each `.then()` writes the signal when its own response arrives. If the first response is
-  the slower one, it is written last, and the page shows the older data.
-- **A failed request.** A rejected promise skips `.then()`, so the signal keeps its value, a "loading" state
-  stays for ever, and the failure shows only as an uncaught error in the console.
-
-Until the framework handles both, a load that can run more than once counts its requests and has a `.catch()`:
-
-```typescript
-const data = signal<Item | null>(null);
-const status = signal<'loading' | 'ready' | 'failed'>('loading');
-let latest = 0;
-
-const load = (id: string) => {
-  const request = ++latest;
-  status('loading');
-  fetch(`/api/items/${id}`)
-    .then((res) => res.json())
-    .then((item: Item) => {
-      if (request !== latest) return; // a newer request has started: drop this answer
-      data(item);
-      status('ready');
-    })
-    .catch(() => {
-      if (request === latest) status('failed');
-    });
-};
-```
+  the slower one, it is written last, and the page shows the older data. An async computed drops it
+  ([AS-3](reactivity-rules.md#as-3)).
+- **A failed request** ([Open Reactivity Findings](#open-reactivity-findings), 10). A rejected promise skips
+  `.then()`, so the signal keeps its value, a "loading" state stays for ever, and the failure shows only as an
+  uncaught error in the console. An async computed's `loading()` ends, and its `error()` holds what was thrown
+  ([AS-4](reactivity-rules.md#as-4)).
 
 ### Single Router Instance
 
@@ -222,7 +200,7 @@ These features are **not currently supported**:
 | Shadow DOM                        | By design — Light DOM only                                  |
 | SSR / Server-Side Rendering       | Not supported                                               |
 | Context / Provide / Inject        | Not available — use module-level signals for shared state   |
-| Async component setup             | Not supported — use `onMount` for async work                |
+| Async component setup             | Not supported — load data with an async computed            |
 | Multiple router instances         | Not supported — single-instance only                        |
 | Animated route transitions        | Not built-in                                                |
 

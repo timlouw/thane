@@ -9,7 +9,8 @@ starts the file `src/store.ts`, and the rest is `src/main.ts`. The test suite bu
 make `thane build` and [`thane check`](cli.md#thane-check) print exactly that output, and any other example has to
 pass the check with nothing reported. So this page cannot say what the compiler does not do.
 
-The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals and lists.
+The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals, lists and
+data that is loaded.
 How a component is declared and what markup a template may hold is in [Lint Rules](lint-rules.md), which has an
 entry for every code named here. When subscribers, computeds and effects run is in [Signals](signals.md).
 
@@ -629,6 +630,325 @@ src/main.ts:6:10 - error THANE011: `repeat()`'s `empty` template, `<li>No ${noun
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane011
 ```
 
+## Async Computeds
+
+<a id="as-1"></a>
+
+### AS-1. A `computed` whose function is `async` loads its value, and is `undefined` until it has
+
+The function runs when the computed is first read, and again when a signal it read changes. Nothing waits for it:
+the computed is `undefined` until a run has ended and the last value that loaded from then on, and its type says so
+(`user()` is a `User | undefined`). The function is given the `AbortSignal` of its run (AS-3).
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`<button @click=${() => id(id() + 1)}>${user()?.name ?? 'Loading'}</button>`;
+});
+```
+
+The value read as if it had loaded:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`<button @click=${() => id(id() + 1)}>${user().name}</button>`;
+});
+```
+
+```text
+src/main.ts:11:54 - error TS2532: Object is possibly 'undefined'.
+```
+
+<a id="as-2"></a>
+
+### AS-2. Every signal an async computed reads is followed, before and after each `await`
+
+The build compiles each `await` of the function, so a run goes on following what it reads when it resumes. A read
+in a function the computed calls is followed up to that function's first `await`. So the function is written in the
+call: one that is given by name is not compiled, and is followed up to its first `await` only.
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const shout = signal(false);
+  const name = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    const user = (await response.json()) as User;
+    return shout() ? user.name.toUpperCase() : user.name;
+  });
+  return html`<button @click=${() => shout(!shout())}>${name() ?? 'Loading'}</button>`;
+});
+```
+
+The function given by name: `shout()` is read after an `await`, a click changes nothing, and the build warns:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const shout = signal(false);
+  const load = async (signal: AbortSignal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    const user = (await response.json()) as User;
+    return shout() ? user.name.toUpperCase() : user.name;
+  };
+  const name = computed(load);
+  return html`<button @click=${() => shout(!shout())}>${name() ?? 'Loading'}</button>`;
+});
+```
+
+```text
+src/main.ts:13:25 - warning THANE429: `load` is given to `computed` by name, so the signals it reads after an `await` are not followed.
+  fix: Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane429
+```
+
+<a id="as-3"></a>
+
+### AS-3. A run gives one value, and the newest run wins
+
+When a signal the function read changes while a run is in flight, a new run starts and the older one is overtaken:
+its `signal` is aborted, its code stops at its next `await` with an `AbortError` (the error an aborted `fetch`
+throws), and what it would have given is dropped. An answer that arrives late never replaces a newer one. Pass
+`signal` to `fetch`, and the overtaken request is cancelled as well.
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+export const Search = defineComponent(() => {
+  const query = signal('');
+  const results = computed(async (signal) => {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`, { signal });
+    return (await response.json()) as string[];
+  });
+  return html`<input bind:value=${query} /> ${results()?.length ?? 0} found`;
+});
+```
+
+A source that gives a value on each turn is not a run with one value:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+declare const ticks: (symbol: string, signal: AbortSignal) => AsyncIterable<number>;
+
+export const Ticker = defineComponent(() => {
+  const symbol = signal('ACME');
+  const price = computed(async (signal) => {
+    let last = 0;
+    for await (const tick of ticks(symbol(), signal)) last = tick;
+    return last;
+  });
+  return html`<b>${price()}</b>`;
+});
+```
+
+```text
+src/main.ts:9:5 - error THANE426: `for await` in the async computed `price` gives a value on each turn, and an async computed has one value for a run.
+  fix: Keep the values in a `signal()`: an `effect()` opens the source and writes each one, and `onCleanup()` closes it.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane426
+```
+
+Values that keep arriving are a signal's. The effect opens the source for the symbol it reads, and `onCleanup()`
+closes it when the symbol changes and when the component is destroyed:
+
+```ts
+import { defineComponent, signal, effect, onCleanup, html } from 'thane';
+
+declare const connect: (symbol: string, each: (tick: number) => void) => () => void;
+
+export const Ticker = defineComponent(() => {
+  const symbol = signal('ACME');
+  const price = signal(0);
+  effect(() => {
+    onCleanup(connect(symbol(), (tick) => price(tick)));
+  });
+  return html`<b>${price()}</b>`;
+});
+```
+
+<a id="as-4"></a>
+
+### AS-4. `loading()` says a run is in flight, and `error()` holds what the latest run threw
+
+`loading()` is `true` from the start of a run to its end: the first load, and each one after it. `error()` is what
+the latest run threw, and `undefined` when it threw nothing; a new run clears it. The value is kept through both:
+during a reload and after a failure, `user()` is still the last value that loaded. `reload()` runs the function
+again now.
+
+```ts
+import { defineComponent, signal, computed, html, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    if (!response.ok) throw new Error(`No user ${id()}`);
+    return (await response.json()) as User;
+  });
+  return html`
+    <p class:busy=${user.loading()}>${user()?.name}</p>
+    ${when(user.error(), html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`)}
+  `;
+});
+```
+
+What a run threw can be anything, so `error()` is `unknown`, and a template does not show that as it is:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`<p>${user()?.name} ${user.error()}</p>`;
+});
+```
+
+```text
+src/main.ts:11:36 - error TS1360: Type 'unknown' does not satisfy the expected type 'ThaneContent'.
+```
+
+<a id="as-5"></a>
+
+### AS-5. An async computed is a computed: what creates it owns it, and it cannot be written
+
+One that a component's setup creates is disposed with the component, and disposing it aborts the run in flight: a
+page that is left cancels its requests. Like any computed it has no value of its own to set. To load again, write a
+signal it reads, or call `reload()`.
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`<button @click=${user.reload()}>${user()?.name}</button>`;
+});
+```
+
+Written, to empty it:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const id = signal(1);
+  const user = computed(async (signal) => {
+    const response = await fetch(`/api/users/${id()}`, { signal });
+    return (await response.json()) as User;
+  });
+  return html`<button @click=${() => user(undefined)}>${user()?.name}</button>`;
+});
+```
+
+```text
+src/main.ts:11:38 - error THANE419: `user` is a computed and cannot be written.
+  fix: Write the signal it reads (`id`) instead.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+```
+
+<a id="as-6"></a>
+
+### AS-6. One async computed reads another with `await other.load()`
+
+`load()` gives a promise of the other one's value: it waits for the run in flight, and rejects with what that run
+threw, so the computed that awaits it fails when the other one fails. It follows the other one as a read does: when
+`user` runs again, so does `team`.
+
+```ts
+// store.ts
+import { signal, computed } from 'thane';
+
+type User = { name: string; teamId: number };
+type Team = { name: string };
+
+export const id = signal(1);
+export const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  return (await response.json()) as User;
+});
+export const team = computed(async (signal) => {
+  const { teamId } = await user.load();
+  const response = await fetch(`/api/teams/${teamId}`, { signal });
+  return (await response.json()) as Team;
+});
+
+// main.ts
+import { defineComponent, html } from 'thane';
+import { team, user } from './store.js';
+
+export const Profile = defineComponent(() => html`<p>${user()?.name} of ${team()?.name}</p>`);
+```
+
+A plain read gives the value there is now, which is `undefined` until the other one has loaded:
+
+```ts
+// store.ts
+import { signal, computed } from 'thane';
+
+type User = { name: string; teamId: number };
+type Team = { name: string };
+
+export const id = signal(1);
+export const user = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  return (await response.json()) as User;
+});
+export const team = computed(async (signal) => {
+  const response = await fetch(`/api/teams/${user().teamId}`, { signal });
+  return (await response.json()) as Team;
+});
+
+// main.ts
+import { defineComponent, html } from 'thane';
+import { team, user } from './store.js';
+
+export const Profile = defineComponent(() => html`<p>${user()?.name} of ${team()?.name}</p>`);
+```
+
+```text
+src/store.ts:12:46 - error TS2532: Object is possibly 'undefined'.
+```
+
 ## What Only a Running App Shows
 
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without
@@ -639,6 +959,8 @@ A build reads the code. It cannot see these, and a development build (`thane dev
 - `${label()}` where `label` has a type the build cannot read and turns out to be no signal
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types));
 - signals that keep setting each other ([Circular Dependencies](signals.md#circular-dependencies));
+- a `computed` whose function gave a promise, where the build could not read that from the function's type and so
+  did not compile it as an async computed ([Async Computeds](api-reference.md#async-computeds));
 - `onCleanup()` called where nothing would run it: outside a setup, an `onMount` and an effect's run
   ([Ownership](signals.md#ownership)).
 

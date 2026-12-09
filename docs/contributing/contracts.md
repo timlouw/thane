@@ -90,6 +90,15 @@ components must be rebuilt with the matching version.
   (plain props, those of `mount()`): the binding function of a component with a binding that reads a prop as a
   value declares it once (`const _pf = __pf(_ctx.props)`), and each such binding subscribes to it as to a signal.
   A component that reads no prop so, and a parent whose props read no signal, bundle none of the three.
+- `__ac((run) => async (signal) => …) → AsyncComputed`: an async computed
+  ([Async Computeds](../api-reference.md#async-computeds)). The argument makes the computed's function for a run,
+  and compiled code writes that function with the run's two calls around each `await`:
+  `run.a(await run.p(promise))`. `run.p(value)` ends the tracking of the stretch that is about to yield, and
+  `run.a(value)` starts it again once the function resumes, or throws the run's abort when the run was overtaken;
+  each returns what it is given, and each may be called twice in a row. The body is in
+  `try { … } finally { run.p(); }`, and each `catch` of the function starts with `run.a();`. A function the build
+  does not rewrite (one given by name, one that returns a promise without `async`) is passed as `() => fn`. An app
+  without an async computed does not bundle it.
 - `thane dev` only, from `thane/runtime/hot`: `__hotSignal(signal, name, module?) → signal` registers a setup's
   (or, with `module`, a module's) signal with the page's hot state, and starts it from the value of the signal of
   that name it replaces.

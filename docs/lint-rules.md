@@ -1,8 +1,9 @@
 # Lint Rules
 
-Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 14 compile-time lint rules (THANE400–THANE418 and THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
-The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
+The compiler reports a few more problems itself, while it compiles a template
+([Template Errors](#template-errors)) or an async computed ([Async Computed Errors](#async-computed-errors)).
 The three codes of the build itself are under [Build Errors](#build-errors).
 
 The codes that are about what changes on a page (signals, bindings, props, conditionals and lists) are also the
@@ -49,6 +50,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE417 | [no-snapshot-in-template](#thane417)         | Error    |
 | THANE418 | [no-write-in-computed](#thane418)            | Error    |
 | THANE419 | [no-write-to-computed](#thane419)            | Error    |
+| THANE429 | [async-computed-by-name](#thane429)          | Warning  |
 
 ---
 
@@ -612,6 +614,52 @@ change it ([Read-Only Signals](signals.md#read-only-signals)).
 [`thane check`](cli.md#thane-check): `"warning"` lets the build go on and the check pass, and `"off"` leaves the
 type error as TypeScript words it, which fails a check and a build as every type error does.
 
+An async computed is a computed, and a write to one is reported the same way
+([AS-5](reactivity-rules.md#as-5)): to load it again, write a signal it reads, or call its `reload()`.
+
+---
+
+<a id="thane429"></a>
+
+## THANE429 — async-computed-by-name
+
+**Severity:** Warning
+
+An async computed follows the signals its function reads before and after each `await`, because the build compiles
+the function where it is written in the call ([AS-2](reactivity-rules.md#as-2)). A function that is given by name
+is declared somewhere else and is not compiled. It is followed up to its first `await`, and a signal it reads after
+that changes nothing.
+
+```typescript
+// ❌ BAD — `shout()` is read after an `await`, in a function the build does not compile
+const loadName = async (signal: AbortSignal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  const user = (await response.json()) as User;
+  return shout() ? user.name.toUpperCase() : user.name;
+};
+const name = computed(loadName);
+```
+
+```typescript
+// ✅ GOOD — the function is written in the call
+const name = computed(async (signal) => {
+  const response = await fetch(`/api/users/${id()}`, { signal });
+  const user = (await response.json()) as User;
+  return shout() ? user.name.toUpperCase() : user.name;
+});
+```
+
+```text
+src/pages/profile.ts:14:25 - warning THANE429: `loadName` is given to `computed` by name, so the signals it reads after an `await` are not followed.
+  fix: Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane429
+```
+
+It reports a `computed()` whose argument is not a function written in the call, and whose type says the function
+gives a promise, in every file of the build. The rest of an async computed holds for it: the newest run wins, and
+`signal` is aborted when a run is overtaken. Code that several async computeds share is a function that each calls
+from its own body: `computed(async (signal) => format(await loadUser(id(), signal), shout()))`.
+
 ---
 
 ## Template Errors
@@ -983,6 +1031,88 @@ export const Badge = defineComponent<{ label?: ReadonlySignal<string> }>(({ prop
 ```
 
 A signal the component declares (`const count = signal(0)`) or imports is always there: `count?.()` binds as `count()`.
+
+---
+
+## Async Computed Errors
+
+Reported by the compiler while it compiles an async computed
+([Async Computeds](api-reference.md#async-computeds)), as a build error at the code it is about. Like a template
+error it cannot be turned off: what it reports would not be compiled correctly.
+
+<a id="thane426"></a>
+
+### THANE426 — an async computed has one value for a run
+
+A run of an async computed ends with one value: what its function returns
+([AS-3](reactivity-rules.md#as-3)). A source that gives a value time after time has no such end, so the build
+refuses a `for await` in the function, and a generator in its place.
+
+<!-- fails: THANE426 -->
+```typescript
+// ❌ BAD — each tick is a value, and the run never ends
+const price = computed(async (signal) => {
+  let last = 0;
+  for await (const tick of ticks(symbol(), signal)) last = tick;
+  return last;
+});
+```
+
+<!-- fails: THANE426 -->
+```typescript
+// ❌ BAD — a generator
+const price = computed(async function* () {
+  for await (const tick of ticks(symbol())) yield tick;
+});
+```
+
+```typescript
+// ✅ GOOD — the values are a signal's: an effect opens the source and writes each one, and onCleanup() closes it
+const price = signal(0);
+
+effect(() => {
+  const socket = new WebSocket(`wss://example.com/prices/${symbol()}`);
+  socket.onmessage = (message) => price(Number(message.data));
+  onCleanup(() => socket.close());
+});
+```
+
+```text
+src/pages/ticker.ts:9:3 - error THANE426: `for await` in the async computed `price` gives a value on each turn, and an async computed has one value for a run.
+  fix: Keep the values in a `signal()`: an `effect()` opens the source and writes each one, and `onCleanup()` closes it.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane426
+```
+
+When `symbol()` changes, the effect's cleanup closes the old connection before the next one opens, and a message
+that arrives late for the old symbol reaches nobody.
+
+It also reports `await using` in the function: such a declaration waits where its block ends, at a place the
+function does not write, so the build cannot follow the run across it. Declare the resource with `const`, and
+release it in a `finally` with an `await` of its own:
+
+<!-- fails: THANE426 -->
+```typescript
+// ❌ BAD — the wait is where the block ends
+const rows = computed(async () => {
+  await using connection = await open(source());
+  return connection.rows();
+});
+```
+
+```typescript
+// ✅ GOOD — the wait is written
+const rows = computed(async () => {
+  const connection = await open(source());
+  try {
+    return await connection.rows();
+  } finally {
+    await connection.close();
+  }
+});
+```
+
+An `await` in a function written inside the async computed's function is that function's own, and so are its
+`for await` and its `await using`: the build reports none of them.
 
 ---
 
