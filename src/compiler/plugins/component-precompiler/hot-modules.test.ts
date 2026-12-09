@@ -285,8 +285,9 @@ describe('the updates of a change', () => {
     'src/label.css': 'b { color: red; }\n',
     'src/theme.css': 'body { margin: 0; }\n',
     'src/theme.ts': [
-      "import { css, registerGlobalStyles } from 'thane';",
+      "import { css, registerGlobalStyles, signal } from 'thane';",
       "import theme from './theme.css';",
+      'export const dark = signal(false);',
       'registerGlobalStyles(theme, css`a { color: red; }`);',
       '',
     ].join('\n'),
@@ -358,9 +359,16 @@ describe('the updates of a change', () => {
     );
     expect(updates[0]!.code).toContain('body { margin: 0; }');
     expect(updates[0]!.needs).toEqual({
-      'thane': ['css', 'registerGlobalStyles'],
+      'thane': ['css', 'registerGlobalStyles', 'signal'],
       'thane/runtime/hot': ['__hotGlobalStyles'],
+      'thane/runtime': ['__hotSignal'],
     });
+  });
+
+  test("a module's with a `css` template keeps its signals, as one the compiler leaves as it is does", async () => {
+    const [theme] = (await updatesFor(['src/theme.ts']))!;
+    expect(theme!.code).toMatch(/__hotSignal\)\(\(0, import_thane\d*\.signal\)\(false\), "dark", "src\/theme.ts"\)/);
+    expect(theme!.code).toContain('`a { color: red; }`');
   });
 
   test("a stylesheet's runs the component file that imports it", async () => {

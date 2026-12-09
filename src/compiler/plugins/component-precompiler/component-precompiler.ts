@@ -365,12 +365,16 @@ export const ComponentPrecompilerPlugin = (
       const cached = await sourceCache.get(args.path);
       if (!cached) return result;
       const key = hotModuleKey(args.path, ctx.projectRoot);
-      const code = keyGlobalStyles(
-        typeof result?.contents === 'string'
-          ? result.contents
-          : keepModuleSignals(cached.source, cached.sourceFile, key),
-        key,
-      );
+      const compiled = typeof result?.contents === 'string' ? result.contents : undefined;
+      // A file with templates keeps its signals in its compiled code. Any other module's are wrapped here: in
+      // its source, or in what the compiler made of it (a `css` template, a `mount()` call)
+      const kept =
+        compiled === undefined
+          ? keepModuleSignals(cached.source, cached.sourceFile, key)
+          : cached.source.includes(FN.HTML + '`')
+            ? compiled
+            : keepModuleSignals(compiled, sourceCache.parse(args.path, compiled), key);
+      const code = keyGlobalStyles(kept, key);
       if (mode.hotUpdate) {
         mode.packages?.set(path.resolve(args.path), packageImports(cached.sourceFile, code));
         return code === cached.source ? result : createLoaderResult(code);
