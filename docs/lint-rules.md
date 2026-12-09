@@ -3,7 +3,7 @@
 Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
-The two codes of the build itself are under [Build Errors](#build-errors).
+The three codes of the build itself are under [Build Errors](#build-errors).
 
 A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)).
