@@ -2074,6 +2074,14 @@ test.describe("a row's code reads its item and index as they are now", () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a text beside other text that reads a signal alone, with a fallback', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowClosures');
+    await expect(page.locator('.rc-signal li')).toHaveText(['1: !', '2: !']);
+    await setProbe(page, 'rowClosures', 'suffix', '');
+    await expect(page.locator('.rc-signal li')).toHaveText(['1: none', '2: none']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a listener on a row element (.self) reads the new item', async ({ page }) => {
     const probe = await mountProbe(page, 'rowClosures');
     await relabel(page);

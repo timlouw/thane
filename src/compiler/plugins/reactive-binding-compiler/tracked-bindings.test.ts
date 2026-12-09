@@ -132,8 +132,8 @@ describe('a tracked binding in a row', () => {
     expect(out).toContain('const i$ = __sig(i);');
     expect(out).toContain("_cleanups.push(__track(() => { _s0.setAttribute('title', fmt(item$().n)); }));");
     expect(out).toContain('_cleanups.push(__track(() => { _s1.className = `r ${fmt(i$())}`; }));');
-    expect(out).toContain("_cleanups.push(__track(() => { _st0.data = fmt(item$().n) ?? ''; }));");
-    expect(out).toContain("_cleanups.push(__track(() => { _st1.data = fmt(2) ?? ''; }));");
+    expect(out).toContain("_cleanups.push(__track(() => { _st0.data = (fmt(item$().n)) ?? ''; }));");
+    expect(out).toContain("_cleanups.push(__track(() => { _st1.data = (fmt(2)) ?? ''; }));");
     // The text that reads the item alone is the row's own write, as before
     expect(out).toContain(
       "update: (item, i) => { if (_p0 !== (_p0 = item.id)) _c0.data = (_p0) ?? ''; item$(item); i$(i); } };",
@@ -142,7 +142,7 @@ describe('a tracked binding in a row', () => {
 
   test('an item that is a signal: the value is read from the signal the row keeps for it', () => {
     const out = compile('<ul>${repeat(rows(), (row) => html`<li>${fmt(row().n)}</li>`)}</ul>');
-    expect(out).toContain("_cleanups.push(__track(() => { _st0.data = fmt(row$v().n) ?? ''; }));");
+    expect(out).toContain("_cleanups.push(__track(() => { _st0.data = (fmt(row$v().n)) ?? ''; }));");
     expect(out).toContain('let _unfollow = row.subscribe?.(_follow, true);');
   });
 

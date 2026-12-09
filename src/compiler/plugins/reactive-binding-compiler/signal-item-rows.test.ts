@@ -147,7 +147,7 @@ describe('what a row nests reads the value of the item the row has now', () => {
     expect(out).toMatch(/const _items_b\d+ = \(\) => row\$v\(\)\.tags;/);
     expect(out).toMatch(/const _rsrc_b\d+_0 = row\$v;/);
     expect(out).toMatch(
-      /_cleanups\.push\(row\$v\.subscribe\(\(\) => \{ \w+\.data = row\$v\(\)\.name \?\? ''; \}, true\)\);/,
+      /_cleanups\.push\(row\$v\.subscribe\(\(\) => \{ \w+\.data = \(row\$v\(\)\.name\) \?\? ''; \}, true\)\);/,
     );
     expect(out).toContain(FOLLOWS);
     // The inner rows follow nothing: `tag` is not called

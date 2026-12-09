@@ -73,6 +73,18 @@ describe("the row's update assigns its new item for the code the row keeps", () 
     expect(out).toContain('update: (_it, _ix) => { it = _it; i = _ix; if (_p0 !== (_p0 = it.id))');
   });
 
+  test('a text beside other text that reads a signal alone is written as one value, whatever its operators', () => {
+    const out = compile(
+      '<ul>${repeat(items(), (it) => html`<li>${it.id}: ${suffix() || "none"} <b>${suffix() ? undefined : "no"}</b></li>`, { key: "id" })}</ul>',
+    );
+    // `a || b ?? ''` is not JavaScript, and `a ? undefined : b ?? ''` writes "undefined"
+    expect(out).toContain('_st0.data = (suffix() || "none") ?? \'\';');
+    expect(out).toContain(
+      '_cleanups.push(suffix.subscribe(() => { _st0.data = (suffix() || "none") ?? \'\'; }, true));',
+    );
+    expect(out).toContain('_st1.data = (suffix() ? undefined : "no") ?? \'\';');
+  });
+
   test('a listener on a row element (.self) keeps the row out of the lean rows, and reads the new item and index', () => {
     const out = compile(
       '<ul>${repeat(items(), (it, i) => html`<li @click.self=${() => pick(it.n + i)}>${it.n}</li>`, { key: "id" })}</ul>',

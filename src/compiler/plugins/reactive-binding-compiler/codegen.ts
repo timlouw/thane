@@ -1129,7 +1129,7 @@ export const generateInitBindingsFunction = (
     (staticInfo.signalCommentBindings ?? []).forEach((scb, i) => {
       const text = nodes.text(scb.commentId, `_st${i}`);
       const signalCall = scb.expression ?? `${scb.signalName}()`;
-      bind(`${text}.data = ${signalCall} ?? ''`, scb.signalNames, scb.signalName);
+      bind(`${text}.data = (${signalCall}) ?? ''`, scb.signalNames, scb.signalName);
     });
     return { nav, fill, subscriptions };
   };
