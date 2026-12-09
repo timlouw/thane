@@ -9,7 +9,7 @@ import type { Range } from '../../types.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import type { ConditionalBlock, WhenElseBlock, RepeatBlock, BindingInfo, EventBinding } from './types.js';
 import {
-  escapeRawTemplateLiteral,
+  initialValueMarkup,
   parseHtmlTemplate,
   type HtmlElement,
   type ParsedTemplate,
@@ -518,12 +518,13 @@ export const buildSignalReplacementEdits = (
       if (expressionPositions.has(exprStart)) continue;
 
       const value = signalInitializers.get(signalName);
-      const valueStr = value !== undefined ? escapeRawTemplateLiteral(String(value)) : '';
+      const valueStr = value !== undefined ? initialValueMarkup(value) : '';
 
       edits.push({
         start: exprStart,
         end: exprEnd,
-        // Comment marker + initial value + boundary comment to prevent text merging
+        // Comment marker + initial value + boundary comment to prevent text merging. A text node has to be
+        // there for the binding to write, so an empty value, or none, is one space
         replacement: `<!--${spanId}-->${valueStr || ' '}<!---->`,
       });
     }

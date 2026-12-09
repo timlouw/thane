@@ -21,6 +21,7 @@ import { CssNamespace } from './probes/css-namespace.js';
 import { DestroyRows } from './probes/destroy-rows.js';
 import { DuplicateIds } from './probes/duplicate-ids.js';
 import { EmptyIdEvent } from './probes/empty-id-event.js';
+import { FirstValues } from './probes/first-values.js';
 import { Fragments } from './probes/fragments.js';
 import { HelperCalls } from './probes/helper-calls.js';
 import { HelperReturn } from './probes/helper-return.js';
@@ -90,6 +91,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   destroyRows: DestroyRows,
   duplicateIds: DuplicateIds,
   emptyIdEvent: EmptyIdEvent,
+  firstValues: FirstValues,
   fragments: Fragments,
   helperCalls: HelperCalls,
   helperReturn: HelperReturn,

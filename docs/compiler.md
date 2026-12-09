@@ -74,7 +74,7 @@ export const Counter = __registerComponentLean('counter', () => {
 
 Key points:
 
-- The HTML string becomes a static `<template>` that is cloned (not parsed) for each component instance. The signal's initial value (`0`) is already in it.
+- The HTML string becomes a static `<template>` that is cloned (not parsed) for each component instance. The signal's initial value (`0`) is already in it, written as text: for `signal('<b> & "c"')` the template holds `&lt;b&gt; &amp; "c"`, and the page shows the value as it is.
 - An empty comment on each side of a text binding marks where it goes; the binding writes the text node between them.
 - The compiler knows the shape of the DOM the browser builds from the template, so every bound element, text node and directive anchor is reached by a short path of DOM properties (`firstElementChild`, `nextSibling`, …) from the elements of the clone. Nothing is looked up by id or searched for at runtime, and compiled templates carry no generated ids.
 - Each signal gets a direct subscription to the exact DOM node it affects — no diffing.

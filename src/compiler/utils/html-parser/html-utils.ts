@@ -73,10 +73,29 @@ export function escapeTemplateLiteral(s: string): string {
   return s.replace(_templateEscapeRe, (m) => (m === '\\' ? '\\\\' : m[0] === '\\' ? m : '\\' + m));
 }
 
+/** A plain string as raw template text: backslashes, backticks and `${` escaped, so that it reads back as itself */
+const escapeRawTemplateLiteral = (s: string): string =>
+  s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+
+// What HTML cannot carry as it is: a control character that is not whitespace, and half of a surrogate pair
+const _notMarkupRe = /[\0-\x08\x0e-\x1f\x7f-\x9f]|\p{Cs}/u;
+// What markup would read as something else: the characters of tags and references (and of quotes, in an
+// attribute's value), and the whitespace a template's whitespace step changes (at either end, before more
+// whitespace, or anything but a space)
+const _textMarkupRe = /[&<>]|^\s|\s$|\s(?=\s)|[^\S ]/g;
+const _attributeMarkupRe = /[&<>"']|^\s|\s$|\s(?=\s)|[^\S ]/g;
+const _markupNames: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
+
 /**
- * A plain string (a signal's initial value) as raw template text: backslashes, backticks and `${`
- * escaped, so that it reads back as itself once the template is emitted.
+ * A signal's literal initial value as the markup a template holds for it, as text or, for `attribute`, in a
+ * quoted attribute value: the browser reads it back as exactly that value, and so does the JS template
+ * literal the template is emitted into. Undefined for a value markup cannot carry, which is then not in the
+ * template.
  */
-export function escapeRawTemplateLiteral(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+export function initialValueMarkup(value: string | number | boolean, attribute = false): string | undefined {
+  const text = String(value);
+  if (_notMarkupRe.test(text)) return undefined;
+  return escapeRawTemplateLiteral(
+    text.replace(attribute ? _attributeMarkupRe : _textMarkupRe, (c) => _markupNames[c] ?? `&#${c.charCodeAt(0)};`),
+  );
 }

@@ -2646,3 +2646,41 @@ test.describe('a signal written while a computed works out its value', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 });
+
+test.describe("a signal's literal first value", () => {
+  /** An element as the page holds it: its text, every attribute it has, and how many elements are in it */
+  const held = (page: Page, name: string) =>
+    page.locator(`.fv-${name}`).evaluate((el) => ({
+      text: el.textContent,
+      attributes: Object.fromEntries(
+        el.getAttributeNames().map((attribute) => [attribute, el.getAttribute(attribute)]),
+      ),
+      elements: el.children.length,
+    }));
+
+  test('markup characters, quotes and whitespace in a value show as the value, and update', async ({ page }) => {
+    const probe = await mountProbe(page, 'firstValues');
+    const shows = async (name: string, text: string, attributes: Record<string, string>) =>
+      expect(await held(page, name)).toEqual({ text, attributes: { class: `fv-${name}`, ...attributes }, elements: 0 });
+
+    await shows('tag', '<b>x</b> & more', { title: '<b>x</b> & more' });
+    await shows('said', 'say "hi" now it\'s', { 'title': 'say "hi" now', 'data-a': 'say "hi" now', 'data-b': "it's" });
+    await shows('wide', 'a  b', { title: 'a  b' });
+    await shows('lines', 'one\ntwo', {});
+    await shows('pad', '[ x ]', { title: ' x ' });
+    await shows('ent', '&lt; &amp;', { title: '&lt; &amp;' });
+    await shows('tick', '`${1}` C:\\dir', { title: '`${1}` C:\\dir' });
+    await shows('count', '0', { 'data-n': '0' });
+
+    await page.locator('.fv-change').click();
+    await shows('tag', '<i>y</i>', { title: '<i>y</i>' });
+    await shows('said', '" \'', { 'title': '"', 'data-a': '"', 'data-b': "'" });
+    await shows('wide', 'c   d', { title: 'c   d' });
+    await shows('lines', '1\n2', {});
+    await shows('pad', '[  ]', { title: '  ' });
+    await shows('ent', '&gt;', { title: '&gt;' });
+    await shows('tick', '`', { title: '`' });
+    await shows('count', '1', { 'data-n': '1' });
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
