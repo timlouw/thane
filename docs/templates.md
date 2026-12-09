@@ -313,9 +313,9 @@ is an `html` template or a child component call, written as the arrow function's
 code is the directive's, so a branch or a row costs the same either way; write `when()` or `repeat()` for what
 only they take: the tag form of `when()`, its narrowing form, and `repeat()`'s `key` and `empty`.
 
-A signal that may be missing (`const found = items().find(…)`) is shown with `when(found, (s) => html`…`)`, whose
-branch reads it while there is one; `found?.()` in a binding is a build error (THANE018,
-[Narrowing](directives/when.md#narrowing)).
+A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with
+`when(found, (s) => html`…`)`, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
+binding is a build error (THANE018, [Narrowing](directives/when.md#narrowing)).
 
 A ternary whose branches are both text is a text binding, as before (`${n > 0 ? 'Positive' : 'None'}`). One
 with a template on one side and text on the other is a build error (THANE404): the template would never be

@@ -21,7 +21,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
   - an unknown event modifier (`@click.prevnet`, with the modifier it is close to), or `.passive` with `.prevent` (THANE015): an unknown one was dropped;
   - a `${…}` alone in a tag that is not `when()` or a ref (THANE016): it stayed in the markup as text; and a ref in a list row;
   - a `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition (THANE017);
-  - `found?.()` in a binding, where `found` is a value that may be missing (THANE018): the binding subscribed as the component mounted, and threw for a missing one;
+  - `found?.()` in a binding, where `found` is a value that may be missing, or `props.label?.()`, a prop that may not be passed (THANE018): the binding subscribed as the component mounted, and threw for a missing one;
   - two components of a build with one selector (THANE013, which was a warning): they shared their host class, its styles and its hot swaps;
   - a second return in a setup, of an object or of a template alone (THANE412): every branch rendered the last;
   - lint rules THANE414 (a signal without its call in a template), THANE415 (a key of the setup's return object that nothing reads, with the key it is close to, such as `onMoun`) and THANE416 (a warning: a prop whose value reads a signal passes a snapshot).

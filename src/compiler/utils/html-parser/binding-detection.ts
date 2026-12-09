@@ -139,24 +139,31 @@ export function extractSignalsFromExpression(expression: string): string[] {
     } else if (ts.isCallExpression(node) && node.arguments.length === 0) {
       // `count()` reads a signal in scope; `props.count()` reads a signal passed as a prop
       const callee = node.expression;
-      // `found?.()` on a value that may be missing: the binding would subscribe to a signal that is not there
-      if (node.questionDotToken && ts.isIdentifier(callee) && templateScope?.isValue(callee.text)) {
-        const name = callee.text;
-        throw new TemplateError(
-          ErrorCode.MAYBE_MISSING_SIGNAL,
-          `\`${name}?.()\` reads a signal that may be missing, and a binding cannot follow a signal that is not there.`,
-          `Read it inside \`when(${name}, (s) => html\`…\${s()}…\`)\`, which binds the branch only while there is one.`,
-          `${name}?.()`,
-        );
-      }
-      const signalName = ts.isIdentifier(callee)
-        ? callee.text
-        : ts.isPropertyAccessExpression(callee) &&
-            ts.isIdentifier(callee.expression) &&
-            callee.expression.text === 'props' &&
-            ts.isIdentifier(callee.name)
+      const prop =
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === 'props' &&
+        ts.isIdentifier(callee.name)
           ? `props.${callee.name.text}`
           : undefined;
+      // `found?.()` on a value that may be missing, and `props.label?.()` on a prop that may not be passed:
+      // the binding would subscribe to a signal that is not there
+      const missing = !node.questionDotToken
+        ? undefined
+        : ts.isIdentifier(callee)
+          ? templateScope?.isValue(callee.text)
+            ? callee.text
+            : undefined
+          : prop;
+      if (missing) {
+        throw new TemplateError(
+          ErrorCode.MAYBE_MISSING_SIGNAL,
+          `\`${missing}?.()\` reads a signal that may be missing, and a binding cannot follow a signal that is not there.`,
+          `Read it inside \`when(${missing}, (s) => html\`…\${s()}…\`)\`, which binds the branch only while there is one.`,
+          `${missing}?.()`,
+        );
+      }
+      const signalName = ts.isIdentifier(callee) ? callee.text : prop;
       if (signalName !== undefined && !signals.includes(signalName)) {
         signals.push(signalName);
       }

@@ -107,8 +107,9 @@ html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>No su
 
 Its bindings subscribe to the signal when the branch shows, so they never subscribe to one that is not there. Read
 as `found?.()` in a binding instead, it is a build error (THANE018): that binding would subscribe as the component
-mounts. A signal that is always there is still not a condition: `when(open)` is a type error; `when(open())` is
-meant.
+mounts. A prop that may not be passed is shown the same way, `when(props.label, (label) => html`…`)`, and
+`props.label?.()` in a binding is the same error. A signal that is always there is still not a condition:
+`when(open)` is a type error; `when(open())` is meant.
 
 The function takes one parameter, a name, and its body is an `html` template (``(u) => html`…` ``); anything
 else is a build error (THANE014). In a `repeat()` row the condition can read the row's item:

@@ -447,7 +447,7 @@ otherwise.
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not `when()` or an element ref, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
-| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
+| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
 <a id="thane006"></a>
 
@@ -699,6 +699,16 @@ const found = products().find((p) => p().id === id); // Signal<Product> | undefi
 
 // ✅ GOOD — the branch reads the signal, and subscribes, only while there is one
 html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>Not found</p>`)}`;
+```
+
+A prop that may not be passed is the same case: `props.label?.()` in a binding is the error, and
+`when(props.label, (label) => html`…${label()}…`)` is what to write.
+
+```typescript
+// ✅ GOOD — a child whose `label` prop is optional
+export const Badge = defineComponent<{ label?: ReadonlySignal<string> }>(({ props }) => {
+  return html`<span class="badge">${when(props.label, (label) => html`${label()}`, html`New`)}</span>`;
+});
 ```
 
 A signal the component declares (`const count = signal(0)`) or imports is always there: `count?.()` binds as `count()`.
