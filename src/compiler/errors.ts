@@ -53,6 +53,8 @@ export enum ErrorCode {
   NO_SNAPSHOT_IN_TEMPLATE = 'THANE417',
   NO_WRITE_IN_COMPUTED = 'THANE418',
   NO_WRITE_TO_COMPUTED = 'THANE419',
+  // The compiler's own, as it rewrites an action's function: an optimistic value given outside one
+  OPTIMISTIC_OUTSIDE_ACTION = 'THANE425',
   // The compiler's own, as it rewrites an async computed: a stream in one, which has one value for a run
   ASYNC_COMPUTED_STREAM = 'THANE426',
   ASYNC_COMPUTED_BY_NAME = 'THANE429',

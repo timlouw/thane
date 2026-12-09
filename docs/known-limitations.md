@@ -12,10 +12,14 @@ did not follow a signal, or where a mistake was not reported. Each has a test un
 (`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`) that asserts what
 is right, and none of them is open.
 
-One thing is not reported yet. An async computed that `when()` shows without a `failed` template shows nothing
+Two things are not reported yet. An async computed that `when()` shows without a `failed` template shows nothing
 while its latest run has failed, and that failure is not reported as an error nothing caught: the conditional that
 hides what had loaded reads the computed's `error()`. Give every such `when()` a `failed` template
 ([An Async Computed](directives/when.md#an-async-computed)).
+
+And an action that fails where nothing reads its `error()` shows nothing, and the failure is not reported: a call
+of an action never rejects ([AC-1](reactivity-rules.md#ac-1)). Show the `error()` of every action
+([Actions](api-reference.md#actions)).
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 

@@ -31,5 +31,24 @@ export type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   load: () => Promise<T>;
   /** Stops it: the run in flight is aborted, and nothing starts another */
   dispose: () => void;
+  /**
+   * In the function of an `action()`: shows the value a save is expected to give, at once, over what has loaded.
+   * `next` is that value, or a function of the current one. When the action throws it is removed; when the action
+   * returns the computed reloads, and it is removed once the reloaded value is in
+   */
+  // Written as a method, which is what lets an `AsyncComputed<User>` be given where an `AsyncComputed<unknown>` is taken
+  optimistic(next: T | ((current: T) => T)): void;
+};
+
+/**
+ * What `action(async (…) => …)` returns: a function that runs the action. A call never rejects: its promise is
+ * `true` when the action finished and `false` when it threw, and what it threw is `error()`.
+ */
+export type Action<A extends unknown[] = []> = {
+  (...args: A): Promise<boolean>;
+  /** Whether a call is in flight */
+  pending: ReadonlySignal<boolean>;
+  /** What the latest call threw, and `undefined` when it did not: a new call clears it */
+  error: ReadonlySignal<unknown>;
 };
 export type ComponentRoot = HTMLElement;

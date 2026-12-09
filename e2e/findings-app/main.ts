@@ -21,6 +21,7 @@ import { Finding10 } from './probes/finding-10.js';
 import { KeyedList } from './probes/keyed-list.js';
 import { AsyncComputedProbe } from './probes/async-computed.js';
 import { WhenStates } from './probes/when-states.js';
+import { Actions } from './probes/actions.js';
 
 const probes: Record<string, ComponentHTMLSelector<any>> = {
   finding1: Finding1,
@@ -37,6 +38,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   keyedList: KeyedList,
   asyncComputed: AsyncComputedProbe,
   whenStates: WhenStates,
+  actions: Actions,
 };
 
 const win = window as any;

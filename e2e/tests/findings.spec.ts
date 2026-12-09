@@ -425,3 +425,127 @@ test.describe('async computeds', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 });
+
+test.describe('actions and optimistic values', () => {
+  /**
+   * Starts to record every text the element shows, from the one it has now. Each write of its text is in the
+   * record, two in one turn of the page too: a value that was on screen for no time at all is still there.
+   */
+  const recordText = (page: Page, selector: string): Promise<void> =>
+    page.evaluate((sel) => {
+      const element = document.querySelector(sel)!;
+      const before: string[] = [];
+      const take = (records: MutationRecord[]): void => {
+        for (const record of records) before.push(record.oldValue ?? '');
+      };
+      const observer = new MutationObserver(take);
+      observer.observe(element, { subtree: true, characterData: true, characterDataOldValue: true });
+      (window as any).__texts = () => {
+        take(observer.takeRecords());
+        return [...before, element.textContent ?? ''];
+      };
+    }, selector);
+  const texts = (page: Page): Promise<string[]> => page.evaluate(() => (window as any).__texts());
+
+  test('the expected value is on screen at once, and the saved one takes its place with nothing between', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'actions');
+    await expect(page.locator('.act-name-value')).toHaveText('Ada');
+    await recordText(page, '.act-name-value');
+
+    const atClick = await page.evaluate(() => {
+      const shown = document.querySelector('.act-name-value')!;
+      (window as any).__shown = shown;
+      document.querySelector<HTMLElement>('.act-rename')!.click();
+      return { text: shown.textContent, saving: shown.classList.contains('saving') };
+    });
+    expect(atClick).toEqual({ text: 'grace', saving: true });
+
+    // The server keeps the name in its own form: what loads after the save is not what was expected
+    await expect(page.locator('.act-name-value')).toHaveText('GRACE');
+    await expect(page.locator('.act-name-value')).not.toHaveClass(/saving/);
+    expect(await texts(page)).toEqual(['Ada', 'grace', 'GRACE']);
+    // The same element showed all three: nothing went back to loading
+    expect(await page.evaluate(() => (window as any).__shown === document.querySelector('.act-name-value'))).toBe(true);
+    await expect(page.locator('.act-name-loading')).toHaveCount(0);
+    await expect(page.locator('.act-name-error')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('when the action throws, the value from before is on screen again and error() says why', async ({ page }) => {
+    const probe = await mountProbe(page, 'actions');
+    await expect(page.locator('.act-name-value')).toHaveText('Ada');
+    await recordText(page, '.act-name-value');
+
+    await page.locator('.act-refuse').click();
+    await expect(page.locator('.act-name-error')).toHaveText('Error: The name was refused');
+    await expect(page.locator('.act-name-value')).not.toHaveClass(/saving/);
+    expect(await texts(page)).toEqual(['Ada', 'refused', 'Ada']);
+
+    // A new call clears the error
+    await page.locator('.act-rename').click();
+    await expect(page.locator('.act-name-value')).toHaveText('GRACE');
+    await expect(page.locator('.act-name-error')).toHaveCount(0);
+    expect(await texts(page)).toEqual(['Ada', 'refused', 'Ada', 'grace', 'GRACE']);
+    // The failure went to error(): nothing was thrown for the page to catch
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('two actions in flight on one list both show, each until its own save is in', async ({ page }) => {
+    const probe = await mountProbe(page, 'actions');
+    await expect(page.locator('.act-item')).toHaveText(['one']);
+
+    const atClicks = await page.evaluate(() => {
+      const list = document.querySelector('.act-list ul')!;
+      const read = (): string[] => [...list.querySelectorAll('.act-item')].map((item) => item.textContent ?? '');
+      // Every state the list is left in, from the one it has now
+      const states = [read()];
+      const note = (): void => {
+        const now = read();
+        if (now.join('|') !== states[states.length - 1]!.join('|')) states.push(now);
+      };
+      new MutationObserver(note).observe(list, { subtree: true, childList: true, characterData: true });
+      (window as any).__states = () => (note(), states);
+
+      document.querySelector<HTMLElement>('.act-add-slow')!.click();
+      const afterOne = read();
+      document.querySelector<HTMLElement>('.act-add-fast')!.click();
+      return { afterOne, afterBoth: read(), adding: document.querySelector('.act-adding')!.textContent };
+    });
+    expect(atClicks).toEqual({
+      afterOne: ['one', 'two…'],
+      afterBoth: ['one', 'two…', 'three…'],
+      adding: 'saving',
+    });
+
+    await expect(page.locator('.act-item')).toHaveText(['one', 'three', 'two']);
+    await expect(page.locator('.act-adding')).toHaveText('saved');
+    // The quick save came in first: its item is the saved one, and the slow one's is still its own
+    expect(await page.evaluate(() => (window as any).__states())).toEqual([
+      ['one'],
+      ['one', 'two…', 'three…'],
+      ['one', 'three', 'two…'],
+      ['one', 'three', 'two'],
+    ]);
+    await expect(page.locator('.act-add-error')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('an action that awaits each value of a source shows each one as it arrives', async ({ page }) => {
+    const probe = await mountProbe(page, 'actions');
+    await recordText(page, '.act-reply-text');
+
+    const atClick = await page.evaluate(() => {
+      const button = document.querySelector<HTMLButtonElement>('.act-ask')!;
+      button.click();
+      return button.disabled;
+    });
+    expect(atClick).toBe(true);
+
+    await expect(page.locator('.act-reply-text')).toHaveText('Hello there world');
+    await expect(page.locator('.act-ask')).toBeEnabled();
+    expect(await texts(page)).toEqual(['', 'Hello', 'Hello there', 'Hello there world']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});

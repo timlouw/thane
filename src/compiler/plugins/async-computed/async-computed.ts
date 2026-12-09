@@ -52,8 +52,8 @@ const bare = (node: ts.Expression): ts.Expression => {
 const isAsync = (fn: FunctionWritten): boolean =>
   !!fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
-/** Whether the file imports thane's `computed`, under its own name */
-const importsComputed = (sourceFile: ts.SourceFile): boolean =>
+/** Whether the file imports `name` from thane, under its own name */
+export const importsFromThane = (sourceFile: ts.SourceFile, name: string): boolean =>
   sourceFile.statements.some((statement) => {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return false;
     if (statement.moduleSpecifier.text !== PUBLIC_RUNTIME_SPECIFIER) return false;
@@ -63,7 +63,7 @@ const importsComputed = (sourceFile: ts.SourceFile): boolean =>
       return false;
     }
     return bindings.elements.some(
-      (element) => !element.isTypeOnly && !element.propertyName && element.name.text === COMPUTED,
+      (element) => !element.isTypeOnly && !element.propertyName && element.name.text === name,
     );
   });
 
@@ -99,7 +99,7 @@ export const asyncComputedEdits = (
   filePath: string,
   types: CalleeKinds = UNTYPED,
 ): SourceEdit[] => {
-  if (!importsComputed(sourceFile)) return [];
+  if (!importsFromThane(sourceFile, COMPUTED)) return [];
   const edits: SourceEdit[] = [];
   const run = runName(sourceFile.text);
   const start = (node: ts.Node): number => node.getStart(sourceFile);

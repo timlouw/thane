@@ -23,6 +23,10 @@
  * Whether a run has ever given a value is `_l` on the computed, which is written before the value. The compiled
  * `when(user, ready, { loading, failed })` reads it: `ready` is shown for a value that has loaded, whatever the
  * value is (`null`, `0` and `''` are values), and `loading` until then.
+ *
+ * A value that loaded is written through `_w` on the computed, which is the value's signal. An action that puts an
+ * optimistic value over the computed replaces it (action.ts), so that what loaded is shown with those values over
+ * it, in one write.
  */
 import { signal, __owned, __owning, __tracking, type Slots, type Tracker } from './signal.js';
 import type { AsyncComputed, ReadonlySignal, Signal } from './types.js';
@@ -114,7 +118,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     if (failed) error(outcome);
     else {
       computed._l = 1;
-      value(outcome as T);
+      computed._w(outcome as T);
     }
     loading(false);
     for (const waiter of waiters.splice(0)) waiter[failed ? 1 : 0](outcome as never);
@@ -179,7 +183,8 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     return read;
   };
 
-  const computed = reader(value) as AsyncComputed<T> & { _l?: 1 };
+  const computed = reader(value) as AsyncComputed<T> & { _l?: 1; _w: (loaded: T) => void };
+  computed._w = value;
   computed.loading = reader(loading);
   computed.error = reader(error);
   computed.reload = () => {

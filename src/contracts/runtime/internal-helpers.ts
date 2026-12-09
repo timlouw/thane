@@ -31,6 +31,8 @@ export const RUNTIME_HELPER = {
   ANY: '__any',
   /** An async computed, `computed(async …)`: takes a function of the run that returns the app's function (runtime/async-computed.ts) */
   ASYNC_COMPUTED: '__ac',
+  /** The optimistic values of the action call that is starting: its function takes them where it starts (runtime/action.ts) */
+  OPTIMISTIC: '__opt',
 } as const;
 
 export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HELPER];

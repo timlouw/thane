@@ -48,6 +48,7 @@ import {
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import type { SourceEdit } from '../../utils/source-editor.js';
 import { MAY_HOLD_COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
+import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from '../async-computed/optimistic.js';
 import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
 
 const NAME = PLUGIN_NAME.COMPONENT;
@@ -325,13 +326,15 @@ export const ComponentPrecompilerPlugin = (
         const written = cached?.source ?? (await fs.promises.readFile(args.path, 'utf8'));
         const parseWritten = (): ts.SourceFile => cached?.sourceFile ?? sourceCache.parse(args.path, written);
 
-        // ── Async computeds ──
-        // `computed(async …)` → the runtime's async computed, as edits on the file's parse. The binding
-        // compiler applies them with its own (it asks the type check by positions of the file as written); every
-        // other path compiles `source`, the file with them applied.
-        const asyncEdits = MAY_HOLD_COMPUTED.test(written)
-          ? asyncComputedEdits(parseWritten(), args.path, ctx?.types)
-          : [];
+        // ── Async computeds and optimistic values ──
+        // `computed(async …)` → the runtime's async computed, and `user.optimistic(next)` in an action's function
+        // → a call of that action call's own, as edits on the file's parse. The binding compiler applies them
+        // with its own (it asks the type check by positions of the file as written); every other path compiles
+        // `source`, the file with them applied.
+        const asyncEdits = [
+          ...(MAY_HOLD_COMPUTED.test(written) ? asyncComputedEdits(parseWritten(), args.path, ctx?.types) : []),
+          ...(MAY_HOLD_OPTIMISTIC.test(written) ? optimisticEdits(parseWritten(), args.path, ctx?.types) : []),
+        ];
         const source = asyncEdits.length > 0 ? applyEdits(written, asyncEdits) : written;
         let parsed: ts.SourceFile | undefined;
         const parse = (): ts.SourceFile =>

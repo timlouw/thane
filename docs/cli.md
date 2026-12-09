@@ -290,7 +290,7 @@ reads it as a build does: a warning does not fail the check, and an error does.
 ```
 
 A severity other than those three, or a key that is not a code such as `THANE405`, prints a warning and is
-ignored. The compiler's own errors, of a template (THANE006 to THANE018) and of an async computed (THANE426),
+ignored. The compiler's own errors, of a template (THANE006 to THANE018), of an action (THANE425) and of an async computed (THANE426),
 cannot be turned off: what they report would not be compiled correctly.
 
 Every rule and error is printed as where it is, what is wrong, what to write instead and a link to its entry:

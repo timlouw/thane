@@ -1,10 +1,12 @@
 /**
  * A template call resolved in the component's scope: a function of the component is not a signal, and the
  * binding follows the signals its body reads; a helper called with arguments is followed on its body's
- * signals too; an unknown name is still read as a signal.
+ * signals too; an unknown name is still read as a signal. And the state of an action the file declares,
+ * `save.pending()` and `save.error()`, is the action's signals where no type check says so.
  */
 import { describe, expect, test } from 'bun:test';
 import { buildAndReadJs } from '../../testing/build-project.js';
+import { transformDefineComponentSource } from './index.js';
 
 const app = (setup: string, markup: string, imports = ''): string => `
 import { defineComponent, signal, computed, html, mount } from 'thane';
@@ -93,5 +95,33 @@ describe('template calls resolved in the component scope', () => {
     );
     expect(js).toContain('count.subscribe');
     expect(js).toContain('fromStore.subscribe');
+  });
+});
+
+describe('the state of an action the file declares, without a type check', () => {
+  let fileId = 0;
+  const compile = (declared: string, markup: string): string => {
+    const source = `import { action, defineComponent, html } from 'thane';
+export const App = defineComponent(() => {
+${declared}
+  return html\`${markup}\`;
+});
+`;
+    const out = transformDefineComponentSource(source, `/virtual/action-state-${fileId++}.ts`);
+    if (out === null) throw new Error('not compiled');
+    return out;
+  };
+  const MARKUP = '<button disabled=${save.pending()}>Save</button><p>${String(save.error())}</p>';
+
+  test('`pending()` and `error()` are followed: they are the action’s signals', () => {
+    const out = compile('  const save = action(async () => {});', MARKUP);
+    expect(out).toContain('save.pending.subscribe(');
+    expect(out).toContain('save.error.subscribe(');
+  });
+
+  test('a name that is declared as something else is no action', () => {
+    const out = compile('  const save = { pending: () => false, error: () => undefined };', MARKUP);
+    expect(out).not.toContain('save.pending.subscribe(');
+    expect(out).not.toContain('save.error.subscribe(');
   });
 });

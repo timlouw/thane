@@ -32,6 +32,7 @@ interface EntrySurface {
 const KEPT: Record<string, EntrySurface> = {
   'thane': {
     values: [
+      'action',
       'batch',
       'computed',
       'css',
@@ -52,6 +53,7 @@ const KEPT: Record<string, EntrySurface> = {
       'Signal',
       'ReadonlySignal',
       'AsyncComputed',
+      'Action',
       'ComponentContext',
       'ComponentHTMLSelector',
       'Fragment',
@@ -103,6 +105,7 @@ const KEPT: Record<string, EntrySurface> = {
       '__enableKeyframeScoping',
       '__mf',
       '__nc',
+      '__opt',
       '__pf',
       '__pk',
       '__registerComponent',

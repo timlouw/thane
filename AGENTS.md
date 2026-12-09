@@ -1,16 +1,16 @@
 # Thane
 
 Thane is a TypeScript UI framework compiled at build time: signals for state, and `html` templates that the compiler
-turns into direct DOM updates. There is no virtual DOM and no re-render: a component's setup runs once. It is not
-React, Solid or Lit. Write what this page shows, and run `thane check` after every change.
+turns into direct DOM updates. There is no virtual DOM and no re-render: a component's setup runs once. Write what this
+page shows, and run `thane check` after every change.
 
-The examples are one app, a file each, and use every form the compiler accepts: a form that is not here is most
-likely a build error.
+The examples are one app, a file each, in every form the compiler accepts: one that is not here is most likely a
+build error.
 
 ```ts
 // app/todos.store.ts
-// A store is a module that exports signals; any file imports them
-import { batch, computed, effect, signal, untrack, type ReadonlySignal, type Signal } from 'thane';
+// A store is a module that exports signals
+import { action, batch, computed, effect, signal, untrack, type ReadonlySignal, type Signal } from 'thane';
 
 export type Todo = { id: number; title: string; done: Signal<boolean> };
 
@@ -23,10 +23,16 @@ export const left = computed(() => todos().filter((todo) => !todo.done()).length
 export const firstDone = computed(() => todos().find((todo) => todo.done()));
 export const summary = () => `${left()} of ${todos().length} left`; // a plain function: a binding that calls it follows what it reads
 // An async computed loads its value: tip() is undefined until then; tip.loading(), tip.error(), tip.reload(), and
-// await tip.load() in another one. It follows reads before and after an await; when(tip, …) shows each state
+// await tip.load() in another one. Reads are followed across each await; when(tip, …) shows each state
 export const tip = computed(async (signal) => {
   const response = await fetch(`/api/tip?left=${left()}`, { signal }); // aborted when a newer run starts
   return (await response.json()) as string;
+});
+// An action saves a change: a call never rejects, and has rate.pending() and rate.error(). tip.optimistic(…) shows
+// a value until tip has reloaded, or the save has thrown
+export const rate = action(async (stars: number) => {
+  tip.optimistic((shown) => `${shown} ★`);
+  await fetch(`/api/rate/${stars}`, { method: 'POST' });
 });
 
 let nextId = 1;
@@ -45,7 +51,7 @@ effect(() => localStorage.setItem('todos', `${left()} left of ${untrack(() => to
 ```ts
 // app/todo-list.component.ts
 import { defineComponent, html, onCleanup, ref, repeat, signal, when, type Fragment, type ReadonlySignal } from 'thane';
-import { add, clearDone, firstDone, left, openOnly, shown, summary, tip } from './todos.store.js';
+import { add, clearDone, firstDone, left, openOnly, rate, shown, summary, tip } from './todos.store.js';
 import styles from './todo-list.component.css'; // or styles: css`…` in the file; both are scoped to the component
 
 // A signal prop is typed Signal or ReadonlySignal, passed without its call and read with it
@@ -83,10 +89,11 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       </ul>
       ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} to go</p>`)}
       ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" and the rest</button>`)}
-      ${when(tip, (loaded) => html`<p class:busy=${loaded.loading()}>${loaded()}</p>`, {
+      ${when(tip, (loaded) => html`<p class:busy=${loaded.loading()} @click=${rate(5)}>${loaded()}</p>`, {
         loading: html`<p>Loading</p>`,
         failed: html`<button @click=${tip.reload()}>Try again</button>`,
       })}
+      ${when(rate.error(), html`<p>Not saved</p>`)}
       ${props.footer}
     `,
     styles,
@@ -130,7 +137,7 @@ import { todos } from './todos.store.js';
 export default defineRoutes({
   '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
   '/todos/:id': {
-    component: () => import('./todo.page.js').then((m) => m.TodoPage), // lazy: its own chunk
+    component: () => import('./todo.page.js').then((m) => m.TodoPage), // lazy
     meta: (route) => ({ title: `Todo ${route.params.id}` }),
     search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchString, searchFlag, searchOneOf
     canEnter: () => todos().length > 0 || '/', // true, false, or the path to go to instead
@@ -208,17 +215,17 @@ mount(Shell, { routes }); // mount(App) without a router, mount(routes) without 
 
 `mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it too. A setup's argument is its
 `ComponentContext`: `props`, `route`, and `root`, the host element. The other types are `Ref` (what `ref()` returns),
-`AsyncComputed` (an async `computed()`), `RoutePaths` (a path of the route table) and `ComponentHTMLSelector` (a
-component). `thane/router` also has `setMeta()`, for a head that depends on loaded data, and `metaName()`,
+`AsyncComputed` (an async `computed()`), `Action` (an `action()`), `RoutePaths` (a path of the route table) and
+`ComponentHTMLSelector` (a component). `thane/router` also has `setMeta()`, for a head that depends on loaded data, and `metaName()`,
 `metaProperty()` and `linkTag()`, for head fields of the app's own.
 
 ## `thane check`
 
 `thane check` (`bun run check` in an app `thane init` made) prints everything a build would, type errors included,
 and builds nothing. Work is done when it ends with `Check passed.` Each diagnostic is
-`file:line:col - error CODE: what is wrong` with a `fix:` line under it: do what the fix says. `--json` prints them
-as JSON. `thane dev` serves the app with hot updates, `thane build --prod` builds it, and
-`thane generate component ui/user-card` writes a component's two files. Each code, and what to write instead:
+`file:line:col - error CODE: what is wrong` with a `fix:` line under it: do what the fix says. `thane dev` serves
+the app, `thane build --prod` builds it, and `thane generate component ui/user-card` writes a component's two
+files. Each code, and what to write instead:
 
 - THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
@@ -246,9 +253,10 @@ as JSON. `thane dev` serves the app with hot updates, `thane build --prod` build
 - THANE413 `import { html as h }` or `import * as thane`: thane's names as they are.
 - THANE414 a signal without its call (`${count}`, `@click=${open}`): `${count()}`, `@click=${open(true)}`.
 - THANE415 an unknown key in the setup's object: `template`, `styles`, `onMount`, `onDestroy`.
-- THANE417 a setup variable filled from a signal or a prop (`const n = count() * 2`) and shown in the template never changes: read it in the template, or make it a `computed()`; `untrack()` when once is meant.
+- THANE417 a setup variable filled from a signal or a prop (`const n = count() * 2`) and shown in the template never changes: read it there, or make it a `computed()`; `untrack()` when once is meant.
 - THANE418 a `computed()` that writes a signal: a `computed()` of its own, or the write in an `effect()`.
 - THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads, where it is declared.
+- THANE425 `tip.optimistic()` outside an action: in the function given to `action()`.
 - THANE426 `for await`, a generator or `await using` in an async computed: values that keep arriving are a `signal()` an `effect()` writes.
 - THANE429 an async function given to `computed()` by name: its body in the call, `computed(async (signal) => …)`.
 
@@ -257,10 +265,8 @@ position does not take: an object, a promise, a function, or a handler written f
 
 ## Not React, Solid or Lit
 
-- **React:** no JSX, no hooks, no dependency arrays and no re-render: state is a `signal()`, derived state a
-  `computed()`, and only the bindings that read a signal update. `class`, not `className`; `@click`, not `onClick`.
+- **React:** no JSX, no hooks, no dependency arrays and no re-render: state is a `signal()`, and derived state a
+  `computed()`. `class`, not `className`; `@click`, not `onClick`.
 - **Solid:** no JSX, and a signal is one function, `count()` to read and `count(1)` to write, not a pair. `when()`
-  and `repeat()` stand for `<Show>` and `<For>`; `signal`, `computed` and `effect` for the `create…` functions.
-- **Lit:** no classes, decorators, custom elements or shadow DOM: a component is a function, and its styles are
-  scoped by a class on its host element. No `.prop=` or `?attr=`. `repeat()` takes its key in the options, after
-  the row.
+  and `repeat()` stand for `<Show>` and `<For>`.
+- **Lit:** no classes, decorators, custom elements or shadow DOM: a component is a function.

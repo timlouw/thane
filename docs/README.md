@@ -173,8 +173,8 @@ How the build pipeline works — esbuild plugins, template compilation, binding 
 ## Reactivity Rules
 
 What an app has to get right for the page to follow its state, as numbered rules: signals, bindings, props,
-conditionals, lists and data that is loaded. Each rule has an example that builds and one the build refuses, with
-what the build prints, and every example is run by the test suite.
+conditionals, lists, data that is loaded and changes that are saved. Each rule has an example that builds and one
+the build refuses, with what the build prints, and every example is run by the test suite.
 
 ```typescript
 const double = count() * 2;               // read once in the setup: `${double}` is a build error (SG-2)

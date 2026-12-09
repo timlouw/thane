@@ -6,7 +6,11 @@ export const FRAMEWORK_FN = {
   HTML: 'html',
   CSS: 'css',
   REGISTER_GLOBAL_STYLES: 'registerGlobalStyles',
+  ACTION: 'action',
 } as const;
+
+/** The member of an async computed that an action's function calls to show an optimistic value: `user.optimistic(next)` */
+export const OPTIMISTIC_MEMBER = 'optimistic';
 
 /** The properties a two-way binding takes, `bind:value` and `bind:checked`: any other `bind:` is THANE017 */
 export const BIND_PROPERTIES = ['value', 'checked'] as const;

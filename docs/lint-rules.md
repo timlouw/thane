@@ -3,7 +3,8 @@
 Thane includes 14 compile-time lint rules (THANE400–THANE418 and THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
-([Template Errors](#template-errors)) or an async computed ([Async Computed Errors](#async-computed-errors)).
+([Template Errors](#template-errors)), or an async computed or an action
+([Async Computed and Action Errors](#async-computed-and-action-errors)).
 The three codes of the build itself are under [Build Errors](#build-errors).
 
 The codes that are about what changes on a page (signals, bindings, props, conditionals and lists) are also the
@@ -1068,11 +1069,67 @@ A signal the component declares (`const count = signal(0)`) or imports is always
 
 ---
 
-## Async Computed Errors
+## Async Computed and Action Errors
 
 Reported by the compiler while it compiles an async computed
-([Async Computeds](api-reference.md#async-computeds)), as a build error at the code it is about. Like a template
-error it cannot be turned off: what it reports would not be compiled correctly.
+([Async Computeds](api-reference.md#async-computeds)) or the function of an action
+([Actions](api-reference.md#actions)), as a build error at the code it is about. Like a template error it cannot be
+turned off: what it reports would not be compiled correctly.
+
+<a id="thane425"></a>
+
+### THANE425 — an optimistic value is written in its action
+
+`user.optimistic(next)` shows a value until the action that made it has saved it: the value is removed when that
+call of the action throws, and gives way to what `user` reloads when it returns
+([AC-2](reactivity-rules.md#ac-2)). The build ties each `optimistic()` to its call where it is written: in the
+function given to `action()`, or in a function written inside that one. An `optimistic()` anywhere else has no
+call to belong to, and nothing would take its value away again.
+
+<!-- fails: THANE425 -->
+```typescript
+// ❌ BAD — a handler is no action: nothing says when the name has been saved, or that it was not
+const user = computed(async (signal) => api.user(signal));
+
+const rename = (name: string) => {
+  user.optimistic((current) => ({ ...current, name }));
+  void api.rename(name);
+};
+```
+
+<!-- fails: THANE425 -->
+```typescript
+// ❌ BAD — a function the action calls: it is not written in the action
+const user = computed(async (signal) => api.user(signal));
+
+const show = (name: string) => user.optimistic((current) => ({ ...current, name }));
+const rename = action(async (name: string) => {
+  show(name);
+  await api.rename(name);
+});
+```
+
+```typescript
+// ✅ GOOD — in the function given to action()
+const user = computed(async (signal) => api.user(signal));
+
+const rename = action(async (name: string) => {
+  user.optimistic((current) => ({ ...current, name }));
+  await api.rename(name);
+});
+```
+
+```text
+src/pages/profile.ts:8:8 - error THANE425: `user.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
+  fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+```
+
+The function of an action is the one written in the call. An action that is given its function by name,
+`action(save)`, is an action too, and an `optimistic()` in `save` is this error: write the function in the call.
+
+The build reports the `optimistic()` of what it knows to be an async computed, by its type or by its declaration in
+the file, `const user = computed(async …)`. A method of that name on another object is left as it is.
 
 <a id="thane426"></a>
 

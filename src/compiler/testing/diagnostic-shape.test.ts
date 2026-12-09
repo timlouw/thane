@@ -29,6 +29,7 @@ import {
 import type { Diagnostic } from '../types.js';
 import { allRules, asyncComputedByName } from '../plugins/thane-linter/rules/index.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
+import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
@@ -266,6 +267,12 @@ const STREAMS: readonly string[] = [
   'use(computed(async function* () {\n  yield 1;\n}));',
 ];
 
+/** Modules with an optimistic value that is not given in the function of an action (THANE425): the compiler stops at it */
+const OUTSIDE_ACTION: readonly string[] = [
+  `const ${'profile'.repeat(8)} = computed(async () => api.user());\n${'profile'.repeat(8)}.optimistic('Ada');`,
+  "const user = computed(async () => api.user());\nconst guess = (name: string) => user.optimistic(name);\nconst rename = action(async () => guess('Ada'));",
+];
+
 /** A module that passes `computed` a function by name (THANE429), which only the type of the call says */
 const BY_NAME = `import { computed } from 'thane';\nconst user = computed(loadUser);\nconst other = computed(${LONG_CALL});`;
 
@@ -380,6 +387,18 @@ beforeAll(async () => {
     }
     take(ErrorCode.ASYNC_COMPUTED_STREAM, found, [reported, located]);
   }
+  for (const statements of OUTSIDE_ACTION) {
+    const source = `import { action, computed } from 'thane';\n${statements}`;
+    const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    let found: Diagnostic[] = [];
+    try {
+      optimisticEdits(file, FILE);
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      found = [error.toDiagnostic(FILE)];
+    }
+    take(ErrorCode.OPTIMISTIC_OUTSIDE_ACTION, found, [reported, located]);
+  }
   // The type check's word for each call: an async computed
   const asyncCalls: CalleeKinds = { ...NO_KINDS, kindAt: () => 'async-computed' };
   const byName = ts.createSourceFile(FILE, BY_NAME, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -472,6 +491,7 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.NO_WRITE_TO_COMPUTED,
+        ErrorCode.OPTIMISTIC_OUTSIDE_ACTION,
         ErrorCode.ASYNC_COMPUTED_STREAM,
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.TEMPLATE_STRUCTURE,

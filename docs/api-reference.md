@@ -23,6 +23,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | `signal`   | `<T>(initialValue: T) => Signal<T>`                                       | Create a reactive signal                                                         |
 | `computed` | `<T>(derivation: () => T) => ReadonlySignal<T> & { dispose: () => void }` | Create a derived signal that auto-tracks dependencies; one created in a setup is disposed with its component |
 | `computed` | `<T>(derivation: (signal: AbortSignal) => Promise<T>) => AsyncComputed<T>` | With an `async` function, a value that is loaded: [Async Computeds](#async-computeds) |
+| `action`   | `<A extends unknown[]>(run: (...args: A) => Promise<unknown>) => Action<A>` | A change that is saved: an `async` function whose calls never reject, with `pending()` and `error()`: [Actions](#actions) |
 | `effect`   | `(fn: () => void \| (() => void)) => () => void`                         | Create a side-effect that re-runs on dependency change, once for a batch, after the subscribers of the signal that changed. Returns dispose function; `fn` may return a cleanup, run before each re-run and on dispose |
 | `onCleanup` | `(fn: () => void) => void`                                               | Run `fn` when what is running ends: the component whose setup or `onMount` calls it, when it is destroyed; the effect whose run calls it, before its next run |
 | `batch`    | `(fn: () => void) => void`                                                | Batch multiple signal updates — each changed signal notifies once, after `fn`    |
@@ -56,6 +57,7 @@ await user.load(); // the value, for other async code
 | `error`     | `ReadonlySignal<unknown>` | What the latest run threw, and `undefined` when it threw nothing. A new run clears it               |
 | `reload`    | `() => void`              | Runs the function again now. A run in flight is overtaken                                            |
 | `load`      | `() => Promise<T>`        | A promise of the value: it waits for the run in flight, and rejects with what that run threw. One async computed reads another with `await user.load()`, and runs again when `user` does |
+| `optimistic` | `(next: T \| ((current: T) => T)) => void` | In the function of an action, shows a value over the loaded one until the action has saved it: [Actions](#actions) |
 | `subscribe` | as a signal's             | Called with each value that loads                                                                   |
 | `dispose`   | `() => void`              | Stops it: the run in flight is aborted, and nothing starts another                                  |
 
@@ -98,6 +100,76 @@ any file of the build, a store module among them. What that leaves out:
   function's own: what it reads after it is not followed, and an overtaken run does not stop there.
 - `for await`, a generator and `await using` are build errors ([THANE426](lint-rules.md#thane426)). Values that
   keep arriving are a signal's, written by an effect.
+
+#### Actions
+
+`action()` is given an `async` function that changes something and saves it. The rules it follows, each with an
+example that runs, are [AC-1 to AC-3](reactivity-rules.md#actions).
+
+```typescript
+const user = computed(async (signal) => api.user(id(), signal));
+
+const rename = action(async (name: string) => {
+  user.optimistic((current) => ({ ...current, name })); // on screen now
+  await api.rename(id(), name); // throws: the name is the loaded one again, and rename.error() is set
+}); // returns: user reloads, and the optimistic name stays until what it loaded is in
+
+rename('Ada'); // a call never rejects
+rename.pending(); // true while a call is in flight
+rename.error(); // what the latest call threw
+if (await rename('Ada')) navigate('/users'); // true when the function finished
+```
+
+| Member      | Type                               | Description                                                                                |
+| :---------- | :--------------------------------- | :----------------------------------------------------------------------------------------- |
+| `rename(…)` | `(...args: A) => Promise<boolean>` | Runs the function with these arguments. The promise never rejects: it is `true` when the function finished, and `false` when it threw |
+| `pending`   | `ReadonlySignal<boolean>`          | `true` from the start of a call until every call in flight has ended                       |
+| `error`     | `ReadonlySignal<unknown>`          | What a call threw, and `undefined` when none has. A new call clears it                     |
+
+The word is `pending()` on an action and `loading()` on a value that is read: a save is not a load.
+
+- **A call** runs the function as it is written: an action is a plain `async` function, and `await` is `await`.
+  Calls may overlap, and each runs on its own. What the function reads is not followed: an effect that calls an
+  action does not run again for a signal the action read.
+- **A failure** is the value of `error()`, and the `false` of the call's promise. A function that throws
+  `undefined` or `null` gives an `Error` in its place, so an `error()` that is not `undefined` is a call that
+  failed. `error()` is `unknown`: a template shows it through `String()`, or after a check of what it is. What the
+  function wrote to signals before it threw stays written: only its optimistic values are taken away. A failure
+  goes nowhere else: show `error()`, since an action whose `error()` nothing reads fails with nothing shown and
+  nothing reported.
+- **In a template** an action is called on an event, and its state is read as any signal is:
+  `<button @click=${rename(draft())} disabled=${rename.pending()}>`, and
+  `` when(rename.error(), html`<p>Not saved</p>`) ``.
+- **`user.optimistic(next)`** in the function shows a value over the async computed `user` at once: the value the
+  save is expected to give, shown before the server has answered. `next` is the value, or a function of the
+  current value. It is not for data that is still loading, which is the `loading` option of `when()`.
+  - When the function **throws**, the value is removed, and `user()` is what it loaded again. There is no rollback
+    to write.
+  - When it **returns**, `user` reloads, and the value stays until what that gives is in: the screen goes from the
+    optimistic value to the loaded one with no other value between them. When that reload fails, `user()` stays the
+    optimistic value until a later run has loaded a value, and `user.error()` is what the reload threw.
+  - **Several values** over one computed are kept in the order they were made, each applied over the latest loaded
+    value. Two actions in flight on one list both show, and when one has ended the other's is applied again over
+    the new list. One that is made before the first value has loaded shows when that value is in.
+  - While it is there, the value is what `user()` gives: to a binding, a `when(user, …)`, a computed and an effect.
+    `await user.load()` gives what was loaded, without it.
+  - A computed that was given no optimistic value is reloaded by hand: `other.reload()` in the function.
+- **Where `optimistic()` is written.** In the function given to `action()`, or in a function written inside that
+  one: the build ties each `optimistic()` to the call of the action it is written in, so a value is known for its
+  call after any `await`. Anywhere else it is a build error ([THANE425](lint-rules.md#thane425)): in a handler, in
+  a function the action calls, and in a function that `action()` is given by name. One that runs after its action
+  has ended, in a timer the function did not wait for, shows nothing, and a development build throws:
+  `` [thane] `optimistic()` ran after its action had ended, so its value is not shown. ``
+- **`for await`** is allowed in an action: a reply that arrives piece by piece is an action that writes a signal on
+  each turn of the loop.
+
+  ```typescript
+  const reply = signal('');
+  const ask = action(async (question: string) => {
+    reply('');
+    for await (const piece of api.answer(question)) reply(reply() + piece);
+  });
+  ```
 
 #### Component API
 
@@ -164,6 +236,7 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 | `Signal<T>`                | A read/write signal: component fields, signal props, service state                          |
 | `ReadonlySignal<T>`        | A signal that others may only read, such as state a service owns and exposes; a `computed()` is one, and is not a `Signal<T>` |
 | `AsyncComputed<T>`         | What `computed()` returns for an `async` function: a prop or a parameter that receives one ([Async Computeds](#async-computeds)) |
+| `Action<A>`                | What `action()` returns, `A` being its arguments as a tuple: a prop or a parameter that receives one ([Actions](#actions)) |
 | `ComponentContext<P>`      | The setup function's parameter, for example in a helper shared by several setup functions  |
 | `ComponentHTMLSelector<P>` | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
 | `Fragment`                 | An `html` template as a value: a fragment a module exports, a prop that holds one (a slot)  |
@@ -176,6 +249,7 @@ import type {
   Signal,
   ReadonlySignal,
   AsyncComputed,
+  Action,
   ComponentContext,
   ComponentHTMLSelector,
   Fragment,
@@ -203,7 +277,14 @@ type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   error: ReadonlySignal<unknown>; // What the latest run threw
   reload: () => void; // Run again now
   load: () => Promise<T>; // The value, once the run in flight has ended
+  optimistic(next: T | ((current: T) => T)): void; // In an action: a value over the loaded one
   dispose: () => void;
+};
+
+type Action<A extends unknown[] = []> = {
+  (...args: A): Promise<boolean>; // Never rejects: true when the function finished
+  pending: ReadonlySignal<boolean>; // A call is in flight
+  error: ReadonlySignal<unknown>; // What the latest call threw
 };
 ```
 

@@ -9,8 +9,8 @@ starts the file `src/store.ts`, and the rest is `src/main.ts`. The test suite bu
 make `thane build` and [`thane check`](cli.md#thane-check) print exactly that output, and any other example has to
 pass the check with nothing reported. So this page cannot say what the compiler does not do.
 
-The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals, lists and
-data that is loaded.
+The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals, lists,
+data that is loaded and changes that are saved.
 How a component is declared and what markup a template may hold is in [Lint Rules](lint-rules.md), which has an
 entry for every code named here. When subscribers, computeds and effects run is in [Signals](signals.md).
 
@@ -1003,6 +1003,211 @@ src/main.ts:11:63 - error THANE014: `when()` is given the options `{ loading: ht
 src/main.ts:11:65 - error TS2353: Object literal may only specify known properties, and 'loading' does not exist in type 'Fragment'.
 ```
 
+## Actions
+
+<a id="ac-1"></a>
+
+### AC-1. An action is an `async` function given to `action()`: a call never rejects, and `pending()` and `error()` are its state
+
+`rename('Grace')` runs the function, and gives a promise that is `true` when the function finished and `false`
+when it threw: there is no `try` to write around a call. `pending()` is `true` from the start of a call until
+every call in flight has ended. `error()` is what a call threw, and a new call clears it.
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const draft = signal('');
+  const rename = action(async (next: string) => {
+    const response = await fetch('/api/name', { method: 'PUT', body: next });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+    name(next);
+    draft('');
+  });
+  const saveAndLeave = async () => {
+    if (await rename(draft())) history.back();
+  };
+  return html`
+    <h1>${name()}</h1>
+    <input bind:value=${draft} />
+    <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
+    <button @click=${saveAndLeave} disabled=${rename.pending()}>Save and go back</button>
+    ${when(rename.error(), html`<p>${String(rename.error())}</p>`)}
+  `;
+});
+```
+
+A function that waits for nothing saves nothing, and is a plain function:
+
+```ts
+import { action, defineComponent, html, signal } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const rename = action((next: string) => {
+    name(next);
+  });
+  return html`<button @click=${rename('Grace')}>${name()}</button>`;
+});
+```
+
+```text
+src/main.ts:5:25 - error TS2345: Argument of type '(next: string) => void' is not assignable to parameter of type '(next: string) => Promise<unknown>'.
+  Type 'void' is not assignable to type 'Promise<unknown>'.
+```
+
+<a id="ac-2"></a>
+
+### AC-2. An optimistic value is written in its action, and is there until the action has saved it
+
+`user.optimistic(next)` in the function of an action shows a value over the async computed `user` at once: the
+value the save is expected to give. When the function throws, the value is removed, and `user()` is what it loaded
+again. When the function returns, `user` reloads, and the value is removed when what that gives is in: the page
+goes from the optimistic value to the loaded one, with no other value between them.
+
+```ts
+import { action, computed, defineComponent, html, signal, when } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const draft = signal('');
+  const user = computed(async (signal) => {
+    const response = await fetch('/api/user', { signal });
+    return (await response.json()) as User;
+  });
+  const rename = action(async (name: string) => {
+    user.optimistic((current) => ({ ...current, name }));
+    const response = await fetch('/api/user', { method: 'PUT', body: name });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+  });
+  return html`
+    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+      loading: html`<p>Loading…</p>`,
+      failed: html`<p>${String(user.error())}</p>`,
+    })}
+    <input bind:value=${draft} />
+    <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
+    ${when(rename.error(), html`<p>${String(rename.error())}</p>`)}
+  `;
+});
+```
+
+Outside an action nothing says when the value has been saved, or that it was not, so nothing would remove it:
+
+```ts
+import { computed, defineComponent, html, signal } from 'thane';
+
+type User = { name: string };
+
+export const Profile = defineComponent(() => {
+  const draft = signal('');
+  const user = computed(async (signal) => {
+    const response = await fetch('/api/user', { signal });
+    return (await response.json()) as User;
+  });
+  const rename = async (name: string) => {
+    user.optimistic((current) => ({ ...current, name }));
+    await fetch('/api/user', { method: 'PUT', body: name });
+  };
+  return html`
+    <h1>${user()?.name}</h1>
+    <input bind:value=${draft} />
+    <button @click=${rename(draft())}>Save</button>
+  `;
+});
+```
+
+```text
+src/main.ts:12:10 - error THANE425: `user.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
+  fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+```
+
+<a id="ac-3"></a>
+
+### AC-3. Optimistic values apply in the order they were made, over the latest loaded value
+
+Given a function, `optimistic()` keeps it, and what the computed shows is each function in turn, applied to the
+value that loaded. So two actions in flight on one list both show, and when one has ended and the list has
+reloaded, the other's is applied again over the new list.
+
+```ts
+import { action, computed, defineComponent, html, repeat, signal, when } from 'thane';
+
+type Todo = { id: number; title: string };
+
+const send = async (url: string, method: string, body?: string) => {
+  const response = await fetch(url, { method, body });
+  if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+};
+
+export const Todos = defineComponent(() => {
+  const draft = signal('');
+  const todos = computed(async (signal) => {
+    const response = await fetch('/api/todos', { signal });
+    return (await response.json()) as Todo[];
+  });
+  const add = action(async (title: string) => {
+    todos.optimistic((list) => [...list, { id: -Date.now(), title }]);
+    await send('/api/todos', 'POST', title);
+  });
+  const remove = action(async (id: number) => {
+    todos.optimistic((list) => list.filter((todo) => todo.id !== id));
+    await send(`/api/todos/${id}`, 'DELETE');
+  });
+  return html`
+    <input bind:value=${draft} />
+    <button @click=${add(draft())}>Add</button>
+    ${when(
+      todos,
+      (list) => html`
+        <ul>
+          ${repeat(list(), (todo) => html`<li @click=${remove(todo.id)}>${todo.title}</li>`, { key: 'id' })}
+        </ul>
+      `,
+      { loading: html`<p>Loading…</p>`, failed: html`<p>${String(todos.error())}</p>` },
+    )}
+    ${when(add.error(), html`<p>Not added: ${String(add.error())}</p>`)}
+    ${when(remove.error(), html`<p>Not removed: ${String(remove.error())}</p>`)}
+  `;
+});
+```
+
+A list worked out from a read of the computed is one fixed value: over a list that loads later it would show the
+old one again, without what another action added. The read may be `undefined` (AS-1), and the build refuses it by
+that:
+
+```ts
+import { action, computed, defineComponent, html, repeat, signal } from 'thane';
+
+type Todo = { id: number; title: string };
+
+export const Todos = defineComponent(() => {
+  const draft = signal('');
+  const todos = computed(async (signal) => {
+    const response = await fetch('/api/todos', { signal });
+    return (await response.json()) as Todo[];
+  });
+  const add = action(async (title: string) => {
+    todos.optimistic([...todos(), { id: -Date.now(), title }]);
+    await fetch('/api/todos', { method: 'POST', body: title });
+  });
+  return html`
+    <input bind:value=${draft} />
+    <button @click=${add(draft())}>Add</button>
+    <ul>
+      ${repeat(todos() ?? [], (todo) => html`<li>${todo.title}</li>`, { key: 'id' })}
+    </ul>
+  `;
+});
+```
+
+```text
+src/main.ts:12:26 - error TS2488: Type 'Todo[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+```
+
 ## What Only a Running App Shows
 
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without
@@ -1016,7 +1221,9 @@ A build reads the code. It cannot see these, and a development build (`thane dev
 - a `computed` whose function gave a promise, where the build could not read that from the function's type and so
   did not compile it as an async computed ([Async Computeds](api-reference.md#async-computeds));
 - `onCleanup()` called where nothing would run it: outside a setup, an `onMount` and an effect's run
-  ([Ownership](signals.md#ownership)).
+  ([Ownership](signals.md#ownership));
+- `optimistic()` that runs after its action has ended, in a timer the action did not wait for
+  ([Actions](api-reference.md#actions)).
 
 A production build has none of these checks.
 

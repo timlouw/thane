@@ -27,6 +27,7 @@ import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { ErrorCode, docsFor } from '../errors.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
+import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { TemplateNames } from '../plugins/reactive-binding-compiler/types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
@@ -185,9 +186,10 @@ const checksOf = (source: string): Found[] => {
       transformDefineComponentSource(text, `/virtual/docs-check-${virtualFile++}.ts`, namesOf(parse(text))),
     );
 
-  // An async computed is compiled in a file that imports `computed`: a block is an excerpt, which may leave the
-  // import out
+  // An async computed is compiled in a file that imports `computed`, and an optimistic value in one that imports
+  // `action`: a block is an excerpt, which may leave the import out
   attempt(() => asyncComputedEdits(parse(`import { computed } from 'thane';\n${source}`), 'doc.ts'));
+  attempt(() => optimisticEdits(parse(`import { action } from 'thane';\n${source}`), 'doc.ts'));
 
   let hasComponent = false;
   const loose: string[] = [];
