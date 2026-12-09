@@ -12,15 +12,6 @@ did not follow a signal, or where a mistake was not reported. Each has a test un
 (`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`) that asserts what
 is right, and none of them is open.
 
-Two things are not reported yet. An async computed that `when()` shows without a `failed` template shows nothing
-while its latest run has failed, and that failure is not reported as an error nothing caught: the conditional that
-hides what had loaded reads the computed's `error()`. Give every such `when()` a `failed` template
-([An Async Computed](directives/when.md#an-async-computed)).
-
-And an action that fails where nothing reads its `error()` shows nothing, and the failure is not reported: a call
-of an action never rejects ([AC-1](reactivity-rules.md#ac-1)). Show the `error()` of every action
-([Actions](api-reference.md#actions)).
-
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 
 - Finding 1: `const name = user().name;` in the setup, then `${name}`, showed the first value and never updated,
@@ -35,10 +26,13 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 - Finding 9: two loads started one after the other, each ending in `.then((value) => result(value))`, and the
   first answered last: the older answer replaced the newer one. A value that is loaded is now an async computed,
   `computed(async (signal) => …)`, whose newest run wins: the run it overtakes is aborted, and none of that run's
-  code after its `await` runs ([AS-3](reactivity-rules.md#as-3)).
+  code after its `await` runs ([AS-3](reactivity-rules.md#as-3)). The load as it was written, a signal set in
+  `.then()`, is now a build error ([THANE423](lint-rules.md#thane423)).
 - Finding 10: a load whose promise rejected, with its state set in `.then()` only, left the page on "loading", and
   the failure showed only as an uncaught error in the console. An async computed that `when()` shows has a
-  `failed` template beside what it loaded ([AS-7](reactivity-rules.md#as-7)).
+  `failed` template beside what it loaded ([AS-7](reactivity-rules.md#as-7)), and the build refuses one whose
+  failure nothing shows ([THANE420](lint-rules.md#thane420)). The state set in `.then()` is a build error as well
+  ([THANE423](lint-rules.md#thane423)).
 - Finding 5: `${fmt(price())}`, where the imported `fmt` reads `currency()` itself, did not follow `currency`. The
   binding now follows what is read as it runs
   ([Functions of Another File](templates.md#functions-of-another-file)).
@@ -181,7 +175,8 @@ export const Page = defineComponent(() => {
 });
 ```
 
-A load written by hand, a request started in `onMount` whose `.then()` writes a signal, gets two things wrong:
+A load written by hand, a request started in `onMount` whose `.then()` writes a signal, is a build error
+([THANE423](lint-rules.md#thane423)), because it gets two things wrong:
 
 - **An older response that arrives last.** When a second request starts before the first has answered (another
   id, another search), each `.then()` writes the signal when its own response arrives. If the first response is

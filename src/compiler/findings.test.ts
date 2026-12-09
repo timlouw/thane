@@ -133,6 +133,120 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
   }, 60000);
 });
 
+describe('Finding 9: two loads written with `.then()`, where the one that answers last wins', () => {
+  test('fails the build with THANE423', async () => {
+    const output = await build(
+      component([
+        "const result = signal('none');",
+        'const load = (id: string, ms: number) => {',
+        '  void new Promise<string>((resolve) => setTimeout(() => resolve(id), ms)).then((value) => {',
+        '    result(value);',
+        '  });',
+        '};',
+        "load('first-request', 200);",
+        "load('second-request', 20);",
+        'return html`<p>${result()}</p>`;',
+      ]),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('src/main.ts:6:7 - error THANE423');
+    expect(output).toContain(
+      '`result(value)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.',
+    );
+    expect(output).toContain(
+      'Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.',
+    );
+  }, 60000);
+
+  test('fails the build with THANE423: the same load with `await`', async () => {
+    const output = await build(
+      component([
+        "const result = signal('none');",
+        'const load = async (id: string, ms: number) => {',
+        '  result(await new Promise<string>((resolve) => setTimeout(() => resolve(id), ms)));',
+        '};',
+        "void load('first-request', 200);",
+        "void load('second-request', 20);",
+        'return html`<p>${result()}</p>`;',
+      ]),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('src/main.ts:5:5 - error THANE423');
+    expect(output).toContain('writes a signal after an `await`, outside an action');
+  }, 60000);
+
+  test('builds as an async computed, whose newest run wins', async () => {
+    const output = await build(
+      component([
+        "const request = signal({ id: 'first-request', ms: 200 });",
+        'const result = computed(async () => {',
+        '  const { id, ms } = request();',
+        '  return new Promise<string>((resolve) => setTimeout(() => resolve(id), ms));',
+        '});',
+        "return html`<p>${result() ?? 'none'}</p><p>${String(result.error() ?? '')}</p>`;",
+      ]),
+    );
+    expect(output).toStartWith('resolved');
+    expect(output).not.toContain('THANE4');
+  }, 60000);
+});
+
+describe('Finding 10: a load that fails, with its state set in `.then()` only', () => {
+  test('fails the build with THANE423', async () => {
+    const output = await build(
+      component([
+        "const status = signal('loading');",
+        "void Promise.reject(new Error('boom')).then(() => status('ready'));",
+        'return html`<p>${status()}</p>`;',
+      ]),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('src/main.ts:4:53 - error THANE423');
+    expect(output).toContain(
+      "`status('ready')` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.",
+    );
+  }, 60000);
+
+  test('fails the build with THANE420: an async computed that is shown, and nothing that shows its failure', async () => {
+    const output = await build(
+      component([
+        'const status = computed(async () => {',
+        "  await Promise.reject(new Error('boom'));",
+        "  return 'ready';",
+        '});',
+        "return html`<p>${status() ?? 'loading'}</p>`;",
+      ]),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('src/main.ts:3:9 - error THANE420');
+    expect(output).toContain(
+      '`status` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `status.error()`.',
+    );
+    expect(output).toContain(
+      'Give its `when()` one, `when(status, ready, { loading, failed })`, or show `status.error()`.',
+    );
+  }, 60000);
+
+  test('builds with a `failed` template', async () => {
+    const output = await build(
+      [
+        "import { defineComponent, computed, html, mount, when } from 'thane';",
+        "export const App = defineComponent('finding-app', () => {",
+        '  const status = computed(async () => {',
+        "    await Promise.reject(new Error('boom'));",
+        "    return 'ready';",
+        '  });',
+        '  return html`${when(status, html`<p>${status()}</p>`, { loading: html`<p>loading</p>`, failed: html`<p>failed</p>` })}`;',
+        '});',
+        "mount(App, { target: document.getElementById('app')! });",
+        '',
+      ].join('\n'),
+    );
+    expect(output).toStartWith('resolved');
+    expect(output).not.toContain('THANE4');
+  }, 60000);
+});
+
 describe('Finding 11: a write to a computed', () => {
   test('fails the build with THANE419, in place of the type error, once', async () => {
     const output = await build(

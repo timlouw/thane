@@ -57,6 +57,14 @@ export interface CalleeKinds {
    * a signal a template is given without its call (THANE414), which the lint rule then leaves to it.
    */
   reportedUncalled(fileName: string, start: number): boolean;
+  /**
+   * Every place the program's own sources name what the name that spans `start` to `end` declares, through an
+   * import, a re-export and a name given on the way: each as the identifier there, a node of the program's parse
+   * of its file (the checked text, whose template values are rewritten). The declaration itself, and the imports
+   * and exports that only hand the name on, are left out. Undefined without a program that read the file: a
+   * caller then knows of the one file it has.
+   */
+  referencesOf(fileName: string, start: number, end: number): readonly ts.Identifier[] | undefined;
 }
 
 /** The program of a type check, and the way from a position in a source as written to the text it checked */
@@ -89,6 +97,7 @@ export const UNTYPED: CalleeKinds = {
   mayBeMissing: () => false,
   has: () => false,
   reportedUncalled: () => false,
+  referencesOf: () => undefined,
 };
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
@@ -127,6 +136,46 @@ export const createTypeSource = (): TypeSource => {
   let signals: ts.SourceFile | null | undefined;
   // The uncalled signals the type check has reported, each as `file:start`
   const uncalled = new Set<string>();
+  // The names the program's own sources write, by their text, and the names each is handed on under
+  // (`import { user as profile }`): made when a reference is first asked for
+  let written: { names: Map<string, ts.Identifier[]>; handedOn: Map<string, Set<string>> } | undefined;
+
+  /** Whether a name only hands on what it names: in an import or an export */
+  const handsOn = (id: ts.Identifier): boolean =>
+    ts.isImportSpecifier(id.parent) ||
+    ts.isExportSpecifier(id.parent) ||
+    ts.isImportClause(id.parent) ||
+    ts.isNamespaceImport(id.parent);
+
+  const namesWritten = (program: ts.Program): NonNullable<typeof written> => {
+    const names = new Map<string, ts.Identifier[]>();
+    const handedOn = new Map<string, Set<string>>();
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node)) {
+        const same = names.get(node.text);
+        if (same) same.push(node);
+        else names.set(node.text, [node]);
+      } else if ((ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.propertyName) {
+        const from = node.propertyName.text;
+        if (!handedOn.has(from)) handedOn.set(from, new Set());
+        handedOn.get(from)!.add(node.name.text);
+      }
+      ts.forEachChild(node, visit);
+    };
+    for (const sourceFile of program.getSourceFiles()) {
+      if (!sourceFile.isDeclarationFile && !program.isSourceFileFromExternalLibrary(sourceFile)) visit(sourceFile);
+    }
+    return { names, handedOn };
+  };
+
+  /** What a name refers to: through an import and a re-export, and through `{ user }` in an object */
+  const referent = (id: ts.Identifier): ts.Symbol | undefined => {
+    let symbol = ts.isShorthandPropertyAssignment(id.parent)
+      ? checker!.getShorthandAssignmentValueSymbol(id.parent)
+      : checker!.getSymbolAtLocation(id);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker!.getAliasedSymbol(symbol);
+    return symbol;
+  };
 
   /** Whether the type has a member, declared in thane's signal types, whose name passes `named` */
   const declares = (type: ts.Type, named: (name: string) => boolean): boolean =>
@@ -172,6 +221,7 @@ export const createTypeSource = (): TypeSource => {
       checked = next;
       checker = undefined;
       signals = undefined;
+      written = undefined;
       uncalled.clear();
     },
     has: (fileName) => !!checked?.program.getSourceFile(slashes(fileName)),
@@ -197,6 +247,23 @@ export const createTypeSource = (): TypeSource => {
       return (type.isUnion() ? type.types : [type]).some(
         (part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
       );
+    },
+    referencesOf(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker || !ts.isIdentifier(node)) return undefined;
+      const declared = referent(node);
+      if (!declared) return undefined;
+      written ??= namesWritten(checked!.program);
+      // The name, and every name it is imported or exported under
+      const under = new Set([node.text]);
+      for (const name of under) for (const other of written.handedOn.get(name) ?? []) under.add(other);
+      const found: ts.Identifier[] = [];
+      for (const name of under) {
+        for (const id of written.names.get(name) ?? []) {
+          if (id !== node && !handsOn(id) && referent(id) === declared) found.push(id);
+        }
+      }
+      return found;
     },
     computedReads(fileName, start, end) {
       const node = located(fileName, start, end);

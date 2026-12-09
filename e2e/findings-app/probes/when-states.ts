@@ -16,7 +16,8 @@ const UserCard = defineComponent<{ user: AsyncComputed<User> }>(
 
 // when() over an async computed: `loading` until the first value is in, `ready` from then on and through every
 // reload, `failed` while the latest run has failed. Whether it has loaded comes from the run, not from the value:
-// a loaded null is ready. A state that is left out shows nothing.
+// a loaded null is ready. A state that is left out shows nothing, and a computed whose `when()` has no `failed`
+// has its `error()` read somewhere else (THANE420).
 export const WhenStates = defineComponent('when-states', () => {
   const id = signal(1);
   // Not a signal: the next run fails, and writing it starts none
@@ -58,6 +59,7 @@ export const WhenStates = defineComponent('when-states', () => {
       })}
     </section>
     <section class="ws-plain">${when(plain, html`<p class="ws-plain-ready">${plain()}</p>`)}</section>
+    <p class="ws-left-out-error">${String(nothing.error() ?? plain.error() ?? '')}</p>
     <section class="ws-flaky">
       ${when(flaky, (f) => html`<p class="ws-flaky-ready">${f()}</p>`, {
         loading: html`<p class="ws-flaky-loading">Loading…</p>`,

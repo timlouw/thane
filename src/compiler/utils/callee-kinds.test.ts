@@ -361,3 +361,78 @@ describe('the linter gives each rule the kinds', () => {
     expect(seen).toEqual(['signal', 'readonly-signal', 'function']);
   });
 });
+
+describe('every place a name is used', () => {
+  const USES_STORE = `import { action, computed, signal } from 'thane';
+
+export const id = signal(1);
+export const user = computed(async () => id());
+export const save = action(async () => {});
+const local = computed(async () => 1);
+export { local as shared };
+export const all = { user };
+export const failure = (): unknown => local.error();
+`;
+  const USES_API = `export { user as member } from './store.js';\n`;
+  const USES_MAIN = `import { defineComponent, html } from 'thane';
+import { user, save, shared } from './store.js';
+import { member } from './api.js';
+import * as store from './store.js';
+
+// A parameter of the same name is not the store's
+export const lengthOf = (user: string): number => user.length;
+
+export const App = defineComponent(() => html\`
+  <p @click=\${save()}>\${user()} \${member.loading()} \${String(store.user.error())} \${shared()}</p>
+\`);
+`;
+
+  let uses: TempProject;
+  const source = createTypeSource();
+
+  /** The places `name`, declared after `before` in store.ts, is used: each as its file and the code around it */
+  const usesOf = (before: string, name: string, from: CalleeKinds = source): string[] | undefined => {
+    const path = join(uses.srcDir, 'store.ts');
+    const start = readFileSync(path, 'utf8').indexOf(before + name) + before.length;
+    return from
+      .referencesOf(path, start, start + name.length)
+      ?.map((id) => `${id.getSourceFile().fileName.split('/').pop()}: ${id.parent.getText()}`)
+      .sort();
+  };
+
+  beforeAll(async () => {
+    uses = await createTempProject(USES_MAIN, {
+      'tsconfig.json': TSCONFIG,
+      'src/store.ts': USES_STORE,
+      'src/api.ts': USES_API,
+    });
+    expect(await typeCheck(uses.root, source).start()).toHaveLength(1);
+  }, 60000);
+
+  afterAll(async () => {
+    await removeTempProject(uses);
+  });
+
+  test('in its own file, imported, under another name, as a member of the module, and in an object', () => {
+    expect(usesOf('export const ', 'user')).toEqual([
+      'main.ts: member.loading',
+      'main.ts: store.user',
+      'main.ts: user()',
+      'store.ts: user',
+    ]);
+  });
+
+  test('a name the file exports under another one', () => {
+    expect(usesOf('const ', 'local')).toEqual(['main.ts: shared()', 'store.ts: local.error']);
+  });
+
+  test('a name that is only called', () => {
+    expect(usesOf('export const ', 'save')).toEqual(['main.ts: save()']);
+  });
+
+  test('undefined without a program, and for a span that is no name', () => {
+    expect(usesOf('export const ', 'user', createTypeSource())).toBeUndefined();
+    expect(usesOf('export const ', 'user', UNTYPED)).toBeUndefined();
+    expect(usesOf('export const ', 'user = computed')).toBeUndefined();
+  });
+});

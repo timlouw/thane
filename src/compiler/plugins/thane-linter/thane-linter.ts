@@ -1,10 +1,12 @@
 /**
  * Thane Linter — runs on every .ts file that holds what a rule is about (a component, a `mount()` call, a
- * `computed()`), reusing the compiler's AST.
+ * `computed()`, an `action()`, a promise that is waited for), reusing the compiler's AST.
  * Rules are functions: (sourceFile, filePath, types) → Diagnostic[], where `types` says what a called name is
  * by its type (utils/callee-kinds.ts).
  */
 
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'esbuild';
 import { sourceCache, logger, PLUGIN_NAME, extendsComponentQuick } from '../../utils/index.js';
 import { hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
@@ -22,10 +24,36 @@ const ENTRY_POINT_RULES = new Set(['THANE411']);
 const hasMountCall = (source: string): boolean => source.includes('mount(');
 
 /** Rule codes about a computed itself, which apply to every file that creates one: a store module is such a file */
-const COMPUTED_RULES = new Set(['THANE418', 'THANE429']);
+const COMPUTED_RULES = new Set(['THANE418', 'THANE420', 'THANE424', 'THANE427', 'THANE429']);
 
 /** Quick string check for files that contain computed() calls */
 const hasComputedCall = (source: string): boolean => source.includes('computed(');
+
+/** Rule codes about an action itself, which apply to every file that creates one */
+const ACTION_RULES = new Set(['THANE421']);
+
+/** Quick string check for files that contain action() calls */
+const hasActionCall = (source: string): boolean => source.includes('action(');
+
+/** Rule codes about what is written once a promise has settled, which apply to every file that waits for one */
+const SETTLED_RULES = new Set(['THANE422', 'THANE423']);
+
+/** Quick check for files that wait for a promise: an `await`, or a `.then()`, `.catch()` or `.finally()` */
+const waitsForPromise = (source: string): boolean => /\bawait\b|\.\s*(?:then|catch|finally)\s*\(/.test(source);
+
+/**
+ * The folder of the runtime's own sources. A build reads them as TypeScript only where an app of this repository
+ * maps `thane` to them; an installed thane is JavaScript.
+ */
+const RUNTIME_SOURCES =
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'src', 'runtime') + path.sep;
+
+/**
+ * Whether a file is the app's own to write: not a package's, which the compiler does not compile either, and not
+ * the runtime's, whose router writes a signal after an `await` of its own.
+ */
+export const isAppSource = (file: string): boolean =>
+  !file.includes('node_modules') && !path.resolve(file).startsWith(RUNTIME_SOURCES);
 
 export interface ThaneLinterOptions {
   /**
@@ -57,29 +85,37 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
     name: NAME,
     setup(build) {
       build.onLoad({ filter: /\.ts$/ }, async (args) => {
+        if (!isAppSource(args.path)) return undefined;
         const source = await sourceCache.get(args.path);
         if (!source) return undefined;
 
         const isComponent = extendsComponentQuick(source.source);
         const isEntryPoint = hasMountCall(source.source);
         const hasComputed = hasComputedCall(source.source);
+        const hasAction = hasActionCall(source.source);
+        const waits = waitsForPromise(source.source);
 
         // Skip files that hold nothing a rule is about
-        if (!isComponent && !isEntryPoint && !hasComputed) return undefined;
+        if (!isComponent && !isEntryPoint && !hasComputed && !hasAction && !waits) return undefined;
 
         const diagnostics: Diagnostic[] = [];
 
         for (const rule of rules) {
           if (severities[rule.meta.code] === 'off') continue;
 
-          // An entry-point rule runs on entry files, a rule about computeds on files that create one, and
-          // every other rule on component files
+          // An entry-point rule runs on entry files, a rule about computeds or actions on files that create
+          // one, a rule about a settled promise on files that wait for one, and every other rule on component
+          // files
           const code = rule.meta.code;
           const applies = ENTRY_POINT_RULES.has(code)
             ? isEntryPoint
             : COMPUTED_RULES.has(code)
               ? hasComputed
-              : isComponent;
+              : ACTION_RULES.has(code)
+                ? hasAction
+                : SETTLED_RULES.has(code)
+                  ? waits
+                  : isComponent;
           if (!applies) continue;
 
           for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {

@@ -347,7 +347,7 @@ export const App = defineComponent(() => html\`
   <p class:busy=\${rename.pending()}>\${user()?.name ?? 'nobody'}</p>
   <button @click=\${rename('Ada')} disabled=\${clear.pending()}>Rename</button>
   <button @click=\${clear()}>Clear</button>
-  \${when(rename.error(), html\`<p>Could not save</p>\`)}
+  \${when(rename.error() ?? clear.error() ?? user.error(), html\`<p>Could not save</p>\`)}
 \`);
 mount(App);
 `;
@@ -391,7 +391,7 @@ mount(App);
     const without = await buildAndReadJs(
       "import { computed, defineComponent, html, mount, signal } from 'thane';\n" +
         'const n = signal(1);\nconst double = computed(async () => (await Promise.resolve(n())) * 2);\n' +
-        'export const App = defineComponent(() => html`<p>${double() ?? 0}</p>`);\nmount(App);\n',
+        "export const App = defineComponent(() => html`<p>${double() ?? 0} ${String(double.error() ?? '')}</p>`);\nmount(App);\n",
       { config: PROD_BUILD },
     );
     expect(without).not.toContain('An action failed');
@@ -401,7 +401,9 @@ mount(App);
       "import { action, computed, defineComponent, html, mount, signal } from 'thane';\n" +
         'const n = signal(1);\nconst double = computed(async () => (await Promise.resolve(n())) * 2);\n' +
         'const bump = action(async () => {\n  double.optimistic((d) => d + 2);\n  await Promise.resolve();\n});\n' +
-        'export const App = defineComponent(() => html`<p @click=${bump()}>${double() ?? 0}</p>`);\nmount(App);\n',
+        'export const App = defineComponent(\n' +
+        "  () => html`<p @click=${bump()}>${double() ?? 0} ${String(double.error() ?? bump.error() ?? '')}</p>`,\n" +
+        ');\nmount(App);\n',
       { config: PROD_BUILD },
     );
     expect(withOne).toContain('An action failed');

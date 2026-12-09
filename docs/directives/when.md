@@ -163,8 +163,8 @@ One of the three shows at a time:
   `user()` as any other template does.
 - **Either option can be left out, and shows nothing then.** Each is an `html` template, a fragment or a child
   component call, as a branch is; `{ loading }` names a fragment `const loading = html`…``. A `when()` without a
-  `failed` template shows nothing while the latest run has failed, and that failure is not reported either: give
-  it one.
+  `failed` template shows nothing while the latest run has failed, so the build asks that something else shows
+  the failure then, by reading the computed's `error()` ([THANE420](../lint-rules.md#thane420)).
 
 The computed can be a store's, a member of an object, a prop (`when(props.user, …)`) or a row's
 (`when(row.user, …)`): whatever has the type `AsyncComputed`. Given its value, `when(user(), …)` is a conditional

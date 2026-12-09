@@ -119,6 +119,65 @@ const ${'total'.repeat(20)} = signal(0);
 const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}) + count());
 const list = [computed(() => count(1))];`,
   ],
+  // An async computed a template shows, with nothing that shows its failure
+  [
+    ErrorCode.UNHANDLED_ASYNC_FAILURE,
+    `import { computed, defineComponent, html } from 'thane';
+export const App = defineComponent(() => {
+  const user = computed(async () => 1);
+  const ${'profile'.repeat(20)} = computed(async () => 2);
+  return html\`<p>\${user()} \${${'profile'.repeat(20)}()}</p>\`;
+});`,
+  ],
+  [
+    ErrorCode.UNHANDLED_ACTION_FAILURE,
+    `import { action } from 'thane';
+const save = action(async () => {});
+const ${'rename'.repeat(20)} = action(async () => {});`,
+  ],
+  [
+    ErrorCode.STALE_WRITE_AFTER_AWAIT,
+    `import { action, signal } from 'thane';
+const count = signal(0);
+const ${'total'.repeat(20)} = signal(0);
+export const like = action(async () => {
+  const n = count();
+  const ${'before'.repeat(10)} = ${'total'.repeat(20)}();
+  await send();
+  count(n + 1);
+  ${'total'.repeat(20)}(${'before'.repeat(10)} + ${LONG_CALL});
+});`,
+  ],
+  // A signal written when a promise settles, in each wording: in the function given to `.then()`, given to it
+  // as the function, and after an `await`
+  [
+    ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+    `import { signal } from 'thane';
+const user = signal(0);
+const ${'profile'.repeat(20)} = signal(0);
+load().then((found) => user(found)).catch(() => ${'profile'.repeat(20)}(${LONG_CALL}));
+load().then(user).finally(${'profile'.repeat(20)});
+const reload = async () => {
+  user(await load());
+  ${'profile'.repeat(20)}(${LONG_CALL});
+};`,
+  ],
+  // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
+  [
+    ErrorCode.FETCH_WITHOUT_SIGNAL,
+    `import { computed } from 'thane';
+const user = computed(async () => (await fetch(${LONG_CALL})).json());
+const ${'profile'.repeat(20)} = computed(async () => fetch('/api/profile', { method: 'POST' }));
+const list = [computed(async () => fetch('/api/list'))];`,
+  ],
+  [
+    ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
+    `import { computed } from 'thane';
+const user = computed(async () => 1);
+const ${'profile'.repeat(20)} = computed(async () => 2);
+const team = computed(async () => user() + ${'profile'.repeat(20)}());
+const list = [computed(async () => user())];`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -290,6 +349,7 @@ const NO_KINDS: CalleeKinds = {
   mayBeMissing: () => false,
   has: () => true,
   reportedUncalled: () => false,
+  referencesOf: () => undefined,
 };
 
 const lint = (source: string): Diagnostic[] => {
@@ -491,6 +551,12 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.NO_WRITE_TO_COMPUTED,
+        ErrorCode.UNHANDLED_ASYNC_FAILURE,
+        ErrorCode.UNHANDLED_ACTION_FAILURE,
+        ErrorCode.STALE_WRITE_AFTER_AWAIT,
+        ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+        ErrorCode.FETCH_WITHOUT_SIGNAL,
+        ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
         ErrorCode.OPTIMISTIC_OUTSIDE_ACTION,
         ErrorCode.ASYNC_COMPUTED_STREAM,
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
@@ -633,9 +699,9 @@ const matcher = (text: string): RegExp =>
 
 describe('every place the compiler reports from', () => {
   test('is found in its source', () => {
-    // The 14 rules, the template errors of the parser and the binding compiler, the async computed's, the
+    // The 20 rules, the template errors of the parser and the binding compiler, the async computed's, the
     // selector check and the type check
-    expect(places.length).toBeGreaterThan(55);
+    expect(places.length).toBeGreaterThan(62);
     expect(places.filter((place) => place.own)).toHaveLength(4);
   });
 

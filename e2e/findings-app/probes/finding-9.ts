@@ -21,6 +21,7 @@ export const Finding9 = defineComponent('finding-9', () => {
     template: html`
       <p class="f9-result">${result() ?? 'none'}</p>
       <p class="f9-state">${result.loading() ? 'loading' : 'idle'}</p>
+      <p class="f9-error">${String(result.error() ?? 'no error')}</p>
     `,
     onMount: () => request({ id: 'second-request', ms: 20 }),
   };

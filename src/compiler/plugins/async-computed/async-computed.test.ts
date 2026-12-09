@@ -386,7 +386,7 @@ const loadUser = async (signal: AbortSignal): Promise<{ name: string }> => {
   return response.json();
 };
 export const byName = computed(loadUser);
-export const promised = computed(() => fetch('/api/users/' + id()));
+export const promised = computed((signal) => fetch('/api/users/' + id(), { signal }));
 export const inline = computed(async (signal) => (await fetch('/api/users/' + id(), { signal })).ok);
 export const total = computed(() => id() * 2);
 export const parsed = computed(() => JSON.parse(String(id())));
@@ -397,6 +397,7 @@ import { byName, inline, parsed, promised, total } from './store.js';
 export const App = defineComponent(() => html\`
   <p>\${byName()?.name ?? 'nobody'} \${promised()?.status ?? 0} \${String(inline() ?? 'unknown')} \${total()} \${String(parsed())}</p>
   <p>\${byName.loading() ? 'loading' : 'idle'} \${String(inline.error() ?? 'no error')}</p>
+  <p>\${String(byName.error() ?? promised.error() ?? '')}</p>
 \`);
 mount(App);
 `;
@@ -404,7 +405,7 @@ mount(App);
   test('a function passed by name and a function that returns a promise become async computeds as they are', async () => {
     const js = await buildAndReadJs(MAIN, { extraFiles: { 'src/store.ts': STORE }, config: { strictTypeCheck: true } });
     expect(js).toContain('byName = __ac(() => loadUser)');
-    expect(js).toContain('promised = __ac(() => () => fetch("/api/users/" + id()))');
+    expect(js).toContain('promised = __ac(() => (signal2) => fetch("/api/users/" + id(), { signal: signal2 }))');
     expect(js).toContain('inline = __ac((_r) => async (signal2) => {');
     // What is no promise stays a computed: a value, and one typed `any`
     expect(js).toContain('total = computed(() => id() * 2)');
@@ -446,7 +447,7 @@ mount(App);
     const withOne = await buildAndReadJs(
       "import { computed, defineComponent, html, mount, signal } from 'thane';\n" +
         'const n = signal(1);\nconst double = computed(async () => (await Promise.resolve(n())) * 2);\n' +
-        'export const App = defineComponent(() => html`<p>${double() ?? 0}</p>`);\nmount(App);\n',
+        "export const App = defineComponent(() => html`<p>${double() ?? 0} ${String(double.error() ?? '')}</p>`);\nmount(App);\n",
       { config: PROD_BUILD },
     );
     expect(withOne).toContain('AbortController');

@@ -47,7 +47,7 @@ thane dev --port 3000 --open
 thane dev --host 0.0.0.0
 ```
 
-Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 14 lint rules are active. `console.*` calls are preserved.
+Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 20 lint rules are active. `console.*` calls are preserved.
 
 The build reruns when a source file changes, and the open pages update in place where they can:
 
@@ -285,6 +285,8 @@ reads it as a build does: a warning does not fail the check, and an error does.
   "lint": {
     "THANE405": "error", // a template variable chosen by a ternary stops the build
     "THANE411": "off", // this project mounts on one target twice on purpose
+    "THANE423": "warning", // loads written by hand are being moved to async computeds: show them, and build
+    "THANE424": "error", // a fetch that is not cancelled with its run stops the build
   },
 }
 ```

@@ -32,7 +32,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 #### Async Computeds
 
 `computed()` with an `async` function is an async computed: a value that is loaded. The rules it follows, each with
-an example that runs, are [AS-1 to AS-7](reactivity-rules.md#async-computeds).
+an example that runs, are [AS-1 to AS-8](reactivity-rules.md#async-computeds).
 
 ```typescript
 const id = signal(1);
@@ -80,8 +80,9 @@ await user.load(); // the value, for other async code
   itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`
   until then, and `failed` while the latest run has failed
   ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, reads `u()` as
-  a `T`, without the `undefined`. Such a `when()` follows `error()`: give it a `failed` template, since without
-  one a failure shows nothing and is not reported.
+  a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
+  template or by a read of its `error()`: the build refuses one that has neither
+  ([THANE420](lint-rules.md#thane420)).
 - **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
   its run and so cancels a request that was given `signal`. It cannot be written
   ([THANE419](lint-rules.md#thane419)), and its function writes no signal
@@ -104,7 +105,7 @@ any file of the build, a store module among them. What that leaves out:
 #### Actions
 
 `action()` is given an `async` function that changes something and saves it. The rules it follows, each with an
-example that runs, are [AC-1 to AC-3](reactivity-rules.md#actions).
+example that runs, are [AC-1 to AC-6](reactivity-rules.md#actions).
 
 ```typescript
 const user = computed(async (signal) => api.user(id(), signal));
@@ -135,8 +136,8 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   `undefined` or `null` gives an `Error` in its place, so an `error()` that is not `undefined` is a call that
   failed. `error()` is `unknown`: a template shows it through `String()`, or after a check of what it is. What the
   function wrote to signals before it threw stays written: only its optimistic values are taken away. A failure
-  goes nowhere else: show `error()`, since an action whose `error()` nothing reads fails with nothing shown and
-  nothing reported.
+  goes nowhere else, so the build refuses an action whose `error()` nothing reads
+  ([THANE421](lint-rules.md#thane421)).
 - **In a template** an action is called on an event, and its state is read as any signal is:
   `<button @click=${rename(draft())} disabled=${rename.pending()}>`, and
   `` when(rename.error(), html`<p>Not saved</p>`) ``.
@@ -165,7 +166,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 
   ```typescript
   const reply = signal('');
-  const ask = action(async (question: string) => {
+  export const ask = action(async (question: string) => {
     reply('');
     for await (const piece of api.answer(question)) reply(reply() + piece);
   });

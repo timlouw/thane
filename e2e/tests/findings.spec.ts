@@ -345,7 +345,7 @@ test.describe('async computeds', () => {
     const probe = await mountProbe(page, 'asyncComputed');
     // As the mount left the page: nothing has loaded, and the user says that it is loading
     const atMount: string = await page.evaluate(() => (window as any).__atMount);
-    expect(atMount.replace(/\s+/g, '')).toBe('noneloadingnoerrornoteamnoerrorneithernoneReload');
+    expect(atMount.replace(/\s+/g, '')).toBe('noneloadingnoerrornoteamnoerrorneithernoerrornoneReload');
 
     await expect(page.locator('.ac-user')).toHaveText('1 eu');
     await expect(page.locator('.ac-state')).toHaveText('idle');
@@ -382,6 +382,7 @@ test.describe('async computeds', () => {
     await setLocal(page, 'asyncComputed', 'down', true);
     await expect(page.locator('.ac-error')).toHaveText('Error: user is down');
     await expect(page.locator('.ac-team-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ac-both-error')).toHaveText('Error: user is down');
     await expect(page.locator('.ac-state')).toHaveText('idle');
     expect(await textNow(page, '.ac-user')).toBe('1 eu');
     expect(await textNow(page, '.ac-team')).toBe('team 10 in eu');
@@ -400,7 +401,7 @@ test.describe('async computeds', () => {
     expect(duringReload).toEqual(['loading', '1 eu']);
     await expect(page.locator('.ac-state')).toHaveText('idle');
     expect(await userRuns(page)).toBe(before + 1);
-    // `both` awaits the user and failed with it. The page shows no error of it, so its failure was reported
+    // `unseen` awaits the user and failed with it. Nothing reads its error, so its failure was reported
     expect(probe.pageErrors).toEqual(['user is down']);
   });
 
