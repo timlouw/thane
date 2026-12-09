@@ -3,7 +3,7 @@
  * Uses native DOM (no Shadow DOM). Scoped styles via adoptedStyleSheets.
  */
 
-import { __owning } from './signal.js';
+import { __owning, type Owner } from './signal.js';
 import type { RouteContextForSelector, UntypedRouteContext } from './router.js';
 import type { Fragment } from './markers.js';
 import { hotRegister, hotRuntime, hotStyles } from './hot.js';
@@ -367,7 +367,9 @@ export function __registerComponent(
       route: (extras?.route ?? _getRouteContext?.()) as RouteContextForSelector<any>,
     };
     // What the setup and onMount create (computeds, effects, onCleanup functions) is destroyed with the component
-    const owned: (() => void)[] = [];
+    const owned: Owner = [];
+    // Development builds: an error about one of its computeds names the component
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = selector;
     const result = __owning(owned, () => setup(ctx)) as InternalComponentResult;
 
     if (_onStyles && !stylesRegistered && result.styles) {

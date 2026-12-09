@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 12 compile-time lint rules (THANE400–THANE417; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
+Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
 The two codes of the build itself are under [Build Errors](#build-errors).
@@ -40,6 +40,7 @@ Every entry below is under an anchor of its code's name, in lower case: `#thane4
 | THANE414 | [no-uncalled-signal](#thane414)              | Error    |
 | THANE415 | [no-unknown-component-key](#thane415)        | Error    |
 | THANE417 | [no-snapshot-in-template](#thane417)         | Error    |
+| THANE418 | [no-write-in-computed](#thane418)            | Error    |
 
 ---
 
@@ -460,6 +461,62 @@ html`<p>Started at ${initial}, now ${count()}</p>`;
 A store's signal is known by its type, and so is which prop is a value and which is a signal or a function handed
 on ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)). A prop typed `any` counts
 as a value: give it its type, or read it where the template shows it.
+
+---
+
+<a id="thane418"></a>
+
+## THANE418 — no-write-in-computed
+
+**Severity:** Error
+
+A computed works out a value from the signals it reads. A signal written while it does so is a change that a read
+causes: it happens whenever something reads the computed, as often and in whatever order that is.
+
+<!-- fails: THANE418 -->
+```typescript
+// ❌ BAD — reading `double` writes `last`
+const count = signal(0);
+const last = signal(0);
+const double = computed(() => {
+  last(count());
+  return count() * 2;
+});
+```
+
+```typescript
+// ✅ GOOD — what was written is a computed of its own, and a side effect is an effect's
+const count = signal(0);
+const double = computed(() => count() * 2);
+const last = computed(() => count());
+
+effect(() => {
+  localStorage.setItem('count', String(count()));
+});
+```
+
+It reports a signal called with an argument in the function `computed()` is given, and in a callback that function
+runs (`items().forEach((item) => seen(item.id))`). The signal is one the file declares with `signal()`, a store's, or
+a signal prop: the last two are known by their types
+([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+
+Not reported:
+
+- a function the computed makes and hands on, which writes when it is called
+  (`computed(() => ({ label: name(), pick: () => picked(id()) }))`);
+- a write in an `effect()`, an event handler or a setup.
+
+A write that a function the computed calls makes is not in the computed's own text, so the build does not see it. A
+development build (`thane dev`, and `thane build` without `--prod`) reports it as it runs: the write throws, and
+the computed gives that error the way it gives any error of its function, to whatever reads it, or as a reported
+error when only a binding follows it ([Computed Signals](signals.md#computed-signals)). The error names the
+computed by its function, and by the component whose setup created it:
+
+```text
+[thane] A signal is written while the computed `() => record(count()) * 2` of the component `price-tag` works out its value. A computed only reads signals: make what is written a computed of its own, or write it in an effect().
+```
+
+A production build has no such check.
 
 ---
 

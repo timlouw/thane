@@ -158,24 +158,36 @@ describe('Finding 11: a write to a computed', () => {
 });
 
 describe('Finding 12: a write inside a computed', () => {
-  // Open until the build has a rule for it: today the write is accepted
-  test.failing(
-    'fails the build with THANE418',
-    async () => {
-      const output = await build(
-        component([
-          'const n = signal(1);',
-          'const other = signal(0);',
-          'const dbl = computed(() => {',
-          '  other(n() + 1);',
-          '  return n() * 2;',
-          '});',
-          'return html`<p>${dbl()}</p><p>${other()}</p>`;',
-        ]),
-      );
-      expect(output).not.toStartWith('resolved');
-      expect(output).toContain('THANE418');
-    },
-    60000,
-  );
+  test('fails the build with THANE418', async () => {
+    const output = await build(
+      component([
+        'const n = signal(1);',
+        'const other = signal(0);',
+        'const dbl = computed(() => {',
+        '  other(n() + 1);',
+        '  return n() * 2;',
+        '});',
+        'return html`<p>${dbl()}</p><p>${other()}</p>`;',
+      ]),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('THANE418');
+    expect(output).toContain(
+      '`other(n() + 1)` writes a signal inside the computed `dbl`, which only works out its value.',
+    );
+    expect(output).toContain('Make `other` a `computed` of its own, or write it in an `effect()`.');
+  }, 60000);
+
+  test('a write that a function the computed calls makes builds: a development build reports it as it runs', async () => {
+    const output = await build(
+      component([
+        'const n = signal(1);',
+        'const other = signal(0);',
+        'const record = (value: number) => other(value);',
+        'const dbl = computed(() => record(n()) * 2);',
+        'return html`<p>${dbl()}</p><p>${other()}</p>`;',
+      ]),
+    );
+    expect(output).toStartWith('resolved');
+  }, 60000);
 });

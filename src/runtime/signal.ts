@@ -65,6 +65,34 @@ function _enterDrain(): void {
   }
 }
 
+/**
+ * Development builds: the functions of the computeds that are working out their values now, the innermost
+ * last, each with the selector of the component whose setup or `onMount` created the computed (none for a
+ * store's).
+ */
+const _deriving: [derivation: () => unknown, component: string | undefined][] = [];
+
+/**
+ * Development builds: a signal is being written. While a computed works out its value that is an error, which
+ * names the computed by its function and by its component: a write there happens whenever something reads the
+ * computed, as often and in whatever order that is. The build reports the write it can see in the function
+ * (THANE418); this one is reached through a function the computed calls.
+ */
+function _refuseInComputed(): void {
+  const deriving = _deriving[_deriving.length - 1];
+  if (deriving) {
+    const source = String(deriving[0]).replace(/\s+/g, ' ');
+    throw new Error(
+      '[thane] A signal is written while the computed `' +
+        (source.length > 80 ? source.slice(0, 79) + '…' : source) +
+        '`' +
+        (deriving[1] ? ' of the component `' + deriving[1] + '`' : '') +
+        ' works out its value. A computed only reads signals: make what is written a computed of its own, ' +
+        'or write it in an effect().',
+    );
+  }
+}
+
 /** @internal */
 type SignalInternal<T> = Signal<T> & {
   _v: T; // current value
@@ -129,6 +157,8 @@ export const signal = <T>(initialValue: T): Signal<T> => {
       if (tracker !== null) tracker._track(fn as unknown as Signal<unknown>);
       return fn._v;
     }
+
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) _refuseInComputed();
 
     if (!Object.is(fn._v, newValue)) {
       fn._v = newValue!;
@@ -265,13 +295,20 @@ export function batch(fn: () => void): void {
  * runs them when it is destroyed, the effect before its next run and when it is disposed. Null anywhere else
  * (an event handler, a store module), where what is created lives until it is disposed.
  */
-let _owner: (() => void)[] | null = null;
+let _owner: Owner | null = null;
+
+/**
+ * A list of cleanups (see _owner). In a development build a component's list carries the component's selector,
+ * and so does the list of an effect the component created: an error about a computed names the component by it.
+ * @internal
+ */
+export type Owner = (() => void)[] & { _c?: string | undefined };
 
 /**
  * Runs `fn` with `owner` as the owner of what it creates (with null, nothing owns it), and returns its value.
  * @internal
  */
-export const __owning = <T>(owner: (() => void)[] | null, fn: () => T): T => {
+export const __owning = <T>(owner: Owner | null, fn: () => T): T => {
   const prev = _owner;
   _owner = owner;
   try {
@@ -317,6 +354,8 @@ const _computedPendingQueue: (() => void)[] = [];
  * notifies the join once, with the final value.
  * Returned value is a ReadonlySignal with `.dispose()` to unsubscribe. One created in a component's setup is
  * disposed with the component, and one created in an effect's run before the effect runs again.
+ * The function reads signals and writes none: a write in it fails the build (THANE418), and a write that a
+ * function it calls makes throws in a development build. Write in an `effect()`.
  * When the function throws, a read throws its error; a subscriber, such as a template binding, keeps the last
  * value, and the error is reported after the notification unless a read was given it.
  *
@@ -348,6 +387,21 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
       for (let i = 0; i < cbs.length; i++) cbs[i]!();
     }
   };
+
+  if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
+    // Development builds: the function is on _deriving for as long as it runs, and a signal written meanwhile
+    // is an error (see _refuseInComputed)
+    const derive = derivation;
+    const deriving: (typeof _deriving)[number] = [derive, _owner?._c];
+    derivation = () => {
+      _deriving.push(deriving);
+      try {
+        return derive();
+      } finally {
+        _deriving.pop();
+      }
+    };
+  }
 
   let value: T = undefined as T;
   let dirty = true;
@@ -595,7 +649,8 @@ export function effect(fn: () => void | (() => void)): () => void {
   _computedFlushHook = _flushWaiting;
   // What the current run made, run before the next run and on dispose: first what the run created (its
   // cleanup, its onCleanup() functions, its computeds' and effects' disposes), then its dependencies' unsubscribes
-  const unsubs: (() => void)[] = [];
+  const unsubs: Owner = [];
+  if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) unsubs._c = _owner?._c;
   let disposed = false;
   // The count of writes when the last run started
   let ranAt = 0;

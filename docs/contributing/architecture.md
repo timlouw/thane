@@ -14,11 +14,11 @@ src/
       post-build-processor/    # Final output processing (assets, index.html, gzip, size report, dev server)
       reactive-binding-compiler/ # Core: compiles html`` templates → DOM bindings (+ its tests)
       router-typegen/          # Generates .thane/types (route types, .css declarations)
-      thane-linter/            # 12 lint rules (THANE400–THANE417; 401, 402, 406, 407, 410, 416 retired) (+ its tests)
+      thane-linter/            # 13 lint rules (THANE400–THANE418; 401, 402, 406, 407, 410, 416 retired) (+ its tests)
       tsc-type-checker/        # Type sync and TypeScript type checking at build start
     testing/                   # Shared helpers for build-through tests (not published)
     utils/                     # Shared compiler utilities (HTML parser, AST helpers, file scan, logger, what a called name is by its type)
-    errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE400–THANE417)
+    errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE400–THANE418)
   contracts/                   # Names shared by the compiler and the runtime's compiled-output contract
     compiler/                  # Binding kinds, parser states, the code generator's result type
     runtime/                   # Runtime helper names, package entry specifiers

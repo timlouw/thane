@@ -144,6 +144,37 @@ batch(() => {
 
 Its subscribers are still notified once, with the final value, after the batch or the cascade.
 
+### A Computed Writes No Signal
+
+A computed works out its value from the signals it reads, and writes none: a write there would happen whenever
+something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and a
+write that a function it calls makes throws in a development build, which makes it an error of the computed's
+function. A value that depends on other signals is a computed of its own, and a side effect is an
+[effect](#effects):
+
+<!-- fails: THANE418 -->
+```typescript
+// ❌ reading `double` writes `last`
+const count = signal(0);
+const last = signal(0);
+const double = computed(() => {
+  last(count());
+  return count() * 2;
+});
+```
+
+```typescript
+import { signal, computed, effect } from 'thane';
+
+const count = signal(0);
+const double = computed(() => count() * 2);
+const last = computed(() => count());
+
+effect(() => {
+  document.title = `Count: ${count()}`;
+});
+```
+
 ### Disposing a Computed
 
 ```typescript

@@ -73,6 +73,7 @@ import { TrackedThrows } from './probes/tracked-throws.js';
 import { TextNextToElements } from './probes/text-next-to-elements.js';
 import { TextPositions } from './probes/text-positions.js';
 import { TopLevelBranches } from './probes/top-level-branches.js';
+import { WriteInComputed, WriteInComputedLater } from './probes/write-in-computed.js';
 
 const probes: Record<string, ComponentHTMLSelector<any>> = {
   backslashEscape: BackslashEscape,
@@ -141,6 +142,8 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   textNextToElements: TextNextToElements,
   textPositions: TextPositions,
   topLevelBranches: TopLevelBranches,
+  writeInComputed: WriteInComputed,
+  writeInComputedLater: WriteInComputedLater,
 };
 
 const win = window as any;

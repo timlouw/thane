@@ -107,6 +107,15 @@ export const App = defineComponent(({ props: { label } }) => {
   return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
 });`,
   ],
+  // A signal written in a computed, in each wording: a computed that has a name, and one that has none
+  [
+    ErrorCode.NO_WRITE_IN_COMPUTED,
+    `import { signal, computed } from 'thane';
+const count = signal(0);
+const ${'total'.repeat(20)} = signal(0);
+const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}) + count());
+const list = [computed(() => count(1))];`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -307,6 +316,7 @@ describe('every diagnostic', () => {
         ErrorCode.DUPLICATE_MOUNT_TARGET,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+        ErrorCode.NO_WRITE_IN_COMPUTED,
         ErrorCode.REPEAT_OPTIONS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,
@@ -445,7 +455,7 @@ const matcher = (text: string): RegExp =>
 
 describe('every place the compiler reports from', () => {
   test('is found in its source', () => {
-    // The 12 rules, the template errors of the parser and the binding compiler, the selector check and the type check
+    // The 13 rules, the template errors of the parser and the binding compiler, the selector check and the type check
     expect(places.length).toBeGreaterThan(55);
     expect(places.filter((place) => place.own)).toHaveLength(4);
   });
