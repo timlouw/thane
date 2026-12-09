@@ -43,12 +43,14 @@ Each binding gets its own text node — updating `first` doesn't touch the `last
 ### Functions and Helpers
 
 A call to a function the component declares is not a signal read: the binding follows the signals the
-function reads, where those signals are declared in the same file.
+function reads, wherever they are declared: in the setup, at the top of the file, or in a store module the file
+imports.
 
 ```typescript
+import { currency } from './store.js'; // export const currency = signal('EUR');
+
 const price = signal(2);
 const qty = signal(3);
-const currency = signal('EUR');
 const total = () => price() * qty(); // follows price and qty
 const format = (n: number) => `${n} ${currency()}`; // follows its argument's signals, and currency
 const label = () => 'Total'; // reads no signal: rendered once
@@ -57,21 +59,96 @@ html`<p>${label()}: ${total()}, ${format(price())}</p>`;
 ```
 
 This covers the functions declared in the component's setup and at the top of its file, and the helpers they
-call. The compiler reads one file at a time, and today it stops there:
+call. A helper that calls what the compiler cannot read (a function of another file, or a signal or a function it
+is handed as a parameter) is followed as it runs ([Functions of Another File](#functions-of-another-file)).
 
-- **A helper that reads an imported signal is not followed.** With `price` imported from a store module,
-  `const total = () => price() * 3` and `${total()}` show the first value and never update, and the build says
-  nothing. Write `const total = computed(() => price() * 3)`, which follows what it reads as it runs, or read
-  the signal in the template itself: `${price() * 3}`.
-- **An imported function is followed through its arguments only.** `${fmt(price())}` updates when `price`
-  changes. When `fmt` reads a signal of its own (`currency()`), a change to that signal alone leaves the text as
-  it was. Wrap the call: `const label = computed(() => fmt(price()))`.
-- **An imported name called without arguments is read as a signal.** An imported store signal,
-  `${visitCount()}`, works that way. An imported plain function, `${priceLabel()}`, does not: the component
-  throws as it mounts (`TypeError: priceLabel.subscribe is not a function`). Wrap the call in a `computed` here
-  too.
+### Signals, Functions and Their Types
 
-These three are open ([Open Reactivity Findings](known-limitations.md#open-reactivity-findings)).
+A template calls a signal and a function the same way: `name()`. The compiler tells them apart by their types,
+which the build's type check reads, so it does not matter where a name comes from or what holds it:
+
+```typescript
+import { stock, stockLabel, cart } from './store.js';
+// export const stock = signal(3);
+// export const stockLabel = () => `${stock()} left`;
+// export const cart = { count: signal(1), total: computed(() => stock() * 2) };
+
+const form = { name: signal('') };
+
+html`<p>${stock()} ${stockLabel()} ${cart.count()} ${cart.total()} ${form.name()}</p>`;
+```
+
+| What the binding calls | How it follows it |
+| :--------------------- | :---------------- |
+| A signal or a `computed`, by its name or as a member of an object that stays the same one: `stock()`, `cart.count()`, `form.name()` | It subscribes to that signal |
+| A function the component's file declares: `total()` | It subscribes to the signals the function reads ([Functions and Helpers](#functions-and-helpers)) |
+| Any other function: `stockLabel()`, `fmt(price())`, `form.validate(name())` | It is followed as it runs ([Functions of Another File](#functions-of-another-file)) |
+| A signal reached through a value that can change: `user().nick()`, `form?.name()`, a signal a row's item holds, `todo.done()` | It is followed as it runs |
+| A function of the language or the browser: `title.trim()`, `names.join(', ')`, `String(n)`, `Date.now()` | It reads no signal: the binding follows the signals around it |
+
+The object can be one the setup may not have: in `when(found, (item) => html`…${item.name()}…`)`, the branch
+subscribes to `found.name`.
+
+**What the build cannot type** (a value typed `any`, or one that is a signal in one case and a function in
+another) may be a function, so a binding that calls it is followed as it runs. One call is the exception: a name
+called without arguments in a template, `${label()}`, is read as a signal, as it is written. A development build
+checks that as the component mounts, and throws when the name is not one:
+
+```
+[thane] `label()` in `App`'s template is not a signal, so its binding cannot follow it. Give `label` a type the build can read, or write `computed(() => label())` and call that.
+```
+
+**Without a type check** the compiler goes by how a call is written. That is every file of a project without a
+`tsconfig.json`, where the check cannot run (the build says so), and a file the project's `tsconfig.json` leaves
+out of `include`. There:
+
+- a name called without arguments in a template is read as a signal, with the same check in a development build;
+- a call is followed as it runs when it is of a member of an imported object, or, with arguments, of an imported
+  function, a function the setup gets from a call or takes out of an object, or a function prop; so is a helper
+  that calls an imported name;
+- a signal or a function that an object of the component or a row's item holds is not followed.
+
+Give the project a `tsconfig.json` that covers its sources, as `thane init` writes it.
+
+### Functions of Another File
+
+The compiler reads one file at a time, so it cannot see what a function of another file reads. A binding that
+calls one is followed as it runs instead: it runs once, the signals that were read meanwhile are noted, whichever
+function read them, and it runs again when one of them changes.
+
+```typescript
+import { fmt, priceLabel } from './format.js';
+// export const fmt = (n: number) => `${n} ${currency()}`;
+// export const priceLabel = () => `${price()} ${currency()}`;
+
+html`<p>${fmt(price())} ${priceLabel()}</p>`; // each follows price, and the currency that its function reads
+```
+
+A binding is followed this way when it calls, with or without arguments:
+
+- a function imported from another module, or a member of an imported object: `fmt(price())`, `priceLabel()`,
+  `i18n.t('title')`
+- a function the setup gets from a call or takes out of an object: `t('title')` after `const t = useI18n()` or
+  `const { t } = i18n`
+- a function that an object of the component or a row's item holds: `form.validate(name())`, `todo.format(2)`
+- a function prop: `props.format(price())`, `props.label()`
+- a signal reached through a value that can change, such as one a row's item holds: `user().nick()`, `todo.done()`
+- a helper of the component that calls one of these, or that calls a signal or a function it is handed:
+  `const twice = (read: () => number) => read() * 2`
+
+It can be a text, an attribute, a `class:name`, a style, the condition of `when()` or the list of `repeat()`, at any
+depth. In a row it follows the row's item and index too.
+
+Such a binding is an [effect](signals.md#effects): it runs again after the write that caused it has notified its
+subscribers, and once for a `batch()`. An error its function throws does not stop the component from mounting:
+it is reported as an uncaught error, and the binding runs again at the next change. The first one in an app adds the
+effect code to the bundle (about 0.6 KB, 0.3 KB gzipped), unless the app calls `effect()` already.
+
+Every other binding subscribes to the signals it names. A function of the language or the browser
+(`String(count())`, `price().toFixed(2)`, `item.name.trim()`) and thane's own functions read no signal the compiler
+does not see. A prop of a child component is followed the same way as a binding: `Card({ label: fmt(price()) })`
+gives the child a label that is followed as it runs
+([Props That Read a Signal](components.md#props-that-read-a-signal)).
 
 ## Attribute Bindings
 
@@ -377,7 +454,7 @@ Expression order in the template is preserved. The compiler generates bindings i
 2. **Static template:** The template string, with the signals' initial values and an empty comment on each side of every text binding, becomes a `<template>` element in the compiled output.
 3. **Binding function:** The compiler generates a `__b(ctx, elements)` function. When the component mounts, the runtime clones the static template and passes the clone's elements to it, and the function:
    - Reaches every bound node by a path computed at build time (`elements[2].firstChild.nextSibling`), without searching the DOM and without ids
-   - Creates signal subscriptions for each binding (text, attribute, style, or event)
+   - Creates signal subscriptions for each binding (text, attribute, style, or event), or, for a binding that calls a [function of another file](#functions-of-another-file), an effect that runs it
 4. **Runtime:** When the component mounts, the binding function runs once. From then on, only signal subscriptions drive DOM updates — no diffing, no reconciliation.
 
 ← [Back to Docs](README.md)

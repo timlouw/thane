@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 12 compile-time lint rules (THANE400–THANE416; THANE401, THANE402, THANE406, THANE407 and THANE410 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
+Thane includes 11 compile-time lint rules (THANE400–THANE415; THANE401, THANE402, THANE406, THANE407 and THANE410 are retired, and so is THANE416) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
 The two codes of the build itself are under [Build Errors](#build-errors).
@@ -39,7 +39,6 @@ Every entry below is under an anchor of its code's name, in lower case: `#thane4
 | THANE413 | [no-aliased-thane-import](#thane413)         | Error    |
 | THANE414 | [no-uncalled-signal](#thane414)              | Error    |
 | THANE415 | [no-unknown-component-key](#thane415)        | Error    |
-| THANE416 | [no-signal-snapshot-prop](#thane416)         | Warning  |
 
 ---
 
@@ -393,37 +392,12 @@ export const Chart = defineComponent(() => {
 
 ---
 
-<a id="thane416"></a>
+## THANE416 — retired
 
-## THANE416 — no-signal-snapshot-prop
-
-**Severity:** Warning
-
-A component reads its props once, when it mounts. A prop whose value reads a signal passes the value the signal
-has then, and the child never sees it change. Pass the signal itself, typed `ReadonlySignal` in the child's props,
-and read it in the child's template.
-
-<!-- fails: THANE416 -->
-```typescript
-const count = signal(0);
-
-// ⚠ the count when Badge mounts
-html`${Badge({ count: count() })}`;
-```
-
-```typescript
-const count = signal(0);
-
-// ✅ Badge reads the signal: ${props.count()}
-html`${Badge({ count })}`;
-
-export const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
-```
-
-A read inside a function (`onPick: () => select(count())`) is not reported: the function reads the signal when it
-runs. A value read from a list row's item is not a snapshot either: when the row's item changes, a child whose props
-changed is mounted again with them (see [Child Components in Repeat](directives/repeat.md#child-components-in-repeat)).
-When a snapshot is what you want, turn the rule off with `lint` in `thane.config.json`.
+THANE416 (no-signal-snapshot-prop) warned about a child's prop whose value reads a signal
+(`Badge({ count: count() })`), because the child got the value the signal had when it mounted. A prop that reads a
+signal now stays live (see [Props That Read a Signal](components.md#props-that-read-a-signal)). The code is not
+reused.
 
 ---
 

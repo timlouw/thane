@@ -234,13 +234,16 @@ describe('row directives use the branch initializer', () => {
     );
   });
 
-  test('rows whose items are signals: the directives read the item variable, the row factory parameter', async () => {
+  test('rows whose items are signals: the directives read the value the row holds of its item', async () => {
     const js = await buildRows(
       '<ul>${repeat(sigRows(), (row) => html`<li><b ${when(row().on)}>${row().name}</b></li>`, { key: (row) => row().id })}</ul>',
     );
     expect(js).toMatch(/\(row, _idx, _ref\) =>/);
-    expect(js).toMatch(/__bindIfExpr\([\w$]+, [\w$]+, \[row\], \(\) => row\(\)\.on,/);
-    expect(js).toMatch(/row\.subscribe\(/);
+    // The row writes the value from the item it has now, which it follows
+    expect(js).toMatch(/const row\$v = signal\(row\(\)\);/);
+    expect(js).toMatch(/__bindIfExpr\([\w$]+, [\w$]+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
+    expect(js).toMatch(/const _follow = \(\) => \{\s*row\$v\(row\(\)\);\s*\};/);
+    expect(js).toMatch(/row\.subscribe\?\.\(_follow, true\)/);
   });
 
   test('a row whose directives read the item only through its row signal declares no item alias', async () => {

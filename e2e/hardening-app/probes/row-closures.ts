@@ -21,6 +21,12 @@ export const RowClosures = defineComponent('hardening-row-closures', () => {
     <ul class="rc-mixed">
       ${repeat(rows(), (r) => html`<li>${r.label + suffix()}</li>`, { key: 'id' })}
     </ul>
+    <ul class="rc-beside">
+      ${repeat(rows(), (r) => html`<li>${r.id}: ${r.label + suffix()}</li>`, { key: 'id' })}
+    </ul>
+    <ul class="rc-signal">
+      ${repeat(rows(), (r) => html`<li>${r.id}: ${suffix() || 'none'}</li>`, { key: 'id' })}
+    </ul>
     <ul class="rc-self">
       ${repeat(rows(), (r) => html`<li @click.self=${() => pick('self ' + r.label)}>${r.label}</li>`, { key: 'id' })}
     </ul>

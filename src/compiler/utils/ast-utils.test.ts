@@ -38,4 +38,15 @@ describe('replaceReferences', () => {
       'rows.find(({ row }) => row).x + item',
     );
   });
+
+  test('with `read`, a call of the name without arguments is replaced whole, and every other reference as before', () => {
+    const rewrite = (expr: string): string => replaceReferences(expr, 'row', 'row$()', 'row$v()');
+    expect(rewrite('row().name + pick(row)')).toBe('row$v().name + pick(row$())');
+    expect(rewrite('row({ ...row(), on: false })')).toBe('row$()({ ...row$v(), on: false })');
+    expect(rewrite('{ row, name: row().name }')).toBe('{ row: row$(), name: row$v().name }');
+    expect(rewrite('html`<b>${row().name}</b>`')).toBe('html`<b>${row$v().name}</b>`');
+    // Not a read of the name: a method of it, a method named like it, an optional call
+    expect(rewrite('row.peek() + list.row() + row?.()')).toBe('row$().peek() + list.row() + row$()?.()');
+    expect(rewrite('rows.map((row) => row()).concat(row())')).toBe('rows.map((row) => row()).concat(row$v())');
+  });
 });

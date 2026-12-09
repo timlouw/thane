@@ -91,13 +91,6 @@ const LINT: readonly Fixture[] = [
     ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
     `export const App = defineComponent(() => ({ template: html\`<p></p>\`, onMoun: () => {}, ${'state'.repeat(40)}: 1 }));`,
   ],
-  [
-    ErrorCode.NO_SIGNAL_SNAPSHOT_PROP,
-    component(`\${Badge({ label: open() + ${LONG_CALL} })}`, {
-      before:
-        "const Badge = defineComponent<{ label: unknown }>('x-badge', ({ props }) => ({ template: html`<b></b>` }));",
-    }),
-  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -294,7 +287,6 @@ describe('every diagnostic', () => {
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
-        ErrorCode.NO_SIGNAL_SNAPSHOT_PROP,
         ErrorCode.REPEAT_OPTIONS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,

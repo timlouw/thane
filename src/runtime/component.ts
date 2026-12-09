@@ -29,7 +29,12 @@ export type ComponentHTMLSelector<T> = {} extends T ? (props?: T) => Fragment : 
 export interface ComponentContext<P = {}, S extends string = string> {
   /** The host element containing component content */
   root: ComponentRoot;
-  /** Props passed to the component (typed via generic) */
+  /**
+   * The props the parent passed (typed via the generic). A prop the parent wrote over a signal,
+   * `Label({ text: count() > 5 ? 'big' : 'small' })`, gives the value as it is now each time it is read, and what
+   * reads it in the template (`${props.text}`), in a `computed()` or in an `effect()` follows it. A setup that
+   * reads it into a variable keeps the value it had then.
+   */
   props: Readonly<P>;
   /** Current route snapshot. Only available when routing is active. */
   route?: RouteContextForSelector<S>;
@@ -468,10 +473,12 @@ const sameProps = (a: Props, b: Props): boolean => {
 };
 
 /**
- * A child component in a list row whose props read the row's item or index, mounted into `host`. A component
- * reads its props when it mounts, so when the row's item changes, `u` is called with the props for the new one:
- * when one of them is not the value the child has, the child is destroyed and mounted again with them. `d`
- * destroys it.
+ * A child component whose props are given again, mounted into `host`: one in a list row whose props read the
+ * row's item or index as plain values, or one whose props spread a value that reads a signal. A prop that is a
+ * plain value is what the child was mounted with, so when the row's item (or the value spread) changes, `u` is
+ * called with the props for the new one: when one of them is not the value the child has, the child is destroyed
+ * and mounted again with them. A prop that is a getter gives the same value from either object, and what the
+ * props follow (under `__pk`) is no prop. `d` destroys it.
  *
  * @internal — emitted by the compiler; not part of the public API.
  */
@@ -491,6 +498,44 @@ export const __rc = (
     d: () => destroy(),
   };
 };
+
+/** What a binding subscribes to: a signal, or anything that calls back when one of several changes */
+type Followed = { subscribe: (callback: () => void, skipInitial?: boolean) => () => void };
+
+/**
+ * The key of a child's props under which its parent hands it what the props follow. A prop whose value reads a
+ * signal is passed as a getter, `{ get label() { return count() > 5 ? 'big' : 'small'; }, [__pk]: count }`, so
+ * the child reads the value as it is now, and its bindings that read a prop subscribe to what is under the key.
+ * A symbol, so that it is no prop of the child's.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export const __pk: unique symbol = /* @__PURE__ */ Symbol();
+
+const noFollowing = (): void => {};
+const followsNothing: Followed = { subscribe: () => noFollowing };
+
+/**
+ * What the bindings of a component that read its props subscribe to: what its parent passed under `__pk`, and
+ * nothing when the props read no signal (or are those of `mount()`).
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export const __pf = (props: Props): Followed => (props as { [__pk]?: Followed })[__pk] || followsNothing;
+
+/**
+ * Several signals as one thing to subscribe to, for the props of a child that read more than one.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export const __any = (...signals: Followed[]): Followed => ({
+  subscribe: (callback, skipInitial) => {
+    const stops = signals.map((signal) => signal.subscribe(callback, skipInitial));
+    return () => {
+      for (const stop of stops) stop();
+    };
+  },
+});
 
 /**
  * Handle returned by mount(), allowing the caller to destroy the mounted

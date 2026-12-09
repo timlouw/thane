@@ -40,7 +40,8 @@ describe("thane dev: a setup's signals and the file's own are kept through hot u
       'const count = __hotSignal(signal<number>(1), "count"), label = __hotSignal(signal(\'a\'), "label");',
     );
     expect(out).toContain('const total = __hotSignal(signal(0), "total", "src/counter.ts");');
-    expect(out).toMatch(/import \{[^}]*__hotSignal[^}]*\} from 'thane\/runtime'/);
+    expect(out).toContain("import { __hotSignal } from 'thane/runtime/hot'");
+    expect(out).not.toMatch(/import \{[^}]*__hotSignal[^}]*\} from 'thane\/runtime'/);
   });
 
   test('a let, and a signal in a nested function or block, are left as written', () => {

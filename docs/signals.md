@@ -169,6 +169,39 @@ Effects:
 - Return a **dispose function** — call it to stop the effect and unsubscribe from all dependencies.
 - **Survive errors** — if the effect function throws, the error is surfaced asynchronously via `queueMicrotask` but the effect stays alive and continues tracking.
 
+### When an Effect Runs Again
+
+An effect does not run in the middle of a notification. A signal it reads that changes puts it in a queue, and the
+queue is run when that signal has notified everything else: its subscribers, the signals their writes changed, and
+the computeds. So the effect runs after the bindings of the signal have written the page, and it runs **once** for
+all the writes made by then, however many of the signals it reads have changed:
+
+```typescript
+const first = signal('John');
+const last = signal('Doe');
+effect(() => console.log(`${first()} ${last()}`)); // logs "John Doe"
+
+batch(() => {
+  first('Jane');
+  last('Smith');
+}); // logs "Jane Smith", once
+
+first('Ada');
+last('Lovelace'); // two writes without a batch: logs "Ada Smith", then "Ada Lovelace"
+```
+
+- An effect runs again only when a signal was written since its last run started. A second signal of the same
+  batch that notifies it, or a computed over a signal it also reads, asks for a run that has nothing new to read,
+  and that run is left out.
+- A write the effect makes is notified when its run has ended, like a write inside a subscriber.
+- Effects run in the order they were created.
+- In a `batch()` the signals are notified one after the other, and the effect runs after the first of them that it
+  reads. It reads every value the batch wrote. What the subscribers of the signals notified after that one write (a
+  text in the page bound to `last`, above) is written after the effect has run.
+
+A `.subscribe()` subscriber is not queued: it is called during the notification, in the order the subscribers were
+added, once for each signal that changed.
+
 ### Cleaning Up Between Runs
 
 The effect's function may return a cleanup: it runs before the next run, and when the effect is disposed. So does an
@@ -195,8 +228,9 @@ effect(() => {
 
 It runs once when it is created. The next write to `query` (or to `searches`, from anywhere) runs it again; it
 writes `searches`, which it follows, so it runs again, and so on without end: a
-[circular dependency](#circular-dependencies) of one signal. A development build stops the loop after 500 rounds
-with the error shown there. A production build has no check and ends in a stack overflow. The short form
+[circular dependency](#circular-dependencies) of one signal. A development build stops the loop with the error
+shown there, after 250 runs of the effect (a run takes two of the 500 rounds: the notification of what it wrote,
+and the run that asks for). A production build has no check and ends in a stack overflow. The short form
 `effect(() => count(count() + 1))` does the same from the first write to `count`.
 
 Read the value without following it, with [`untrack()`](#untrack):
@@ -256,7 +290,7 @@ batch(() => {
 Key behaviors:
 
 - Signal values are updated **immediately** inside the batch — reads see the new value right away.
-- Notifications are **deferred** until the outermost batch ends. Each changed signal is then notified **once**, with its final value, in the order the signals were first set. An effect that reads several of them runs once per changed signal, and sees the final values every time; a `computed` over several of them notifies once.
+- Notifications are **deferred** until the outermost batch ends. Each changed signal is then notified **once**, with its final value, in the order the signals were first set. An effect that reads several of them runs once, with the final values ([When an Effect Runs Again](#when-an-effect-runs-again)), and a `computed` over several of them notifies once.
 - Batches **nest** — only the outermost batch triggers notifications.
 - A `batch()` called inside a subscriber notifies its signals, and any signal the cascade set before it, before it returns. The follow-up writes their subscribers make wait, like any write inside a subscriber, until the outer notification has finished.
 - A `computed` read inside the batch function returns the value its sources give it now (see [Computed Signals](#computed-signals)).

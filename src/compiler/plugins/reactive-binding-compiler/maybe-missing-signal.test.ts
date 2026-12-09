@@ -87,7 +87,8 @@ export const Child = defineComponent<{ label?: ReadonlySignal<string>; close?: (
 
   test('when(props.label, (s) => …) subscribes to it inside the branch, which shows only while there is one', () => {
     const out = compileChild('${when(props.label, (label) => html`<b>${label()}</b>`, html`<i>none</i>`)}');
-    expect(out).toContain('__bindIfExpr(_ws_b0, _wm_b0, [], () => props.label,');
+    // The condition reads the prop, and follows what the parent passed for the props to follow
+    expect(out).toContain('__bindIfExpr(_ws_b0, _wm_b0, [_pf], () => props.label,');
     expect(out.match(/props\.label\.subscribe\(/g)).toHaveLength(1);
     expect(out.indexOf('props.label.subscribe(')).toBeGreaterThan(out.indexOf('() => props.label,'));
   });

@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import { transformDefineComponentSource } from './index.js';
-import { noNestedHtmlTags, noSignalSnapshotProp } from '../thane-linter/rules/index.js';
+import { noNestedHtmlTags } from '../thane-linter/rules/index.js';
 
 let fileId = 0;
 const NAMES = {
@@ -120,9 +120,5 @@ export const App = defineComponent(() => {
   test('THANE404: a template as a prop of a child is a slot, compiled; as an argument of another function it is not', () => {
     expect(lint(source, noNestedHtmlTags)).toEqual([]);
     expect(lint(source.replace('Card({', 'wrap({'), noNestedHtmlTags).map((d) => d.code)).toEqual(['THANE404']);
-  });
-
-  test("THANE416: a slot's reads are its bindings, not a snapshot", () => {
-    expect(lint(source, noSignalSnapshotProp)).toEqual([]);
   });
 });

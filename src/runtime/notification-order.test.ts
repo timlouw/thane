@@ -216,7 +216,7 @@ describe('circular dependencies', () => {
         [
           process.execPath,
           '-e',
-          `const { signal, computed } = await import(${JSON.stringify(pathToFileURL(file).href)});\n` +
+          `const { signal, computed, effect } = await import(${JSON.stringify(pathToFileURL(file).href)});\n` +
             'const queued = []; globalThis.queueMicrotask = (cb) => void queued.push(cb);\n' +
             'const errors = []; const note = (e, sync) => errors.push({ name: e.name, message: e.message, sync });\n' +
             script +
@@ -267,6 +267,23 @@ describe('circular dependencies', () => {
     // Thrown inside the computed's subscriber, it is rethrown as every subscriber error is
     expect(errors.some((e) => e.message.includes('[thane] Signals keep setting each other'))).toBe(true);
     expect(errors.some((e) => e.name === 'RangeError')).toBe(false);
+    expect(after).toEqual(['d:1']);
+  });
+
+  test('an effect that writes what it reads, another value each time, stops with the same error', () => {
+    const { calls, errors, after } = runCycle(`
+      const s = signal(0);
+      let calls = 0;
+      const stop = effect(() => { calls++; s(s() + 1); });
+      try { s(10); } catch (e) { note(e, true); }
+      stop();
+      const after = []; const d = signal(0); d.subscribe((v) => after.push('d:' + v), true); d(1);
+    `);
+    // Each run waits for the notification of the write before it: two drains a run
+    expect(calls).toBe(251);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ name: 'Error', sync: true });
+    expect(errors[0]!.message).toContain('[thane] Signals keep setting each other');
     expect(after).toEqual(['d:1']);
   });
 

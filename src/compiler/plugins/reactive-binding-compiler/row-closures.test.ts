@@ -58,6 +58,33 @@ describe("the row's update assigns its new item for the code the row keeps", () 
     expect(out).toMatch(/update: \(_it\) => \{ it = _it; if \(_p0 !== \(_p0 = it\.n \+ suffix\(\)\)\)/);
   });
 
+  test('a text beside other text that reads the item and another signal follows the signal too', () => {
+    const out = compile(
+      '<ul>${repeat(items(), (it, i) => html`<li>${it.id}: ${it.n + suffix()} ${i + suffix()}</li>`, { key: "id" })}</ul>',
+    );
+    expect(out).toContain(
+      "_cleanups.push(suffix.subscribe(() => { if (_p1 !== (_p1 = it.n + suffix())) _c1.data = (_p1) ?? ''; }, true));",
+    );
+    expect(out).toContain(
+      "_cleanups.push(suffix.subscribe(() => { if (_p2 !== (_p2 = i + suffix())) _c2.data = (_p2) ?? ''; }, true));",
+    );
+    // The text that reads the item alone has no subscription, and the update assigns the new item and index first
+    expect(out.match(/suffix\.subscribe\(/g)).toHaveLength(2);
+    expect(out).toContain('update: (_it, _ix) => { it = _it; i = _ix; if (_p0 !== (_p0 = it.id))');
+  });
+
+  test('a text beside other text that reads a signal alone is written as one value, whatever its operators', () => {
+    const out = compile(
+      '<ul>${repeat(items(), (it) => html`<li>${it.id}: ${suffix() || "none"} <b>${suffix() ? undefined : "no"}</b></li>`, { key: "id" })}</ul>',
+    );
+    // `a || b ?? ''` is not JavaScript, and `a ? undefined : b ?? ''` writes "undefined"
+    expect(out).toContain('_st0.data = (suffix() || "none") ?? \'\';');
+    expect(out).toContain(
+      '_cleanups.push(suffix.subscribe(() => { _st0.data = (suffix() || "none") ?? \'\'; }, true));',
+    );
+    expect(out).toContain('_st1.data = (suffix() ? undefined : "no") ?? \'\';');
+  });
+
   test('a listener on a row element (.self) keeps the row out of the lean rows, and reads the new item and index', () => {
     const out = compile(
       '<ul>${repeat(items(), (it, i) => html`<li @click.self=${() => pick(it.n + i)}>${it.n}</li>`, { key: "id" })}</ul>',

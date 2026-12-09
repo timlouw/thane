@@ -14,7 +14,7 @@ esbuild then runs these plugins, in this order:
 Source (.ts, .css)
   │
   ├─ 1. Type Checker       → (build start) writes .thane/types, then runs the TypeScript check
-  ├─ 2. Thane Linter       → 12 lint rules (THANE400–THANE416) on each component and entry file
+  ├─ 2. Thane Linter       → 11 lint rules (THANE400–THANE415) on each component and entry file
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources
@@ -24,7 +24,7 @@ Source (.ts, .css)
 Output (dist/)
 ```
 
-- **Type Checker.** At the start of every build it generates the hidden type files in `.thane/types` (the `.css` declarations and the route types) and then type-checks the project with its own `tsconfig.json`, with each template value typed for its position: a handler for its event, content and attribute values, refs and `bind:` signals ([Templates](templates.md#what-a--takes)). esbuild waits for it. Type errors are warnings, or fail the build with `--strict-type-check`. Its parse of each source is the one the rest of the build reads, and under `thane dev` every parse of a file that has not changed is kept for the next rebuild.
+- **Type Checker.** At the start of every build it generates the hidden type files in `.thane/types` (the `.css` declarations and the route types) and then type-checks the project with its own `tsconfig.json`, with each template value typed for its position: a handler for its event, content and attribute values, refs and `bind:` signals ([Templates](templates.md#what-a--takes)). esbuild waits for it. Type errors are warnings, or fail the build with `--strict-type-check`. Its parse of each source is the one the rest of the build reads, and under `thane dev` every parse of a file that has not changed is kept for the next rebuild. Its program stays until the build ends: the linter and the component compiler ask it what a called name is (a signal, a `computed`, a function), for the build's hot updates too.
 - **Thane Linter.** Runs the lint rules on each `.ts` file that defines a component or calls `mount()`. An error stops that file; warnings are printed.
 - **Component Compiler** (log tag `component-compiler`). For each `.ts` file that holds an `html` template it replaces child component calls with anchors, compiles the component (see [Template Compilation](#template-compilation)), compiles its `css` templates and removes the `html` tags. A module that holds only `css` templates has them compiled too. In a file without templates that calls `mount(App)` once (usually the entry file), with a component it can name and no routes, it rewrites the call to a direct mount that leaves the router out of the bundle. A component it cannot compile fails the build with the error, once.
 - **Global CSS Bundler.** Loads every imported `.css` file, applies the same stylesheet transforms as `css` templates, and exports the result as a string.
@@ -78,6 +78,8 @@ Key points:
 - An empty comment on each side of a text binding marks where it goes; the binding writes the text node between them.
 - The compiler knows the shape of the DOM the browser builds from the template, so every bound element, text node and directive anchor is reached by a short path of DOM properties (`firstElementChild`, `nextSibling`, …) from the elements of the clone. Nothing is looked up by id or searched for at runtime, and compiled templates carry no generated ids.
 - Each signal gets a direct subscription to the exact DOM node it affects — no diffing.
+- What a binding subscribes to is decided here, from the calls in its expression. A signal or a function the file declares is read from the source. Any other call is what the type check says it is: a signal or a `computed` (`price()` from a store, `cart.count()`, `form.name()`) is subscribed to, a function of the language (`title.trim()`) reads no signal, and any other function, or a signal reached through a value that can change, makes the binding an effect that follows what is read as it runs (`__track`). [Signals, Functions and Their Types](templates.md#signals-functions-and-their-types) has the rules, and what happens without a type check.
+- A child's props are decided the same way, prop by prop. One whose value reads a signal is passed as a getter, with the signals it reads beside it under a hidden key: `Label({ label: count() > 5 ? 'big' : 'small' })` compiles to `Label.__f(host, { get label() { return count() > 5 ? 'big' : 'small'; }, [__pk]: count })`. In the child, a binding that reads a prop (`${props.label}`) subscribes to what is under that key. A prop that is followed as it runs, or that reads the item of a list row, is kept in a signal of the parent's, which an effect writes. A prop that reads no signal compiles as written. See [Props That Read a Signal](components.md#props-that-read-a-signal).
 
 A template whose markup the browser would rebuild differently from how it is written (text directly in a `<table>`, an `<a>` inside another `<a>`, non-option content in a `<select>`) is reported as THANE009 when a binding needs a position inside it.
 
@@ -213,7 +215,8 @@ A `thane dev` build adds what hot updates need, and a production build has none 
 - Each module registers its namespace in the page, and the bindings it imports of each package, for an update to
   import them from.
 - Each `const name = signal(…)` at the top level of a component's setup or of a module is wrapped as
-  `__hotSignal(signal(…), 'name')`, so that the signal that replaces it starts from its value.
+  `__hotSignal(signal(…), 'name')` (imported from `thane/runtime/hot`), so that the signal that replaces it starts
+  from its value.
 - Each `registerGlobalStyles(…)` call names its module, `__hotGlobalStyles('src/theme.ts', registerGlobalStyles, …)`
   (imported from `thane/runtime/hot`), so that the sheets a module registers when it runs again replace the ones it
   registered before.

@@ -4,7 +4,10 @@ This page documents current constraints, browser requirements, and by-design dec
 
 ## Open Reactivity Findings
 
-A binding follows the signals the compiler sees it read. These are the patterns where it does not follow one
+A binding follows the signals the compiler sees it read, told from functions by their types
+([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)), and one that calls a
+function of another file follows what is read as it runs
+([Functions of Another File](templates.md#functions-of-another-file)). These are the patterns where it does not follow one
 yet, or where a mistake is not reported yet. They are open, not by design. Each has a test under its number
 (`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`), written as an
 expected failure until its fix is in.
@@ -12,18 +15,28 @@ expected failure until its fix is in.
 | Finding | What you write | What happens today | What will fix it |
 | :------ | :------------- | :----------------- | :--------------- |
 | 1 | `const name = user().name;` in the setup, then `${name}` | The text is the first value and never updates. The build says nothing. Read the signal in the template: `${user().name}` | A build error for a signal read into a setup variable |
-| 2 | `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}` | The child gets the first value and never updates. THANE416 warns when `count` is declared in the same file, and not when it is imported. Pass a signal (`count`, or a `computed` of the expression) and call it in the child | A prop that reads a signal stays live |
-| 3 | `const total = () => price() * 3` with `price` imported from another module, then `${total()}` | Never updates. The build says nothing. Write `computed(() => price() * 3)`, or read `price()` in the template | Bindings that follow signals by type, across files |
-| 5 | `${fmt(price())}`, where the imported `fmt` reads `currency()` itself | Updates with `price`; a change to `currency` alone leaves the text as it was. Wrap the call in a `computed` | A binding that tracks what it reads as it runs, where the compiler cannot see every read |
-| 6 | `${priceLabel()}`, where `priceLabel` is an imported plain function | `TypeError: priceLabel.subscribe is not a function` as the component mounts. Wrap the call in a `computed` | Signals told from functions by type |
-| 8 | An `effect` that reads `a` and `b`, and a `batch` that sets both | The effect runs twice, once for each signal ([Batch](signals.md#batch)) | Each effect runs once per batch |
 | 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
 | 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
 | 11 | `doubled(5)`, where `doubled` is a `computed` | The type check prints `TS2554: Expected 0 arguments, but got 1`, and `thane build` still exits 0 with a bundle. `thane typecheck` and `thane build --strict-type-check` exit 1 | A build error that names the computed, and type errors that fail every build |
 | 12 | A signal written inside a `computed`'s function | Accepted | A build error |
 
-Finding 4 is the case that works (a helper over a signal of the same file), and Finding 7 (effects and computeds
-of a destroyed component kept running) is fixed.
+Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
+
+- Finding 2: `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}`, gave the
+  child the first value, and it never updated. A prop that reads a signal now stays live
+  ([Props That Read a Signal](components.md#props-that-read-a-signal)).
+- Finding 3: `const total = () => price() * 3`, with `price` imported from a store module, and `${total()}` never
+  updated. The compiler now knows `price` for a signal by its type, and the binding follows it
+  ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+- Finding 5: `${fmt(price())}`, where the imported `fmt` reads `currency()` itself, did not follow `currency`. The
+  binding now follows what is read as it runs
+  ([Functions of Another File](templates.md#functions-of-another-file)).
+- Finding 6: `${priceLabel()}`, where `priceLabel` is an imported plain function, threw
+  `TypeError: priceLabel.subscribe is not a function` as the component mounted. The compiler now knows it for a
+  function by its type, and the binding follows what it reads as it runs.
+- Finding 7: effects and computeds of a destroyed component kept running.
+- Finding 8: an effect ran once for each signal a `batch` changed. It runs once
+  ([When an Effect Runs Again](signals.md#when-an-effect-runs-again)).
 
 ## Compiler Constraints
 

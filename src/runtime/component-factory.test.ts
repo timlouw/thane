@@ -1,5 +1,5 @@
 /**
- * Characterisation of the component factories, `__dc`, `__rc` and `mountComponent`.
+ * Characterisation of the component factories, `__dc`, `__rc`, `__pf`, `__any` and `mountComponent`.
  *
  * component.ts has little other unit coverage: its behaviour is covered by the
  * e2e contract and destroy suites. These tests pin, with an operation log over a fake DOM, what
@@ -10,7 +10,10 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
+  __any,
   __dc,
+  __pf,
+  __pk,
   __rc,
   __enableComponentStyles,
   __registerComponent,
@@ -459,6 +462,67 @@ describe('__rc', () => {
     rc.u({ label: 'b' });
     rc.d();
     expect(log).toEqual(['mount a', 'destroy a', 'mount b', 'destroy b']);
+  });
+
+  test('a prop that is a getter is compared by the value it gives, and what the props follow is no prop', () => {
+    const count = signal(1);
+    const props = () => ({
+      get label() {
+        return count() > 5 ? 'big' : 'small';
+      },
+      [__pk]: count,
+    });
+    const rc = __rc(child as any, host(), props());
+    // Each props object reads the signal as it is now: both give the same value, whatever the signal holds
+    count(7);
+    rc.u(props());
+    expect(log).toEqual(['mount small']);
+  });
+});
+
+describe('__pf and __any: what the props of a child follow', () => {
+  test('__pf gives what the parent passed under __pk', () => {
+    const count = signal(1);
+    expect(__pf({ label: 'a', [__pk]: count })).toBe(count);
+  });
+
+  test('props that follow nothing give something that never calls back, and unsubscribes', () => {
+    const followed = __pf({ label: 'a' });
+    let calls = 0;
+    const stop = followed.subscribe(() => calls++, true);
+    stop();
+    expect(calls).toBe(0);
+    expect(__pf({})).toBe(followed);
+  });
+
+  test('the key is no prop: it is not among the keys, and a spread carries it', () => {
+    const count = signal(1);
+    const props = { label: 'a', [__pk]: count };
+    expect(Object.keys(props)).toEqual(['label']);
+    expect(__pf({ ...props })).toBe(count);
+  });
+
+  test('__any calls back when any of its signals changes, and stops following each', () => {
+    const a = signal(1);
+    const b = signal('x');
+    let calls = 0;
+    const stop = __any(a, b).subscribe(() => calls++, true);
+    expect(calls).toBe(0);
+    a(2);
+    b('y');
+    expect(calls).toBe(2);
+    stop();
+    a(3);
+    b('z');
+    expect(calls).toBe(2);
+  });
+
+  test('__any without skipInitial calls back once for each signal as it subscribes, as a signal does', () => {
+    const a = signal(1);
+    const b = signal(2);
+    let calls = 0;
+    __any(a, b).subscribe(() => calls++);
+    expect(calls).toBe(2);
   });
 });
 

@@ -25,6 +25,7 @@ import {
   findTemplateExpressions,
   stripTemplateExpressions,
   extractSignalsFromExpression,
+  TRACKED,
   type HtmlElement,
 } from '../../utils/html-parser/index.js';
 import { expressionReferencesIdentifier, replaceReferences } from '../../utils/index.js';
@@ -42,7 +43,9 @@ import {
   stripPropertyBoundAttributes,
   quoteEmptiedValues,
   toRepeatBlock,
+  rewrittenSignals,
   type IdState,
+  type RewrittenExpression,
   type TemplateEdit,
 } from './template-utils.js';
 import type { Range } from '../../types.js';
@@ -66,27 +69,62 @@ const SPACE_BEFORE_MARKER_AFTER_NON_SIBLING = new RegExp(
  * rewritten to read it (`row.name` → `row$().name`). The row's update writes the signals, and
  * the existing signal machinery re-evaluates conditions, branch bindings and nested lists.
  *
- * An expression that calls the item variable (`row()`, the Signal<Signal<T>[]> pattern) is left
- * alone: there the item is itself the signal to subscribe to. A name in `shadowed` (the parameters of
- * a nested list's rows) is the inner row's own inside that list's template, and is left alone too.
+ * A call of the item variable without arguments (`row()`, the Signal<Signal<T>[]> pattern) reads the
+ * value of an item that is a signal. It is rewritten to read a third signal of the row, `<itemVar>$v`,
+ * which holds that value (`row().name` → `row$v().name`): the row's update writes it from the item, and
+ * so follows the item the row has now (see rowUpdate in codegen.ts), while what the row nests subscribes
+ * to a signal that lives as long as the row does. Every other reference is the item itself, as above:
+ * a write (`row(next)` → `row$()(next)`), the item passed on (`{ item: row }`).
+ *
+ * A name in `shadowed` (the parameters of a nested list's rows) is the inner row's own inside that
+ * list's template, and is left alone.
  */
+/**
+ * An expression's references to a row's item `itemVar`, rewritten to read the row's signals, and the
+ * signals read: `<itemVar>$v` for a read of an item that is a signal (`row()`), `<itemVar>$` for the item
+ * itself. None when the expression does not name the item.
+ */
+export const itemRowSignals = (expr: string, itemVar: string): { expression: string; signals: string[] } => {
+  const item = `${itemVar}$()`;
+  const value = `${itemVar}$v()`;
+  const expression = replaceReferences(expr, itemVar, item, value);
+  if (expression === expr) return { expression, signals: [] };
+  // Which of the two the expression has: each shows as a difference from the rewrite without it
+  return {
+    expression,
+    signals: [
+      ...(expression !== replaceReferences(expr, itemVar, item) ? [`${itemVar}$v`] : []),
+      ...(expression !== replaceReferences(expr, itemVar, itemVar, value) ? [`${itemVar}$`] : []),
+    ],
+  };
+};
+
 const createRowRefRewriter = (itemVar: string, indexVar: string | undefined) => {
   const used = new Set<string>();
-  const callsItemVar = new RegExp('\\b' + itemVar.replace(/[$]/g, '\\$&') + '\\s*\\(');
-  const expression = (
-    expr: string,
-    shadowed: (string | undefined)[] = [],
-  ): { expression: string; extraSignals: string[] } => {
+  const expression = (expr: string, shadowed: (string | undefined)[] = []): RewrittenExpression => {
     let out = expr;
     const extraSignals: string[] = [];
-    for (const name of [callsItemVar.test(expr) ? undefined : itemVar, indexVar]) {
-      const renamed = name && !shadowed.includes(name) ? replaceReferences(out, name, `${name}$()`) : out;
-      if (renamed === out) continue;
-      out = renamed;
-      used.add(`${name}$`);
-      extraSignals.push(`${name}$`);
+    const replaced: string[] = [];
+    const reads = (signal: string): void => {
+      used.add(signal);
+      extraSignals.push(signal);
+    };
+    if (!shadowed.includes(itemVar)) {
+      const item = itemRowSignals(out, itemVar);
+      if (item.signals.length > 0) {
+        item.signals.forEach(reads);
+        replaced.push(itemVar);
+        out = item.expression;
+      }
     }
-    return { expression: out, extraSignals };
+    if (indexVar && !shadowed.includes(indexVar)) {
+      const renamed = replaceReferences(out, indexVar, `${indexVar}$()`);
+      if (renamed !== out) {
+        out = renamed;
+        reads(`${indexVar}$`);
+      }
+    }
+    return { expression: out, extraSignals, replaced };
   };
   const html = (source: string, shadowed?: (string | undefined)[]): string => {
     let out = '';
@@ -435,6 +473,7 @@ const classifyParsedBindings = (
   signalBindings: SimpleBinding[],
   elementIdMap: Map<HtmlElement, string>,
   textBindingSpans: Map<number, { spanId: string; exprEnd: number; signalName: string }>,
+  rewriteExpression: (expr: string) => RewrittenExpression,
 ): void => {
   let itemEventIdCounter = 0;
 
@@ -469,7 +508,10 @@ const classifyParsedBindings = (
         fullExpr &&
         (expressionReferencesIdentifier(fullExpr, itemVar) ||
           (indexVar ? expressionReferencesIdentifier(fullExpr, indexVar) : false));
-      if (isMixed) continue;
+      // A binding that is followed as it runs (TRACKED) is the row's own function, whatever it reads: it reads
+      // the row's item and index through the row's signals, as what a row nests does, and so follows them
+      const tracked = (binding.signalNames ?? [binding.signalName]).includes(TRACKED);
+      if (isMixed && !tracked) continue;
 
       const spanId = `b${state.idCounter++}`;
 
@@ -492,7 +534,8 @@ const classifyParsedBindings = (
       // Keep the expression when it is more than a bare read, so `user().name` writes the
       // member and not the object, and subscribe to every signal it reads.
       // The parser records a bare read as its full ${…} text; strip the braces before deciding
-      const exprText = fullExpr.replace(/^\s*\$\{([\s\S]*)\}\s*$/, '$1').trim();
+      const written = fullExpr.replace(/^\s*\$\{([\s\S]*)\}\s*$/, '$1').trim();
+      const exprText = tracked ? rewriteExpression(written).expression : written;
       const bareRead = /^[A-Za-z_$][\w$]*\(\)$/.test(exprText);
       // A property with the attribute's meaning is written instead (`disabled`, `checked`, `value`), as at a
       // component's top level: setAttribute('disabled', false) would disable the element
@@ -535,7 +578,11 @@ const collectItemTextBindings = (
     if (insideRange) continue;
     const refsItem = expressionReferencesIdentifier(innerExpr, itemVar);
     const refsIndex = indexVar ? expressionReferencesIdentifier(innerExpr, indexVar) : false;
-    if (!refsItem && !refsIndex) continue;
+    // A value that reads a signal and nothing of the row is a signal binding (classifyParsedBindings), and so
+    // is one that is followed as it runs. Every other one is the row's to write: one that reads neither
+    // (`${label}`) is written like one that reads the item
+    const signals = extractSignalsFromExpression(innerExpr);
+    if (signals.includes(TRACKED) || (!refsItem && !refsIndex && signals.length > 0)) continue;
 
     // Check if we're inside an attribute — use parser element positions instead of regex
     const isInAttr =
@@ -616,7 +663,10 @@ const collectItemAttrBindings = (
       const exprs = findTemplateExpressions(attr.value).map((e) => e.expression);
       const refsRow = (e: string) =>
         expressionReferencesIdentifier(e, itemVar) || (indexVar ? expressionReferencesIdentifier(e, indexVar) : false);
-      if (exprs.length === 0 || !exprs.some(refsRow)) continue;
+      // As for a text: an attribute that reads a signal and nothing of the row is a signal binding, and so is
+      // one that is followed as it runs
+      const signals = exprs.flatMap((e) => extractSignalsFromExpression(e));
+      if (exprs.length === 0 || signals.includes(TRACKED) || (!exprs.some(refsRow) && signals.length > 0)) continue;
       const staticText = stripTemplateExpressions(attr.value);
       const hasStatic = exprs.length > 1 || staticText.trim() !== '';
       {
@@ -764,9 +814,7 @@ export const processItemTemplate = (
 
     // The inner list and its rows may read the outer item/index: route them through the row signals
     const nestedItems = rowRefs.expression(binding.itemsExpression);
-    const nestedSignalNames = [
-      ...new Set([...(binding.signalNames || [binding.signalName]), ...nestedItems.extraSignals]),
-    ].filter((s) => s !== '');
+    const nestedSignalNames = rewrittenSignals(binding.signalNames || [binding.signalName], nestedItems);
     const nestedRepeatId = `b${state.idCounter++}`;
     const nestedProcessed = processItemTemplate(
       rowRefs.html(binding.itemTemplate, [binding.itemVar, binding.indexVar]),
@@ -798,6 +846,7 @@ export const processItemTemplate = (
     signalBindings,
     elementIdMap,
     textBindingSpans,
+    rowRefs.expression,
   );
   // Find ${...} expressions that reference the item variable (text bindings)
   const itemTextMatches = collectItemTextBindings(

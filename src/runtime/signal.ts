@@ -17,6 +17,16 @@
  *   - Writes apply immediately; notifications deferred until outermost batch ends
  *   - Each changed signal is notified once, with its final value (atomic multi-signal updates)
  *
+ * Effect:
+ *   - A dependency that notifies puts the effect in a queue, which is run when the outermost notification
+ *     ends, after the computeds' own notifications: an effect runs after the subscribers of what it reads
+ *   - A run asked for when no signal was written since the last one started is left out, so an effect runs
+ *     once for a batch, or a cascade, that changes several of its dependencies
+ *   - A batch's flush notifies its signals one outermost notification after the other, and nothing in one
+ *     says that another follows: the effect runs after the first of its signals, with every value written.
+ *     Running it after the last would take code in batch() or _flushPending(), which apps without an effect
+ *     hold too
+ *
  * Computed:
  *   - Dirty-marked when a dependency notifies; re-evaluated lazily, on the next read
  *   - A diamond notifies the join once, with the final value
@@ -46,6 +56,7 @@ function _enterDrain(): void {
     // What is still queued would start the cycle again: dropped, so that later writes notify as usual
     _pendingSignals.clear();
     _computedPendingQueue.length = 0;
+    _effectQueue.length = 0;
     throw new Error(
       "[thane] Signals keep setting each other: a subscriber's write triggers itself again, " +
         MAX_DRAIN_DEPTH +
@@ -150,8 +161,9 @@ let _notificationDepth = 0;
 let _writes = 0;
 
 /**
- * Hook for computed-signal deferred-notification flush.
- * Stays null (tree-shaken) when `computed()` is never imported.
+ * Hook for what waits until the outermost notification ends: the computeds' deferred notifications, and
+ * the effects' runs once an effect exists (see _flushWaiting).
+ * Stays null (tree-shaken) when neither `computed()` nor `effect()` is imported.
  * @internal
  */
 let _computedFlushHook: (() => void) | null = null;
@@ -255,8 +267,11 @@ export function batch(fn: () => void): void {
  */
 let _owner: (() => void)[] | null = null;
 
-/** Runs `fn` with `owner` as the owner of what it creates, and returns its value. @internal */
-export const __owning = <T>(owner: (() => void)[], fn: () => T): T => {
+/**
+ * Runs `fn` with `owner` as the owner of what it creates (with null, nothing owns it), and returns its value.
+ * @internal
+ */
+export const __owning = <T>(owner: (() => void)[] | null, fn: () => T): T => {
   const prev = _owner;
   _owner = owner;
   try {
@@ -513,11 +528,39 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
 //  Effect
 // ─────────────────────────────────────────────────────────────
 
+/** The effects a dependency notified, each to run when the outermost notification ends. */
+const _effectQueue: (() => void)[] = [];
+
+/**
+ * The flush hook once an effect exists (see _computedFlushHook): it runs what waits for the end of a
+ * notification, the computeds' notifications first and then the effects. An effect's run may write, which
+ * queues more of both, so it goes on until none is left.
+ */
+function _flushWaiting(): void {
+  if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
+    // The same drain, counted as the computeds' hook is (development builds): an effect that writes what it
+    // reads runs this again from inside itself
+    _enterDrain();
+    try {
+      while (_computedPendingQueue.length + _effectQueue.length)
+        for (const cb of (_computedPendingQueue.length ? _computedPendingQueue : _effectQueue).splice(0)) cb();
+    } finally {
+      _drainDepth--;
+    }
+    return;
+  }
+  while (_computedPendingQueue.length + _effectQueue.length)
+    for (const cb of (_computedPendingQueue.length ? _computedPendingQueue : _effectQueue).splice(0)) cb();
+}
+
 /**
  * Auto-tracked side effect that re-runs when any read signal changes.
  * Returns a dispose function. The function may return a cleanup, which runs before the next run and when the
  * effect is disposed, as do the `onCleanup()` functions, computeds and effects of the run. An effect created in a
  * component's setup is disposed with the component.
+ *
+ * A run after the first waits until the write that caused it has notified its subscribers, so the effect reads
+ * what they wrote, and a `batch()` that changes several of the signals it reads runs it once.
  *
  * @example
  * const name = signal('world');
@@ -531,10 +574,13 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
  * });
  */
 export function effect(fn: () => void | (() => void)): () => void {
+  _computedFlushHook = _flushWaiting;
   // What the current run made, run before the next run and on dispose: first what the run created (its
   // cleanup, its onCleanup() functions, its computeds' and effects' disposes), then its dependencies' unsubscribes
   const unsubs: (() => void)[] = [];
   let disposed = false;
+  // The count of writes when the last run started
+  let ranAt = 0;
 
   // Reusable tracking objects
   const deps = new Set<Signal<unknown>>();
@@ -551,6 +597,7 @@ export function effect(fn: () => void | (() => void)): () => void {
 
   const run = () => {
     if (disposed) return;
+    ranAt = _writes;
     stop();
 
     // Track new deps
@@ -574,7 +621,26 @@ export function effect(fn: () => void | (() => void)): () => void {
 
     // Subscribe to tracked deps (MUST run even after error)
     for (const dep of deps) {
-      unsubs.push(dep.subscribe(run, true));
+      unsubs.push(dep.subscribe(wait, true));
+    }
+  };
+
+  /** A dependency notified: the effect runs when the outermost notification has ended (see _flushWaiting). */
+  const wait = () => {
+    _effectQueue.push(rerun);
+  };
+  /**
+   * The run a dependency asked for. Nothing was written since the last run started when a second dependency
+   * of one batch asks, or the same one twice: that run read every value there is, and this one is left out.
+   * A write inside the run waits for its end, as a subscriber's does.
+   */
+  const rerun = () => {
+    if (ranAt === _writes) return;
+    _notificationDepth++;
+    try {
+      run();
+    } finally {
+      if (!--_notificationDepth) _flushPending();
     }
   };
 
@@ -587,6 +653,16 @@ export function effect(fn: () => void | (() => void)): () => void {
   _owner?.push(dispose);
   return dispose;
 }
+
+/**
+ * A binding the compiler cannot follow by reading its expression, such as one that calls a function of another
+ * file: `fn` runs now, and again when a signal it read has changed. It is an effect, so it runs after the
+ * subscribers of what it reads, once for a batch. The bindings it is one of dispose it, with their component,
+ * branch or row: the setup or the effect that happens to be running owns nothing of it.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export const __track = (fn: () => void): (() => void) => __owning(null, () => effect(fn));
 
 // ─────────────────────────────────────────────────────────────
 //  Untrack

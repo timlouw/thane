@@ -16,7 +16,7 @@ export const ProductsPage = defineComponent(() => ({
         ? Loader({ text: 'Loading Products...' })
         : productsError() !== null
           ? html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`
-          : ProductGrid({ products })
+          : ProductGrid({ products: products() })
     }
   `,
   styles,

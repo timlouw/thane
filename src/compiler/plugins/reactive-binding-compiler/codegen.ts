@@ -29,15 +29,17 @@ import {
   expressionCallsIdentifier,
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
-import { escapeTemplateLiteral } from '../../utils/html-parser/index.js';
+import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import type { ImportInfo } from '../../types.js';
-import type { ChildMountInfo } from './types.js';
+import type { ChildMountInfo, LiveProp } from './types.js';
 import type { GeneratedInitBindingsArtifact, RuntimeHelperName } from '../../../contracts/index.js';
 import {
   DOM_RUNTIME_SPECIFIER,
+  HOT_RUNTIME_HELPER,
+  HOT_RUNTIME_SPECIFIER,
   INTERNAL_RUNTIME_SPECIFIER,
   PUBLIC_RUNTIME_SPECIFIER,
 } from '../../../contracts/index.js';
@@ -888,7 +890,41 @@ export const generateInitBindingsFunction = (
   // destroy function; the host and the anchor are reached through `scope`. In a row, a child whose props
   // read the row's item or index is held in a variable (`_cd0`), and `update` is the statement that gives it
   // the props for the row's new item (see __rc). One whose props read an outer row's item follows that row's
-  // signal (`follows`): its subscription is one more cleanup.
+  // signal (`follows`): its subscription is one more cleanup. One whose props spread a value that reads a
+  // signal (`remounts`) is given its props again as that value changes (`respread`).
+  //
+  // A prop that is followed as it runs (`live`, see child-props.ts) is kept in a signal, written by a function
+  // that is followed as it runs, before the child mounts and reads it.
+  const liveProps = (
+    live: readonly LiveProp[] | undefined,
+    indent: string,
+  ): { setup: string[]; cleanups: string[] } => {
+    const setup: string[] = [];
+    const cleanups: string[] = [];
+    for (const { name, expression } of live ?? []) {
+      const stop = name.replace('_lv', '_lt');
+      setup.push(
+        `${indent}const ${name} = ${use(BIND_FN.SIGNAL)}(), ${stop} = ${use(BIND_FN.TRACK)}(() => { ${name}(${expression}); });`,
+      );
+      cleanups.push(stop);
+    }
+    return { setup, cleanups };
+  };
+  // A held child (`child`, see __rc) whose props spread a value that reads a signal: the props are built again
+  // by a function that is followed as it runs, into `signal`, and given to the child from there: the child
+  // mounts again outside that function, which would follow what the child reads.
+  const respread = (
+    child: string,
+    signal: string,
+    props: string,
+    indent: string,
+  ): { setup: string; cleanups: string[] } => ({
+    setup: `${indent}const ${signal} = ${use(BIND_FN.SIGNAL)}();`,
+    cleanups: [
+      `${use(BIND_FN.TRACK)}(() => { ${signal}(${props}); })`,
+      `${signal}.subscribe(() => ${child}.u(${signal}()), true)`,
+    ],
+  });
   const mountChild = (
     { cm, globalIndex, follows = [] }: RowChildMount,
     indent: string,
@@ -902,7 +938,8 @@ export const generateInitBindingsFunction = (
       return { setup: [], cleanups: [`${use(BIND_FN.MOUNT_FRAGMENT)}(${anchor}, ${cm.componentName})`] };
     }
     const props = rowProps(cm.propsExpression, rep);
-    const setup: string[] = [];
+    const live = liveProps(cm.live, indent);
+    const setup: string[] = [...live.setup];
     let host: string;
     if (childHosts.has(cm.anchorId)) host = scope.at(cm.anchorId, varName);
     else {
@@ -914,15 +951,25 @@ export const generateInitBindingsFunction = (
       host = varName;
     }
     const reads = rep && rowReads(rep, cm.propsExpression);
-    if (!reads && follows.length === 0) {
-      return { setup, cleanups: [`${use(BIND_FN.DESTROY_CHILD)}(${cm.componentName}.__f(${host}, ${props}))`] };
+    if (!reads && follows.length === 0 && !cm.remounts) {
+      return {
+        setup,
+        cleanups: [...live.cleanups, `${use(BIND_FN.DESTROY_CHILD)}(${cm.componentName}.__f(${host}, ${props}))`],
+      };
     }
     const name = `_cd${globalIndex}`;
     const update = `${name}.u(${props})`;
     setup.push(`${indent}const ${name} = ${use(BIND_FN.ROW_CHILD)}(${cm.componentName}, ${host}, ${props});`);
+    const spread = cm.remounts ? respread(name, `_cp${globalIndex}`, props, indent) : undefined;
+    if (spread) setup.push(spread.setup);
     return {
       setup,
-      cleanups: [`${name}.d`, ...follows.map((signal) => `${signal}.subscribe(() => ${update}, true)`)],
+      cleanups: [
+        ...live.cleanups,
+        `${name}.d`,
+        ...follows.map((signal) => `${signal}.subscribe(() => ${update}, true)`),
+        ...(spread?.cleanups ?? []),
+      ],
       ...(reads ? { update, readsIndex: reads.index } : {}),
     };
   };
@@ -988,6 +1035,9 @@ export const generateInitBindingsFunction = (
     );
     const template = escapeTemplateLiteral(stripMarks(emit.html(cond.templateContent)));
     const range = `${scope.at(`${cond.id}(`, `_ws_${cond.id}`)}, ${scope.at(`${cond.id})`, `_we_${cond.id}`)}`;
+    if (cond.signalNames.includes(TRACKED)) {
+      return trackedWhen(cond.jsExpression, [`${use(BIND_FN.IF)}(${range}, _tv, \`${template}\`, ${initCode})`]);
+    }
     if (isSimpleConditional(cond)) {
       return `${use(BIND_FN.IF)}(${range}, ${cond.signalName}, \`${template}\`, ${initCode})`;
     }
@@ -995,10 +1045,16 @@ export const generateInitBindingsFunction = (
     return `${use(BIND_FN.IF_EXPR)}(${range}, [${signals}], () => ${cond.jsExpression}, \`${template}\`, ${initCode})`;
   };
 
+  // A condition that is followed as it runs (TRACKED): a signal holds its value, written by a tracked
+  // function, and `calls` bind their blocks on that signal, `_tv`. One cleanup ends them all.
+  const trackedWhen = (condition: string, calls: string[]): string =>
+    `((_tv) => { const _te = [${use(BIND_FN.TRACK)}(() => { _tv(!!(${condition})); }), ${calls.join(', ')}]; ` +
+    `return () => { for (const _end of _te) _end(); }; })(${use(BIND_FN.SIGNAL)}())`;
+
   // The two `__bindIfExpr` calls that bind a whenElse() block over its three anchors: the then
   // branch between the first two on the condition, the else branch between the last two on its
   // negation. Callers add their wrapper.
-  const whenElseCalls = (we: WhenElseBlock, scope: NavScope): [string, string] => {
+  const whenElseCalls = (we: WhenElseBlock, scope: NavScope): string[] => {
     const thenInit = generateNestedInitializer(
       we.thenBindings,
       we.thenConditionals,
@@ -1021,8 +1077,16 @@ export const generateInitBindingsFunction = (
     const [start, middle, end] = (['(', '|', ')'] as const).map((kind, i) =>
       scope.at(`${we.thenId}${kind}`, `_w${'sme'[i]}_${we.thenId}`),
     );
-    const call = (range: string, condition: string, template: string, init: string) =>
-      `${use(BIND_FN.IF_EXPR)}(${range}, [${signals}], () => ${condition}, \`${escapeTemplateLiteral(stripMarks(emit.html(template)))}\`, ${init})`;
+    const call = (range: string, condition: string, template: string, init: string, sources = signals) =>
+      `${use(BIND_FN.IF_EXPR)}(${range}, [${sources}], () => ${condition}, \`${escapeTemplateLiteral(stripMarks(emit.html(template)))}\`, ${init})`;
+    if (we.signalNames.includes(TRACKED)) {
+      return [
+        trackedWhen(we.jsExpression, [
+          call(`${start}, ${middle}`, '_tv()', we.thenTemplate, thenInit, '_tv'),
+          call(`${middle}, ${end}`, '!_tv()', we.elseTemplate, elseInit, '_tv'),
+        ]),
+      ];
+    }
     return [
       call(`${start}, ${middle}`, we.jsExpression, we.thenTemplate, thenInit),
       call(`${middle}, ${end}`, `!(${we.jsExpression})`, we.elseTemplate, elseInit),
@@ -1043,7 +1107,13 @@ export const generateInitBindingsFunction = (
     const itemsVar = `_items_${rep.id}`;
     const emptyVar = `_empty_${rep.id}`;
     const syncVar = `_syncEmpty_${rep.id}`;
-    lines.push(`    const ${itemsVar} = () => ${rep.itemsExpression};`);
+    // A list whose source is followed as it runs (TRACKED): a signal holds it, written by a tracked function.
+    // It starts empty, which is what the list shows when the function's first run throws.
+    const tracked = rep.signalNames.includes(TRACKED);
+    if (tracked) {
+      lines.push(`    const ${itemsVar} = ${use(BIND_FN.SIGNAL)}([]);`);
+      lines.push(`    ${cleanups}.push(${use(BIND_FN.TRACK)}(() => { ${itemsVar}(${rep.itemsExpression}); }));`);
+    } else lines.push(`    const ${itemsVar} = () => ${rep.itemsExpression};`);
     if (rep.emptyTemplate) {
       const escapedEmptyTemplate = escapeTemplateLiteral(emit.html(rep.emptyTemplate));
       lines.push(`    let ${emptyVar};`);
@@ -1056,7 +1126,8 @@ export const generateInitBindingsFunction = (
     const onChange = rep.emptyTemplate
       ? `const items = ${itemsVar}(); ${reconcilerVar}.reconcile(items); ${syncVar}(items);`
       : `${reconcilerVar}.reconcile(${itemsVar}());`;
-    buildRepeatSubscriptionSources(rep).forEach((source, sourceIdx) => {
+    if (tracked) lines.push(`    ${cleanups}.push(${itemsVar}.subscribe(() => { ${onChange} }, true));`);
+    (tracked ? [] : buildRepeatSubscriptionSources(rep)).forEach((source, sourceIdx) => {
       const sourceVar = `_rsrc_${rep.id}_${sourceIdx}`;
       lines.push(`    const ${sourceVar} = ${source};`);
       lines.push(
@@ -1079,6 +1150,11 @@ export const generateInitBindingsFunction = (
     const fill: string[] = [];
     const subscriptions: string[] = [];
     const bind = (write: string, signalNames: string[] | undefined, signalName: string) => {
+      // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
+      if (signalNames?.includes(TRACKED)) {
+        subscriptions.push(`_cleanups.push(${use(BIND_FN.TRACK)}(() => { ${write}; }))`);
+        return;
+      }
       fill.push(write);
       for (const s of signalNames ?? [signalName]) {
         subscriptions.push(`_cleanups.push(${s}.subscribe(() => { ${write}; }, true))`);
@@ -1098,7 +1174,7 @@ export const generateInitBindingsFunction = (
     (staticInfo.signalCommentBindings ?? []).forEach((scb, i) => {
       const text = nodes.text(scb.commentId, `_st${i}`);
       const signalCall = scb.expression ?? `${scb.signalName}()`;
-      bind(`${text}.data = ${signalCall} ?? ''`, scb.signalNames, scb.signalName);
+      bind(`${text}.data = (${signalCall}) ?? ''`, scb.signalNames, scb.signalName);
     });
     return { nav, fill, subscriptions };
   };
@@ -1131,6 +1207,10 @@ export const generateInitBindingsFunction = (
     const hasItemEvents = rep.itemEvents.length > 0;
     /** Whether a row's update (`parts`) calls the row's item: the row then follows the item (see rowUpdate). */
     const followsItem = (parts: string[]): boolean => codeCalls(parts, itemName);
+    // What a signal of the row holds. `<item>$v` holds the value of an item that is a signal: writing it calls
+    // the item, so the row follows the item (see rowUpdate)
+    const rowSignalValue = (v: string): string =>
+      v === `${rep.itemVar}$` ? itemName : v === `${rep.itemVar}$v` ? `${itemName}()` : indexVar;
     /**
      * The row's update function, of the row's new item (and index, with `usesIndex`), running `parts`. The code
      * the row keeps after it is created (`kept`: its listeners, subscriptions and directives) reads the row's
@@ -1186,6 +1266,10 @@ export const generateInitBindingsFunction = (
       const propsExpr = rowProps(directRepeatComponent.propsExpression, rep);
       // One whose props read the row's item or index gets the props for the row's new item (see __rc)
       const reads = rowReads(rep, directRepeatComponent.propsExpression);
+      const follows = directRepeatComponent.follows ?? [];
+      // The row's signals: its props that are followed as they run read its item and index through them
+      const rowSignals = rep.rowSignalVars ?? [];
+      const usesIndex = !!reads?.index || rowSignals.includes(`${indexVar}$`);
 
       anchorLine(anchorVar);
       lines.push(`    const ${containerVar} = ${anchorVar}.parentNode;`);
@@ -1193,25 +1277,42 @@ export const generateInitBindingsFunction = (
       lines.push(`      (${itemName}, ${indexVar}, _ref) => {`);
       lines.push(`        const _el = document.createElement('div');`);
       lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
-      const follows = directRepeatComponent.follows ?? [];
-      if (reads || follows.length > 0) {
+      for (const v of rowSignals) {
+        lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
+      }
+      const live = liveProps(directRepeatComponent.live, '        ');
+      lines.push(...live.setup);
+      // What the row keeps after it is created that reads its item or index (see rowUpdate)
+      const kept: string[] = [];
+      const rowCleanups = [...live.cleanups];
+      if (reads || follows.length > 0 || directRepeatComponent.remounts) {
         lines.push(
           `        const _cd = ${use(BIND_FN.ROW_CHILD)}(${directRepeatComponent.componentName}, _el, ${propsExpr});`,
         );
-        const subscriptions = follows.map((signal) => `${signal}.subscribe(() => _cd.u(${propsExpr}), true)`);
-        const { update, follow } = rowUpdate(reads ? [`_cd.u(${propsExpr})`] : [], !!reads?.index, subscriptions);
-        for (const line of follow?.lines ?? []) lines.push(`        ${line}`);
-        const rowCleanups = ['_cd.d', ...subscriptions, ...(follow ? [follow.cleanup] : [])];
-        lines.push(
-          `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
+        const spread = directRepeatComponent.remounts ? respread('_cd', '_cp', propsExpr, '        ') : undefined;
+        if (spread) lines.push(spread.setup);
+        kept.push(
+          ...follows.map((signal) => `${signal}.subscribe(() => _cd.u(${propsExpr}), true)`),
+          ...(spread?.cleanups ?? []),
         );
+        rowCleanups.push('_cd.d', ...kept);
       } else {
-        lines.push(
-          `        return { el: _el, cleanups: [${use(BIND_FN.DESTROY_CHILD)}(${directRepeatComponent.componentName}.__f(_el, ${propsExpr}))], value: ${itemName}, update: () => {} };`,
+        rowCleanups.push(
+          `${use(BIND_FN.DESTROY_CHILD)}(${directRepeatComponent.componentName}.__f(_el, ${propsExpr}))`,
         );
       }
+      const { update, follow } = rowUpdate(
+        [...(reads ? [`_cd.u(${propsExpr})`] : []), ...rowSignals.map((v) => `${v}(${rowSignalValue(v)})`)],
+        usesIndex,
+        kept,
+      );
+      for (const line of follow?.lines ?? []) lines.push(`        ${line}`);
+      if (follow) rowCleanups.push(follow.cleanup);
+      lines.push(
+        `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
+      );
       lines.push(`      },`);
-      lines.push(`    ${keyArg(rep)}${reads?.index ? ', undefined, true' : ''});`);
+      lines.push(`    ${keyArg(rep)}${usesIndex ? ', undefined, true' : ''});`);
       emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
       return;
     }
@@ -1342,6 +1443,8 @@ export const generateInitBindingsFunction = (
         );
         const commentFillStatements: string[] = [];
         const commentUpdateStatements: string[] = [];
+        // A text that reads a signal of the component beside the item follows that signal too
+        const commentSubscriptions: string[] = [];
         commentBindings.forEach((cb, i) => {
           const expr = inRow(rep, cb.expression);
           // The text node after the marker, reached by path once per row; fill and update write to it
@@ -1351,6 +1454,9 @@ export const generateInitBindingsFunction = (
           const gw = guardedWrite(guard, (v) => `${textVar}.data = (${v}) ?? ''`, expr);
           commentFillStatements.push(gw.fill);
           commentUpdateStatements.push(gw.update);
+          for (const sigName of cb.outerSignalNames ?? []) {
+            commentSubscriptions.push(`_cleanups.push(${sigName}.subscribe(() => { ${gw.update}; }, true))`);
+          }
           const rec = recordField(textVar);
           leanCommentUpdateStatements.push(
             guardedWrite(guard, (v) => `${rec}.data = (${v}) ?? ''`, expr, undefined, recordField(guard)).update,
@@ -1363,6 +1469,7 @@ export const generateInitBindingsFunction = (
           fill: signalFillStatements,
           subscriptions: signalSubscriptions,
         } = emitRowSignalBindings(staticInfo, rowScope);
+        signalSubscriptions.push(...commentSubscriptions);
 
         // Mixed signal+item binding navigation, fill, subscription & update (Step 13c)
         const mixedNavStatements: string[] = [];
@@ -1518,7 +1625,7 @@ export const generateInitBindingsFunction = (
         // Children whose props read the row get the props for its new item
         updateParts.push(...repMountInfo.updates);
         for (const v of rowSignalVars) {
-          updateParts.push(`${v}(${v === `${rep.itemVar}$` ? itemName : indexVar})`);
+          updateParts.push(`${v}(${rowSignalValue(v)})`);
         }
 
         // A row that follows its item (see rowUpdate) has that subscription to end
@@ -1562,7 +1669,7 @@ export const generateInitBindingsFunction = (
         for (const [evt, prop] of capturedEvents)
           lines.push(`        _el.${prop} = ${pathToSiblingNav('_el', evt.path)};`);
         for (const v of rowSignalVars) {
-          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${v === `${rep.itemVar}$` ? itemName : indexVar});`);
+          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
         }
         for (const navStmt of navStatements) {
           lines.push(`        ${navStmt};`);
@@ -1733,14 +1840,20 @@ export const generateInitBindingsFunction = (
         lines.push(`        const _el = _cloneNode.call(${tplContentVar}, true);`);
         // Child component mounts inside repeat items (Step 7 + Step 10)
         const fbRepMountInfo = generateMountInfo(rep.id, '        ', rowScope, rep);
+        // The row's signals: its children's props that are followed as they run read the row through them
+        const fbRowSignals = rep.rowSignalVars ?? [];
+        const fbUsesIndex = fbRepMountInfo.readsIndex || fbRowSignals.includes(`${indexVar}$`);
         lines.push(...rowScope.head);
         lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
+        for (const v of fbRowSignals) {
+          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
+        }
         for (const sl of fbRepMountInfo.setupLines) {
           lines.push(sl);
         }
         const { update: fbUpdate, follow: fbFollow } = rowUpdate(
-          fbRepMountInfo.updates,
-          fbRepMountInfo.readsIndex,
+          [...fbRepMountInfo.updates, ...fbRowSignals.map((v) => `${v}(${rowSignalValue(v)})`)],
+          fbUsesIndex,
           fbRepMountInfo.cleanupExprs,
         );
         for (const line of fbFollow?.lines ?? []) lines.push(`        ${line}`);
@@ -1749,7 +1862,7 @@ export const generateInitBindingsFunction = (
           `        return { el: _el, cleanups: [${fbCleanups.join(', ')}], value: ${itemName}, update: ${fbUpdate} };`,
         );
         lines.push(`      },`);
-        lines.push(`    ${keyArg(rep)}${fbRepMountInfo.readsIndex ? ', undefined, true' : ''});`);
+        lines.push(`    ${keyArg(rep)}${fbUsesIndex ? ', undefined, true' : ''});`);
 
         // Empty template handling (inlined)
         emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
@@ -1810,9 +1923,14 @@ export const generateInitBindingsFunction = (
       if (!write) return;
       const updFn = `_upd_${binding.id}_${idx}`;
       const guard = `_pv_${binding.id}_${idx}`;
-      sink.statement(
-        `let ${guard}; const ${updFn} = () => { ${guardedWrite(guard, write, binding.expression).update}; };`,
-      );
+      const update = `() => { ${guardedWrite(guard, write, binding.expression).update}; }`;
+      // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
+      if (binding.signalNames.includes(TRACKED)) {
+        sink.statement(`let ${guard};`);
+        sink.cleanup(`${use(BIND_FN.TRACK)}(${update})`);
+        return;
+      }
+      sink.statement(`let ${guard}; const ${updFn} = ${update};`);
       sink.statement(`${updFn}();`);
       for (const sig of binding.signalNames) sink.cleanup(`${sig}.subscribe(${updFn}, true)`);
     });
@@ -1946,6 +2064,7 @@ export const generateUpdatedImport = (
   importInfo: ImportInfo,
   requiredBindFunctions: string[],
   domPrototype = false,
+  hotSignals = false,
 ): string => {
   const q = importInfo.quoteChar;
   const userImports = importInfo.namedImports;
@@ -1967,5 +2086,7 @@ export const generateUpdatedImport = (
     lines.push(`import { ${internalImports.join(', ')} } from ${q}${internalSpec}${q}`);
   }
   if (domPrototype) lines.push(`import { _cloneNode, _insertBefore } from ${q}${DOM_RUNTIME_SPECIFIER}${q}`);
+  // `thane dev`: the file's signals are kept through hot updates by a helper no built app imports
+  if (hotSignals) lines.push(`import { ${HOT_RUNTIME_HELPER.SIGNAL} } from ${q}${HOT_RUNTIME_SPECIFIER}${q}`);
   return lines.join('\n');
 };

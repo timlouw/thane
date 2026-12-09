@@ -1,6 +1,7 @@
 /**
  * Thane Linter — runs on every .ts file, reusing the compiler's AST.
- * Rules are pure functions: (sourceFile, filePath) → Diagnostic[].
+ * Rules are functions: (sourceFile, filePath, types) → Diagnostic[], where `types` says what a called name is
+ * by its type (utils/callee-kinds.ts).
  */
 
 import type { Plugin } from 'esbuild';
@@ -9,6 +10,7 @@ import { hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities 
 import { allRules } from './rules/index.js';
 import type { Diagnostic } from '../../types.js';
 import type { LintRuleDefinition } from './rules/types.js';
+import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.LINTER;
 
@@ -30,9 +32,13 @@ export interface ThaneLinterOptions {
    * `'warning'` and `'error'` replace its own severity (e.g. `{ THANE405: 'off' }`).
    */
   severities?: LintSeverities | undefined;
+
+  /** What a called name is by its type, from the build's type check; without it every answer is 'unknown' */
+  types?: CalleeKinds | undefined;
 }
 
 export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
+  const types = options.types ?? UNTYPED;
   const rules: readonly LintRuleDefinition[] = options.extraRules ? [...allRules, ...options.extraRules] : allRules;
 
   const severities = options.severities ?? {};
@@ -61,7 +67,7 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
           if (isEntryRule && !isEntryPoint) continue;
           if (!isEntryRule && !isComponent) continue;
 
-          for (const diagnostic of rule.check(source.sourceFile, args.path)) {
+          for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {
             const configured = withConfiguredSeverity(diagnostic, severities);
             if (configured) diagnostics.push(configured);
           }

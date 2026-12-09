@@ -2,7 +2,8 @@
 
 import ts from 'typescript';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
-import { BIND_FN as RUNTIME_HELPER, FN } from './constants.js';
+import { FN } from './constants.js';
+import { HOT_RUNTIME_HELPER } from '../../contracts/index.js';
 
 // ============================================================================
 // Source File Creation
@@ -51,7 +52,7 @@ export const hotSignalEdits = (
   const names = [name, ...(module === undefined ? [] : [module])].map((text) => JSON.stringify(text));
   const start = call.getStart(sourceFile);
   return [
-    { start, end: start, replacement: `${RUNTIME_HELPER.HOT_SIGNAL}(` },
+    { start, end: start, replacement: `${HOT_RUNTIME_HELPER.SIGNAL}(` },
     { start: call.getEnd(), end: call.getEnd(), replacement: `, ${names.join(', ')})` },
   ];
 };
@@ -246,9 +247,10 @@ export const toCamelCase = (str: string): string => {
  * `expr` with each reference to the variable `name` replaced by `replacement`. A string, a property
  * name or a property access is not a reference. Everything else keeps its text: printed again, an
  * html`` template inside would read `html \`…\``, which the template parser takes for markup. A
- * function inside that declares its own `name` shadows it there, as in JavaScript.
+ * function inside that declares its own `name` shadows it there, as in JavaScript. With `read`, a
+ * call of `name` without arguments (`name()`, a signal read) is replaced whole by it instead.
  */
-export const replaceReferences = (expr: string, name: string, replacement: string): string => {
+export const replaceReferences = (expr: string, name: string, replacement: string, read?: string): string => {
   const sf = ts.createSourceFile('__expr.ts', `(${expr})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const edits: [start: number, end: number, text: string][] = [];
   const binds = (n: ts.BindingName): boolean =>
@@ -267,6 +269,17 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
     if (ts.isShorthandPropertyAssignment(node) && node.name.text === name) {
       // `{ name }` keeps its key: `{ name: replacement }`
       edits.push([node.name.end, node.name.end, `: ${replacement}`]);
+      return;
+    }
+    if (
+      read !== undefined &&
+      ts.isCallExpression(node) &&
+      node.arguments.length === 0 &&
+      !node.questionDotToken &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === name
+    ) {
+      edits.push([node.getStart(sf), node.end, read]);
       return;
     }
     if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {

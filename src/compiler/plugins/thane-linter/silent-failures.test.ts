@@ -3,7 +3,6 @@
  *
  * - THANE414: a signal used in a template without its call (`${count}`, `@input=${query}`, `when(show)`)
  * - THANE415: a setup's return key that nothing reads (`onMoun`), with the key it is close to
- * - THANE416 (a warning): a child's prop that reads a signal, which the child reads once, when it mounts
  *
  * Each rule is shown on the code it reports, with what it says is wrong and what it says to write instead, and
  * on the code next to it that it leaves alone, and a build shows what each does to the build.
@@ -12,8 +11,7 @@ import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
 import type { Diagnostic } from '../../types.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
-import { logger } from '../../utils/index.js';
-import { noUncalledSignal, noUnknownComponentKey, noSignalSnapshotProp } from './rules/index.js';
+import { noUncalledSignal, noUnknownComponentKey } from './rules/index.js';
 import type { LintRuleDefinition } from './rules/index.js';
 
 const run = (rule: LintRuleDefinition, source: string): Diagnostic[] =>
@@ -190,63 +188,5 @@ mount(App);
         { config: { strictTypeCheck: false } },
       ),
     ).rejects.toThrow("`onMoun` is not a key a component's setup returns");
-  });
-});
-
-describe("THANE416 — a child's prop that reads a signal", () => {
-  const before = `const Badge = defineComponent<{ label: unknown; onPick?: () => void }>('x-badge', ({ props }) => ({
-  template: html\`<b>\${String(props.label)}</b>\`,
-}));`;
-
-  test('reads it once, when the child mounts: a warning that says what to pass', () => {
-    expect(messages(noSignalSnapshotProp, "${Badge({ label: 'n: ' + count() })}", before)).toEqual([
-      "THANE416 warning: `label: 'n: ' + count()` gives `Badge` the value `count` has when it mounts, so it never sees `count` change. Pass the signal, `label: count`, typed `ReadonlySignal` in the child's props, and call it in the child's template.",
-    ]);
-  });
-
-  test('in a branch and a row too', () => {
-    const d = messages(
-      noSignalSnapshotProp,
-      '${when(show(), html`${Badge({ label: total() })}`)}<ul>${repeat(items(), (i) => html`<li>${Badge({ label: i.n + query() })}</li>`)}</ul>',
-      before,
-    );
-    expect(d.map((m) => m.split(' gives ')[0])).toEqual([
-      'THANE416 warning: `label: total()`',
-      'THANE416 warning: `label: i.n + query()`',
-    ]);
-  });
-
-  test('the signal itself, a callback that reads it, a row item and plain values pass', () => {
-    expect(
-      messages(
-        noSignalSnapshotProp,
-        "${Badge({ label: count, onPick: () => count(count() + 1) })}${Badge({ label: 'x' })}<ul>${repeat(items(), (i) => html`<li>${Badge({ label: i.n })}</li>`)}</ul>",
-        before,
-      ),
-    ).toEqual([]);
-  });
-
-  const reported = async (lint: Record<string, 'off' | 'warning' | 'error'>): Promise<string[]> => {
-    const codes: string[] = [];
-    const original = logger.diagnostics.bind(logger);
-    logger.diagnostics = (diagnostics) => {
-      codes.push(...diagnostics.map((d) => `${d.code} ${d.severity}`));
-      original(diagnostics);
-    };
-    try {
-      await buildAndReadJs(
-        component('${Badge({ label: count() })}', before) + 'import { mount } from "thane";\nmount(App);\n',
-        { config: { lint, strictTypeCheck: false } },
-      );
-    } finally {
-      logger.diagnostics = original;
-    }
-    return codes;
-  };
-
-  test('the build goes on with the warning; lint turns it off, or into an error', async () => {
-    expect(await reported({})).toEqual(['THANE416 warning']);
-    expect(await reported({ THANE416: 'off' })).toEqual([]);
-    await expect(reported({ THANE416: 'error' })).rejects.toThrow('the value `count` has when it mounts');
   });
 });

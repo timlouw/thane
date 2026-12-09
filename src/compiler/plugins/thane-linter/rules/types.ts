@@ -1,12 +1,13 @@
 /**
  * Thane Linter Rule Types
  *
- * Each rule is a pure function that receives a parsed AST and returns
+ * Each rule is a function that receives a parsed AST and returns
  * diagnostics. This makes rules trivially composable and testable.
  */
 
 import type ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
+import type { CalleeKinds } from '../../../utils/callee-kinds.js';
 
 /**
  * A lint rule function.
@@ -14,8 +15,12 @@ import type { Diagnostic } from '../../../types.js';
  * Receives the parsed TypeScript AST and the file path, returns an array
  * of diagnostics (errors, warnings, or info). Returning an empty array
  * means the file passes the rule.
+ *
+ * `types` says what a called name is by its type, from the build's type check: a signal, a read-only signal,
+ * a plain function, or 'unknown' (a project without a tsconfig.json, or a rule run on its own, as a test does),
+ * where the rule keeps what it decides from syntax. The linter always passes it.
  */
-export type LintRule = (sourceFile: ts.SourceFile, filePath: string) => Diagnostic[];
+export type LintRule = (sourceFile: ts.SourceFile, filePath: string, types?: CalleeKinds) => Diagnostic[];
 
 /**
  * Metadata describing a lint rule for documentation and filtering.

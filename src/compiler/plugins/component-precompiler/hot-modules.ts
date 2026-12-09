@@ -29,7 +29,6 @@ import {
   FRAMEWORK_FN,
   HOT_RUNTIME_HELPER,
   HOT_RUNTIME_SPECIFIER,
-  INTERNAL_RUNTIME_SPECIFIER,
   PUBLIC_RUNTIME_SPECIFIER,
 } from '../../../contracts/index.js';
 
@@ -206,7 +205,7 @@ export const keepModuleSignals = (source: string, sourceFile: ts.SourceFile, key
   const declarations = constSignalDeclarations(sourceFile.statements);
   if (declarations.length === 0) return source;
   const edits = declarations.flatMap(({ name, call }) => hotSignalEdits(sourceFile, call, name, key));
-  return `import { __hotSignal } from '${INTERNAL_RUNTIME_SPECIFIER}';\n${applyEdits(source, edits)}`;
+  return `import { ${HOT_RUNTIME_HELPER.SIGNAL} } from '${HOT_RUNTIME_SPECIFIER}';\n${applyEdits(source, edits)}`;
 };
 
 /**

@@ -348,13 +348,13 @@ A component with one prop, typed where it is defined. The products page calls it
 
 ```ts
 type ProductGridProps = {
-  products: ReadonlySignal<Signal<AppStateProduct>[]>;
+  products: Signal<AppStateProduct>[];
 };
 
 export const ProductGrid = defineComponent<ProductGridProps>(({ props }) => ({
   template: html`
     <div class="productGrid">
-      ${repeat(props.products(), (product) => ProductCard({ product }), {
+      ${repeat(props.products, (product) => ProductCard({ product }), {
         key: (product) => product().id,
         empty: html`<p>No products found.</p>`,
       })}
@@ -366,13 +366,14 @@ export const ProductGrid = defineComponent<ProductGridProps>(({ props }) => ({
 
 | `repeat()` argument | Value | Purpose |
 |---------------------|-------|---------|
-| Items | `props.products()` | The product signals to show |
+| Items | `props.products` | The product signals to show |
 | Row | `(product) => ProductCard({ product })` | A `ProductCard` for each one |
 | `key` | `(product) => product().id` | Which row is which product, so a row is moved, not built again, when the list changes |
 | `empty` | `` html`<p>No products found.</p>` `` | Shown while the list is empty |
 
-`products` is passed as the signal itself (`ProductGrid({ products })`, not `products()`): the grid reads it in its
-template, so its list follows the signal.
+The products page passes the list as a plain value, `ProductGrid({ products: products() })`. A prop that reads a
+signal stays live ([Props That Read a Signal](../components.md#props-that-read-a-signal)), so the grid's list
+follows `products`.
 
 ### ProductCard
 
@@ -425,7 +426,7 @@ export const ProductsPage = defineComponent(() => ({
       ? Loader({ text: 'Loading Products...' })
       : productsError() !== null
         ? html`<h1 class="error">There has been an error fetching the products - ${productsError()}</h1>`
-        : ProductGrid({ products })}
+        : ProductGrid({ products: products() })}
   `,
   styles,
   onMount: () => {

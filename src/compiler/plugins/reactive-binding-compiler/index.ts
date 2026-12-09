@@ -30,6 +30,7 @@ import type {
   RepeatBlock,
   EventBinding,
   EmitOptions,
+  LiveProp,
   TemplateNames,
 } from './types.js';
 import { minifyHTML } from '../minification/template-minifier.js';
@@ -39,9 +40,11 @@ import { processHtmlTemplateWithConditionals } from './template-processing.js';
 import { anchorMark } from './template-utils.js';
 import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
-import { refInRow } from './repeat-analysis.js';
-import { setTemplateScope } from '../../utils/html-parser/index.js';
-import { templateScopeOf } from './template-scope.js';
+import { itemRowSignals, refInRow } from './repeat-analysis.js';
+import { childProps } from './child-props.js';
+import { PROPS, setTemplateScope } from '../../utils/html-parser/index.js';
+import { templateScopeOf, type KindAt } from './template-scope.js';
+import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { desugar, narrowing, substituteInTemplate, type BranchText } from './control-flow.js';
 
 // ============================================================================
@@ -312,18 +315,23 @@ interface OwnMount {
 }
 
 /**
- * The row signals (`item$`, `index$`) of the lists in `rows` (outermost first) whose item or index `props`
- * reads, each added to its list's row signals. A name of an inner list (`own`, the list whose row holds the
- * child, included) shadows the same name of an outer one.
+ * The row signals of the lists in `rows` (outermost first) whose item or index `props` reads, each added to
+ * its list's row signals: `item$v` for a read of an item that is a signal (`item()`), `item$` for the item
+ * itself, `index$`. A name of an inner list (`own`, the list whose row holds the child, included) shadows the
+ * same name of an outer one.
  */
 const followedRows = (props: string, rows: readonly RepeatBlock[], own?: RepeatBlock): string[] => {
   const shadowed = new Set(own ? [own.itemVar, own.indexVar] : []);
   const follows: string[] = [];
   for (let k = rows.length - 1; k >= 0; k--) {
     const row = rows[k]!;
-    for (const name of [row.itemVar, row.indexVar]) {
-      if (!name || shadowed.has(name) || !expressionReferencesIdentifier(props, name)) continue;
-      const signal = `${name}$`;
+    const signals = [
+      ...(shadowed.has(row.itemVar) ? [] : itemRowSignals(props, row.itemVar).signals),
+      ...(row.indexVar && !shadowed.has(row.indexVar) && expressionReferencesIdentifier(props, row.indexVar)
+        ? [`${row.indexVar}$`]
+        : []),
+    ];
+    for (const signal of signals) {
       row.rowSignalVars ??= [];
       if (!row.rowSignalVars.includes(signal)) row.rowSignalVars.push(signal);
       follows.push(signal);
@@ -368,10 +376,12 @@ const placeholderOf = (node: ts.Expression, scope: InlineScope): string | null =
     const component = file.names.components.get(node.expression.text);
     if (!component) return null;
     const props = node.arguments[0];
+    const slots: number[] = [];
     return add({
       componentName: node.expression.text,
       selector: component.selector,
-      propsExpression: props ? withSlots(props, scope) : '{}',
+      propsExpression: props ? withSlots(props, scope, slots) : '{}',
+      slots,
     });
   }
   // A prop of the component typed Fragment: the template the parent passed, mounted here
@@ -398,15 +408,16 @@ const isSlotRead = (node: ts.Expression, scope: InlineScope): node is ts.Propert
 
 /**
  * A child call's props as the parent's code passes them: each html template written as a prop's value (or a const
- * of one, named), compiled into the value the child mounts, in the parent's scope.
+ * of one, named), compiled into the value the child mounts, in the parent's scope. `slots` is given the places
+ * of those props among the object's properties.
  */
-const withSlots = (props: ts.Expression, scope: InlineScope): string => {
+const withSlots = (props: ts.Expression, scope: InlineScope, slots: number[]): string => {
   const { sourceFile } = scope;
   const text = props.getText(sourceFile);
   if (!ts.isObjectLiteralExpression(props)) return text;
   const start = props.getStart(sourceFile);
   const edits: SourceEdit[] = [];
-  for (const property of props.properties) {
+  for (const [index, property] of props.properties.entries()) {
     const value = ts.isPropertyAssignment(property)
       ? property.initializer
       : ts.isShorthandPropertyAssignment(property)
@@ -420,6 +431,7 @@ const withSlots = (props: ts.Expression, scope: InlineScope): string => {
       if (template) scope.inlined.set(template, (scope.inlined.get(template) ?? new Set()).add(value));
     }
     if (!template) continue;
+    slots.push(index);
     const compiled = scope.compileSlot(template);
     const at = ts.isShorthandPropertyAssignment(property) ? property : value!;
     edits.push({
@@ -732,7 +744,37 @@ export interface CompileOptions {
    * setup, or of the file, then keeps its value through a hot update (see keepSignalsHot)
    */
   hotModule?: string | undefined;
+  /**
+   * What a called name is by its type, from the build's type check: a template's call of a name the file does
+   * not declare is compiled as what it is (see template-scope.ts). Without it the syntax decides.
+   */
+  types?: CalleeKinds | undefined;
 }
+
+/** The type check's answers for one file, or undefined when the build has none, or its check did not read the file */
+const kindsOf = (options: CompileOptions, filePath: string): KindAt | undefined => {
+  const types = options.types;
+  return types?.has(filePath) ? (start, end, members) => types.kindAt(filePath, start, end, members) : undefined;
+};
+
+/**
+ * A development build's check of the names a template called as signals without the type check's word (a
+ * project without a tsconfig.json, a name typed `any`): one that has no `subscribe` as the template is bound
+ * is not a signal, and its binding could not follow it. A name without a value passes: a branch that reads it
+ * is not rendered. A production build drops the lines.
+ */
+const unsureGuards = (unsure: ReadonlySet<string>, owner: string): string =>
+  [...unsure]
+    .map((name) => {
+      const message =
+        `[thane] \`${name}()\` in \`${owner}\`'s template is not a signal, so its binding cannot follow it. ` +
+        `Give \`${name}\` a type the build can read, or write \`computed(() => ${name}())\` and call that.`;
+      return (
+        `if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && ${name} != null && typeof ${name}.subscribe !== 'function') ` +
+        `throw new Error(${JSON.stringify(message)});\n    `
+      );
+    })
+    .join('');
 
 /**
  * Transform a defineComponent source file: compile its stylesheets, and each of its components'
@@ -766,6 +808,7 @@ export const transformDefineComponentSource = (
 
 /** A component file as it is compiled: its one parse, its edits, and what its components share. */
 interface FileCompilation {
+  filePath: string;
   source: string;
   sourceFile: ts.SourceFile;
   /** Every change to the file, positioned on its one parse */
@@ -815,6 +858,7 @@ const transformComponent = (
   if (components.length === 0 && fragments.length === 0) return null;
 
   const file: FileCompilation = {
+    filePath,
     source,
     sourceFile,
     edits: [],
@@ -903,10 +947,9 @@ const transformComponent = (
     if (hasStyles) used.add(BIND_FN.ENABLE_STYLES);
     // The components' and the lists' templates are built by the runtime's __T
     if (hasTemplates) used.add(BIND_FN.TEMPLATE);
-    if (keepsSignals) used.add(BIND_FN.HOT_SIGNAL);
     const requiredFunctions = [...used].sort((a, b) => importRank(a) - importRank(b));
 
-    const newImport = generateUpdatedImport(filteredImport, requiredFunctions, importsDomPrototype);
+    const newImport = generateUpdatedImport(filteredImport, requiredFunctions, importsDomPrototype, keepsSignals);
     edits.push({
       start: servicesImport.start,
       end: servicesImport.end,
@@ -1044,7 +1087,24 @@ const compileTemplatesOf = (
   // directive that mounts it (an outer row, for a child in a row's branch or in an inner row) follow that
   // row's signal: the child gets the props for the row's new item (its own row's are given by the row's
   // update).
+  //
+  // Its props that read a signal are passed as getters (see child-props.ts), which is decided here, where the
+  // rows around the child are known: a prop that reads a row is one the row's signal carries.
   const roots = { conditionals: allConditionals, whenElse: allWhenElseBlocks, repeats: allRepeatBlocks };
+  const propsHelpers = new Set<string>();
+  const passed = (
+    child: { propsExpression: string; live?: LiveProp[]; remounts?: boolean },
+    slots: readonly number[],
+    rows: readonly RepeatBlock[],
+    name: string,
+  ): void => {
+    const props = childProps(child.propsExpression, slots, rows, name);
+    if (!props) return;
+    child.propsExpression = props.props;
+    if (props.live.length > 0) child.live = props.live;
+    if (props.remounts) child.remounts = true;
+    for (const helper of props.helpers) propsHelpers.add(helper);
+  };
   for (const mount of ownMounts) {
     const marker = anchorMark(mount.cm.anchorId, '.');
     let owner: string | undefined;
@@ -1063,6 +1123,9 @@ const compileTemplatesOf = (
           : we.elseTemplate.includes(marker) && found(we.elseId, rows)),
       repeat: (rep, rows) => void (rep.itemTemplate.includes(marker) && found(rep.id, rows, rep)),
     });
+    if (!mount.cm.fragment) {
+      passed(mount.cm, mount.cm.slots ?? [], ownRow ? [...around, ownRow] : around, `_lv${mount.globalIndex}`);
+    }
     const follows = followedRows(mount.cm.propsExpression, around, ownRow);
     if (follows.length > 0) mount.follows = follows;
     if (!owner) topLevelChildMounts.push(mount);
@@ -1083,7 +1146,9 @@ const compileTemplatesOf = (
   // A row that is a component call, in a list inside another's row
   walkDirectives(roots, {
     repeat: (rep, rows) => {
-      if (!rep.componentRow || rows.length === 0) return;
+      if (!rep.componentRow) return;
+      passed(rep.componentRow, [], [...rows, rep], `_lv_${rep.id}`);
+      if (rows.length === 0) return;
       const follows = followedRows(rep.componentRow.propsExpression, rows, rep);
       if (follows.length > 0) rep.componentRow.follows = follows;
     },
@@ -1140,7 +1205,7 @@ const compileTemplatesOf = (
     template: lastProcessedTemplateContent,
     staticTemplateCode: [staticTemplateCode, ...slots.map((slot) => slot.staticTemplateCode)].join('\n'),
     bindingsBody,
-    helpers: new Set<string>([...helpers, ...slots.flatMap((slot) => [...slot.helpers])]),
+    helpers: new Set<string>([...helpers, ...propsHelpers, ...slots.flatMap((slot) => [...slot.helpers])]),
     elementList,
     domPrototype: domPrototype || slots.some((slot) => slot.domPrototype),
     hasAnyBindings,
@@ -1188,7 +1253,8 @@ const compileComponent = (
     ? new Map([...file.moduleSignals, ...findSignalInitializers(setupArg)])
     : file.moduleSignals;
   // The signal detector resolves a template's calls in the component's scope
-  setTemplateScope(setupArg ? templateScopeOf(sourceFile, setupArg) : undefined);
+  const scope = setupArg ? templateScopeOf(sourceFile, setupArg, kindsOf(options, file.filePath)) : undefined;
+  setTemplateScope(scope);
   // Every return object's template is compiled; the last object is the component's: it
   // decides the features, loses its dead properties and receives the binding function.
   const returnObjects = setupArg ? findReturnObjects(setupArg) : [];
@@ -1217,6 +1283,13 @@ const compileComponent = (
     false,
     slotPropsOf(dcCall, sourceFile),
   );
+  if (scope?.unsure.size)
+    compiled.bindingsBody = unsureGuards(scope.unsure, component.name) + compiled.bindingsBody.trim();
+  // A binding that reads a prop subscribes to what the parent handed over for the props to follow
+  if (scope?.followsProps()) {
+    compiled.bindingsBody = `const ${PROPS} = ${BIND_FN.PROPS_FOLLOWED}(_ctx.props);\n    ${compiled.bindingsBody.trim()}`;
+    compiled.helpers.add(BIND_FN.PROPS_FOLLOWED);
+  }
   if (!returnedTemplate) {
     for (const templateInfo of htmlTemplates) {
       edits.push({ start: templateInfo.templateStart, end: templateInfo.templateEnd, replacement: '``' });
@@ -1323,8 +1396,11 @@ const compileFragment = (
 ): CompiledComponent => {
   const { sourceFile, edits } = file;
   // The signal detector resolves the template's calls in the module's scope
-  setTemplateScope(templateScopeOf(sourceFile));
+  const scope = templateScopeOf(sourceFile, undefined, kindsOf(file.options, file.filePath));
+  setTemplateScope(scope);
   const compiled = compileTemplates(file, [fragment.template], sourceFile, file.moduleSignals, templateName, true);
+  if (scope.unsure.size)
+    compiled.bindingsBody = unsureGuards(scope.unsure, fragment.name) + compiled.bindingsBody.trim();
   const params = compiled.elementList ? '_ctx, _ns' : '_ctx';
   edits.push({
     start: fragment.template.getStart(sourceFile),

@@ -7,8 +7,8 @@ import { describe, expect, test } from 'bun:test';
 import { batch, effect, signal } from './signal.js';
 
 describe('Finding 8: an effect and a batch', () => {
-  // Open until an effect is scheduled once per batch: today it runs once per signal the batch changed
-  test.failing('an effect that reads two signals runs once when a batch sets both', () => {
+  // It ran once for each signal the batch changed. How an effect is scheduled is in effect-scheduling.test.ts
+  test('an effect that reads two signals runs once when a batch sets both', () => {
     const a = signal(1);
     const b = signal(2);
     let runs = 0;

@@ -61,6 +61,34 @@ export const addToCart = (id: string) => items([...items(), id]);
 
 `cart()` in a template follows the cart; `cart([])` elsewhere is a type error.
 
+### Objects and Functions of a Store
+
+A store can group its signals in an object, and export plain functions that read them. A template calls each of
+them the same way, and every binding follows what it shows:
+
+```typescript
+// state/cart.ts
+import { signal, computed } from 'thane';
+
+const count = signal(0);
+
+export const cart = { count, total: computed(() => count() * 5) };
+export const cartLabel = () => `${count()} items`;
+```
+
+```typescript
+import { cart, cartLabel } from '../state/cart.js';
+
+export const CartSummary = defineComponent(() => {
+  const withTax = () => cart.total() * 1.15; // a helper over the store's signal
+  return html`<p>${cart.count()}: ${cartLabel()}, ${withTax()}</p>`;
+});
+```
+
+The compiler knows what each name is by its type: `cart.count` and `cart.total` are signals, which their bindings
+subscribe to, and `cartLabel` is a function, whose binding follows the signals it reads as it runs
+([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
+
 ## Nested Signals for Lists
 
 For lists where individual items need fine-grained updates, use `Signal<Signal<T>[]>` — an outer signal holding an array of inner signals:

@@ -464,10 +464,10 @@
           let _p0;
           ;
           _c0.data = (_p0 = x) ?? '';
-          _st0.data = sig() ?? '';
+          _st0.data = (sig()) ?? '';
           _insertBefore.call(_ct_b2, _el, _ref);
           const _cleanups = [];
-          _cleanups.push(sig.subscribe(() => { _st0.data = sig() ?? ''; }, true));
+          _cleanups.push(sig.subscribe(() => { _st0.data = (sig()) ?? ''; }, true));
           return { el: _el, cleanups: _cleanups, value: x,
             update: (x) => { if (_p0 !== (_p0 = x)) _c0.data = (_p0) ?? ''; } };
         },
@@ -1286,6 +1286,7 @@
         _c0.data = (_p3 = i) ?? ''; _c1.data = (_p4 = it().n + n()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
+        _cleanups.push(n.subscribe(() => { if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; }, true));
         const _follow = () => { if (_p0 !== (_p0 = it().cls)) _e0.className = _p0; if (_p1 !== (_p1 = it().t)) _e0.setAttribute('title', _p1); if (_p2 !== (_p2 = it().label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); if (_p3 !== (_p3 = i)) _c0.data = (_p3) ?? ''; if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; };
         let _unfollow = it.subscribe?.(_follow, true);
         _cleanups.push(() => _unfollow?.());
@@ -1412,12 +1413,12 @@
         let _p0, _p1;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
         _c0.data = (_p1 = it.y) ?? '';
-        _s0.setAttribute('title', tip()); _s1.style.setProperty('color', col()); _st0.data = sel() ?? '';
+        _s0.setAttribute('title', tip()); _s1.style.setProperty('color', col()); _st0.data = (sel()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
         _cleanups.push(tip.subscribe(() => { _s0.setAttribute('title', tip()); }, true));
         _cleanups.push(col.subscribe(() => { _s1.style.setProperty('color', col()); }, true));
-        _cleanups.push(sel.subscribe(() => { _st0.data = sel() ?? ''; }, true));
+        _cleanups.push(sel.subscribe(() => { _st0.data = (sel()) ?? ''; }, true));
         return { el: _el, cleanups: _cleanups, value: it,
           update: (it) => { if (_p0 !== (_p0 = it.x)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); if (_p1 !== (_p1 = it.y)) _c0.data = (_p1) ?? ''; } };
       },
@@ -1447,11 +1448,11 @@
         const _st1 = _el.lastChild.previousSibling;
         let _p0;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
-        _st0.data = sel() ?? ''; _st1.data = other() ?? '';
+        _st0.data = (sel()) ?? ''; _st1.data = (other()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
-        _cleanups.push(sel.subscribe(() => { _st0.data = sel() ?? ''; }, true));
-        _cleanups.push(other.subscribe(() => { _st1.data = other() ?? ''; }, true));
+        _cleanups.push(sel.subscribe(() => { _st0.data = (sel()) ?? ''; }, true));
+        _cleanups.push(other.subscribe(() => { _st1.data = (other()) ?? ''; }, true));
         return { el: _el, cleanups: _cleanups, value: it,
           update: (it) => { if (_p0 !== (_p0 = it.x)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); } };
       },
@@ -1483,15 +1484,15 @@
         const _s1 = _el;
         let _p0;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
-        _s0.setAttribute('title', `${a()}-${b()}`); _s1.style.setProperty('height', `${h() + 1}px`); _st0.data = user().name ?? ''; _st1.data = a() + b() ?? '';
+        _s0.setAttribute('title', `${a()}-${b()}`); _s1.style.setProperty('height', `${h() + 1}px`); _st0.data = (user().name) ?? ''; _st1.data = (a() + b()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
         _cleanups.push(a.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
         _cleanups.push(b.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
         _cleanups.push(h.subscribe(() => { _s1.style.setProperty('height', `${h() + 1}px`); }, true));
-        _cleanups.push(user.subscribe(() => { _st0.data = user().name ?? ''; }, true));
-        _cleanups.push(a.subscribe(() => { _st1.data = a() + b() ?? ''; }, true));
-        _cleanups.push(b.subscribe(() => { _st1.data = a() + b() ?? ''; }, true));
+        _cleanups.push(user.subscribe(() => { _st0.data = (user().name) ?? ''; }, true));
+        _cleanups.push(a.subscribe(() => { _st1.data = (a() + b()) ?? ''; }, true));
+        _cleanups.push(b.subscribe(() => { _st1.data = (a() + b()) ?? ''; }, true));
         return { el: _el, cleanups: _cleanups, value: it,
           update: (it) => { if (_p0 !== (_p0 = it.x)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); } };
       },
@@ -1733,12 +1734,12 @@
             let _p0, _p1, _p2;
             if ((_p0 = it.cls) !== '') _e0.className = _p0; _e1.textContent = (_p1 = it.label) ?? ''; let _t0;
             _c0.data = (_p2 = it.n) ?? '';
-            _s0.setAttribute('title', tip()); _s1.style.setProperty('color', col()); _st0.data = sel() ?? '';
+            _s0.setAttribute('title', tip()); _s1.style.setProperty('color', col()); _st0.data = (sel()) ?? '';
             _insertBefore.call(_ct_b1, _el, _ref);
             const _cleanups = [];
             _cleanups.push(tip.subscribe(() => { _s0.setAttribute('title', tip()); }, true));
             _cleanups.push(col.subscribe(() => { _s1.style.setProperty('color', col()); }, true));
-            _cleanups.push(sel.subscribe(() => { _st0.data = sel() ?? ''; }, true));
+            _cleanups.push(sel.subscribe(() => { _st0.data = (sel()) ?? ''; }, true));
             return { el: _el, cleanups: _cleanups, value: it,
               update: (it) => { if (_p0 !== (_p0 = it.cls)) _e0.className = _p0; if (_p1 !== (_p1 = it.label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p1 ?? '') : (_e1.textContent = _p1 ?? ''); if (_p2 !== (_p2 = it.n)) _c0.data = (_p2) ?? ''; } };
           },
@@ -1788,11 +1789,11 @@
             const _st1 = _el.lastChild.previousSibling;
             let _p0;
             _e0.textContent = (_p0 = it.label) ?? ''; let _t0;
-            _st0.data = sel() ?? ''; _st1.data = other() ?? '';
+            _st0.data = (sel()) ?? ''; _st1.data = (other()) ?? '';
             _insertBefore.call(_ct_b1, _el, _ref);
             const _cleanups = [];
-            _cleanups.push(sel.subscribe(() => { _st0.data = sel() ?? ''; }, true));
-            _cleanups.push(other.subscribe(() => { _st1.data = other() ?? ''; }, true));
+            _cleanups.push(sel.subscribe(() => { _st0.data = (sel()) ?? ''; }, true));
+            _cleanups.push(other.subscribe(() => { _st1.data = (other()) ?? ''; }, true));
             return { el: _el, cleanups: _cleanups, value: it,
               update: (it) => { if (_p0 !== (_p0 = it.label)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); } };
           },
@@ -1841,13 +1842,13 @@
             const _s0 = _el;
             const _s1 = _el;
             ;
-            _s0.setAttribute('title', `${a()}-${b()}`); _s1.style.setProperty('left', x()); _st0.data = user().name ?? '';
+            _s0.setAttribute('title', `${a()}-${b()}`); _s1.style.setProperty('left', x()); _st0.data = (user().name) ?? '';
             _insertBefore.call(_ct_b1, _el, _ref);
             const _cleanups = [];
             _cleanups.push(a.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
             _cleanups.push(b.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
             _cleanups.push(x.subscribe(() => { _s1.style.setProperty('left', x()); }, true));
-            _cleanups.push(user.subscribe(() => { _st0.data = user().name ?? ''; }, true));
+            _cleanups.push(user.subscribe(() => { _st0.data = (user().name) ?? ''; }, true));
             return { el: _el, cleanups: _cleanups, value: it,
               update: () => {} };
           },

@@ -21,8 +21,14 @@ export const RUNTIME_HELPER = {
   MOUNT_FRAGMENT: '__mf',
   SIGNAL: '__sig',
   MOUNT_COMPONENT: 'mountComponent',
-  /** `thane dev` only: a setup's signal, kept through a hot update (runtime/hot.ts) */
-  HOT_SIGNAL: '__hotSignal',
+  /** A binding followed by what it reads as it runs: takes its update function (runtime/signal.ts) */
+  TRACK: '__track',
+  /** The key of a child's props under which its parent hands it what the props follow (runtime/component.ts) */
+  PROPS_KEY: '__pk',
+  /** What the bindings of a component that read its props subscribe to: takes the props */
+  PROPS_FOLLOWED: '__pf',
+  /** Several signals as one thing to subscribe to */
+  ANY: '__any',
 } as const;
 
 export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HELPER];
@@ -31,6 +37,8 @@ export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HEL
 export const HOT_RUNTIME_HELPER = {
   /** `registerGlobalStyles` for a module: takes the module's key, `registerGlobalStyles` and the styles (runtime/hot.ts) */
   GLOBAL_STYLES: '__hotGlobalStyles',
+  /** A signal of a setup, or of a module's top level, kept through a hot update (runtime/hot.ts) */
+  SIGNAL: '__hotSignal',
 } as const;
 
 export type HotRuntimeHelperName = (typeof HOT_RUNTIME_HELPER)[keyof typeof HOT_RUNTIME_HELPER];

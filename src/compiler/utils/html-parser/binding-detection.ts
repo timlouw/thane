@@ -93,12 +93,54 @@ const checkModifiers = (attribute: string, modifiers: readonly string[]): void =
   }
 };
 
+/**
+ * In a binding's list of signals: its expression calls a function the compiler cannot read (TemplateScope's
+ * `callsUnseen`), so the names of the signals it reads are not known. The binding is followed as it runs, by the
+ * runtime's `__track`. It stands alone in the list.
+ */
+export const TRACKED = '*';
+
+/**
+ * In a binding's list of signals: its expression reads a prop of the component (`props.label`, or the props
+ * whole), whose value the parent may have passed as a getter over signals. It is the name of what the parent
+ * handed over for the props to follow, which the component's binding function declares when a binding of its
+ * lists it (see index.ts): the binding subscribes to it as to a signal.
+ */
+export const PROPS = '_pf';
+
+/** A list of signals; one that holds TRACKED is TRACKED alone */
+const signalList = (signals: string[]): string[] => (signals.includes(TRACKED) ? [TRACKED] : signals);
+
 /** What the signal detector knows of the names a component's templates see (see template-scope.ts) */
 export interface TemplateScope {
+  /**
+   * Whether the call runs a function whose body the compiler cannot read, so that only running it tells which
+   * signals it reads: `fmt(price())` with `fmt` imported from another module
+   */
+  callsUnseen(call: ts.CallExpression): boolean;
+  /**
+   * What a call without arguments of `callee` reads, where the scope knows what the callee is: the name of a
+   * signal to subscribe to (`price`, `store.price`), TRACKED, or null for no signal (`label.trim()`). Undefined
+   * where it has nothing to say: a name alone is then a signal, and `props.count` a signal prop.
+   */
+  readOf(callee: ts.Expression): string | null | undefined;
+  /**
+   * Whether a call without arguments of the name alone, `${count()}`, binds the name as a signal: not when it
+   * is a function the component declares, or what `readOf` says is not a signal to subscribe to by that name
+   */
+  isSignalName(name: string): boolean;
   /** Whether the name is a function the component declares (not a signal) */
   isFunction(name: string): boolean;
-  /** The signals such a function reads, its helpers' included */
+  /** The signals such a function reads, its helpers' included; TRACKED among them when it calls an unseen one */
   readsOf(name: string): string[];
+  /**
+   * Whether `node` is the component's props where a value is read from them: `props` in `props.label`, which is
+   * not a prop that is called (`props.count()`, `props.format(n)`), or the props whole (`describe(props)`,
+   * `{ ...props }`). Never in a scope without props (an exported fragment).
+   */
+  readsProp(node: ts.Node): boolean;
+  /** Notes that a list of signals holds PROPS: the component's binding function then declares it */
+  propsFollowed(): void;
   /** Whether the name is a ref the component declares (`const input = ref()`) */
   isRef(name: string): boolean;
   /**
@@ -116,6 +158,10 @@ export const setTemplateScope = (scope: TemplateScope | undefined): void => {
   templateScope = scope;
 };
 
+/**
+ * The signals an expression reads, by name: the binding subscribes to each. TRACKED alone when the expression
+ * calls a function the compiler cannot read, or reads a signal through something that changes.
+ */
 export function extractSignalsFromExpression(expression: string): string[] {
   const signals: string[] = [];
   const sourceFile = ts.createSourceFile(
@@ -127,6 +173,8 @@ export function extractSignalsFromExpression(expression: string): string[] {
   );
 
   const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && templateScope?.callsUnseen(node)) signals.push(TRACKED);
+    if (templateScope?.readsProp(node) && !signals.includes(PROPS)) signals.push(PROPS);
     // A function of the component is not a signal: the binding follows the signals it reads
     if (
       ts.isCallExpression(node) &&
@@ -163,8 +211,9 @@ export function extractSignalsFromExpression(expression: string): string[] {
           `${missing}?.()`,
         );
       }
-      const signalName = ts.isIdentifier(callee) ? callee.text : prop;
-      if (signalName !== undefined && !signals.includes(signalName)) {
+      const read = templateScope?.readOf(callee);
+      const signalName = read !== undefined ? read : ts.isIdentifier(callee) ? callee.text : prop;
+      if (signalName != null && !signals.includes(signalName)) {
         signals.push(signalName);
       }
     }
@@ -173,7 +222,9 @@ export function extractSignalsFromExpression(expression: string): string[] {
   };
 
   visit(sourceFile);
-  return signals;
+  const list = signalList(signals);
+  if (list.includes(PROPS)) templateScope?.propsFollowed();
+  return list;
 }
 
 /** Whether the character at `pos` is escaped: an odd run of backslashes before it (`\${` is text). */
@@ -606,8 +657,8 @@ export function findBindingsInText(
     if (insideComplex || isEscaped(text, pos)) continue;
 
     const signalName = match[1];
-    // A function of the component is an expression: the loop below follows the signals it reads
-    if (!signalName || templateScope?.isFunction(signalName)) continue;
+    // A function is an expression: the loop below follows the signals it reads
+    if (!signalName || (templateScope && !templateScope.isSignalName(signalName))) continue;
 
     bareSignalPositions.push({ start: pos, end: pos + match[0].length });
 
@@ -672,7 +723,7 @@ export function findBindingsInAttributes(
     const signals = extractSignalsFromExpression(expr.expression);
     if (signals.length === 0 && !options?.detectNonSignalBindings) return;
     const bareMatch = signals.length > 0 ? expr.expression.match(/^\s*(\w+)\(\)\s*$/) : null;
-    const bareSignal = bareMatch && !templateScope?.isFunction(bareMatch[1]!) ? bareMatch : null;
+    const bareSignal = bareMatch && (!templateScope || templateScope.isSignalName(bareMatch[1]!)) ? bareMatch : null;
     bindings.push({
       element,
       type,
@@ -693,7 +744,7 @@ export function findBindingsInAttributes(
     start: number,
     expressions: TemplateExpressionSpan[],
   ): void => {
-    const signals = [...new Set(expressions.flatMap((e) => extractSignalsFromExpression(e.expression)))];
+    const signals = signalList([...new Set(expressions.flatMap((e) => extractSignalsFromExpression(e.expression)))]);
     if (signals.length === 0 && !options?.detectNonSignalBindings) return;
     bindings.push({
       element,

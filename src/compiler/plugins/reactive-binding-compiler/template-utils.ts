@@ -137,6 +137,24 @@ const getElementHtmlWithoutWhenDirective = (element: HtmlElement, html: string):
 // ============================================================================
 
 /**
+ * A directive's expression as a row rewrites it (createRowRefRewriter in repeat-analysis.ts): the signals it
+ * reads now that it did not name before, and the names it no longer holds
+ */
+export interface RewrittenExpression {
+  expression: string;
+  extraSignals: string[];
+  replaced: string[];
+}
+
+/** The signals of a directive whose expression was rewritten: the ones it named, less the names that are gone, and the new ones */
+export const rewrittenSignals = (named: string[], rewritten: RewrittenExpression | undefined): string[] => [
+  ...new Set([
+    ...named.filter((name) => name !== '' && !rewritten?.replaced.includes(name)),
+    ...(rewritten?.extraSignals ?? []),
+  ]),
+];
+
+/**
  * Shared conditional processing: find all when() directives in parsed HTML and
  * build ConditionalBlock entries.
  *
@@ -154,7 +172,7 @@ export const collectConditionalBlocks = (
     /** Process each when() element's content as a full sub-template (see above) */
     processSubTemplate: SubTemplateProcessor;
     /** Rewrite the when() condition before it is stored (row templates route item reads through a signal). */
-    rewriteExpression?: (expr: string) => { expression: string; extraSignals: string[] };
+    rewriteExpression?: (expr: string) => RewrittenExpression;
   },
 ): {
   conditionals: ConditionalBlock[];
@@ -178,9 +196,7 @@ export const collectConditionalBlocks = (
 
     const rewritten = opts.rewriteExpression?.(whenBinding.jsExpression);
     const jsExpression = rewritten ? rewritten.expression : whenBinding.jsExpression;
-    const signalNames = [
-      ...new Set([...(whenBinding.signalNames || [whenBinding.signalName]), ...(rewritten?.extraSignals ?? [])]),
-    ].filter((s) => s !== '');
+    const signalNames = rewrittenSignals(whenBinding.signalNames || [whenBinding.signalName], rewritten);
     // The directive's id is the compiler's: a developer's id stays on the element
     const conditionalId = `b${state.idCounter++}`;
     state.elementIdMap.set(condEl, conditionalId);
@@ -229,7 +245,7 @@ export const collectWhenElseBlocks = (
   signalInitializers: Map<string, string | number | boolean>,
   state: IdState,
   processSubTemplate: SubTemplateProcessor,
-  rewriteExpression?: (expr: string) => { expression: string; extraSignals: string[] },
+  rewriteExpression?: (expr: string) => RewrittenExpression,
 ): { whenElseBlocks: WhenElseBlock[]; conditionals: ConditionalBlock[] } => {
   const whenElseBlocks: WhenElseBlock[] = [];
   const conditionals: ConditionalBlock[] = [];
@@ -241,9 +257,7 @@ export const collectWhenElseBlocks = (
 
     const rewritten = rewriteExpression?.(binding.jsExpression);
     const jsExpression = rewritten ? rewritten.expression : binding.jsExpression;
-    const signalNames = [
-      ...new Set([...(binding.signalNames || [binding.signalName]), ...(rewritten?.extraSignals ?? [])]),
-    ].filter((s) => s !== '');
+    const signalNames = rewrittenSignals(binding.signalNames || [binding.signalName], rewritten);
     // Without an else-branch: a conditional of the then-branch alone
     if (binding.elseTemplate.trim() === '') {
       const id = `b${state.idCounter++}`;

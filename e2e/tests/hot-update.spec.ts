@@ -7,7 +7,8 @@ import { dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-// The app is copied into the ignored build folder, so that the test can change its files
+// The app is copied into the ignored build folder, so that the test can change its files. It is a project of
+// its own there (its tsconfig.json comes with it), so the dev server's type check reads the files as they change
 const source = resolve(repoRoot, 'e2e', 'hot-app');
 const app = resolve(repoRoot, 'e2e', '.build', 'hot-src');
 // E2E_PORT_BASE + 146, next to the browser-error dev server (playwright.config.ts)
@@ -98,7 +99,7 @@ test.describe('hot updates', () => {
       await state('3', '3', '1');
       await page.locator('.hot-tap').click();
       await state('4', '4', '1');
-      expect(output).toContain('Updated .build/hot-src/label.ts');
+      expect(output).toContain('Updated label.ts');
 
       // The label, which ran again, loads a module the page has not loaded: the page loads it for the label
       await page.locator('.hot-more').click();
@@ -112,22 +113,24 @@ test.describe('hot updates', () => {
       expect(await marker(page)).toBe('kept');
       await page.locator('.hot-click').click();
       await expect(page.locator('.hot-clicks')).toHaveText('3');
+      // The update was compiled with the types of its own build: the binding that calls a plain function of the
+      // store still follows the signal the function reads
+      await expect(page.locator('.hot-clicks-label')).toHaveText('c3');
 
       // The store changes: it runs again, keeping its signals' values, and so does the component file that
       // imports it, which reads the new step. The file of the page that is not loaded yet imports it too: that
       // one is left out, and the open page stays
       change('store.ts', 'step = 1', 'step = 5');
-      await expect
-        .poll(() => output, { timeout: 15_000 })
-        .toContain('Updated .build/hot-src/store.ts, .build/hot-src/app.ts, .build/hot-src/page.ts');
+      await expect.poll(() => output, { timeout: 15_000 }).toContain('Updated store.ts, app.ts, page.ts');
       await state('4', '4', '1', '3');
       await page.locator('.hot-click').click();
       await state('4', '4', '1', '8');
+      await expect(page.locator('.hot-clicks-label')).toHaveText('c8');
       expect(await marker(page)).toBe('kept');
 
       // That page's own file changes before the page has loaded it: nothing runs, and the open page stays
       change('page.ts', '>p1 ', '>p2 ');
-      await expect.poll(() => output, { timeout: 15_000 }).toMatch(/Updated \.build\/hot-src\/page\.ts\s/);
+      await expect.poll(() => output, { timeout: 15_000 }).toMatch(/Updated page\.ts\s/);
 
       // The app's stylesheet file changes: the app's sheet is replaced, and the app keeps its state
       await expect(page.locator('.hot-title')).toHaveCSS('color', 'rgb(0, 128, 0)');

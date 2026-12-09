@@ -107,6 +107,8 @@ export interface BuildContext {
   selectorMap?: import('./plugins/minification/selector-minifier.js').SelectorMap;
   /** The severity thane.config.json's `lint` gives each code; the compiler's warnings follow it too */
   lint?: import('./errors.js').LintSeverities | undefined;
+  /** What a called name is by its type, from the build's type check (utils/callee-kinds.ts) */
+  types?: import('./utils/callee-kinds.js').CalleeKinds;
   /** `thane dev`: what hot updates need (see plugins/component-precompiler/hot-modules.ts) */
   hot?: import('./plugins/component-precompiler/hot-modules.js').HotState;
 }

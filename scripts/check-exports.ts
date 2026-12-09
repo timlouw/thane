@@ -89,6 +89,7 @@ const KEPT: Record<string, EntrySurface> = {
   'thane/runtime': {
     values: [
       '__T',
+      '__any',
       '__batchRows',
       '__bindIf',
       '__bindIfExpr',
@@ -96,12 +97,14 @@ const KEPT: Record<string, EntrySurface> = {
       '__rc',
       '__enableComponentStyles',
       '__enableKeyframeScoping',
-      '__hotSignal',
       '__mf',
       '__nc',
+      '__pf',
+      '__pk',
       '__registerComponent',
       '__registerComponentLean',
       '__sig',
+      '__track',
       'createKeyedReconciler',
       'mountComponent',
     ],
@@ -110,7 +113,7 @@ const KEPT: Record<string, EntrySurface> = {
   // Node's cloneNode and insertBefore, for compiled lists (it reads Node.prototype when it loads)
   'thane/runtime/dom': { values: ['_cloneNode', '_insertBefore'], types: [] },
   // What only a `thane dev` build's compiled code calls
-  'thane/runtime/hot': { values: ['__hotGlobalStyles'], types: [] },
+  'thane/runtime/hot': { values: ['__hotGlobalStyles', '__hotSignal'], types: [] },
 };
 
 /** Names that an entry exported in 0.2.0 and no longer does: they must stay gone. */
