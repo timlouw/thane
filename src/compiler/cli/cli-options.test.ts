@@ -164,6 +164,19 @@ describe('config files', () => {
     expect(result.html).toBe('');
   });
 
+  test('a config file that is not valid JSON is reported by its path, with what is wrong in it', () => {
+    for (const name of ['thane.config.json', 'thane.config.jsonc']) {
+      let message = '';
+      try {
+        resolveWith({ [name]: '{ "port": ' }, []);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      const dir = join(root, `d${dirCount - 1}`);
+      expect(message).toBe(`Invalid config file at ${join(dir, name)}: Expression expected.`);
+    }
+  });
+
   test('--config twice: the last one is loaded', () => {
     const files = { 'a.json': JSON.stringify({ port: 1 }), 'b.json': JSON.stringify({ port: 2 }) };
     const { dir, result } = resolveWith(files, ['--config', 'a.json', '--config', 'b.json']);

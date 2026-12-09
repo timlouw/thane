@@ -155,7 +155,8 @@ const loadConfigFile = (configPath?: string): { path: string; config: ThaneConfi
     return null;
   }
 
-  const read = ts.readConfigFile(resolvedPath, ts.sys.readFile);
+  // With backslashes in the path, TypeScript fails an assertion on Windows when the JSON does not parse
+  const read = ts.readConfigFile(resolvedPath.replaceAll('\\', '/'), ts.sys.readFile);
   if (read.error) {
     const message = ts.flattenDiagnosticMessageText(read.error.messageText, '\n');
     throw new Error(`Invalid config file at ${resolvedPath}: ${message}`);
