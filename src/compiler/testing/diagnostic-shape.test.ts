@@ -225,6 +225,17 @@ more(3);
 exposed(4);
 `;
 
+/**
+ * A component the type check reports as the build's own (THANE414), in each wording it has: a value, the
+ * condition of a `when()` and the list of a `repeat()`, each a signal that only its type makes one
+ */
+const UNCALLED = `import { defineComponent, signal, when, repeat, html } from 'thane';
+const store = { ${'total'.repeat(20)}: signal(1), open: signal(false), names: signal<string[]>([]) };
+export const App = defineComponent(
+  () => html\`<p>\${store.${'total'.repeat(20)}}</p>\${when(store.open, html\`<b>x</b>\`)}<ul>\${repeat(store.names, (name) => html\`<li>\${name}</li>\`)}</ul>\`,
+);
+`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -234,7 +245,7 @@ const missed: string[] = [];
 const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
 /** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
-const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true };
+const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true, reportedUncalled: () => false };
 
 const lint = (source: string): Diagnostic[] => {
   const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -348,6 +359,15 @@ beforeAll(async () => {
   } finally {
     await removeTempProject(writes);
   }
+
+  // The type check of a project whose template is given signals without their calls
+  const uncalled = await createTempProject(UNCALLED);
+  try {
+    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot: uncalled.root });
+    take(ErrorCode.NO_UNCALLED_SIGNAL, await logged(run, true), [reported, located]);
+  } finally {
+    await removeTempProject(uncalled);
+  }
 }, 120_000);
 
 afterAll(() => {
@@ -389,6 +409,7 @@ describe('every diagnostic', () => {
       new Set([
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
+        ErrorCode.NO_UNCALLED_SIGNAL,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,

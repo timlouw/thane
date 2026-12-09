@@ -36,6 +36,7 @@
 import ts from 'typescript';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
+import { inAttributeValue, inTag } from '../../utils/template-markup.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
@@ -123,17 +124,6 @@ const isInRow = (node: ts.Node): boolean => {
     if (ts.isIdentifier(callee) && callee.text === FN.REPEAT && call.arguments[1] === at) return true;
   }
   return false;
-};
-
-/** Whether `markup` (a template's text so far) ends inside an element's tag */
-const inTag = (markup: string): boolean => /<[a-zA-Z][\w-]*[^<>]*$/.test(markup);
-
-/** Whether `markup`, which ends inside a tag, ends where an attribute's value goes: after `=`, or in quotes */
-const inAttributeValue = (markup: string): boolean => {
-  const tag = /<[a-zA-Z][\w-]*[^<>]*$/.exec(markup)?.[0] ?? '';
-  const quotes = (quote: string): number => tag.split(quote).length - 1;
-  // After `=`, past other substitutions of the same value (`=${a}${b}`, each `_` in the markup)
-  return /=\s*_*$/.test(tag) || quotes('"') % 2 === 1 || quotes("'") % 2 === 1;
 };
 
 const isHtmlTemplate = (node: ts.Node): node is ts.TaggedTemplateExpression & { template: ts.TemplateExpression } =>

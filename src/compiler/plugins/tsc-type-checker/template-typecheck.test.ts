@@ -94,13 +94,12 @@ const CASES: Record<string, string> = {
   'src/store.ts': "import { signal } from 'thane';\nexport const count = signal(0);\n",
   'src/wrong-values.ts': [
     "import { defineComponent, html, signal } from 'thane';",
-    "import { count } from './store.js';",
     '',
     'export const WrongValues = defineComponent(() => {',
     "  const user = signal({ name: 'a' });",
     "  const load = async () => 'x';",
     '  return {',
-    '    template: html`<p class=${user()} title=${html`<b>t</b>`}>${user()} ${load()} ${count}</p>`,',
+    '    template: html`<p class=${user()} title=${html`<b>t</b>`}>${user()} ${load()} ${load}</p>`,',
     '  };',
     '});',
     '',
@@ -269,12 +268,12 @@ describe('template event handlers in the type check', () => {
       `${at('html\`<b>t</b>\`')} TS1360`,
       `${at('user()} ${load')} TS1360`,
       `${at('load()}')} TS1360`,
-      `${at('count}<')} TS1360`,
+      `${at('load}<')} TS1360`,
     ]);
     expect(errors[0]).toContain("does not satisfy the expected type 'ThaneAttribute'");
     expect(errors[2]).toContain("Type '{ name: string; }' does not satisfy the expected type 'ThaneContent'");
     expect(errors[3]).toContain("Type 'Promise<string>' does not satisfy the expected type 'ThaneContent'");
-    expect(errors[4]).toContain("Type 'Signal<number>' does not satisfy the expected type 'ThaneContent'");
+    expect(errors[4]).toContain("Type '() => Promise<string>' does not satisfy the expected type 'ThaneContent'");
   });
 
   test('bind:value takes a writable signal of a string, bind:checked one of a boolean', () => {

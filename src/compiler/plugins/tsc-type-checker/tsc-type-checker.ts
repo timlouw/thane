@@ -17,14 +17,16 @@ import type { Diagnostic } from '../../types.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
 import { createTypeSource, type TypeSource } from '../../utils/callee-kinds.js';
 import { writeToComputed } from './computed-writes.js';
+import { uncalledSignalErrors } from './uncalled-signals.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
 
 /** What a type check of a project found */
 export interface TypeCheckResult {
   /**
-   * The diagnostics that are the build's own: a computed called with an argument (THANE419, computed-writes.ts),
-   * with the severity `lint` gives the code. An error among them fails the build, strict or not.
+   * The diagnostics that are the build's own: a computed called with an argument (THANE419, computed-writes.ts)
+   * and a signal a template is given without its call (THANE414, uncalled-signals.ts), with the severity `lint`
+   * gives the code. An error among them fails the build, strict or not.
    */
   own: Diagnostic[];
   /**
@@ -33,8 +35,8 @@ export interface TypeCheckResult {
    */
   config?: Diagnostic;
   /**
-   * The type check's own diagnostics, located in the sources as written. The one for a call that is reported as
-   * THANE419 is left out.
+   * The type check's own diagnostics, located in the sources as written. The ones that are reported as THANE419
+   * or THANE414 are left out.
    */
   typeErrors: ts.Diagnostic[];
 }
@@ -135,6 +137,7 @@ async function checkProject(
   const kinds = types ?? createTypeSource();
   if (!types) kinds.use({ program, toChecked });
   const own: Diagnostic[] = [];
+  const uncalled = uncalledSignalErrors(kinds, severities);
   // The declaration of the template types is the check's own: in a project where `thane` does not resolve, its
   // `Fragment` is `any`, and nothing there is the project's to fix
   const typeErrors = ts
@@ -142,12 +145,14 @@ async function checkProject(
     .filter((d) => d.file?.fileName !== ownFile)
     .map(mapDiagnostic)
     .filter((d) => {
-      // A computed called with an argument is the build's to report, unless `lint` turns its code off
-      const written = writeToComputed(d, kinds);
-      const configured = written && withConfiguredSeverity(written, severities);
+      // A computed called with an argument, and a signal a template is given without its call, are the build's
+      // to report, unless `lint` turns the code off
+      const ours = writeToComputed(d, kinds) ?? uncalled.at(d);
+      const configured = ours && withConfiguredSeverity(ours, severities);
       if (configured) own.push(configured);
       return !configured;
-    });
+    })
+    .filter((d) => !uncalled.follows(d));
   return { own, typeErrors };
 }
 

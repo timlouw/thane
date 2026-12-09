@@ -117,21 +117,25 @@ export const declaredSignal = (id: ts.Identifier): 'signal' | 'computed' | undef
 /** Whether `id`, a read of a name, reads a signal or a computed the file declares (see declaredSignal) */
 export const readsDeclaredSignal = (id: ts.Identifier): boolean => declaredSignal(id) !== undefined;
 
-/** A `${…}` of an html template: its expression, and the template text before it (the literal it follows) */
+/** A `${…}` of an html template: its expression, and the template text before it */
 export interface TemplateSlot {
   expression: ts.Expression;
   /** The literal text just before the `${` */
   before: string;
+  /** The template's text up to the `${`, each earlier `${…}` standing as `_` (see utils/template-markup.ts) */
+  markup: string;
 }
 
 /** The `${…}` slots of an html template */
 export const slotsOf = (template: ts.TaggedTemplateExpression): TemplateSlot[] => {
   const literal = template.template;
   if (!ts.isTemplateExpression(literal)) return [];
-  return literal.templateSpans.map((span, i) => ({
-    expression: span.expression,
-    before: i === 0 ? literal.head.text : literal.templateSpans[i - 1]!.literal.text,
-  }));
+  let markup = '';
+  return literal.templateSpans.map((span, i) => {
+    const before = i === 0 ? literal.head.text : literal.templateSpans[i - 1]!.literal.text;
+    markup += (i === 0 ? '' : '_') + before;
+    return { expression: span.expression, before, markup };
+  });
 };
 
 /** The event a slot handles, when the text before it is an event attribute (`@click=`, `@keydown.enter="`) */

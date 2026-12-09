@@ -384,9 +384,30 @@ html`<input @input=${(e) => query(e.currentTarget.value)} />`;
 html`${when(open(), html`<p>…</p>`)}`;
 ```
 
-It reports a name the file declares as `signal(…)` or `computed(…)`, in the scope the template reads it from: a row's
-parameter or a local of the same name is not the signal. A signal imported from another module is not visible to
-it; the type check reports that one, since a function is not a value a template shows.
+It reports every signal, whatever it comes from: a name the file declares as `signal(…)` or `computed(…)`, and what
+the build's type check knows for one, which is a store's signal, a member of an object (`cart.count`) and a signal
+prop (`props.count`). A row's parameter or a local of the same name is not the signal.
+
+```text
+src/pages/cart.ts:9:14 - error THANE414: `${cart.count}` is the signal `cart.count` itself, a function, and not its value.
+  fix: Call it: `${cart.count()}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
+```
+
+Each is reported once. TypeScript has an error of its own for a function where a template takes a value
+(`TS1360: Type 'Signal<number>' does not satisfy the expected type 'ThaneContent'`), which names neither the mistake
+nor the call that mends it: the type check reports THANE414 in its place. A signal as the handler of an event
+type-checks, since a signal is a function, so the lint rule reports that one. With
+[`lint`](cli.md#lint-severities) set to `"off"` for the code, the type errors are left as TypeScript words them.
+
+Not reported, because the template takes the signal itself there:
+
+- a two-way binding, `bind:value=${name}`;
+- a child's prop, `Badge({ count })`, for a child that calls it;
+- `when(found, (item) => html`…`)` and `when(props.label, html`…`)`, for a signal that may be missing: the
+  condition is whether there is one ([THANE018](#thane018)).
+
+A `${…}` alone in a tag is the place of an element ref, and anything else there is [THANE016](#thane016).
 
 ---
 
