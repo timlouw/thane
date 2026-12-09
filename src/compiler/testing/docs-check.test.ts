@@ -1,0 +1,426 @@
+/**
+ * The docs check: the pages a reader learns Thane from must show code the compiler accepts.
+ *
+ * It reads README.md and every page under docs/ (and AGENTS.md and llms.txt once they exist), and fails when:
+ *
+ * - a fenced `ts` or `typescript` block does not pass the build's checks that need no types: it parses, the
+ *   lint rules report nothing, and its templates compile. A block that shows a mistake on purpose carries the
+ *   code it is reported with on the line above it, `<!-- fails: THANE404 -->`, and fails the check when it is
+ *   not. No block is exempt: a fragment is checked as what it is. One that starts with markup or `${` is the
+ *   content of a template, one that starts with `key:` is the members of an object, and anything else has to
+ *   parse as it stands (write a comment where the page leaves something out, not `...`). A block is an excerpt
+ *   of a file, so a capitalised name it calls and does not declare (`Card({ card })`) is a component the file
+ *   imports;
+ * - a page names a THANE code that errors.ts does not have, or errors.ts has one no page under docs/ names;
+ * - a block imports a name `thane` or `thane/router` does not export, or an export is missing from
+ *   docs/api-reference.md;
+ * - a page gives a number of lint rules that is not the number registered in rules/index.ts.
+ */
+import { describe, expect, test } from 'bun:test';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import ts from 'typescript';
+import { ErrorCode } from '../errors.js';
+import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
+import type { TemplateNames } from '../plugins/reactive-binding-compiler/types.js';
+import { allRules } from '../plugins/thane-linter/rules/index.js';
+import { findComponentDeclarations, pascalToKebab } from '../utils/ast-utils.js';
+
+const repoRoot = process.cwd();
+
+interface Page {
+  /** Path from the repository root, with forward slashes */
+  path: string;
+  text: string;
+}
+
+interface Block {
+  page: string;
+  /** 1-based line of the block's first line of code */
+  line: number;
+  code: string;
+  /** The codes of `<!-- fails: ... -->` above the fence */
+  expects: string[];
+}
+
+const readPages = (): Page[] => {
+  const files: string[] = [join(repoRoot, 'README.md')];
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir).sort()) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (name.endsWith('.md')) files.push(full);
+    }
+  };
+  walk(join(repoRoot, 'docs'));
+  for (const guide of ['AGENTS.md', 'llms.txt']) {
+    if (existsSync(join(repoRoot, guide))) files.push(join(repoRoot, guide));
+  }
+  return files.map((file) => ({
+    path: relative(repoRoot, file).replaceAll('\\', '/'),
+    text: readFileSync(file, 'utf8'),
+  }));
+};
+
+const MARKER = /^\s*<!--\s*fails:\s*([A-Z0-9,\s]+?)\s*-->\s*$/;
+
+/** Every fenced `ts` or `typescript` block of a page, with the markers on the lines above its fence. */
+const blocksOf = (page: Page): Block[] => {
+  const lines = page.text.split(/\r?\n/);
+  const blocks: Block[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = /^(\s*)(`{3,})\s*([\w-]*)\s*$/.exec(lines[i]!);
+    if (!open) continue;
+    const [, indent, ticks, language] = open as unknown as [string, string, string, string];
+    let end = i + 1;
+    while (end < lines.length && !new RegExp(`^\\s*${ticks}\`*\\s*$`).test(lines[end]!)) end++;
+    if (language === 'ts' || language === 'typescript') {
+      const marker = i > 0 ? MARKER.exec(lines[i - 1]!) : null;
+      const expects = marker ? marker[1]!.split(',').map((code) => code.trim()) : [];
+      const code = lines
+        .slice(i + 1, end)
+        .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line))
+        .join('\n');
+      blocks.push({ page: page.path, line: i + 2, code, expects });
+    }
+    i = end;
+  }
+  return blocks;
+};
+
+const parse = (source: string): ts.SourceFile =>
+  ts.createSourceFile('doc.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+
+const syntaxErrors = (file: ts.SourceFile): string[] =>
+  (file as unknown as { parseDiagnostics: ts.Diagnostic[] }).parseDiagnostics.map((d) => {
+    const { line } = file.getLineAndCharacterOfPosition(d.start ?? 0);
+    return `line ${line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
+  });
+
+/**
+ * The text a block is checked as: itself when it parses, the content of a template when it starts with markup
+ * or `${`, the members of an object when it starts with `key:` (after any comment lines). Null when none of
+ * them parses.
+ */
+const sourceOf = (code: string): string | null => {
+  if (syntaxErrors(parse(code)).length === 0) return code;
+  const start = code.trimStart();
+  const pastComments = start.replace(/^(\/\/[^\n]*\n\s*)+/, '');
+  const candidates: string[] = [];
+  if (start.startsWith('<') || start.startsWith('${')) candidates.push(`html\`${code}\`;`);
+  if (/^(['"][^'"\n]*['"]|[A-Za-z_$][\w$]*)\s*:/.test(pastComments)) candidates.push(`({\n${code}\n});`);
+  return candidates.find((candidate) => syntaxErrors(parse(candidate)).length === 0) ?? null;
+};
+
+interface Found {
+  code: string;
+  message: string;
+}
+
+const isCallTo = (node: ts.Node, name: string): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
+
+const isHtmlTemplate = (node: ts.Node): node is ts.TaggedTemplateExpression =>
+  ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === 'html';
+
+/**
+ * What a source's templates can call: the components it declares, and the ones it must have imported. A build
+ * reads those from the files the imports name; a block names no files, so a component is a capitalised name
+ * the block calls, does not declare, and JavaScript does not have (`String(value)` is not one).
+ */
+const namesOf = (file: ts.SourceFile): TemplateNames => {
+  const components = new Map(findComponentDeclarations(file).map((c) => [c.name, { selector: c.selector }]));
+  const declared = new Set<string>();
+  const called = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    if ((ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isParameter(node)) && node.name) {
+      if (ts.isIdentifier(node.name)) declared.add(node.name.text);
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) called.add(node.expression.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  for (const name of called) {
+    if (/^[A-Z]/.test(name) && !declared.has(name) && !(name in globalThis)) {
+      components.set(name, { selector: pascalToKebab(name) });
+    }
+  }
+  return { components, fragments: new Map() };
+};
+
+let virtualFile = 0;
+
+/** What the lint rules and the template compiler report for a source text. */
+const checksOf = (source: string): Found[] => {
+  const file = parse(source);
+  const found: Found[] = [];
+  const add = (code: string, message: string): void => {
+    if (!found.some((f) => f.code === code && f.message === message)) found.push({ code, message });
+  };
+  for (const rule of allRules) {
+    for (const diagnostic of rule.check(file, 'doc.ts')) {
+      add(diagnostic.code ?? rule.meta.code, diagnostic.message.split('\n')[0]!);
+    }
+  }
+
+  const compile = (text: string): void => {
+    try {
+      transformDefineComponentSource(text, `/virtual/docs-check-${virtualFile++}.ts`, namesOf(parse(text)));
+    } catch (error) {
+      const message = (error instanceof Error ? error.message : String(error)).split('\n')[0]!;
+      add(/THANE\d{3}/.exec(message)?.[0] ?? 'error', message.replace(/^THANE\d{3}:\s*/, ''));
+    }
+  };
+
+  let hasComponent = false;
+  const loose: string[] = [];
+  const visit = (node: ts.Node, inComponent: boolean): void => {
+    if (isCallTo(node, 'defineComponent')) {
+      hasComponent = true;
+      inComponent = true;
+    }
+    if (!inComponent && isHtmlTemplate(node)) {
+      loose.push(node.getText(file));
+      return;
+    }
+    ts.forEachChild(node, (child) => visit(child, inComponent));
+  };
+  visit(file, false);
+
+  // A template outside every component (a fragment, or a statement of its own) is compiled as the template of
+  // a component added to the block, where it still finds the fragments and the components the block declares
+  if (loose.length === 0 && hasComponent) compile(source);
+  loose.forEach((template, n) =>
+    compile(
+      `${source}\nexport const DocsCheck${n} = defineComponent('docs-check-${n}', () => ({ template: ${template} }));\n`,
+    ),
+  );
+  return found;
+};
+
+/** The problems of a set of pages' code blocks, one line each. */
+const checkBlocks = (pages: Page[]): string[] => {
+  const problems: string[] = [];
+  for (const page of pages) {
+    for (const block of blocksOf(page)) {
+      const where = `${block.page}:${block.line}`;
+      const source = sourceOf(block.code);
+      if (source === null) {
+        problems.push(`${where}: does not parse (${syntaxErrors(parse(block.code))[0]})`);
+        continue;
+      }
+      const found = checksOf(source);
+      const codes = new Set(found.map((f) => f.code));
+      for (const expected of block.expects) {
+        if (!codes.has(expected))
+          problems.push(`${where}: marked "fails: ${expected}", and the build does not report it`);
+      }
+      for (const f of found) {
+        if (!block.expects.includes(f.code)) problems.push(`${where}: ${f.code}: ${f.message}`);
+      }
+    }
+  }
+  return problems;
+};
+
+const retiredCodes = (): Set<string> =>
+  new Set(
+    [
+      ...readFileSync(join(repoRoot, 'src/compiler/errors.ts'), 'utf8').matchAll(/(THANE\d{3}) \([^)]*\) is retired/g),
+    ].map((match) => match[1]!),
+  );
+
+/** The names a package entry exports, types included. */
+const exportsOf = (entry: string): Set<string> => {
+  const file = ts.createSourceFile(entry, readFileSync(join(repoRoot, entry), 'utf8'), ts.ScriptTarget.Latest, true);
+  const names = new Set<string>();
+  for (const statement of file.statements) {
+    if (ts.isExportDeclaration(statement)) {
+      if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) {
+        throw new Error(`${entry}: an export without a list of names: teach exportsOf to follow it`);
+      }
+      for (const element of statement.exportClause.elements) names.add(element.name.text);
+    } else if (
+      ts.canHaveModifiers(statement) &&
+      ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+    ) {
+      if (ts.isVariableStatement(statement)) {
+        for (const declaration of statement.declarationList.declarations) names.add(declaration.name.getText(file));
+      } else if ('name' in statement && statement.name && ts.isIdentifier(statement.name as ts.Node)) {
+        names.add((statement.name as ts.Identifier).text);
+      }
+    }
+  }
+  return names;
+};
+
+const ENTRIES: Record<string, string> = {
+  'thane': 'src/runtime/index.ts',
+  'thane/router': 'src/runtime/router-exports.ts',
+};
+
+/** Imports from `thane` and `thane/router` in the pages' code blocks that name something the entry does not export. */
+const checkImports = (pages: Page[]): string[] => {
+  const exported = Object.fromEntries(Object.entries(ENTRIES).map(([name, entry]) => [name, exportsOf(entry)]));
+  const problems: string[] = [];
+  for (const page of pages) {
+    for (const block of blocksOf(page)) {
+      const source = sourceOf(block.code);
+      if (source === null) continue;
+      for (const statement of parse(source).statements) {
+        if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+        const names = exported[statement.moduleSpecifier.text];
+        const bindings = statement.importClause?.namedBindings;
+        if (!names || !bindings || !ts.isNamedImports(bindings)) continue;
+        for (const element of bindings.elements) {
+          const name = (element.propertyName ?? element.name).text;
+          if (!names.has(name)) {
+            problems.push(
+              `${block.page}:${block.line}: imports ${name} from '${statement.moduleSpecifier.text}', which does not export it`,
+            );
+          }
+        }
+      }
+    }
+  }
+  return problems;
+};
+
+describe('the docs show what the compiler accepts', () => {
+  const pages = readPages();
+  const docs = pages.filter((page) => page.path.startsWith('docs/'));
+
+  test('every TypeScript block passes the lint rules and the template compiler, or says which code it fails with', () => {
+    expect(checkBlocks(pages)).toEqual([]);
+  });
+
+  test('every THANE code a page names exists', () => {
+    const known = new Set<string>([...Object.values(ErrorCode), ...retiredCodes()]);
+    const unknown = pages.flatMap((page) =>
+      [...new Set([...page.text.matchAll(/THANE\d{3}/g)].map((match) => match[0]))]
+        .filter((code) => !known.has(code))
+        .map((code) => `${page.path}: ${code} is not a code in errors.ts`),
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  test('every THANE code is named by a page under docs/', () => {
+    const undocumented = Object.values(ErrorCode).filter((code) => !docs.some((page) => page.text.includes(code)));
+    expect(undocumented).toEqual([]);
+  });
+
+  test("every import from 'thane' and 'thane/router' in a block names an export", () => {
+    expect(checkImports(pages)).toEqual([]);
+  });
+
+  test('every export has an entry in docs/api-reference.md', () => {
+    const reference = pages.find((page) => page.path === 'docs/api-reference.md')!.text;
+    const missing = Object.entries(ENTRIES).flatMap(([name, entry]) =>
+      [...exportsOf(entry)]
+        .filter((exported) => !new RegExp(`\\b${exported}\\b`).test(reference))
+        .map((exported) => `${exported} (from '${name}')`),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  test('a page that counts the lint rules gives the number registered', () => {
+    const wrong = pages.flatMap((page) =>
+      [...page.text.matchAll(/\b(\d+)\s+lint rules\b/g)]
+        .filter((match) => Number(match[1]) !== allRules.length)
+        .map((match) => `${page.path}: says "${match[0]}", and rules/index.ts registers ${allRules.length}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe('the docs check itself', () => {
+  const page = (...lines: string[]): Page[] => [{ path: 'docs/page.md', text: lines.join('\n') }];
+  const DEFAULT_EXPORT = 'export default defineComponent(() => ({ template: html`<p>x</p>` }));';
+
+  test('reports a block a lint rule refuses, with the page and the line', () => {
+    const problems = checkBlocks(page('# Page', '', '```ts', DEFAULT_EXPORT, '```'));
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toStartWith('docs/page.md:4: THANE400: ');
+  });
+
+  test('accepts that block when it is marked with the code it fails with', () => {
+    expect(checkBlocks(page('<!-- fails: THANE400 -->', '```ts', DEFAULT_EXPORT, '```'))).toEqual([]);
+  });
+
+  test('reports a marked block that does not fail, and one that fails with another code', () => {
+    const fine = 'export const App = defineComponent(() => ({ template: html`<p>x</p>` }));';
+    expect(checkBlocks(page('<!-- fails: THANE400 -->', '```ts', fine, '```'))).toEqual([
+      'docs/page.md:3: marked "fails: THANE400", and the build does not report it',
+    ]);
+    const other = checkBlocks(page('<!-- fails: THANE404 -->', '```typescript', DEFAULT_EXPORT, '```'));
+    expect(other).toHaveLength(2);
+    expect(other[1]).toStartWith('docs/page.md:3: THANE400: ');
+  });
+
+  test('reports a template the compiler refuses, in a component and in a fragment', () => {
+    const inComponent = checkBlocks(
+      page('```ts', "export const App = defineComponent(() => ({ template: html`<img :src=${'a.png'}>` }));", '```'),
+    );
+    expect(inComponent).toHaveLength(1);
+    expect(inComponent[0]).toStartWith('docs/page.md:2: THANE006: ');
+
+    const fragment = checkBlocks(page('```ts', '<img :src=${url()}>', '```'));
+    expect(fragment).toHaveLength(1);
+    expect(fragment[0]).toStartWith('docs/page.md:2: THANE006: ');
+  });
+
+  test('reports a block that does not parse, and checks a fragment as what it is', () => {
+    expect(checkBlocks(page('```ts', 'const App = defineComponent(() => { ... });', '```'))[0]).toStartWith(
+      'docs/page.md:2: does not parse (line 1: ',
+    );
+    expect(
+      checkBlocks(page('```ts', '<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>', '```')),
+    ).toEqual([]);
+    expect(checkBlocks(page('```ts', "'/users/:id': { component: () => import('./pages/user.js') },", '```'))).toEqual(
+      [],
+    );
+  });
+
+  test('takes a capitalised name a block calls and does not declare for a component the file imports', () => {
+    const branch = (other: string): string[] =>
+      checkBlocks(page('```ts', `html\`<div>\${open() ? html\`<p>None</p>\` : ${other}}</div>\`;`, '```'));
+    expect(branch('Card({ card })')).toEqual([]);
+    // One of JavaScript's own, and a function the block declares, are calls like any other: text
+    expect(branch('String(count())')[0]).toStartWith('docs/page.md:2: THANE404: ');
+    expect(
+      checkBlocks(
+        page('```ts', 'const Label = () => "x";', 'html`<div>${open() ? html`<p>None</p>` : Label()}</div>`;', '```'),
+      )[0],
+    ).toStartWith('docs/page.md:2: THANE404: ');
+  });
+
+  test('compiles a template outside a component with the fragments the block declares', () => {
+    const fragment = 'const Spinner = html`<span class="spinner"></span>`;';
+    expect(
+      checkBlocks(page('```ts', fragment, 'html`<div>${when(loading(), Spinner, html`<p>Ready</p>`)}</div>`;', '```')),
+    ).toEqual([]);
+    expect(
+      checkBlocks(page('```ts', 'html`<div>${when(loading(), Spinner, html`<p>Ready</p>`)}</div>`;', '```'))[0],
+    ).toStartWith('docs/page.md:2: THANE014: ');
+  });
+
+  test('ignores blocks in other languages', () => {
+    expect(checkBlocks(page('```bash', 'export default nothing', '```', '', '```js', DEFAULT_EXPORT, '```'))).toEqual(
+      [],
+    );
+  });
+
+  test('fails on a real page that has been given a form the compiler refuses', () => {
+    const real = readPages().find((p) => p.path === 'docs/components.md')!;
+    const changed = { ...real, text: `${real.text}\n\n\`\`\`ts\n${DEFAULT_EXPORT}\n\`\`\`\n` };
+    const added = checkBlocks([changed]).filter((problem) => !checkBlocks([real]).includes(problem));
+    expect(added).toHaveLength(1);
+    expect(added[0]).toContain('THANE400');
+  });
+
+  test('reports an import of a name the package does not export', () => {
+    expect(checkImports(page('```ts', "import { signal, useState } from 'thane';", '```'))).toEqual([
+      "docs/page.md:2: imports useState from 'thane', which does not export it",
+    ]);
+  });
+});

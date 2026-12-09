@@ -146,10 +146,10 @@ With the router, a plain `<a href="/about">` to a route already navigates in the
 ```typescript
 import { navigate } from 'thane/router';
 
-html`
-  <button @click=${navigate('/')}>Home</button>
-  <tr @click=${navigate('/users/:id', { id: user.id })}>…</tr>
-`;
+html`<button @click=${navigate('/')}>Home</button>`;
+
+// a table row that opens its user
+html`<tr @click=${navigate('/users/:id', { id: user.id })}><td>${user.name}</td></tr>`;
 ```
 
 On a link with an `href`, add `.prevent` so the browser does not follow it as well:

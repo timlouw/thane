@@ -8,6 +8,31 @@ Run all unit tests under `src/` using Bun's built-in test runner:
 bun run test
 ```
 
+### The Docs Check
+
+One of them, `src/compiler/testing/docs-check.test.ts`, reads `README.md` and every page under `docs/`, and fails
+when a page and the compiler disagree:
+
+- Every fenced `ts` or `typescript` block has to pass the lint rules and the template compiler. A block is
+  checked as what it is: a file, the content of a template (it starts with markup or `${`), or the members of an
+  object (it starts with `key:`). Where a block leaves something out, write a comment, not `...`.
+- A block that shows a mistake on purpose has the code it is reported with on the line above its fence, and
+  fails the check when the build no longer reports it. Keep the mistake and the correct form in separate
+  blocks, so that the correct form is checked as well:
+
+  ````markdown
+  <!-- fails: THANE403 -->
+  ```typescript
+  let header = html`<header>Title</header>`;
+  ```
+  ````
+
+- Every `THANE` code a page names exists in `src/compiler/errors.ts`, and every code there is named by a page.
+- Every name a block imports from `thane` or `thane/router` is exported, and every export has an entry in
+  `docs/api-reference.md`.
+- A page that gives the number of lint rules gives the number registered in
+  `src/compiler/plugins/thane-linter/rules/index.ts`.
+
 ## E2E Browser Tests
 
 E2E tests use [Playwright](https://playwright.dev/) and run across Chromium, Firefox, and WebKit.

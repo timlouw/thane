@@ -32,10 +32,13 @@ A project sets the severity of any rule, or turns it off, with `lint` in `thane.
 
 Components must use **named exports**, not default exports. The compiler auto-derives the CSS selector from the export name.
 
+<!-- fails: THANE400 -->
 ```typescript
 // ❌ BAD — default export, no name for the compiler
 export default defineComponent(() => html`<div>Hello</div>`);
+```
 
+```typescript
 // ✅ GOOD — named export, selector derived as "my-counter"
 export const MyCounter = defineComponent(() => html`<div>Hello</div>`);
 
@@ -66,6 +69,7 @@ function (`onMount: start`, `{ onDestroy }`). The code is not reused.
 
 `html` and `css` tagged templates must use `const` declarations. Using `let`/`var` makes values opaque to the compiler's template processing pipeline.
 
+<!-- fails: THANE403 -->
 ```typescript
 // ❌ BAD
 let header = html`<header>Title</header>`;
@@ -74,7 +78,9 @@ var styles = css`
     color: red;
   }
 `;
+```
 
+```typescript
 // ✅ GOOD
 const header = html`<header>Title</header>`;
 const styles = css`
@@ -98,11 +104,14 @@ see [Slots](components.md#slots)). Anywhere else, such as an argument of your ow
 function or an attribute's value, it would be a plain value, and it is reported. The compiler also stops at a
 ternary in content with a template on one side and text on the other.
 
+<!-- fails: THANE404 -->
 ```typescript
 // ❌ BAD — a template passed to a function, and a ternary of a template and text
 html`<div>${wrap(html`<p>Open</p>`)}</div>`;
 html`<div>${open() ? html`<p>Open</p>` : 'closed'}</div>`;
+```
 
+```typescript
 // ✅ GOOD — control flow or a directive chooses, or repeats
 html`<div>${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}</div>`;
 html`<ul>${items().map((i) => html`<li>${i}</li>`)}</ul>`;
@@ -120,13 +129,16 @@ html`<div>${html`<span>nested</span>`}</div>`;
 
 Variables holding `html`/`css` templates must not use conditional or logical initializers. The compiler cannot determine which branch is taken at build time.
 
+<!-- fails: THANE405 -->
 ```typescript
 // ❌ BAD — ternary
-const tpl = isAdmin ? html`<div>Admin</div>` : html`<div>User</div>`;
+const panel = isAdmin ? html`<div>Admin</div>` : html`<div>User</div>`;
 
 // ❌ BAD — logical AND
-const tpl = show && html`<div>Content</div>`;
+const content = show && html`<div>Content</div>`;
+```
 
+```typescript
 // ✅ GOOD — the template chooses: a ternary of templates is compiled as when()
 html`<div>${isAdmin() ? html`<p>Admin</p>` : html`<p>User</p>`}</div>`;
 ```
@@ -155,13 +167,16 @@ compiled only the first. Each component of a file is now compiled on its own (se
 
 Components must be declared with `const`. Using `let` or `var` allows reassignment, which breaks the compiler's static analysis and can cause selector collisions.
 
+<!-- fails: THANE408 -->
 ```typescript
 // ❌ BAD
-export let MyCounter = defineComponent(() => { ... });
-export var MyCounter = defineComponent(() => { ... });
+export let MyCounter = defineComponent(() => html`<p>0</p>`);
+export var MyTimer = defineComponent(() => html`<p>0:00</p>`);
+```
 
+```typescript
 // ✅ GOOD
-export const MyCounter = defineComponent(() => { ... });
+export const MyCounter = defineComponent(() => html`<p>0</p>`);
 ```
 
 ---
@@ -174,14 +189,19 @@ A component is exported where it is declared, under the name it is declared unde
 selector from that name, so an export under another name, or a separate `export { … }` of a local component,
 would name it differently from its selector.
 
+<!-- fails: THANE409 -->
 ```typescript
 // ❌ BAD — aliased export
-const _Internal = defineComponent(() => { ... });
+const _Internal = defineComponent(() => html`<p>0</p>`);
 export { _Internal as MyCounter };
+```
 
+```typescript
 // ✅ GOOD — direct named export
-export const MyCounter = defineComponent(() => { ... });
+export const MyCounter = defineComponent(() => html`<p>0</p>`);
+```
 
+```typescript
 // ✅ GOOD — a re-export of a component declared in another file (a barrel)
 export { MyCounter } from './counter.js';
 ```
@@ -202,6 +222,7 @@ the compiler could not see an imported template. A template can now use a fragme
 
 Detects multiple `mount()` calls targeting the same element or using the same default target (`document.body`). Duplicate mounts cause binding collisions.
 
+<!-- fails: THANE411 -->
 ```typescript
 // ❌ BAD — two default mounts (both target document.body)
 mount(App);
@@ -211,7 +232,9 @@ mount(Other);
 const el = document.getElementById('root')!;
 mount(App, { target: el });
 mount(Other, { target: el });
+```
 
+```typescript
 // ✅ GOOD — different targets
 mount(App, { target: document.getElementById('app')! });
 mount(Nav, { target: document.getElementById('nav')! });
@@ -225,6 +248,7 @@ mount(Nav, { target: document.getElementById('nav')! });
 
 A component's setup function returns **once**: one object, or one template alone. The compiler builds one static template per component, from the last return, so an earlier `return` would render the same template and lose its own hooks and styles, or, for a template alone, render nothing. Returns inside nested functions (callbacks, helpers) are not counted.
 
+<!-- fails: THANE412 -->
 ```typescript
 // ❌ BAD — an early return with its own template
 export const Card = defineComponent(() => {
@@ -232,7 +256,9 @@ export const Card = defineComponent(() => {
   if (!ready()) return html`<p>Loading…</p>`;
   return html`<p>Ready</p>`;
 });
+```
 
+```typescript
 // ✅ GOOD — one return; the template chooses
 export const Card = defineComponent(() => {
   const ready = signal(false);
@@ -248,6 +274,7 @@ export const Card = defineComponent(() => {
 
 The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref` and `defineComponent` by their names. Import them from `thane` under those names: a renamed import, or one read through a namespace import, is never compiled.
 
+<!-- fails: THANE413 -->
 ```typescript
 // ❌ BAD — renamed: h`…` is not compiled
 import { defineComponent, html as h } from 'thane';
@@ -255,7 +282,9 @@ import { defineComponent, html as h } from 'thane';
 // ❌ BAD — read through a namespace import
 import * as thane from 'thane';
 export const App = thane.defineComponent(() => thane.html`<p>Hi</p>`);
+```
 
+```typescript
 // ✅ GOOD — imported under their own names
 import { defineComponent, html } from 'thane';
 export const App = defineComponent(() => html`<p>Hi</p>`);
@@ -271,14 +300,25 @@ A signal in a template is read by calling it. Without the call the template gets
 content and attributes that shows the function's source code, in an event slot the signal is called with the
 event and set to it, and `when()` and `repeat()` would get a function, which is always truthy and lists nothing.
 
+<!-- fails: THANE414 -->
 ```typescript
+const theme = signal('light');
+const query = signal('');
+const open = signal(false);
+
 // ❌ BAD
-html`<p class=${theme}>${count}</p>`;
+html`<p class=${theme}>${query}</p>`;
 html`<input @input=${query} />`;
 html`<p ${when(open)}>…</p>`;
+```
+
+```typescript
+const theme = signal('light');
+const query = signal('');
+const open = signal(false);
 
 // ✅ GOOD
-html`<p class=${theme()}>${count()}</p>`;
+html`<p class=${theme()}>${query()}</p>`;
 html`<input @input=${(e) => query(e.currentTarget.value)} />`;
 html`<p ${when(open())}>…</p>`;
 ```
@@ -297,12 +337,19 @@ A setup function returns `template`, `styles`, `onMount` and `onDestroy`, and no
 does not report one (an object literal returned from a callback gets no excess-property check), so a misspelled
 hook would never run. The message names the key it is close to.
 
+<!-- fails: THANE415 -->
 ```typescript
 // ❌ BAD — 'onMoun' is not a key of a component, and nothing reads it: did you mean 'onMount'?
-return { template: html`<canvas></canvas>`, onMoun: () => start() };
+export const Chart = defineComponent(() => {
+  return { template: html`<canvas></canvas>`, onMoun: () => start() };
+});
+```
 
+```typescript
 // ✅ GOOD
-return { template: html`<canvas></canvas>`, onMount: () => start() };
+export const Chart = defineComponent(() => {
+  return { template: html`<canvas></canvas>`, onMount: () => start() };
+});
 ```
 
 ---
@@ -315,12 +362,20 @@ A component reads its props once, when it mounts. A prop whose value reads a sig
 has then, and the child never sees it change. Pass the signal itself, typed `ReadonlySignal` in the child's props,
 and read it in the child's template.
 
+<!-- fails: THANE416 -->
 ```typescript
+const count = signal(0);
+
 // ⚠ the count when Badge mounts
 html`${Badge({ count: count() })}`;
+```
+
+```typescript
+const count = signal(0);
 
 // ✅ Badge reads the signal: ${props.count()}
 html`${Badge({ count })}`;
+
 export const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
 ```
 
@@ -353,83 +408,108 @@ These are reported by the compiler while it compiles a template, as build errors
 
 ### THANE007 — one root element per row
 
+<!-- fails: THANE007 -->
 ```typescript
 // ❌ BAD — two roots
-${repeat(terms(), (t) => html`<dt>${t.term}</dt><dd>${t.def}</dd>`)}
+html`<dl>${repeat(terms(), (t) => html`<dt>${t.term}</dt><dd>${t.def}</dd>`)}</dl>`;
+```
 
+```typescript
 // ✅ GOOD — one element that holds both
-${repeat(terms(), (t) => html`<div><dt>${t.term}</dt><dd>${t.def}</dd></div>`)}
+html`<dl>${repeat(terms(), (t) => html`<div><dt>${t.term}</dt><dd>${t.def}</dd></div>`)}</dl>`;
 ```
 
 ### THANE008 — no `when()` on a row's root
 
+<!-- fails: THANE008 -->
 ```typescript
 // ❌ BAD
-${repeat(items(), (item) => html`<li ${when(item.visible)}>${item.name}</li>`)}
+html`<ul>${repeat(items(), (item) => html`<li ${when(item.visible)}>${item.name}</li>`)}</ul>`;
+```
 
+```typescript
 // ✅ GOOD — filter the list
-${repeat(items().filter((item) => item.visible), (item) => html`<li>${item.name}</li>`)}
+html`<ul>${repeat(items().filter((item) => item.visible), (item) => html`<li>${item.name}</li>`)}</ul>`;
 ```
 
 ### THANE010 — repeat()'s options are an object
 
+<!-- fails: THANE010 -->
 ```typescript
 // ❌ BAD — a key function as the third argument, and options in a variable
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: (item) => item.id })}
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: options })}
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, (item) => item.id)}</ul>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, options)}</ul>`;
+```
 
+```typescript
 // ✅ GOOD — the options, written in the call
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: (item) => item.id, empty: html`<li>None</li>` })}
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}</ul>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: (item) => item.id, empty: html`<li>None</li>` })}</ul>`;
 ```
 
 ### THANE011 — the empty template is one static element
 
+<!-- fails: THANE011 -->
 ```typescript
 // ❌ BAD — text alone, two roots, a binding
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`No items` })}
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li>No</li><li>items</li>` })}
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li>No ${noun()}</li>` })}
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`No items` })}</ul>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li>No</li><li>items</li>` })}</ul>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li>No ${noun()}</li>` })}</ul>`;
+```
 
+```typescript
 // ✅ GOOD
-${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li class="empty">No items</li>` })}
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { empty: html`<li class="empty">No items</li>` })}</ul>`;
 ```
 
 ### THANE012 — names the compiled bindings keep for themselves
 
 The binding code the compiler writes into each component declares variables of its own, and every one of their names starts with `_` (`_subs`, a bound element's `_b3`, a row's `_el`, a listener's event `_e`). Any other name is yours: a template may read a setup variable named `e`, `item` or `b3`. A template that reads a setup variable, import or global whose name is one of the compiler's would read the compiler's variable, so the build stops instead:
 
+<!-- fails: THANE012 -->
 ```typescript
 // ❌ BAD — `_subs` is a name of the compiled bindings
-const _subs = signal(0);
-return html`<p>${_subs()}</p>`;
+export const Feed = defineComponent(() => {
+  const _subs = signal(0);
+  return html`<p>${_subs()}</p>`;
+});
+```
 
+```typescript
 // ✅ GOOD
-const subscribers = signal(0);
-return html`<p>${subscribers()}</p>`;
+export const Feed = defineComponent(() => {
+  const subscribers = signal(0);
+  return html`<p>${subscribers()}</p>`;
+});
 ```
 
 ### THANE014 — a conditional in content has a template
 
+<!-- fails: THANE014 -->
 ```typescript
 // ❌ BAD — a condition alone in content, and a branch that is not a template
-${when(open())}
-${when(open(), props.label)}
+html`<div>${when(open())}</div>`;
+html`<div>${when(open(), props.label)}</div>`;
+```
 
+```typescript
 // ✅ GOOD
-<p ${when(open())}>Open</p>
-${when(open(), html`<p>Open</p>`)}
-${when(open(), html`<p>${props.label}</p>`)}
+html`<div><p ${when(open())}>Open</p></div>`;
+html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
+html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
 ```
 
 ### THANE015 — an event modifier the compiler knows
 
+<!-- fails: THANE015 -->
 ```typescript
 // ❌ BAD — 'prevnet' is not an event modifier: did you mean 'prevent'?
 html`<form @submit.prevnet=${save}>…</form>`;
 // ❌ BAD — a passive listener cannot prevent the default
 html`<div @wheel.passive.prevent=${zoom}>…</div>`;
+```
 
+```typescript
 // ✅ GOOD
 html`<form @submit.prevent=${save}>…</form>`;
 ```
@@ -439,14 +519,20 @@ without a word, and the handler run without the `preventDefault()` it asked for.
 
 ### THANE016 — a value alone in a tag is when() or a ref
 
+<!-- fails: THANE016 -->
 ```typescript
 // ❌ BAD — kept in the template as text; an attribute takes name=${…}
 html`<input ${disabled()} />`;
 // ❌ BAD — a ref in a list row would name one row's element
 html`<ul>${repeat(items(), (item) => html`<li ${selected}>${item.name}</li>`)}</ul>`;
+```
 
-// ✅ GOOD
-html`<input disabled=${disabled()} ${input} ${when(open())} />`;
+```typescript
+// ✅ GOOD — an attribute, a ref the component declares, and when()
+export const Search = defineComponent(() => {
+  const input = ref<HTMLInputElement>();
+  return html`<input disabled=${disabled()} ${input} ${when(open())} />`;
+});
 ```
 
 A `${…}` alone in a tag would otherwise be left in the markup as text. In a row, read the element in a handler
@@ -454,21 +540,29 @@ A `${…}` alone in a tag would otherwise be left in the markup as text. In a ro
 
 ### THANE017 — `bind:` and `class:`
 
+<!-- fails: THANE017 -->
 ```typescript
 // ❌ BAD — there is no bind:text; class:name needs its condition
 html`<p bind:text=${label} class:active>…</p>`;
+```
 
+```typescript
 // ✅ GOOD
 html`<input bind:value=${label} /><p class:active=${selected()}>…</p>`;
 ```
 
 ### THANE018 — a signal that may be missing
 
+<!-- fails: THANE018 -->
 ```typescript
 const found = products().find((p) => p().id === id); // Signal<Product> | undefined
 
 // ❌ BAD — every binding subscribes as the component mounts, to a signal that may not be there
 html`<h1>${found?.().title}</h1>`;
+```
+
+```typescript
+const found = products().find((p) => p().id === id); // Signal<Product> | undefined
 
 // ✅ GOOD — the branch reads the signal, and subscribes, only while there is one
 html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>Not found</p>`)}`;

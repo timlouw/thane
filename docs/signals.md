@@ -181,6 +181,33 @@ effect(() => {
 });
 ```
 
+### Writing a Signal the Effect Reads
+
+An effect follows every signal it reads, the one it writes too. This one counts the searches, and reads the
+count to add to it:
+
+```typescript
+effect(() => {
+  query(); // follows query
+  searches(searches() + 1); // reads searches, so it follows searches as well, and writes it
+});
+```
+
+It runs once when it is created. The next write to `query` (or to `searches`, from anywhere) runs it again; it
+writes `searches`, which it follows, so it runs again, and so on without end: a
+[circular dependency](#circular-dependencies) of one signal. A development build stops the loop after 500 rounds
+with the error shown there. A production build has no check and ends in a stack overflow. The short form
+`effect(() => count(count() + 1))` does the same from the first write to `count`.
+
+Read the value without following it, with [`untrack()`](#untrack):
+
+```typescript
+effect(() => {
+  query(); // follows query
+  searches(untrack(() => searches()) + 1); // writes searches without following it
+});
+```
+
 ---
 
 ## Ownership

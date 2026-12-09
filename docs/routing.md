@@ -120,10 +120,10 @@ navigate('/users/42');
 In templates, a [link](#links) is usually the better choice; to navigate from a click on something else, bind it directly:
 
 ```typescript
-html`
-  <button @click=${navigate('/')}>Home</button>
-  <tr @click=${navigate('/users/:id', { id: user.id })}>…</tr>
-`;
+html`<button @click=${navigate('/')}>Home</button>`;
+
+// a table row that opens its user
+html`<tr @click=${navigate('/users/:id', { id: user.id })}><td>${user.name}</td></tr>`;
 ```
 
 `navigate()` is **type-safe** when you register your routes (see [Type-Safe Routes](#type-safe-routes) below).
@@ -260,16 +260,19 @@ reads the parsed values on `route.search`, typed from the schema.
 ```typescript
 import { defineRoutes, searchFlag, searchNumber, searchOneOf, searchString } from 'thane/router';
 
-'/products': {
-  component: () => import('./pages/products.js'),
-  search: {
-    page: searchNumber(1), // number: 1 when missing or not a number
-    q: searchString(), // string | undefined
-    sale: searchFlag(), // boolean: true for ?sale or ?sale=1
-    sort: searchOneOf(['price', 'name'], 'name'), // 'price' | 'name'
-    tags: (raw): string[] => raw?.split(',') ?? [], // any parser: typed from its return type annotation
+const Routes = defineRoutes({
+  '/products': {
+    component: () => import('./pages/products.js'),
+    search: {
+      page: searchNumber(1), // number: 1 when missing or not a number
+      q: searchString(), // string | undefined
+      sale: searchFlag(), // boolean: true for ?sale or ?sale=1
+      sort: searchOneOf(['price', 'name'], 'name'), // 'price' | 'name'
+      tags: (raw): string[] => raw?.split(',') ?? [], // any parser: typed from its return type annotation
+    },
   },
-},
+  // the other routes
+});
 
 // pages/products.ts: /products?page=2&sort=price
 const { page, sort } = route!.search; // 2, 'price'
@@ -406,9 +409,12 @@ defineRoutes(routes, {
       Object.entries(langs).map(([hreflang, href]) => ({ link: { rel: 'alternate', hreflang, href } })),
   },
 });
+```
 
-// a route
-meta: { title: 'About', author: 'Ada Lovelace', hreflang: { af: '/af/about', en: '/about' } }
+A route then gives them next to the built-in fields:
+
+```typescript
+meta: { title: 'About', author: 'Ada Lovelace', hreflang: { af: '/af/about', en: '/about' } },
 ```
 
 A helper field takes a string. A function field takes what its parameter's type says, and returns one tag or
@@ -472,9 +478,11 @@ The URL and `currentPath()` change as soon as a navigation starts, so an active 
 An `error` route next to `notFound` is shown when a page's chunk fails to load (the network dropped, a deploy replaced the chunk) or its component throws while mounting. The URL stays the failed page's; the error route's head applies, and its page receives what failed as `route.error`:
 
 ```typescript
-// routes.ts
+// routes.ts, next to notFound
 error: { component: () => import('./pages/error.js'), meta: { title: 'Something went wrong' } },
+```
 
+```typescript
 // pages/error.ts
 export const ErrorPage = defineComponent('error-page', ({ route }) => {
   const message = route!.error instanceof Error ? route!.error.message : String(route!.error);

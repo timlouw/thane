@@ -43,7 +43,7 @@ Each binding gets its own text node — updating `first` doesn't touch the `last
 ### Functions and Helpers
 
 A call to a function the component declares is not a signal read: the binding follows the signals the
-function reads.
+function reads, where those signals are declared in the same file.
 
 ```typescript
 const price = signal(2);
@@ -57,8 +57,21 @@ html`<p>${label()}: ${total()}, ${format(price())}</p>`;
 ```
 
 This covers the functions declared in the component's setup and at the top of its file, and the helpers they
-call. A name the compiler does not see declared as a function, such as an imported one, is read as a signal
-when it is called without arguments (an imported store signal, `${visitCount()}`, works that way).
+call. The compiler reads one file at a time, and today it stops there:
+
+- **A helper that reads an imported signal is not followed.** With `price` imported from a store module,
+  `const total = () => price() * 3` and `${total()}` show the first value and never update, and the build says
+  nothing. Write `const total = computed(() => price() * 3)`, which follows what it reads as it runs, or read
+  the signal in the template itself: `${price() * 3}`.
+- **An imported function is followed through its arguments only.** `${fmt(price())}` updates when `price`
+  changes. When `fmt` reads a signal of its own (`currency()`), a change to that signal alone leaves the text as
+  it was. Wrap the call: `const label = computed(() => fmt(price()))`.
+- **An imported name called without arguments is read as a signal.** An imported store signal,
+  `${visitCount()}`, works that way. An imported plain function, `${priceLabel()}`, does not: the component
+  throws as it mounts (`TypeError: priceLabel.subscribe is not a function`). Wrap the call in a `computed` here
+  too.
+
+These three are open ([Open Reactivity Findings](known-limitations.md#open-reactivity-findings)).
 
 ## Attribute Bindings
 
@@ -341,10 +354,13 @@ each goes where a template goes, and has nothing to read or call.
 
 The `html` and `css` tagged templates must be assigned to `const` variables or used directly in the return statement (lint rule THANE403):
 
+<!-- fails: THANE403 -->
 ```typescript
 // ❌ BAD
 let tpl = html`<div>...</div>`;
+```
 
+```typescript
 // ✅ GOOD
 const tpl = html`<div>...</div>`;
 ```
