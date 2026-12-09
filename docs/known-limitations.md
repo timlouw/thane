@@ -16,14 +16,14 @@ expected failure until its fix is in.
 | 3 | `const total = () => price() * 3` with `price` imported from another module, then `${total()}` | Never updates. The build says nothing. Write `computed(() => price() * 3)`, or read `price()` in the template | Bindings that follow signals by type, across files |
 | 5 | `${fmt(price())}`, where the imported `fmt` reads `currency()` itself | Updates with `price`; a change to `currency` alone leaves the text as it was. Wrap the call in a `computed` | A binding that tracks what it reads as it runs, where the compiler cannot see every read |
 | 6 | `${priceLabel()}`, where `priceLabel` is an imported plain function | `TypeError: priceLabel.subscribe is not a function` as the component mounts. Wrap the call in a `computed` | Signals told from functions by type |
-| 8 | An `effect` that reads `a` and `b`, and a `batch` that sets both | The effect runs twice, once for each signal ([Batch](signals.md#batch)) | Each effect runs once per batch |
 | 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
 | 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
 | 11 | `doubled(5)`, where `doubled` is a `computed` | The type check prints `TS2554: Expected 0 arguments, but got 1`, and `thane build` still exits 0 with a bundle. `thane typecheck` and `thane build --strict-type-check` exit 1 | A build error that names the computed, and type errors that fail every build |
 | 12 | A signal written inside a `computed`'s function | Accepted | A build error |
 
-Finding 4 is the case that works (a helper over a signal of the same file), and Finding 7 (effects and computeds
-of a destroyed component kept running) is fixed.
+Finding 4 is the case that works (a helper over a signal of the same file). Finding 7 (effects and computeds
+of a destroyed component kept running) and Finding 8 (an effect ran once for each signal a `batch` changed; it
+runs once, see [When an Effect Runs Again](signals.md#when-an-effect-runs-again)) are fixed.
 
 ## Compiler Constraints
 
