@@ -61,6 +61,15 @@ describe('Rows without cleanups are bound by a standalone function and created i
     );
     expect(js).toMatch(/if \(_m\.p3 !== \(_m\.p3 = idx\)\) _m\.c1\.data = _m\.p3/);
     expect(js).toMatch(/__batchRows\(16, _tc_b\d+, _bind_b\d+, _update_b\d+\)/);
+    // The text node is the record's `t0`: the row declares no variable for it, which nothing would read
+    expect(js).not.toMatch(/\blet _t\d+\b/);
+  });
+
+  test('a row with an update function of its own keeps its text node in a variable of the row', async () => {
+    const js = await buildAndReadJs(app('<li><b>${item.label}</b>${when(flag(), html`<em>on</em>`)}</li>'));
+    expect(js).not.toMatch(/_update_b\d+/);
+    expect(js).toMatch(/\blet _t0;/);
+    expect(js).toMatch(/\(_t0 \?\?= _e0\.firstChild\) \? _t0\.nodeValue = _p0 \?\? ""/);
   });
 
   test('a lifted selection binding leaves no guard field on the record', async () => {

@@ -1441,6 +1441,8 @@ export const generateInitBindingsFunction = (
         // change the DOM (see guardedWrite).
         const guards = createGuardAllocator('_p');
         const fillStatements: string[] = [];
+        // The same writes for lean rows, which declare no text node variable: theirs is a field of the record
+        const leanFillStatements: string[] = [];
         const updateStatements: string[] = [];
         // Lean rows keep guard state on the managed record and share one update function;
         // these are the same updates written against the record, plus the record's fields.
@@ -1455,6 +1457,7 @@ export const generateInitBindingsFunction = (
           for (const binding of eb.bindings) {
             const expr = inRow(rep, binding.expression);
             let gw: GuardedWrite | undefined;
+            let leanFill: string | undefined;
             if (binding.type === 'text') {
               // Sole-content text bindings: the element is empty in the static template and the
               // fill writes textContent, the cheapest way to create the Text node. The first
@@ -1468,10 +1471,8 @@ export const generateInitBindingsFunction = (
               const guard = guards.next();
               const textUpdate = (g: string, t: string, target: string): string =>
                 `if (${g} !== (${g} = ${expr})) (${t} ??= ${target}.firstChild) ? (${t}.nodeValue = ${g} ?? '') : (${target}.textContent = ${g} ?? '')`;
-              gw = {
-                fill: `${varName}.textContent = (${guard} = ${expr}) ?? ''; let ${textVar}`,
-                update: textUpdate(guard, textVar, varName),
-              };
+              leanFill = `${varName}.textContent = (${guard} = ${expr}) ?? ''`;
+              gw = { fill: `${leanFill}; let ${textVar}`, update: textUpdate(guard, textVar, varName) };
               // The shared update navigates only when a binding actually changes, and the text
               // node cache on the record makes that a one-time cost per row
               leanUpdateStatements.push(textUpdate(recordField(guard), recordField(textVar), navExprs[i]!));
@@ -1486,6 +1487,7 @@ export const generateInitBindingsFunction = (
             }
             if (gw) {
               fillStatements.push(gw.fill);
+              leanFillStatements.push(leanFill ?? gw.fill);
               updateStatements.push(gw.update);
             }
           }
@@ -1766,6 +1768,7 @@ export const generateInitBindingsFunction = (
         if (guards.vars.length > 0) {
           lines.push(`        ${guards.declaration()}`);
         }
+        const fillLine = lines.length;
         lines.push(`        ${fillStatements.join('; ')};`);
         if (commentFillStatements.length > 0) {
           lines.push(`        ${commentFillStatements.join('; ')};`);
@@ -1818,6 +1821,7 @@ export const generateInitBindingsFunction = (
         // do rows whose listeners read the item or index.
         const leanRows = batchRows && mixedUpdateStatements.length === 0 && !keeps;
         if (leanRows) {
+          lines[fillLine] = `        ${leanFillStatements.join('; ')};`;
           const leanParts = [...leanUpdateStatements, ...leanCommentUpdateStatements];
           const usedByUpdate = (v: string): boolean => leanParts.some((s) => s.includes(recordField(v)));
           const fields = [
