@@ -171,28 +171,68 @@ describe('a row that is a component call with a template literal in its props', 
   });
 });
 
-describe("a when() that is a repeat() row's whole content", () => {
+describe('a repeat() row is one element, with nothing beside it', () => {
   const rows = (row: string): string =>
     app(
-      "  const on = signal(true);\n  const items = signal([{ id: 1, on: true, n: 'a' }]);\n" +
+      "  const on = signal(true);\n  const items = signal([{ id: 1, on: true, n: 'a', kids: ['k'] }]);\n" +
         `  return { template: html\`<ul>\${repeat(items(), (it) => html\`${row}\`, { key: "id" })}</ul>\` };`,
     );
-  // The list holds each row by its root element, which the conditional would put in and take out
-  const message =
-    'THANE007: A `repeat()` row is only a directive, and a row is one element, which the list clones and keeps track of.';
+  const ONE = ', and a row is one element, which the list clones and keeps track of.';
+  const beside = (what: string): string =>
+    `THANE007: \`${what}\` is beside the root element of a \`repeat()\` row${ONE}`;
 
-  for (const [shape, row] of [['on the row item', '${when(it.on, html`<li>${it.n}</li>`)}']] as const) {
-    test(`is a build error, ${shape}`, async () => {
-      await expect(buildAndReadJs(rows(row), DEV)).rejects.toThrow(message);
+  // The list holds each row by its root element, which the conditional would put in and take out. A condition
+  // that is true as the build reads it pre-renders its branch into the row, where the branch's element once
+  // passed for the row's own
+  for (const [shape, row] of [
+    ['on the row item', '${when(it.on, html`<li>${it.n}</li>`)}'],
+    ['on a component signal, pre-rendered', '${when(on(), html`<li class="r">${it.n}</li>`)}'],
+    ['with two branches, pre-rendered', '${when(on(), html`<li>${it.n}</li>`, html`<li>no</li>`)}'],
+    ['a list', '${repeat(it.kids, (kid) => html`<i>${kid}</i>`)}'],
+  ] as const) {
+    test(`a row that is only a directive is a build error: ${shape}`, async () => {
+      await expect(buildAndReadJs(rows(row), DEV)).rejects.toThrow(
+        `THANE007: A \`repeat()\` row is only a directive${ONE}`,
+      );
     });
   }
 
-  test('inside the row element it builds', async () => {
-    const js = await buildAndReadJs(rows('<li>${when(it.on, html`<b>${it.n}</b>`)}</li>'), DEV);
+  for (const [shape, row, what] of [
+    ['a when() after it', '<li>${it.n}</li>${when(it.on, html`<b>x</b>`)}', '${when(it.on, html`<b>x</b>`)}'],
+    ['a when() before it', '${when(it.on, html`<b>x</b>`)}<li>${it.n}</li>', '${when(it.on, html`<b>x</b>`)}'],
+    ['a pre-rendered when()', '<li>${it.n}</li>${when(on(), html`<b>x</b>`)}', '${when(on(), html`<b>x</b>`)}'],
+    [
+      'a list',
+      '<li>${it.n}</li>${repeat(it.kids, (kid) => html`<i>${kid}</i>`)}',
+      '${repeat(it.kids, (kid) => html`<i>${ki…',
+    ],
+    ['text', '<li>${it.n}</li> tail', 'tail'],
+    ['a value', '<li>a</li>${it.n}', '${it.n}'],
+  ] as const) {
+    test(`beside the row's element, ${shape} is a build error`, async () => {
+      await expect(buildAndReadJs(rows(row), DEV)).rejects.toThrow(beside(what));
+    });
+  }
+
+  test('a row without an element, and one with two, is a build error', async () => {
+    await expect(buildAndReadJs(rows('row ${it.n}'), DEV)).rejects.toThrow(
+      `A \`repeat()\` row has 0 root elements${ONE}`,
+    );
+    await expect(buildAndReadJs(rows('<li>${it.n}</li><li>b</li>'), DEV)).rejects.toThrow(
+      `A \`repeat()\` row has 2 root elements${ONE}`,
+    );
+  });
+
+  test('inside the row element a directive builds, and so do a comment and white space beside it', async () => {
+    const js = await buildAndReadJs(
+      rows(
+        '\n  <!-- one row -->\n  <li>${when(it.on, html`<b>${it.n}</b>`)}${repeat(it.kids, (kid) => html`<i>${kid}</i>`)}</li>\n',
+      ),
+      DEV,
+    );
     expect(js).toMatch(/__bindIf/);
   });
 });
-
 describe('duplicate attributes', () => {
   test('the first of two is kept: a bound first keeps its binding, a bound second leaves nothing live', async () => {
     const js = await buildAndReadJs(

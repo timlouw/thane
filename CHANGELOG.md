@@ -196,6 +196,7 @@ The simplification and hardening round fixed these defects in valid code:
 - An event handler on an element with `id=""` no longer throws at mount.
 - Of two attributes with the same name, the first is kept, as browsers do, and the second is reported. The later one used to win: a binding was lost, and its `${…}` stayed a live interpolation in the static template.
 - A list row that is only a `when()` is a build error (THANE007). A `when()` on a row's root element left removed rows on screen and duplicated rows on reorder; filter the list, or put the `when()` inside the row's element.
+- A directive or text beside a list row's element is a build error (THANE007), with the fix to write it inside the element. It built, though a row is cloned from its one element, so what stood beside it was not in the row.
 - A same-length reorder with more than two displaced rows updates every row whose item changed; rows after the third kept showing their old values.
 - The documented `tsconfig.json` (`"types": ["thane/client"]` without `skipLibCheck`) no longer fails every `thane build` with TS2300 "Duplicate identifier 'css'": the generated `.thane/types/client.d.ts` refers to the package's declarations instead of copying them.
 - A list update that removes one row and changes another no longer leaves stale rows on screen without creating the new one.

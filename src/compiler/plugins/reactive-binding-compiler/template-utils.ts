@@ -231,7 +231,7 @@ const _componentRowRe = /^\s*([A-Za-z_$][\w$]*)\((.*)\)\s*$/s;
  * written. Read from the row template before processing, which treats every `${…}` in it as row
  * markup.
  */
-const componentRowOf = (rowTemplate: string): RepeatBlock['componentRow'] => {
+export const componentRowOf = (rowTemplate: string): RepeatBlock['componentRow'] => {
   const match = _componentRowRe.exec(rowTemplate.trim());
   return match ? { componentName: match[1]!, propsExpression: match[2]?.trim() || '{}' } : undefined;
 };

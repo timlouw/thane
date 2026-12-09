@@ -19,7 +19,7 @@ The options are written in the call, as an object literal: the compiler reads th
 third argument, an option `repeat()` does not have, or a fourth argument is a build error (THANE010). The key's
 type allows only the item's properties whose values are strings or numbers.
 
-The template the row function returns has exactly one root element; every row is cloned from a static copy of it and updated in place. A row with two root elements, or none, is reported at build time as THANE007, and so is a row that is only a directive: to leave rows out, filter the array. The `index` argument is the row's current position: bindings that read it are refreshed when rows move or are removed. Event handlers, and bindings that also read another signal, read the row's item and index as they are when they run, after the row has been given a new item or moved.
+The template the row function returns has exactly one root element; every row is cloned from a static copy of it and updated in place. A row with two root elements, or none, is reported at build time as THANE007, and so is a row that is only a directive (to leave rows out, filter the array), or that has a directive or text beside its element. The `index` argument is the row's current position: bindings that read it are refreshed when rows move or are removed. Event handlers, and bindings that also read another signal, read the row's item and index as they are when they run, after the row has been given a new item or moved.
 
 ## Basic Usage
 

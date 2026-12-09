@@ -160,7 +160,6 @@ describe('sole content: comment marker', () => {
       '<li><!--i1-->${item.name}',
       [['i1', 'text', 'item.name', 'commentMarker']],
     ],
-    ['text at the row root', '${item.name}', '<!--i1-->${item.name}', [['i1', 'text', 'item.name', 'commentMarker']]],
   ]);
 });
 

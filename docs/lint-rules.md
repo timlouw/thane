@@ -577,7 +577,7 @@ otherwise.
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a `:` prefix (`:src=${url()}`). Write `src=${url()}` instead                                                                                                                                                        |
-| THANE007 | A `repeat()` row template without exactly one root element, including a row that is only a directive                                                                                                                                          |
+| THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), or a comment written like one of the compiler's own markers (`<!--b0-->`) |
 | THANE010 | `repeat()` options that the compiler cannot read: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
@@ -608,7 +608,7 @@ html`<img src=${url()} />`;
 
 <a id="thane007"></a>
 
-### THANE007 — one root element per row
+### THANE007 — a row is one element
 
 <!-- fails: THANE007 -->
 ```typescript
@@ -634,6 +634,23 @@ html`<ul>${repeat(items(), (item) => html`${when(item.visible, html`<li>${item.n
 // ✅ GOOD — filter the list
 html`<ul>${repeat(items().filter((item) => item.visible), (item) => html`<li>${item.name}</li>`)}</ul>`;
 ```
+
+Nothing goes beside the row's element either. The list moves and removes a row by that element, so a directive
+beside it would leave nodes in the list that no row owns, and text beside it would never be shown:
+
+<!-- fails: THANE007 -->
+```typescript
+// ❌ BAD — a when() and a text beside the row's <li>. fix: Write it inside the row's `<li>`.
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>${when(item.isNew, html`<b>new</b>`)}`)}</ul>`;
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>, `)}</ul>`;
+```
+
+```typescript
+// ✅ GOOD — inside the row's element
+html`<ul>${repeat(items(), (item) => html`<li>${item.name}${when(item.isNew, html`<b>new</b>`)}</li>`)}</ul>`;
+```
+
+A comment beside the element is fine, and so is a row that is a child component call, `(item) => Card({ item })`.
 
 THANE008, which reported a `when()` on a row's root element, is retired: the code is not reused.
 

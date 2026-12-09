@@ -126,6 +126,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
     ErrorCode.REPEAT_ROW_ROOT,
     '<ul>${repeat(items(), (item) => html`${when(item.on, html`<li>on</li>`, html`<li>off</li>`)}`)}</ul>',
   ],
+  [
+    ErrorCode.REPEAT_ROW_ROOT,
+    '<ul>${repeat(items(), (item) => html`<li>${item.label}</li>${when(item.on, html`<b>on</b>`)}`)}</ul>',
+  ],
   [ErrorCode.TEMPLATE_STRUCTURE, '<div><b>${open()}</div>after'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<table><div>${open()}</div></table>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<table>text<tr><td>${open()}</td></tr></table>'],

@@ -29,7 +29,7 @@ Directives can be freely nested. Every directive's content is compiled as its ow
 
 Bindings inside hidden content are disposed and re-created each time it is shown, so content that is hidden and shown again always reflects the current signal values.
 
-A list moves each row by its one root element, so a row with more than one root element, or none, is a build error (THANE007), and so is a row that is only a `when()`.
+A list moves each row by its one root element, so a row with more than one root element, or none, is a build error (THANE007), and so is a row that is only a `when()`, or that has a directive or text beside its element.
 
 ## Detail Pages
 

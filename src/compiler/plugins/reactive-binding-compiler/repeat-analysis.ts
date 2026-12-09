@@ -14,7 +14,7 @@ import type {
   StaticTemplateInfo,
   SimpleBinding,
 } from './types.js';
-import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
+import { ErrorCode, REPORT_IT, TemplateError, snippet } from '../../errors.js';
 import { processSubTemplateWithNesting, reportParseDiagnostics } from './template-processing.js';
 import {
   parseHtmlTemplate,
@@ -25,6 +25,7 @@ import {
   extractSignalsFromExpression,
   TRACKED,
   type HtmlElement,
+  type ParsedTemplate,
 } from '../../utils/html-parser/index.js';
 import { expressionReferencesIdentifier, replaceReferences } from '../../utils/index.js';
 import {
@@ -40,6 +41,7 @@ import {
   stripPropertyBoundAttributes,
   quoteEmptiedValues,
   toRepeatBlock,
+  componentRowOf,
   rewrittenSignals,
   type IdState,
   type RewrittenExpression,
@@ -149,15 +151,6 @@ const ensureRowElementId = (el: HtmlElement, state: IdState, prefix: 'b' | 'i'):
   return id;
 };
 
-/**
- * Generate a static template and element paths for optimized repeat rendering
- *
- * This transforms a dynamic template like:
- *   <tr data-id="${item.id}"><td><span>${item.label}</span></td></tr>
- * Into a static template:
- *   <tr><td><span></span></td></tr>
- * Plus navigation paths to each dynamic element.
- */
 /** THANE016 for an element ref in a list row: each row has its element, and one ref would name only one of them */
 export const refInRow = (name: string): TemplateError =>
   new TemplateError(
@@ -167,7 +160,70 @@ export const refInRow = (name: string): TemplateError =>
     `\${${name}}`,
   );
 
-export const generateStaticRepeatTemplate = (
+/** THANE007 for a row that is not one element: `onlyDirective` when all it holds is a directive */
+const rowRootError = (roots: number, onlyDirective: boolean, near?: string): TemplateError =>
+  new TemplateError(
+    ErrorCode.REPEAT_ROW_ROOT,
+    (onlyDirective ? 'A `repeat()` row is only a directive' : `A \`repeat()\` row has ${roots} root elements`) +
+      ', and a row is one element, which the list clones and keeps track of.',
+    onlyDirective ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
+    near,
+  );
+
+/**
+ * THANE007 for a row as it is written: one element, with nothing beside it. The list clones a row from that
+ * element, and moves and removes the row by it, so a directive beside it would put nodes in the list that no
+ * row owns, and text beside it would never be shown. This reads the row before anything is compiled into it:
+ * a branch pre-rendered into the row would otherwise pass for the row's element. A row that is a component call,
+ * `(item) => Card({ item })`, is the child's host element and nothing else.
+ */
+const checkRowRoot = (row: string, parsed: ParsedTemplate): void => {
+  if (componentRowOf(row)) return;
+  const endOf = (element: HtmlElement): number =>
+    element.closeTagEnd || (element.isVoid || element.isSelfClosing ? element.openTagEnd : row.length);
+  const inRoot = (position: number): boolean =>
+    parsed.roots.some((root) => position >= root.tagStart && position < endOf(root));
+  const directives = parsed.bindings.filter(
+    (binding) => (binding.type === 'whenElse' || binding.type === 'repeat') && !inRoot(binding.expressionStart),
+  );
+
+  // What is beside the root elements and the directives: a child component's placeholder, which becomes the
+  // child's host element, a comment, which shows nothing, or text
+  const blank = (text: string, start: number, end: number): string =>
+    text.slice(0, start) + ' '.repeat(end - start) + text.slice(end);
+  let beside = row;
+  for (const root of parsed.roots) beside = blank(beside, root.tagStart, endOf(root));
+  for (const directive of directives) beside = blank(beside, directive.expressionStart, directive.expressionEnd);
+  const children = beside.match(/<!--b\d+\.-->/g)?.length ?? 0;
+  const text = beside.replace(/<!--[\s\S]*?-->/g, '').trim();
+
+  const elements = parsed.roots.length + children;
+  const first = directives[0];
+  if (elements !== 1) {
+    const onlyDirective = elements === 0 && first !== undefined && text === '';
+    throw rowRootError(elements, onlyDirective, first && row.slice(first.expressionStart, first.expressionEnd));
+  }
+  if (!first && text === '') return;
+
+  const what = first ? row.slice(first.expressionStart, first.expressionEnd) : text;
+  const root = parsed.roots[0];
+  throw new TemplateError(
+    ErrorCode.REPEAT_ROW_ROOT,
+    `\`${snippet(what, 40)}\` is beside the root element of a \`repeat()\` row, and a row is one element, which the list clones and keeps track of.`,
+    root ? `Write it inside the row's \`<${root.tagName}>\`.` : "Wrap the row's content in one element.",
+    what,
+  );
+};
+
+/**
+ * Generate a static template and element paths for optimized repeat rendering
+ *
+ * This transforms a dynamic template like:
+ *   <tr data-id="${item.id}"><td><span>${item.label}</span></td></tr>
+ * Into a static template:
+ *   <tr><td><span></span></td></tr>
+ * Plus navigation paths to each dynamic element.
+ */ export const generateStaticRepeatTemplate = (
   itemTemplate: string,
   itemBindings: ItemBinding[],
   itemEvents?: ItemEventBinding[],
@@ -176,19 +232,12 @@ export const generateStaticRepeatTemplate = (
   // Parse the template to get element structure
   const parsed = parseHtmlTemplate(itemTemplate);
 
-  // Rows are cloned from one element and reconciled by that element, so a row template is
-  // exactly one root element; anything else is reported rather than rendered another way.
+  // Rows are cloned from one element and reconciled by that element. The row as written was checked
+  // (checkRowRoot); this is the row as compiled, where what stood for an element may have turned out not to be
+  // one (a fragment of another module is mounted at a comment)
   if (parsed.roots.length !== 1) {
     // A row that is only directives is only their anchor comments.
-    const onlyDirectives = parsed.roots.length === 0 && /<!--[ib]\d+[(|).]-->/.test(itemTemplate);
-    throw new TemplateError(
-      ErrorCode.REPEAT_ROW_ROOT,
-      (onlyDirectives
-        ? 'A `repeat()` row is only a directive'
-        : `A \`repeat()\` row has ${parsed.roots.length} root elements`) +
-        ', and a row is one element, which the list clones and keeps track of.',
-      onlyDirectives ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
-    );
+    throw rowRootError(parsed.roots.length, parsed.roots.length === 0 && /<!--[ib]\d+[(|).]-->/.test(itemTemplate));
   }
 
   const rootEl = parsed.roots[0]!;
@@ -724,6 +773,7 @@ export const processItemTemplate = (
 } => {
   const parsed = parseHtmlTemplate(templateContent);
   reportParseDiagnostics(parsed);
+  checkRowRoot(templateContent, parsed);
 
   const itemBindings: ItemBinding[] = [];
   const itemEvents: ItemEventBinding[] = [];
