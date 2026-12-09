@@ -126,6 +126,7 @@ Computed signals:
 - **Dirty-marking** — a dependency that notifies marks the computed dirty; re-evaluation is deferred until the next read. A computed over two computeds that share a source (a diamond) notifies its own subscribers once, with the final value.
 - **Differential tracking** — if a re-evaluation reads different signals than before, subscriptions are updated automatically. New deps are added, old deps are removed.
 - **Subscribe** — computeds expose `.subscribe()` just like regular signals.
+- **Errors** — when the function throws, a read of the computed throws that error, at each read until a dependency changes. A subscriber is given values, so it keeps the last one: a template binding goes on showing it, and the error is reported once the notification is over (asynchronously, via `queueMicrotask`), unless something that reads the computed was given it.
 
 A read is always fresh. Inside a `batch()` function, and while subscribers run, a source can have changed without having notified the computed yet; a computed read there computes again when any signal was written since it last computed:
 

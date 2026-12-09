@@ -2577,3 +2577,19 @@ test.describe('props that read a signal stay live', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 });
+
+test.describe('a computed that fails', () => {
+  test('as it computes again for a binding: the last value stays, and the error is reported', async ({ page }) => {
+    const probe = await mountProbe(page, 'computedThrows');
+    await expect(page.locator('.ct-half')).toHaveText('0.5');
+
+    await setProbe(page, 'computedThrows', 'count', -1);
+    await expect.poll(() => probe.pageErrors).toEqual(['negative: -1']);
+    await expect(page.locator('.ct-half')).toHaveText('0.5');
+
+    // It gives a value again, and nothing more is reported
+    await setProbe(page, 'computedThrows', 'count', 4);
+    await expect(page.locator('.ct-half')).toHaveText('2');
+    expect(probe.pageErrors).toEqual(['negative: -1']);
+  });
+});

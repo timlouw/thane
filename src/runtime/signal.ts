@@ -317,6 +317,8 @@ const _computedPendingQueue: (() => void)[] = [];
  * notifies the join once, with the final value.
  * Returned value is a ReadonlySignal with `.dispose()` to unsubscribe. One created in a component's setup is
  * disposed with the component, and one created in an effect's run before the effect runs again.
+ * When the function throws, a read throws its error; a subscriber, such as a template binding, keeps the last
+ * value, and the error is reported after the notification unless a read was given it.
  *
  * @example
  * const firstName = signal('John');
@@ -351,7 +353,10 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
   let dirty = true;
   let disposed = false;
   let error: unknown = undefined;
-  let hasError = false;
+  // 0 while the last evaluation gave a value. Once it threw: 1 until the error has been given to someone, then 2.
+  // A read throws it. Subscribers are given a value, the last one there was, so an error that only they were
+  // told of is reported when their notification is over (reportUnread)
+  let failed = 0;
   // Dep map: signal → unsubscribe fn (supports O(1) differential updates)
   const depUnsubs = new Map<Signal<unknown>, () => void>();
   // Subscriber slots, kept like a signal's (sharedSubscribe, _compact); notification stays separate
@@ -416,7 +421,16 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
     pendingNotify = false;
     if (disposed || slots._s.length === slots._nn) return;
     if (dirty || computedAt !== _writes) evaluate();
-    if (hasError || !Object.is(notified, value)) notifySubs();
+    if (failed || !Object.is(notified, value)) notifySubs();
+    if (failed === 1) queueMicrotask(reportUnread);
+  };
+
+  /** Reports the error of an evaluation that no read has thrown, the way a subscriber's error is reported */
+  const reportUnread = () => {
+    if (failed === 1) {
+      failed = 2;
+      throw error;
+    }
   };
 
   /** Unsubscribe from all tracked dependencies and clear the map */
@@ -440,7 +454,7 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
     try {
       const newVal = derivation();
       error = undefined;
-      hasError = false;
+      failed = 0;
       dirty = false;
       // Only update downstream if value actually changed
       if (!Object.is(value, newVal)) {
@@ -448,7 +462,7 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
       }
     } catch (err) {
       error = err;
-      hasError = true;
+      failed = 1;
       dirty = false;
     } finally {
       _activeTracker = prev;
@@ -489,7 +503,10 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
     if (dirty || (_notificationDepth > 0 && computedAt !== _writes)) {
       evaluate();
     }
-    if (hasError) throw error;
+    if (failed) {
+      failed = 2;
+      throw error;
+    }
     return value;
   }) as unknown as ReadonlySignal<T> & { dispose: () => void };
 
@@ -500,7 +517,8 @@ export function computed<T>(derivation: () => T): ReadonlySignal<T> & { dispose:
       // Re-evaluate if dirty before calling subscriber
       if (dirty && !disposed) evaluate();
       notified = value;
-      if (hasError) {
+      if (failed) {
+        failed = 2;
         // Clean up the subscriber before throwing so no orphan subscription leaks.
         // The caller catches the error and knows the subscribe failed cleanly.
         unsubscribe();

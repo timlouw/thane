@@ -954,6 +954,119 @@ describe('computed() — error caching', () => {
   });
 });
 
+/**
+ * Runs `fn` with queueMicrotask held back, then runs what it queued: the messages of the errors those threw,
+ * which is what a page reports as uncaught errors.
+ */
+const reportedBy = (fn: () => void): string[] => {
+  const original = globalThis.queueMicrotask;
+  const queued: (() => void)[] = [];
+  globalThis.queueMicrotask = (task: () => void) => void queued.push(task);
+  try {
+    fn();
+  } finally {
+    globalThis.queueMicrotask = original;
+  }
+  const messages: string[] = [];
+  for (const task of queued) {
+    try {
+      task();
+    } catch (error) {
+      messages.push((error as Error).message);
+    }
+  }
+  return messages;
+};
+
+describe('computed() — an error that only subscribers are told of', () => {
+  const failing = () => {
+    const source = signal(2);
+    const half = computed(() => {
+      if (source() < 0) throw new Error(`negative: ${source()}`);
+      return source() / 2;
+    });
+    return { source, half };
+  };
+
+  test('a subscriber is given the last value there was, and the error is reported after its notification', () => {
+    const { source, half } = failing();
+    const seen: number[] = [];
+    half.subscribe((value) => seen.push(value), true);
+
+    expect(reportedBy(() => source(-1))).toEqual(['negative: -1']);
+    expect(seen).toEqual([1]);
+    // A read throws it, as before
+    expect(() => half()).toThrow('negative: -1');
+  });
+
+  test('it is reported for each evaluation that fails, and not once the computed gives a value again', () => {
+    const { source, half } = failing();
+    const seen: number[] = [];
+    half.subscribe((value) => seen.push(value), true);
+
+    expect(reportedBy(() => source(-1))).toEqual(['negative: -1']);
+    expect(reportedBy(() => source(-2))).toEqual(['negative: -2']);
+    expect(reportedBy(() => source(8))).toEqual([]);
+    expect(seen).toEqual([1, 1, 4]);
+  });
+
+  test('an effect that reads the computed is given the error, and reports it: once in all', () => {
+    const { source, half } = failing();
+    const seen: number[] = [];
+    half.subscribe((value) => seen.push(value), true);
+    const dispose = effect(() => void half());
+
+    expect(reportedBy(() => source(-1))).toEqual(['negative: -1']);
+    dispose();
+  });
+
+  test('a computed over it is given the error, and reports it for its own subscribers: once in all', () => {
+    const { source, half } = failing();
+    const more = computed(() => half() + 1);
+    const seen: number[] = [];
+    more.subscribe((value) => seen.push(value), true);
+
+    expect(reportedBy(() => source(-1))).toEqual(['negative: -1']);
+    expect(seen).toEqual([2]);
+    expect(() => more()).toThrow('negative: -1');
+  });
+
+  test('in a batch it is reported once, for the values the batch ends with', () => {
+    const { source, half } = failing();
+    half.subscribe(() => {}, true);
+
+    expect(
+      reportedBy(() =>
+        batch(() => {
+          source(-1);
+          source(-3);
+        }),
+      ),
+    ).toEqual(['negative: -3']);
+  });
+
+  test('a read inside the notification throws it, and nothing more is reported', () => {
+    const { source, half } = failing();
+    const thrown: string[] = [];
+    half.subscribe(() => {
+      try {
+        half();
+      } catch (error) {
+        thrown.push((error as Error).message);
+      }
+    }, true);
+
+    expect(reportedBy(() => source(-1))).toEqual([]);
+    expect(thrown).toEqual(['negative: -1']);
+  });
+
+  test('a computed nothing subscribes to reports nothing: its read throws', () => {
+    const { source, half } = failing();
+    expect(reportedBy(() => source(-1))).toEqual([]);
+    expect(() => half()).toThrow('negative: -1');
+  });
+});
+
 describe('computed() — ReadonlySignal type', () => {
   test('computed does not accept setter arguments (type-level and runtime)', () => {
     const s = signal(1);
