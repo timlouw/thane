@@ -53,6 +53,12 @@ export interface TypeSource extends CalleeKinds {
    * tsconfig.json then has none), and as it ends, so that `thane dev` holds no program between two builds.
    */
   use(checked: CheckedProgram | null): void;
+  /**
+   * For the expression that spans `start` to `end` in the file as written, when it names a computed that the
+   * program declares with `computed(fn)`: the signals `fn` reads, as the declaring file writes them. Undefined
+   * when it is declared in another way (a `ReadonlySignal` a module exposes, a prop), or there is no program.
+   */
+  computedReads(fileName: string, start: number, end: number): readonly string[] | undefined;
 }
 
 /** The kinds without a program: every answer is 'unknown' */
@@ -145,6 +151,48 @@ export const createTypeSource = (): TypeSource => {
       }
       const kinds = new Set((type.isUnion() ? type.types : [type]).map(kindOf));
       return kinds.size === 1 ? [...kinds][0]! : 'unknown';
+    },
+    computedReads(fileName, start, end) {
+      if (!checked) return undefined;
+      const name = slashes(fileName);
+      const sourceFile = checked.program.getSourceFile(name);
+      const node = sourceFile && nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
+      if (!node) return undefined;
+      checker ??= checked.program.getTypeChecker();
+      if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
+      if (!signals) return undefined;
+
+      // The declaration behind the name: through an import, and through `{ total }` in an object
+      let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
+      if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+      let declaration = symbol?.valueDeclaration;
+      if (declaration && ts.isShorthandPropertyAssignment(declaration)) {
+        declaration = checker.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration;
+      }
+      let made =
+        declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
+          ? declaration.initializer
+          : undefined;
+      while (
+        made &&
+        (ts.isParenthesizedExpression(made) || ts.isAsExpression(made) || ts.isSatisfiesExpression(made))
+      ) {
+        made = made.expression;
+      }
+      if (!made || !ts.isCallExpression(made) || !ts.isIdentifier(made.expression)) return undefined;
+      if (made.expression.text !== 'computed') return undefined;
+
+      const reads: string[] = [];
+      const visit = (inner: ts.Node): void => {
+        if (ts.isCallExpression(inner) && inner.arguments.length === 0) {
+          const type = checker!.getNonNullableType(checker!.getTypeAtLocation(inner.expression));
+          const written = inner.expression.getText();
+          if (kindOf(type) === 'signal' && !reads.includes(written)) reads.push(written);
+        }
+        ts.forEachChild(inner, visit);
+      };
+      if (made.arguments[0]) visit(made.arguments[0]);
+      return reads;
     },
   };
 };

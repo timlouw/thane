@@ -30,7 +30,7 @@ import { transformDefineComponentSource } from '../plugins/reactive-binding-comp
 import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
-import { buildAndReadJs } from './build-project.js';
+import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject } from './build-project.js';
 
 /** The longest a diagnostic's sentence may be */
 const MAX = 160;
@@ -169,6 +169,23 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} ? html\`<p>on</p>\` : ${LONG_TEXT}}</div>`],
 ];
 
+/**
+ * A module the type check reports as the build's own (THANE419), in each wording: a computed over two signals,
+ * over one and over none, and a read-only signal that is no computed
+ */
+const WRITES = `import { signal, computed, type ReadonlySignal } from 'thane';
+const price = signal(1);
+const quantity = signal(2);
+const ${'total'.repeat(20)} = computed(() => price() * quantity());
+const double = computed(() => price() * 2);
+const more = computed(() => double() + 1);
+const exposed: ReadonlySignal<number> = price;
+${'total'.repeat(20)}(1);
+double(2);
+more(3);
+exposed(4);
+`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -273,6 +290,15 @@ beforeAll(async () => {
     const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot });
     take(ErrorCode.FILE_NOT_FOUND, await logged(run, false), [reported]);
   }
+
+  // The type check of a project that writes its computeds
+  const writes = await createTempProject(WRITES, { 'tsconfig.json': TEST_TSCONFIG });
+  try {
+    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot: writes.root });
+    take(ErrorCode.NO_WRITE_TO_COMPUTED, await logged(run, true), [reported, located]);
+  } finally {
+    await removeTempProject(writes);
+  }
 }, 120_000);
 
 afterAll(() => {
@@ -317,6 +343,7 @@ describe('every diagnostic', () => {
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.NO_WRITE_IN_COMPUTED,
+        ErrorCode.NO_WRITE_TO_COMPUTED,
         ErrorCode.REPEAT_OPTIONS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,

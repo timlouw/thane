@@ -63,6 +63,9 @@ const view: ReadonlySignal<number> = count; // ✅
 const write: Signal<number> = doubled;      // ❌ type error: a computed cannot be written
 ```
 
+A computed called with an argument, `doubled(10)`, writes nothing, and fails the build
+([THANE419](lint-rules.md#thane419)): write the signal it reads, `count(5)`.
+
 ## Subscribing Manually
 
 Use `.subscribe()` for explicit observation outside of `computed`/`effect`:

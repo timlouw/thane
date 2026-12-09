@@ -138,23 +138,22 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
 });
 
 describe('Finding 11: a write to a computed', () => {
-  // Open until the build has a rule for it: today the type checker prints TS2554 and the build succeeds
-  test.failing(
-    'fails the build with THANE419',
-    async () => {
-      const output = await build(
-        component([
-          'const n = signal(1);',
-          'const dbl = computed(() => n() * 2);',
-          'dbl(5);',
-          'return html`<p>${dbl()}</p>`;',
-        ]),
-      );
-      expect(output).not.toStartWith('resolved');
-      expect(output).toContain('THANE419');
-    },
-    60000,
-  );
+  test('fails the build with THANE419, in place of the type error, once', async () => {
+    const output = await build(
+      component([
+        'const n = signal(1);',
+        'const dbl = computed(() => n() * 2);',
+        'dbl(5);',
+        'return html`<p>${dbl()}</p>`;',
+      ]),
+      { 'tsconfig.json': TEST_TSCONFIG },
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('src/main.ts:5:3 - error THANE419: `dbl` is a computed and cannot be written.');
+    expect(output).toContain('fix: Write the signal it reads (`n`) instead.');
+    expect(output.split(' - error THANE419').length - 1).toBe(1);
+    expect(output).not.toContain('TS2554');
+  }, 60000);
 });
 
 describe('Finding 12: a write inside a computed', () => {

@@ -233,6 +233,32 @@ describe('what a called name is, by its type', () => {
   });
 });
 
+describe('the signals a computed reads', () => {
+  /** What `computedReads` gives for `text`, where it stands after `before` in the file as it is on disk */
+  const reads = (file: string, before: string, text: string, from = types): readonly string[] | undefined => {
+    const path = join(project.srcDir, file);
+    const start = readFileSync(path, 'utf8').indexOf(before + text) + before.length;
+    return from.computedReads(path, start, start + text.length);
+  };
+
+  test('a computed of the file, an imported one and a member: as the declaring file writes them', () => {
+    expect(reads('main.ts', '${', 'total')).toEqual(['count', 'price']);
+    expect(reads('main.ts', '${', 'doubled')).toEqual(['price']);
+    expect(reads('main.ts', '${', 'cart.total')).toEqual(['price']);
+  });
+
+  test('a computed that reads no signal', () => {
+    expect(reads('main.ts', '${', 'label')).toEqual([]);
+  });
+
+  test('undefined for what is not declared with `computed()`, and without a program', () => {
+    expect(reads('main.ts', '${', 'alias')).toBeUndefined();
+    expect(reads('main.ts', '${', 'helper')).toBeUndefined();
+    expect(reads('main.ts', '${', 'props.title')).toBeUndefined();
+    expect(reads('main.ts', '${', 'total', createTypeSource())).toBeUndefined();
+  });
+});
+
 describe('the program the answers come from', () => {
   test('is the one of the last check: a source that changed is classified as it is now', async () => {
     expect(kind('main.ts', '${', 'helper')).toBe('function');

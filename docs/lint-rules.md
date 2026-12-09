@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
+Thane includes 13 compile-time lint rules (THANE400–THANE418; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
 The two codes of the build itself are under [Build Errors](#build-errors).
@@ -41,6 +41,7 @@ Every entry below is under an anchor of its code's name, in lower case: `#thane4
 | THANE415 | [no-unknown-component-key](#thane415)        | Error    |
 | THANE417 | [no-snapshot-in-template](#thane417)         | Error    |
 | THANE418 | [no-write-in-computed](#thane418)            | Error    |
+| THANE419 | [no-write-to-computed](#thane419)            | Error    |
 
 ---
 
@@ -518,6 +519,52 @@ computed by its function, and by the component whose setup created it:
 ```
 
 A production build has no such check.
+
+---
+
+<a id="thane419"></a>
+
+## THANE419 — no-write-to-computed
+
+**Severity:** Error
+
+A computed is worked out from the signals it reads. It has no value of its own to set, so a call with an argument
+writes nothing: the computed is still what its function gives.
+
+```typescript
+// ❌ BAD — `doubled` is still `count() * 2`
+const count = signal(1);
+const doubled = computed(() => count() * 2);
+
+doubled(10);
+```
+
+```typescript
+// ✅ GOOD — write the signal the computed reads
+const count = signal(1);
+const doubled = computed(() => count() * 2);
+
+count(5);
+```
+
+It is reported by the build's type check, in every file the check reads, in place of the type error TypeScript has
+for the call (`TS2554: Expected 0 arguments, but got 1`), which says nothing of signals. It fails the build whether
+or not type errors do ([`--strict-type-check`](cli.md#thane-typecheck)). The fix names the signals the computed
+reads, where the computed is declared with `computed()` in the project:
+
+```text
+src/pages/cart.ts:14:3 - error THANE419: `doubled` is a computed and cannot be written.
+  fix: Write the signal it reads (`count`) instead.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+```
+
+A read-only signal that is no computed, such as a `ReadonlySignal` a store exposes or a parent passes as a prop, is
+reported the same way: write the signal behind it where that one is declared, or call what its owner exports to
+change it ([Read-Only Signals](signals.md#read-only-signals)).
+
+[`lint`](cli.md#lint-severities) sets its severity like a rule's: `"warning"` lets the build go on, and `"off"`
+leaves the type error as TypeScript words it. `thane typecheck` reports THANE419 as an error whatever `lint`
+says: the call is a type error either way.
 
 ---
 

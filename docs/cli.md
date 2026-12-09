@@ -102,7 +102,7 @@ Run TypeScript type checking without building. Type errors fail the command.
 thane typecheck
 ```
 
-`thane build`, `dev` and `serve` run the same check before they compile: there, type errors are printed as warnings, unless `--strict-type-check` makes them fail the build.
+`thane build`, `dev` and `serve` run the same check before they compile: there, type errors are printed as warnings, unless `--strict-type-check` makes them fail the build. A computed called with an argument is reported as [THANE419](lint-rules.md#thane419) by every one of them, and fails the build without `--strict-type-check` too.
 
 ### `thane types`
 
@@ -200,7 +200,7 @@ A key that is not in the table below prints a warning and is ignored, with the k
 
 ### Lint Severities
 
-`lint` sets how each [lint rule](lint-rules.md) and compiler warning is reported, by its code: `"off"` leaves it
+`lint` sets how each [lint rule](lint-rules.md), compiler warning and [THANE419](lint-rules.md#thane419) is reported, by its code: `"off"` leaves it
 out, `"warning"` shows it without stopping the build, and `"error"` stops the build.
 
 ```jsonc

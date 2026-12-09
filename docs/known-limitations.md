@@ -16,7 +16,6 @@ expected failure until its fix is in.
 | :------ | :------------- | :----------------- | :--------------- |
 | 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
 | 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
-| 11 | `doubled(5)`, where `doubled` is a `computed` | The type check prints `TS2554: Expected 0 arguments, but got 1`, and `thane build` still exits 0 with a bundle. `thane typecheck` and `thane build --strict-type-check` exit 1 | A build error that names the computed, and type errors that fail every build |
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 
@@ -38,6 +37,9 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 - Finding 7: effects and computeds of a destroyed component kept running.
 - Finding 8: an effect ran once for each signal a `batch` changed. It runs once
   ([When an Effect Runs Again](signals.md#when-an-effect-runs-again)).
+- Finding 11: `doubled(5)`, where `doubled` is a `computed`, wrote nothing. The type check printed
+  `TS2554: Expected 0 arguments, but got 1`, and `thane build` still made a bundle. It is now a build error that
+  names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)).
 - Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
   something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and a write that a
   function the computed calls makes is an error in a development build
