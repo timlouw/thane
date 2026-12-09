@@ -457,7 +457,8 @@ export async function cliMain(): Promise<void> {
     const dir = cliOptions.positionals?.[0] ?? '.';
     const written = initProject(dir);
     console.log(
-      `Created ${written.length} files in ${dir}:\n  ${written.join('\n  ')}\nNext: bun install, then bun run dev.`,
+      `Created ${written.length} files in ${dir}:\n  ${written.join('\n  ')}\n` +
+        'Next: bun install, then bun run dev. AGENTS.md is the guide to Thane for coding agents.',
     );
     return;
   }

@@ -138,6 +138,9 @@ bunx thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
+The package ships a guide for coding agents, `AGENTS.md` (the same text as `llms.txt`), and `thane init` puts it at
+the root of the project: every form the compiler accepts and every diagnostic with its fix, in under 2,000 words.
+
 Or in a project of your own, `bun add thane`, and:
 
 ```typescript

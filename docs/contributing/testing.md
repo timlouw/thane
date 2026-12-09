@@ -10,8 +10,8 @@ bun run test
 
 ### The Docs Check
 
-One of them, `src/compiler/testing/docs-check.test.ts`, reads `README.md` and every page under `docs/`, and fails
-when a page and the compiler disagree:
+One of them, `src/compiler/testing/docs-check.test.ts`, reads `README.md`, every page under `docs/`, and the guide
+for agents (`AGENTS.md` and `llms.txt`), and fails when a page and the compiler disagree:
 
 - Every fenced `ts` or `typescript` block has to pass the lint rules and the template compiler. A block is
   checked as what it is: a file, the content of a template (it starts with markup or `${`), or the members of an
@@ -34,6 +34,29 @@ when a page and the compiler disagree:
   `docs/api-reference.md`.
 - A page that gives the number of lint rules gives the number registered in
   `src/compiler/plugins/thane-linter/rules/index.ts`.
+
+### The Pages That Are Run
+
+Two pages hold whole files, which the test suite builds with their types.
+
+`docs/reactivity-rules.md` is the numbered rules. Each example there is a project of its own:
+`src/compiler/testing/reactivity-rules.test.ts` runs the build's check on it and compares what is printed with the
+`text` block under the example, or expects nothing when there is none. A new diagnostic code is the code of a rule
+on that page, or is listed in that test as a rule of form.
+
+`AGENTS.md` is the guide the package ships for coding agents, and `llms.txt` is the same text under the other name
+tools look for: change `AGENTS.md`, then copy it over `llms.txt`. Its examples are one app, each `ts` or `css` block
+the file its first line names. `src/compiler/testing/agents-guide.test.ts` builds that app, and fails when:
+
+- the app does not pass the check with nothing reported, or the two files differ;
+- a code of `src/compiler/errors.ts` has no line in the guide, with what to write instead;
+- an export of `thane`, a function of `thane/router`, a kind of binding, a directive or an event modifier is not
+  written in it;
+- the guide is longer than 2,000 words. An agent reads it whole before every task, so what is added to it takes
+  the place of something.
+
+A change that adds or changes a form changes both pages in the same commit. `thane init` copies the guide into a
+new project, and `bun run check:exports` finds both files in the packed tarball.
 
 ### The Shape of a Diagnostic
 

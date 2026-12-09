@@ -35,7 +35,9 @@
     "dist/runtime",
     "dist/ts-plugin/index.cjs",
     "client.d.ts",
-    "tsconfig.base.json"
+    "tsconfig.base.json",
+    "AGENTS.md",
+    "llms.txt"
   ],
   "bin": {
     "thane": "./dist/compiler/cli/thane.js"

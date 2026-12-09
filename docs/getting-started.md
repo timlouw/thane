@@ -13,8 +13,9 @@ bun install
 bun run dev
 ```
 
-`thane init` writes the files below, and an app component that counts clicks; `thane generate component user-card` adds a
-component ([CLI](cli.md#thane-init)).
+`thane init` writes the files below: an app component that counts clicks, the store that holds the count, and
+`AGENTS.md`, the guide to Thane that a coding agent reads before it works on the app. `thane generate component user-card`
+adds a component ([CLI](cli.md#thane-init)).
 
 ## Installation
 
@@ -42,6 +43,7 @@ A project `thane init` creates looks like this:
 
 ```
 my-app/
+  AGENTS.md
   index.html
   package.json
   tsconfig.json
@@ -50,10 +52,13 @@ my-app/
     app/
       app.component.ts
       app.component.css
+      app.store.ts
 ```
 
 `src/main.ts` and `index.html` are where the CLI looks by default; `--entry` and `--html` (or the config file) point elsewhere.
-A component lives in a folder of its name, its stylesheet next to it, as `thane generate component` writes them.
+A component lives in a folder of its name, its stylesheet next to it, as `thane generate component` writes them. A
+store is a module of signals that components import ([State Management](state-management.md)). `bun run check`
+reports everything a build would, without building ([`thane check`](cli.md#thane-check)).
 
 ### `index.html`
 

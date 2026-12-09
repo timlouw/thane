@@ -1,7 +1,8 @@
 /**
  * The docs check: the pages a reader learns Thane from must show code the compiler accepts.
  *
- * It reads README.md and every page under docs/ (and AGENTS.md and llms.txt once they exist), and fails when:
+ * It reads README.md, every page under docs/, and the guide the package ships for agents (AGENTS.md, and its
+ * copy llms.txt), and fails when:
  *
  * - a fenced `ts` or `typescript` block does not pass the build's checks that need no types: it parses, the
  *   lint rules report nothing, and its templates compile. A block that shows a mistake on purpose carries the
@@ -11,7 +12,8 @@
  *   parse as it stands (write a comment where the page leaves something out, not `...`). A block is an excerpt
  *   of a file, so a capitalised name it calls and does not declare (`Card({ card })`) is a component the file
  *   imports. The blocks of docs/reactivity-rules.md are whole files, and reactivity-rules.test.ts builds each
- *   with its types, which checks more: they are left to it;
+ *   with its types, which checks more: they are left to it. The guide's blocks are the files of one app, which
+ *   agents-guide.test.ts builds with its types; they are checked here as well, each on its own;
  * - a page names a THANE code that errors.ts does not have, or errors.ts has one no page under docs/ names;
  * - a code of errors.ts has no entry in docs/lint-rules.md under the anchor its diagnostics link to
  *   (`<a id="thane404"></a>` above a heading that starts with the code);
@@ -20,7 +22,7 @@
  * - a page gives a number of lint rules that is not the number registered in rules/index.ts.
  */
 import { describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { ErrorCode, docsFor } from '../errors.js';
@@ -28,6 +30,7 @@ import { transformDefineComponentSource } from '../plugins/reactive-binding-comp
 import type { TemplateNames } from '../plugins/reactive-binding-compiler/types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { findComponentDeclarations, pascalToKebab } from '../utils/ast-utils.js';
+import { ENTRIES, exportsOf } from './package-entries.js';
 
 const repoRoot = process.cwd();
 
@@ -56,9 +59,7 @@ const readPages = (): Page[] => {
     }
   };
   walk(join(repoRoot, 'docs'));
-  for (const guide of ['AGENTS.md', 'llms.txt']) {
-    if (existsSync(join(repoRoot, guide))) files.push(join(repoRoot, guide));
-  }
+  files.push(join(repoRoot, 'AGENTS.md'), join(repoRoot, 'llms.txt'));
   return files.map((file) => ({
     path: relative(repoRoot, file).replaceAll('\\', '/'),
     text: readFileSync(file, 'utf8'),
@@ -235,35 +236,6 @@ const retiredCodes = (): Set<string> =>
       ...readFileSync(join(repoRoot, 'src/compiler/errors.ts'), 'utf8').matchAll(/(THANE\d{3}) \([^)]*\) is retired/g),
     ].map((match) => match[1]!),
   );
-
-/** The names a package entry exports, types included. */
-const exportsOf = (entry: string): Set<string> => {
-  const file = ts.createSourceFile(entry, readFileSync(join(repoRoot, entry), 'utf8'), ts.ScriptTarget.Latest, true);
-  const names = new Set<string>();
-  for (const statement of file.statements) {
-    if (ts.isExportDeclaration(statement)) {
-      if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) {
-        throw new Error(`${entry}: an export without a list of names: teach exportsOf to follow it`);
-      }
-      for (const element of statement.exportClause.elements) names.add(element.name.text);
-    } else if (
-      ts.canHaveModifiers(statement) &&
-      ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-    ) {
-      if (ts.isVariableStatement(statement)) {
-        for (const declaration of statement.declarationList.declarations) names.add(declaration.name.getText(file));
-      } else if ('name' in statement && statement.name && ts.isIdentifier(statement.name as ts.Node)) {
-        names.add((statement.name as ts.Identifier).text);
-      }
-    }
-  }
-  return names;
-};
-
-const ENTRIES: Record<string, string> = {
-  'thane': 'src/runtime/index.ts',
-  'thane/router': 'src/runtime/router-exports.ts',
-};
 
 /** Imports from `thane` and `thane/router` in the pages' code blocks that name something the entry does not export. */
 const checkImports = (pages: Page[]): string[] => {

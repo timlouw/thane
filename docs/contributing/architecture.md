@@ -59,6 +59,8 @@ example-apps/
 
 bench/                         # In-repo benchmark harness (bench/README.md)
 
+AGENTS.md, llms.txt            # The guide the package ships for coding agents: one text under two names
+
 docs/                          # Developer documentation
   contributing/                # This guide: setup, testing, architecture, contracts
   assets/                      # Logo and images used by the README

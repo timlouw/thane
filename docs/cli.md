@@ -14,8 +14,16 @@ cd my-app && bun install && bun run dev
 ```
 
 It writes `package.json` (with the `dev`, `build`, `serve` and `check` scripts), a `tsconfig.json` that extends
-`thane/tsconfig.json`, `.gitignore`, `index.html`, `src/main.ts`, and the app component, `src/app/app.component.ts` with its
-`app.component.css`. It writes over nothing: when one of those files exists, it stops and writes none.
+`thane/tsconfig.json`, `.gitignore`, `index.html`, `src/main.ts`, the app component, `src/app/app.component.ts` with its
+`app.component.css`, the store that holds its state, `src/app/app.store.ts`, and `AGENTS.md`. It writes over nothing:
+when one of those files exists, it stops and writes none.
+
+`AGENTS.md` is the guide to Thane for coding agents, at the root of the project, where an agent that works on the
+app reads it before it looks anywhere else: a few examples that between them use every form the compiler accepts,
+each diagnostic code with what to write instead, what differs from React, Solid and Lit, and `thane check` as the
+way to verify work. It is the guide the package ships, `node_modules/thane/AGENTS.md` (and the same text as
+`llms.txt`, the other name tools look for), under a first line that names the Thane version it was written from.
+The copy stays as it is when the app moves to a later Thane: copy the package's over it then.
 
 ### `thane generate component`
 

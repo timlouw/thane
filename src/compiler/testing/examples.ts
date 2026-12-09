@@ -7,6 +7,8 @@
  * `src/store.ts`; what comes before the first such line, or a block without one, is `src/main.ts`, the entry.
  * A `text` block right after an example is what the build prints for it, so the example is one that fails;
  * an example without one has to pass the check with nothing reported, warnings included.
+ *
+ * A page can also be one app, a file to a block (the guide for agents, AGENTS.md): `filesOfApp` reads it.
  */
 import { basename } from 'node:path';
 import { formatCheck, runCheck } from '../cli/check.js';
@@ -103,14 +105,41 @@ export const filesOfExample = (code: string): Record<string, string> => {
   );
 };
 
+const BLOCK = /^```(\w*)\n([\s\S]*?)^```$/gm;
+const CSS_FILE = /^\/\* ([\w./-]+\.css) \*\/$/;
+
+/**
+ * The files of a page whose examples are one app, by their paths from the project's root: each `ts` block is
+ * one file, named by its first line (`// app/routes.ts` is `src/app/routes.ts`), and so is each `css` block
+ * (`/* app/card.component.css *\/`). A block of either kind without its name is an error, so that no example
+ * of the page goes unchecked.
+ */
+export const filesOfApp = (text: string): Record<string, string> => {
+  const files: Record<string, string> = {};
+  for (const [, language, body] of text.replace(/\r\n/g, '\n').matchAll(BLOCK)) {
+    if (language !== 'ts' && language !== 'css') continue;
+    const [first = '', ...rest] = body!.split('\n');
+    const name = (language === 'ts' ? FILE : CSS_FILE).exec(first)?.[1];
+    if (!name) throw new Error(`A \`${language}\` block has to start with the name of its file, and starts: ${first}`);
+    if (`src/${name}` in files) throw new Error(`Two blocks are the file ${name}`);
+    files[`src/${name}`] = rest.join('\n');
+  }
+  return files;
+};
+
 /**
  * What the build prints for an example: each diagnostic in the layout of a build and of `thane check`, with the
  * files named from the project's root (`src/main.ts:6:3 - error THANE417: …`). An empty string when the
  * example passes with nothing to report. `config` is what the project's thane.config.json would set.
  */
-export const checkExample = async (code: string, config: Partial<BuildConfig> = {}): Promise<string> => {
-  const { 'src/main.ts': entry, ...others } = filesOfExample(code);
-  const project = await createTempProject(entry!, others);
+export const checkExample = (code: string, config: Partial<BuildConfig> = {}): Promise<string> =>
+  checkFiles(filesOfExample(code), config);
+
+/** What the build prints for a project of these files (`src/main.ts` is its entry), as `checkExample` gives it. */
+export const checkFiles = async (files: Record<string, string>, config: Partial<BuildConfig> = {}): Promise<string> => {
+  const { 'src/main.ts': entry, ...others } = files;
+  if (entry === undefined) throw new Error('The files have no src/main.ts, the entry');
+  const project = await createTempProject(entry, others);
   const saved = { log: console.log, info: console.info, warn: console.warn, error: console.error };
   console.log = console.info = console.warn = console.error = () => {};
   try {

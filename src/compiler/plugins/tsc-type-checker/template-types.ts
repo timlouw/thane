@@ -37,7 +37,7 @@
 import ts from 'typescript';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
-import { inAttributeValue, inTag } from '../../utils/template-markup.js';
+import { BIND_ATTRIBUTE, inAttributeValue, inTag } from '../../utils/template-markup.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
@@ -171,7 +171,7 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         }
         if (!inTag(markup)) return wrap('(', ') satisfies ThaneContent');
         // bind:value=${name}: a signal the binding writes, of the property's type
-        const bound = /\sbind:(value|checked)=["']?$/.exec(before);
+        const bound = BIND_ATTRIBUTE.exec(before);
         if (bound) return wrap('(', `) satisfies ThaneBind<'${bound[1]!}'>`);
         // Any other bind: is the compiler's to report (THANE017), which names the two there are
         if (/\sbind:[\w-]*=["']?$/.test(before)) return;

@@ -3,6 +3,14 @@
  * earlier substitution standing as one character, `_`): in content, as an attribute's value, or alone in a tag.
  */
 
+import { BIND_PROPERTIES } from '../../contracts/index.js';
+
+/**
+ * `bind:value=` or `bind:checked="` at the end of a template's text, where a `${…}` follows: a two-way binding.
+ * Its groups are the property and the quote the value opens with.
+ */
+export const BIND_ATTRIBUTE = new RegExp(`\\sbind:(${BIND_PROPERTIES.join('|')})=(["']?)$`);
+
 /** Whether `markup` (a template's text so far) ends inside an element's tag */
 export const inTag = (markup: string): boolean => /<[a-zA-Z][\w-]*[^<>]*$/.test(markup);
 
