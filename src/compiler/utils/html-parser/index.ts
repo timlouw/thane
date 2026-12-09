@@ -15,6 +15,7 @@ export { parseHtmlTemplate } from './parser-core.js';
 export type { BindingDetectionOptions, TemplateScope } from './binding-detection.js';
 export {
   TRACKED,
+  PROPS,
   findTemplateExpressions,
   extractSignalsFromExpression,
   setTemplateScope,

@@ -34,7 +34,7 @@ import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import type { ImportInfo } from '../../types.js';
-import type { ChildMountInfo } from './types.js';
+import type { ChildMountInfo, LiveProp } from './types.js';
 import type { GeneratedInitBindingsArtifact, RuntimeHelperName } from '../../../contracts/index.js';
 import {
   DOM_RUNTIME_SPECIFIER,
@@ -890,7 +890,41 @@ export const generateInitBindingsFunction = (
   // destroy function; the host and the anchor are reached through `scope`. In a row, a child whose props
   // read the row's item or index is held in a variable (`_cd0`), and `update` is the statement that gives it
   // the props for the row's new item (see __rc). One whose props read an outer row's item follows that row's
-  // signal (`follows`): its subscription is one more cleanup.
+  // signal (`follows`): its subscription is one more cleanup. One whose props spread a value that reads a
+  // signal (`remounts`) is given its props again as that value changes (`respread`).
+  //
+  // A prop that is followed as it runs (`live`, see child-props.ts) is kept in a signal, written by a function
+  // that is followed as it runs, before the child mounts and reads it.
+  const liveProps = (
+    live: readonly LiveProp[] | undefined,
+    indent: string,
+  ): { setup: string[]; cleanups: string[] } => {
+    const setup: string[] = [];
+    const cleanups: string[] = [];
+    for (const { name, expression } of live ?? []) {
+      const stop = name.replace('_lv', '_lt');
+      setup.push(
+        `${indent}const ${name} = ${use(BIND_FN.SIGNAL)}(), ${stop} = ${use(BIND_FN.TRACK)}(() => { ${name}(${expression}); });`,
+      );
+      cleanups.push(stop);
+    }
+    return { setup, cleanups };
+  };
+  // A held child (`child`, see __rc) whose props spread a value that reads a signal: the props are built again
+  // by a function that is followed as it runs, into `signal`, and given to the child from there: the child
+  // mounts again outside that function, which would follow what the child reads.
+  const respread = (
+    child: string,
+    signal: string,
+    props: string,
+    indent: string,
+  ): { setup: string; cleanups: string[] } => ({
+    setup: `${indent}const ${signal} = ${use(BIND_FN.SIGNAL)}();`,
+    cleanups: [
+      `${use(BIND_FN.TRACK)}(() => { ${signal}(${props}); })`,
+      `${signal}.subscribe(() => ${child}.u(${signal}()), true)`,
+    ],
+  });
   const mountChild = (
     { cm, globalIndex, follows = [] }: RowChildMount,
     indent: string,
@@ -904,7 +938,8 @@ export const generateInitBindingsFunction = (
       return { setup: [], cleanups: [`${use(BIND_FN.MOUNT_FRAGMENT)}(${anchor}, ${cm.componentName})`] };
     }
     const props = rowProps(cm.propsExpression, rep);
-    const setup: string[] = [];
+    const live = liveProps(cm.live, indent);
+    const setup: string[] = [...live.setup];
     let host: string;
     if (childHosts.has(cm.anchorId)) host = scope.at(cm.anchorId, varName);
     else {
@@ -916,15 +951,25 @@ export const generateInitBindingsFunction = (
       host = varName;
     }
     const reads = rep && rowReads(rep, cm.propsExpression);
-    if (!reads && follows.length === 0) {
-      return { setup, cleanups: [`${use(BIND_FN.DESTROY_CHILD)}(${cm.componentName}.__f(${host}, ${props}))`] };
+    if (!reads && follows.length === 0 && !cm.remounts) {
+      return {
+        setup,
+        cleanups: [...live.cleanups, `${use(BIND_FN.DESTROY_CHILD)}(${cm.componentName}.__f(${host}, ${props}))`],
+      };
     }
     const name = `_cd${globalIndex}`;
     const update = `${name}.u(${props})`;
     setup.push(`${indent}const ${name} = ${use(BIND_FN.ROW_CHILD)}(${cm.componentName}, ${host}, ${props});`);
+    const spread = cm.remounts ? respread(name, `_cp${globalIndex}`, props, indent) : undefined;
+    if (spread) setup.push(spread.setup);
     return {
       setup,
-      cleanups: [`${name}.d`, ...follows.map((signal) => `${signal}.subscribe(() => ${update}, true)`)],
+      cleanups: [
+        ...live.cleanups,
+        `${name}.d`,
+        ...follows.map((signal) => `${signal}.subscribe(() => ${update}, true)`),
+        ...(spread?.cleanups ?? []),
+      ],
       ...(reads ? { update, readsIndex: reads.index } : {}),
     };
   };
@@ -1162,6 +1207,10 @@ export const generateInitBindingsFunction = (
     const hasItemEvents = rep.itemEvents.length > 0;
     /** Whether a row's update (`parts`) calls the row's item: the row then follows the item (see rowUpdate). */
     const followsItem = (parts: string[]): boolean => codeCalls(parts, itemName);
+    // What a signal of the row holds. `<item>$v` holds the value of an item that is a signal: writing it calls
+    // the item, so the row follows the item (see rowUpdate)
+    const rowSignalValue = (v: string): string =>
+      v === `${rep.itemVar}$` ? itemName : v === `${rep.itemVar}$v` ? `${itemName}()` : indexVar;
     /**
      * The row's update function, of the row's new item (and index, with `usesIndex`), running `parts`. The code
      * the row keeps after it is created (`kept`: its listeners, subscriptions and directives) reads the row's
@@ -1217,6 +1266,10 @@ export const generateInitBindingsFunction = (
       const propsExpr = rowProps(directRepeatComponent.propsExpression, rep);
       // One whose props read the row's item or index gets the props for the row's new item (see __rc)
       const reads = rowReads(rep, directRepeatComponent.propsExpression);
+      const follows = directRepeatComponent.follows ?? [];
+      // The row's signals: its props that are followed as they run read its item and index through them
+      const rowSignals = rep.rowSignalVars ?? [];
+      const usesIndex = !!reads?.index || rowSignals.includes(`${indexVar}$`);
 
       anchorLine(anchorVar);
       lines.push(`    const ${containerVar} = ${anchorVar}.parentNode;`);
@@ -1224,25 +1277,42 @@ export const generateInitBindingsFunction = (
       lines.push(`      (${itemName}, ${indexVar}, _ref) => {`);
       lines.push(`        const _el = document.createElement('div');`);
       lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
-      const follows = directRepeatComponent.follows ?? [];
-      if (reads || follows.length > 0) {
+      for (const v of rowSignals) {
+        lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
+      }
+      const live = liveProps(directRepeatComponent.live, '        ');
+      lines.push(...live.setup);
+      // What the row keeps after it is created that reads its item or index (see rowUpdate)
+      const kept: string[] = [];
+      const rowCleanups = [...live.cleanups];
+      if (reads || follows.length > 0 || directRepeatComponent.remounts) {
         lines.push(
           `        const _cd = ${use(BIND_FN.ROW_CHILD)}(${directRepeatComponent.componentName}, _el, ${propsExpr});`,
         );
-        const subscriptions = follows.map((signal) => `${signal}.subscribe(() => _cd.u(${propsExpr}), true)`);
-        const { update, follow } = rowUpdate(reads ? [`_cd.u(${propsExpr})`] : [], !!reads?.index, subscriptions);
-        for (const line of follow?.lines ?? []) lines.push(`        ${line}`);
-        const rowCleanups = ['_cd.d', ...subscriptions, ...(follow ? [follow.cleanup] : [])];
-        lines.push(
-          `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
+        const spread = directRepeatComponent.remounts ? respread('_cd', '_cp', propsExpr, '        ') : undefined;
+        if (spread) lines.push(spread.setup);
+        kept.push(
+          ...follows.map((signal) => `${signal}.subscribe(() => _cd.u(${propsExpr}), true)`),
+          ...(spread?.cleanups ?? []),
         );
+        rowCleanups.push('_cd.d', ...kept);
       } else {
-        lines.push(
-          `        return { el: _el, cleanups: [${use(BIND_FN.DESTROY_CHILD)}(${directRepeatComponent.componentName}.__f(_el, ${propsExpr}))], value: ${itemName}, update: () => {} };`,
+        rowCleanups.push(
+          `${use(BIND_FN.DESTROY_CHILD)}(${directRepeatComponent.componentName}.__f(_el, ${propsExpr}))`,
         );
       }
+      const { update, follow } = rowUpdate(
+        [...(reads ? [`_cd.u(${propsExpr})`] : []), ...rowSignals.map((v) => `${v}(${rowSignalValue(v)})`)],
+        usesIndex,
+        kept,
+      );
+      for (const line of follow?.lines ?? []) lines.push(`        ${line}`);
+      if (follow) rowCleanups.push(follow.cleanup);
+      lines.push(
+        `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
+      );
       lines.push(`      },`);
-      lines.push(`    ${keyArg(rep)}${reads?.index ? ', undefined, true' : ''});`);
+      lines.push(`    ${keyArg(rep)}${usesIndex ? ', undefined, true' : ''});`);
       emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
       return;
     }
@@ -1554,10 +1624,6 @@ export const generateInitBindingsFunction = (
           (!!rep.indexVar && rep.itemBindings.some((b) => expressionReferencesIdentifier(b.expression, rep.indexVar!)));
         // Children whose props read the row get the props for its new item
         updateParts.push(...repMountInfo.updates);
-        // `<item>$v` holds the value of an item that is a signal: writing it calls the item, so the row
-        // follows the item (see rowUpdate)
-        const rowSignalValue = (v: string): string =>
-          v === `${rep.itemVar}$` ? itemName : v === `${rep.itemVar}$v` ? `${itemName}()` : indexVar;
         for (const v of rowSignalVars) {
           updateParts.push(`${v}(${rowSignalValue(v)})`);
         }
@@ -1774,14 +1840,20 @@ export const generateInitBindingsFunction = (
         lines.push(`        const _el = _cloneNode.call(${tplContentVar}, true);`);
         // Child component mounts inside repeat items (Step 7 + Step 10)
         const fbRepMountInfo = generateMountInfo(rep.id, '        ', rowScope, rep);
+        // The row's signals: its children's props that are followed as they run read the row through them
+        const fbRowSignals = rep.rowSignalVars ?? [];
+        const fbUsesIndex = fbRepMountInfo.readsIndex || fbRowSignals.includes(`${indexVar}$`);
         lines.push(...rowScope.head);
         lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
+        for (const v of fbRowSignals) {
+          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
+        }
         for (const sl of fbRepMountInfo.setupLines) {
           lines.push(sl);
         }
         const { update: fbUpdate, follow: fbFollow } = rowUpdate(
-          fbRepMountInfo.updates,
-          fbRepMountInfo.readsIndex,
+          [...fbRepMountInfo.updates, ...fbRowSignals.map((v) => `${v}(${rowSignalValue(v)})`)],
+          fbUsesIndex,
           fbRepMountInfo.cleanupExprs,
         );
         for (const line of fbFollow?.lines ?? []) lines.push(`        ${line}`);
@@ -1790,7 +1862,7 @@ export const generateInitBindingsFunction = (
           `        return { el: _el, cleanups: [${fbCleanups.join(', ')}], value: ${itemName}, update: ${fbUpdate} };`,
         );
         lines.push(`      },`);
-        lines.push(`    ${keyArg(rep)}${fbRepMountInfo.readsIndex ? ', undefined, true' : ''});`);
+        lines.push(`    ${keyArg(rep)}${fbUsesIndex ? ', undefined, true' : ''});`);
 
         // Empty template handling (inlined)
         emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);

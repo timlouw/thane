@@ -2445,3 +2445,135 @@ test.describe('row attributes that read a signal of the component', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 });
+
+test.describe('props that read a signal stay live', () => {
+  /** What one LiveLabel shows: its text, helper, computed, title, class, branch and list rows */
+  const label = (page: Page, id: string) =>
+    page.evaluate((key) => {
+      const root = document.querySelector(`.lp[data-id="${key}"]`);
+      if (!root) return null;
+      const text = (selector: string): string =>
+        (root.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      return [
+        text('.lp-text'),
+        text('.lp-loud'),
+        text('.lp-length'),
+        root.getAttribute('title'),
+        root.classList.contains('lp-on') ? 'on' : 'off',
+        text('.lp-when'),
+        [...root.querySelectorAll('.lp-items li')].map((li) => li.textContent).join(','),
+      ].join('|');
+    }, id);
+  const mounts = (page: Page): Promise<Record<string, number>> =>
+    page.evaluate(() => ({ ...((window as any).__counts?.livePropsMount ?? {}) }));
+  const subscribers = (page: Page): Promise<number> =>
+    page.evaluate(() => (window as any).__probe.liveProps.subscribers());
+
+  test('a child follows the signals its props read: a signal of the parent, of a store, and a function', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'liveProps');
+    expect(await label(page, 'local')).toBe('small|SMALL|5|small|off||a:small');
+    expect(await label(page, 'store')).toBe('3 in stock|3 IN STOCK|10|3 in stock|off||a:3 in stock,b:3 in stock');
+    expect(await label(page, 'tracked')).toBe('3 left|3 LEFT|6|3 left|off||');
+    await expect(page.locator('.lp-card h4')).toHaveText('card 1');
+    await expect(page.locator('.lp-slot')).toHaveText('1');
+
+    await setProbe(page, 'liveProps', 'count', 7);
+    expect(await label(page, 'local')).toBe('big|BIG|3|big|on|on|a:big');
+    await expect(page.locator('.lp-card h4')).toHaveText('card 7');
+    await expect(page.locator('.lp-slot')).toHaveText('7');
+    await setProbe(page, 'liveProps', 'names', ['a', 'b']);
+    expect(await label(page, 'local')).toBe('big|BIG|3|big|on|on|a:big,b:big');
+    await setProbe(page, 'liveProps', 'count', 1);
+    expect(await label(page, 'local')).toBe('small|SMALL|5|small|off||a:small,b:small');
+
+    await setProbe(page, 'liveProps', 'stock', 1);
+    expect(await label(page, 'store')).toBe('1 in stock|1 IN STOCK|10|1 in stock|on|on|a:1 in stock,b:1 in stock');
+    expect(await label(page, 'tracked')).toBe('1 left|1 LEFT|6|1 left|off||');
+    await setProbe(page, 'liveProps', 'stock', 3);
+
+    // Every child was updated where it stands: none was mounted again
+    expect(await mounts(page)).toMatchObject({ local: 1, store: 1, tracked: 1, wrap: 1 });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a child that hands its props on, and a child in a branch, which lets go of what it followed', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'liveProps');
+    expect(await label(page, 'wrap')).toBe('n1!|N1!|3|n1!|off||a:n1!');
+    await setProbe(page, 'liveProps', 'count', 3);
+    await setProbe(page, 'liveProps', 'names', ['x', 'y']);
+    expect(await label(page, 'wrap')).toBe('n3!|N3!|3|n3!|on|on|x:n3!,y:n3!');
+
+    const before = await subscribers(page);
+    expect(await label(page, 'branch')).toBeNull();
+    await setProbe(page, 'liveProps', 'shown', true);
+    expect(await label(page, 'branch')).toBe('b3|B3|2|b3|on|on|x:b3,y:b3');
+    expect(await subscribers(page)).toBeGreaterThan(before);
+    await setProbe(page, 'liveProps', 'count', 4);
+    expect(await label(page, 'branch')).toBe('b4|B4|2|b4|on|on|x:b4,y:b4');
+    await setProbe(page, 'liveProps', 'shown', false);
+    expect(await label(page, 'branch')).toBeNull();
+    expect(await subscribers(page)).toBe(before);
+    expect(await mounts(page)).toMatchObject({ wrap: 1, branch: 1 });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test("a child in a list row: a prop that reads a signal is live, and one that reads the row's item mounts it again", async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'liveProps');
+    expect(await label(page, 'row-one')).toBe('0 open 1|0 OPEN 1|8|0 open 1|off||');
+    expect(await label(page, 'row-two')).toBe('1 done 1|1 DONE 1|8|1 done 1|off||');
+    expect(await label(page, 'direct-1')).toBe('one1|ONE1|4|one1|off||');
+    expect(await label(page, 'direct-2')).toBe('two1|TWO1|4|two1|on|on|');
+
+    // A signal the row's item holds, and one of the component
+    await page.evaluate(() => (window as any).__probe.liveProps.todos()[0].done(true));
+    await setProbe(page, 'liveProps', 'count', 3);
+    expect(await label(page, 'row-one')).toBe('0 done 3|0 DONE 3|8|0 done 3|on|on|');
+    expect(await label(page, 'direct-1')).toBe('one3|ONE3|4|one3|on|on|');
+    expect(await mounts(page)).toMatchObject({ 'row-one': 1, 'row-two': 1, 'direct-1': 1, 'direct-2': 1 });
+
+    // The rows change places: the index each row's prop reads is the row's new one
+    await page.evaluate(() => {
+      const { todos } = (window as any).__probe.liveProps;
+      todos([...todos()].reverse());
+    });
+    expect(await label(page, 'row-one')).toBe('1 done 3|1 DONE 3|8|1 done 3|on|on|');
+    expect(await label(page, 'row-two')).toBe('0 done 3|0 DONE 3|8|0 done 3|on|on|');
+    expect(await mounts(page)).toMatchObject({ 'row-one': 1, 'row-two': 1 });
+
+    // Another item under the first key. The row child's `id` is a value that reads the item: it comes out
+    // different, so that child is mounted again. The child that is the row itself has no such prop: its
+    // props follow the new item where it stands.
+    await setProbe(page, 'liveProps', 'renew', 'uno');
+    expect(await label(page, 'row-one')).toBeNull();
+    expect(await label(page, 'row-uno')).toBe('1 open 3|1 OPEN 3|8|1 open 3|on|on|');
+    expect(await label(page, 'direct-1')).toBe('uno3|UNO3|4|uno3|off||');
+    expect(await mounts(page)).toMatchObject({ 'row-uno': 1, 'direct-1': 1 });
+
+    // Rows that go let go of the signals their props followed
+    const before = await subscribers(page);
+    await setProbe(page, 'liveProps', 'todos', []);
+    expect(await subscribers(page)).toBeLessThan(before);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('props that are spread are given again as the value changes, and the child mounts again', async ({ page }) => {
+    const probe = await mountProbe(page, 'liveProps');
+    expect(await label(page, 'spread')).toBe('first|FIRST|5|first|off||');
+    await setProbe(page, 'liveProps', 'options', { id: 'spread', label: 'second', on: true, items: ['s'] });
+    expect(await label(page, 'spread')).toBe('second|SECOND|6|second|on|on|s:second');
+    expect(await mounts(page)).toMatchObject({ spread: 2 });
+    // The same values in another object: the child stays
+    await page.evaluate(() => {
+      const { options } = (window as any).__probe.liveProps;
+      options({ ...options() });
+    });
+    expect(await mounts(page)).toMatchObject({ spread: 2 });
+    expect(probe.pageErrors).toEqual([]);
+  });
+});

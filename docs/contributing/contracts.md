@@ -70,16 +70,26 @@ components must be rebuilt with the matching version.
   before `anchor`, a comment that stays; the nodes are removed with the template around them. A template a parent
   passes to a child as a prop (a slot) compiles to the same `{ t, b? }`, bound in the parent, and the child mounts it
   with `__mf`, which takes `undefined` for a slot the parent left out.
-- `__dc(instance) → destroy`; `__rc(component, host, props) → { u, d }` mounts a child of a list row whose
-  props read the row: `u(props)` mounts it again when one of them is not the value it has (`Object.is`), `d()`
-  destroys it; `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
+- `__dc(instance) → destroy`; `__rc(component, host, props) → { u, d }` mounts a child whose props are given
+  again, one of a list row whose props read the row, or one whose props spread a value that reads a signal:
+  `u(props)` mounts it again when one of them is not the value it has (`Object.is`), `d()` destroys it;
+  `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
   `mountComponent(component, target?, props?)`.
-- `__track(fn) → dispose`: the update of a binding whose expression calls, with arguments, a function the compiler
-  cannot read (one of another module, a function prop, a value the setup was given). It is an `effect` that no
-  setup and no running effect owns: `fn` runs now and when a signal it read has changed, and only `dispose` ends
-  it, which the compiled code keeps among the cleanups of the component, the branch or the row. A `when()` or a
-  `repeat()` over such an expression gets a signal of its own (`__sig()`), which a `__track` writes and
-  `__bindIf`, `__bindIfExpr` or the list's subscription reads. An app without such a binding does not bundle it.
+- `__track(fn) → dispose`: the update of a binding that is followed as it runs: one whose expression calls a
+  function the compiler cannot read (one of another module, a function prop, a value the setup was given), or
+  reads a signal through a value that changes. It is an `effect` that no setup and no running effect owns: `fn`
+  runs now and when a signal it read has changed, and only `dispose` ends it, which the compiled code keeps among
+  the cleanups of the component, the branch or the row. A `when()` or a `repeat()` over such an expression gets a
+  signal of its own (`__sig()`), which a `__track` writes and `__bindIf`, `__bindIfExpr` or the list's subscription
+  reads, and so does a child's prop over one. An app without such a binding does not bundle it.
+- A child's props. A prop whose value reads a signal is passed as a getter, and what the props follow is passed
+  under `__pk`, a symbol: `{ get label() { return count() > 5 ? 'big' : 'small'; }, [__pk]: count }`.
+  `__any(...signals)` is several signals as one thing to subscribe to. A prop that is followed as it runs, or that
+  reads the item or index of a list row, is kept in a signal of the parent's that a `__track` writes, and the getter
+  reads that signal. In the child, `__pf(props)` gives what is under `__pk`, or something that never calls back
+  (plain props, those of `mount()`): the binding function of a component with a binding that reads a prop as a
+  value declares it once (`const _pf = __pf(_ctx.props)`), and each such binding subscribes to it as to a signal.
+  A component that reads no prop so, and a parent whose props read no signal, bundle none of the three.
 - `thane dev` only, from `thane/runtime/hot`: `__hotSignal(signal, name, module?) → signal` registers a setup's
   (or, with `module`, a module's) signal with the page's hot state, and starts it from the value of the signal of
   that name it replaces.

@@ -18,6 +18,9 @@ import {
   __sig,
   mountComponent,
   __track,
+  __pk,
+  __pf,
+  __any,
 } from './internal.js';
 
 describe('runtime internal contract', () => {
@@ -38,6 +41,9 @@ describe('runtime internal contract', () => {
     [RUNTIME_HELPER.SIGNAL]: __sig,
     [RUNTIME_HELPER.MOUNT_COMPONENT]: mountComponent,
     [RUNTIME_HELPER.TRACK]: __track,
+    [RUNTIME_HELPER.PROPS_KEY]: __pk,
+    [RUNTIME_HELPER.PROPS_FOLLOWED]: __pf,
+    [RUNTIME_HELPER.ANY]: __any,
   };
 
   test('expected map covers all runtime helper names', () => {

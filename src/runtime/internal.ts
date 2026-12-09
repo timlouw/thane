@@ -8,6 +8,9 @@ export {
   __enableKeyframeScoping,
   __dc,
   __rc,
+  __pk,
+  __pf,
+  __any,
   __T,
   mountComponent,
 } from './component.js';

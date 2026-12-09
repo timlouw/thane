@@ -15,7 +15,6 @@ expected failure until its fix is in.
 | Finding | What you write | What happens today | What will fix it |
 | :------ | :------------- | :----------------- | :--------------- |
 | 1 | `const name = user().name;` in the setup, then `${name}` | The text is the first value and never updates. The build says nothing. Read the signal in the template: `${user().name}` | A build error for a signal read into a setup variable |
-| 2 | `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}` | The child gets the first value and never updates. THANE416 warns when `count` is declared in the same file, and not when it is imported. Pass a signal (`count`, or a `computed` of the expression) and call it in the child | A prop that reads a signal stays live |
 | 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
 | 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
 | 11 | `doubled(5)`, where `doubled` is a `computed` | The type check prints `TS2554: Expected 0 arguments, but got 1`, and `thane build` still exits 0 with a bundle. `thane typecheck` and `thane build --strict-type-check` exit 1 | A build error that names the computed, and type errors that fail every build |
@@ -23,6 +22,9 @@ expected failure until its fix is in.
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 
+- Finding 2: `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}`, gave the
+  child the first value, and it never updated. A prop that reads a signal now stays live
+  ([Props That Read a Signal](components.md#props-that-read-a-signal)).
 - Finding 3: `const total = () => price() * 3`, with `price` imported from a store module, and `${total()}` never
   updated. The compiler now knows `price` for a signal by its type, and the binding follows it
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).

@@ -30,6 +30,7 @@ import type {
   RepeatBlock,
   EventBinding,
   EmitOptions,
+  LiveProp,
   TemplateNames,
 } from './types.js';
 import { minifyHTML } from '../minification/template-minifier.js';
@@ -40,7 +41,8 @@ import { anchorMark } from './template-utils.js';
 import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
 import { itemRowSignals, refInRow } from './repeat-analysis.js';
-import { setTemplateScope } from '../../utils/html-parser/index.js';
+import { childProps } from './child-props.js';
+import { PROPS, setTemplateScope } from '../../utils/html-parser/index.js';
 import { templateScopeOf, type KindAt } from './template-scope.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { desugar, narrowing, substituteInTemplate, type BranchText } from './control-flow.js';
@@ -374,10 +376,12 @@ const placeholderOf = (node: ts.Expression, scope: InlineScope): string | null =
     const component = file.names.components.get(node.expression.text);
     if (!component) return null;
     const props = node.arguments[0];
+    const slots: number[] = [];
     return add({
       componentName: node.expression.text,
       selector: component.selector,
-      propsExpression: props ? withSlots(props, scope) : '{}',
+      propsExpression: props ? withSlots(props, scope, slots) : '{}',
+      slots,
     });
   }
   // A prop of the component typed Fragment: the template the parent passed, mounted here
@@ -404,15 +408,16 @@ const isSlotRead = (node: ts.Expression, scope: InlineScope): node is ts.Propert
 
 /**
  * A child call's props as the parent's code passes them: each html template written as a prop's value (or a const
- * of one, named), compiled into the value the child mounts, in the parent's scope.
+ * of one, named), compiled into the value the child mounts, in the parent's scope. `slots` is given the places
+ * of those props among the object's properties.
  */
-const withSlots = (props: ts.Expression, scope: InlineScope): string => {
+const withSlots = (props: ts.Expression, scope: InlineScope, slots: number[]): string => {
   const { sourceFile } = scope;
   const text = props.getText(sourceFile);
   if (!ts.isObjectLiteralExpression(props)) return text;
   const start = props.getStart(sourceFile);
   const edits: SourceEdit[] = [];
-  for (const property of props.properties) {
+  for (const [index, property] of props.properties.entries()) {
     const value = ts.isPropertyAssignment(property)
       ? property.initializer
       : ts.isShorthandPropertyAssignment(property)
@@ -426,6 +431,7 @@ const withSlots = (props: ts.Expression, scope: InlineScope): string => {
       if (template) scope.inlined.set(template, (scope.inlined.get(template) ?? new Set()).add(value));
     }
     if (!template) continue;
+    slots.push(index);
     const compiled = scope.compileSlot(template);
     const at = ts.isShorthandPropertyAssignment(property) ? property : value!;
     edits.push({
@@ -1081,7 +1087,24 @@ const compileTemplatesOf = (
   // directive that mounts it (an outer row, for a child in a row's branch or in an inner row) follow that
   // row's signal: the child gets the props for the row's new item (its own row's are given by the row's
   // update).
+  //
+  // Its props that read a signal are passed as getters (see child-props.ts), which is decided here, where the
+  // rows around the child are known: a prop that reads a row is one the row's signal carries.
   const roots = { conditionals: allConditionals, whenElse: allWhenElseBlocks, repeats: allRepeatBlocks };
+  const propsHelpers = new Set<string>();
+  const passed = (
+    child: { propsExpression: string; live?: LiveProp[]; remounts?: boolean },
+    slots: readonly number[],
+    rows: readonly RepeatBlock[],
+    name: string,
+  ): void => {
+    const props = childProps(child.propsExpression, slots, rows, name);
+    if (!props) return;
+    child.propsExpression = props.props;
+    if (props.live.length > 0) child.live = props.live;
+    if (props.remounts) child.remounts = true;
+    for (const helper of props.helpers) propsHelpers.add(helper);
+  };
   for (const mount of ownMounts) {
     const marker = anchorMark(mount.cm.anchorId, '.');
     let owner: string | undefined;
@@ -1100,6 +1123,9 @@ const compileTemplatesOf = (
           : we.elseTemplate.includes(marker) && found(we.elseId, rows)),
       repeat: (rep, rows) => void (rep.itemTemplate.includes(marker) && found(rep.id, rows, rep)),
     });
+    if (!mount.cm.fragment) {
+      passed(mount.cm, mount.cm.slots ?? [], ownRow ? [...around, ownRow] : around, `_lv${mount.globalIndex}`);
+    }
     const follows = followedRows(mount.cm.propsExpression, around, ownRow);
     if (follows.length > 0) mount.follows = follows;
     if (!owner) topLevelChildMounts.push(mount);
@@ -1120,7 +1146,9 @@ const compileTemplatesOf = (
   // A row that is a component call, in a list inside another's row
   walkDirectives(roots, {
     repeat: (rep, rows) => {
-      if (!rep.componentRow || rows.length === 0) return;
+      if (!rep.componentRow) return;
+      passed(rep.componentRow, [], [...rows, rep], `_lv_${rep.id}`);
+      if (rows.length === 0) return;
       const follows = followedRows(rep.componentRow.propsExpression, rows, rep);
       if (follows.length > 0) rep.componentRow.follows = follows;
     },
@@ -1177,7 +1205,7 @@ const compileTemplatesOf = (
     template: lastProcessedTemplateContent,
     staticTemplateCode: [staticTemplateCode, ...slots.map((slot) => slot.staticTemplateCode)].join('\n'),
     bindingsBody,
-    helpers: new Set<string>([...helpers, ...slots.flatMap((slot) => [...slot.helpers])]),
+    helpers: new Set<string>([...helpers, ...propsHelpers, ...slots.flatMap((slot) => [...slot.helpers])]),
     elementList,
     domPrototype: domPrototype || slots.some((slot) => slot.domPrototype),
     hasAnyBindings,
@@ -1257,6 +1285,11 @@ const compileComponent = (
   );
   if (scope?.unsure.size)
     compiled.bindingsBody = unsureGuards(scope.unsure, component.name) + compiled.bindingsBody.trim();
+  // A binding that reads a prop subscribes to what the parent handed over for the props to follow
+  if (scope?.followsProps()) {
+    compiled.bindingsBody = `const ${PROPS} = ${BIND_FN.PROPS_FOLLOWED}(_ctx.props);\n    ${compiled.bindingsBody.trim()}`;
+    compiled.helpers.add(BIND_FN.PROPS_FOLLOWED);
+  }
   if (!returnedTemplate) {
     for (const templateInfo of htmlTemplates) {
       edits.push({ start: templateInfo.templateStart, end: templateInfo.templateEnd, replacement: '``' });

@@ -14,12 +14,27 @@ export interface ChildMountInfo {
   componentName: string;
   /** Kebab-case selector, e.g. "my-element-component" ('' for a fragment) */
   selector: string;
-  /** Raw source text of the props argument, e.g. "{ color: myColor }" */
+  /**
+   * The props argument, e.g. "{ color: myColor }": as written, then as the parent passes it, with the props that
+   * read a signal as getters (see child-props.ts)
+   */
   propsExpression: string;
   /** Its placeholder's id ("b0", "b1", …): the placeholder is `<!--b0.-->` */
   anchorId: string;
   /** An imported fragment: mounted before its placeholder, which stays */
   fragment?: true;
+  /** Where in its props object the templates compiled for it to mount are (slots): the properties' indices */
+  slots?: number[];
+  /** Its props that are followed as they run, each kept in a signal of the parent's (see child-props.ts) */
+  live?: LiveProp[];
+  /** Its props spread a value that reads a signal: it is mounted again when they come out different */
+  remounts?: boolean;
+}
+
+/** A prop that is followed as it runs: the signal the parent keeps its value in, and the expression that gives it */
+export interface LiveProp {
+  name: string;
+  expression: string;
 }
 
 /** What a file's templates call and use by name: the components the file can call, and the fragments it imports */
@@ -87,10 +102,12 @@ export interface RepeatBlock {
   indexVar?: string | undefined; // e.g., "index" (optional)
   itemTemplate: string; // HTML template for each item (processed)
   /**
-   * A row that is a component call: the component and its props, as written, and the signals of the rows
-   * around this list that its props read (see RowChildMount)
+   * A row that is a component call: the component and its props (see ChildMountInfo), and the signals of the
+   * rows around this list that its props read (see RowChildMount)
    */
-  componentRow?: { componentName: string; propsExpression: string; follows?: string[] } | undefined;
+  componentRow?:
+    | { componentName: string; propsExpression: string; follows?: string[]; live?: LiveProp[]; remounts?: boolean }
+    | undefined;
   emptyTemplate?: string | undefined; // HTML template shown when list is empty
   trackByFn?: string | undefined; // Custom trackBy function source: the reconciler's row key (its property name for `(x) => x.prop`)
   startIndex: number; // Position in HTML where ${repeat starts

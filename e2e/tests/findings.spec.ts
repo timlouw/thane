@@ -80,8 +80,6 @@ test.describe('reactivity findings', () => {
 
     await setLocal(page, 'finding2Local', 'count', 7);
     expect(probe.pageErrors).toEqual([]);
-
-    test.fail(true, 'Finding 2 is open: the prop is evaluated once, at the child call (task 10)');
     expect(await textNow(page, '.f2-local')).toBe('big');
   });
 
@@ -91,8 +89,6 @@ test.describe('reactivity findings', () => {
 
     await setStore(page, 'count', 7);
     expect(probe.pageErrors).toEqual([]);
-
-    test.fail(true, 'Finding 2 is open: the prop is evaluated once, at the child call (task 10)');
     expect(await textNow(page, '.f2-store')).toBe('big');
   });
 

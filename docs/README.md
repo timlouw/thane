@@ -172,7 +172,7 @@ How the build pipeline works — esbuild plugins, template compilation, binding 
 
 ## Lint Rules
 
-The lint rules (THANE400–THANE416) and the compiler's build errors (THANE006–THANE018) that catch silent failures
+The lint rules (THANE400–THANE415) and the compiler's build errors (THANE006–THANE018) that catch silent failures
 before they reach the browser.
 
 **→ [Lint Rules](lint-rules.md)**

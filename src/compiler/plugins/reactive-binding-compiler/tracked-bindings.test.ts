@@ -86,10 +86,16 @@ describe('a binding that calls a function the compiler cannot read', () => {
     expect(out.match(/n\.subscribe\(/g)).toHaveLength(4);
   });
 
-  test('a prop of a child and a handler are not bindings: they are compiled as before', () => {
-    const out = compile('<button @click=${() => fmt(n())}>x</button>${Card({ label: fmt(n()) })}');
+  test('a handler is not a binding: it is compiled as before', () => {
+    const out = compile('<button @click=${() => fmt(n())}>x</button>');
     expect(out).not.toContain('__track');
-    expect(out).toContain('Card.__f(_ns[1], { label: fmt(n()) })');
+  });
+
+  test('a prop of a child is followed as it runs, into a signal of the parent that the child reads', () => {
+    const out = compile('<button @click=${() => fmt(n())}>x</button>${Card({ label: fmt(n()) })}');
+    expect(out).toContain('const _lv0_0 = __sig(), _lt0_0 = __track(() => { _lv0_0(fmt(n())); });');
+    expect(out).toContain('Card.__f(_ns[1], { get label() { return _lv0_0(); }, [__pk]: _lv0_0 })');
+    expect(out.match(/__track\(/g)).toHaveLength(1);
   });
 });
 

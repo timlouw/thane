@@ -86,19 +86,25 @@ describe('what else a row that follows its item holds', () => {
     expect(out).toMatch(/update: \(_it\) => \{ if \(row !== _it\) \{ [^}]+ \} row = _it; _follow\(\); \} \};/);
   });
 
-  test('a child in the row whose props call the item: the item as written gives it its props again', () => {
+  // A prop that reads a signal is live (see child-props.ts): it reads the item's value from the row's signal,
+  // which the row writes as it follows the item, and the child is not mounted again
+  test('a child in the row whose props call the item: the prop reads the value the row holds of the item', () => {
     const out = compile('rows(), (row) => html`<li>${Card({ label: row().name })}</li>`, { key: (row) => row().id }');
-    expect(out).toMatch(/const _follow = \(\) => \{ _cd\d+\.u\(\{ label: row\(\)\.name \}\); \};/);
-    expect(out).toMatch(
-      /cleanups: \[_cd\d+\.d, \(\) => _unfollow\?\.\(\)\], value: row, update: \(_it\) => \{ if \(row !== _it\)/,
+    expect(out).toContain('const row$v = __sig(row());');
+    expect(out).toContain('const _lv0_0 = __sig(), _lt0_0 = __track(() => { _lv0_0(row$v().name); });');
+    expect(out).toContain('const _follow = () => { row$v(row()); };');
+    expect(out).toContain(
+      'cleanups: [_lt0_0, __dc(Card.__f(_cm0, { get label() { return _lv0_0(); }, [__pk]: _lv0_0 })), () => _unfollow?.()], value: row, update: (_it) => { if (row !== _it)',
     );
   });
 
   test('a row that is a child whose props call the item', () => {
     const out = compile('rows(), (row) => Card({ label: row().name }), { key: (row) => row().id }');
-    expect(out).toContain('const _follow = () => { _cd.u({ label: row().name }); };');
+    expect(out).toContain('const row$v = __sig(row());');
+    expect(out).toContain('const _lv_b0_0 = __sig(), _lt_b0_0 = __track(() => { _lv_b0_0(row$v().name); });');
+    expect(out).toContain('const _follow = () => { row$v(row()); };');
     expect(out).toContain(
-      'cleanups: [_cd.d, () => _unfollow?.()], value: row, update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };',
+      'cleanups: [_lt_b0_0, __dc(Card.__f(_el, { get label() { return _lv_b0_0(); }, [__pk]: _lv_b0_0 })), () => _unfollow?.()], value: row, update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };',
     );
   });
 
@@ -154,22 +160,21 @@ describe('what a row nests reads the value of the item the row has now', () => {
     expect(out.match(/_unfollow = /g)).toHaveLength(2);
   });
 
-  test("a child in a branch, and one in an inner list's row: their props are given again when the value is written", () => {
+  test("a child in a branch, and one in an inner list's row: their props read the value the row holds", () => {
     const inBranch = compile('rows(), (row) => html`<li>${when(row().on, html`${Card({ label: row().name })}`)}</li>`');
-    expect(inBranch).toMatch(/row\$v\.subscribe\(\(\) => _cd\d+\.u\(\{ label: row\(\)\.name \}\), true\)/);
+    expect(inBranch).toContain('__track(() => { _lv0_0(row$v().name); })');
     expect(inBranch).toContain(FOLLOWS);
     const inInnerRow = compile(
       'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => html`<li>${Card({ label: row().name + tag })}</li>`)}</ol></li>`',
     );
-    expect(inInnerRow).toMatch(
-      /cleanups: \[_cd\d+\.d, row\$v\.subscribe\(\(\) => _cd\d+\.u\(\{ label: row\(\)\.name \+ tag \}\), true\)\]/,
-    );
+    expect(inInnerRow).toContain('const tag$ = __sig(tag);');
+    expect(inInnerRow).toContain('__track(() => { _lv0_0(row$v().name + tag$()); })');
+    expect(inInnerRow).toContain('value: tag, update: (tag) => { tag$(tag); } };');
     const innerRow = compile(
       'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => Card({ label: row().name + tag }))}</ol></li>`',
     );
-    expect(innerRow).toContain(
-      'cleanups: [_cd.d, row$v.subscribe(() => _cd.u({ label: row().name + tag }), true)], value: tag',
-    );
+    expect(innerRow).toMatch(/__track\(\(\) => \{ _lv_b\d+_0\(row\$v\(\)\.name \+ tag\$\(\)\); \}\)/);
+    expect(innerRow).toContain('value: tag, update: (tag) => { tag$(tag); } };');
   });
 
   test('a handler in a branch that writes the item: the item itself is a second signal of the row', () => {

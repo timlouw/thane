@@ -23,6 +23,12 @@ export const RUNTIME_HELPER = {
   MOUNT_COMPONENT: 'mountComponent',
   /** A binding followed by what it reads as it runs: takes its update function (runtime/signal.ts) */
   TRACK: '__track',
+  /** The key of a child's props under which its parent hands it what the props follow (runtime/component.ts) */
+  PROPS_KEY: '__pk',
+  /** What the bindings of a component that read its props subscribe to: takes the props */
+  PROPS_FOLLOWED: '__pf',
+  /** Several signals as one thing to subscribe to */
+  ANY: '__any',
 } as const;
 
 export type RuntimeHelperName = (typeof RUNTIME_HELPER)[keyof typeof RUNTIME_HELPER];

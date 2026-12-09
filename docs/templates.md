@@ -146,7 +146,9 @@ effect code to the bundle (about 0.6 KB, 0.3 KB gzipped), unless the app calls `
 
 Every other binding subscribes to the signals it names. A function of the language or the browser
 (`String(count())`, `price().toFixed(2)`, `item.name.trim()`) and thane's own functions read no signal the compiler
-does not see, and a prop of a child component (`Card({ label: fmt(price()) })`) is read once, when the child mounts.
+does not see. A prop of a child component is followed the same way as a binding: `Card({ label: fmt(price()) })`
+gives the child a label that is followed as it runs
+([Props That Read a Signal](components.md#props-that-read-a-signal)).
 
 ## Attribute Bindings
 

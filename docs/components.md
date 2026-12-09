@@ -57,19 +57,21 @@ Props are passed when embedding a child component in a parent's template:
 ${Greeter({ name: 'World' })}
 ```
 
-### Signal Props
+### Props That Read a Signal
 
-Props can be signals for reactive references. The child reads the signal and automatically updates when the parent changes it. A zero-argument call on a prop in a template, `props.count()`, is compiled as a signal read. A prop typed as a function is a function of the parent, with arguments or without (`props.format(price())`, `props.label()` where `label: () => string`): the binding follows the signals read as the call runs ([Functions of Another File](templates.md#functions-of-another-file)). Type a prop the template calls as what it is: one typed `any` is read as a signal when it is called without arguments. A child that only reads a signal prop takes a `ReadonlySignal`, which a `computed()` is too:
+Hand a child what it shows as a plain expression. When the expression reads a signal, the child follows the signal:
 
 ```typescript
 import { defineComponent, html } from 'thane';
-import type { ReadonlySignal } from 'thane';
 
 type CounterDisplayProps = {
-  count: ReadonlySignal<number>;
+  count: number;
+  size: string;
 };
 
-export const CounterDisplay = defineComponent<CounterDisplayProps>(({ props }) => html`<span>Count: ${props.count()}</span>`);
+export const CounterDisplay = defineComponent<CounterDisplayProps>(
+  ({ props }) => html`<span class=${props.size}>Count: ${props.count}</span>`,
+);
 ```
 
 Parent component:
@@ -82,13 +84,50 @@ export const Parent = defineComponent(() => {
   const count = signal(0);
   return html`
     <button @click=${count(count() + 1)}>Increment</button>
-    ${CounterDisplay({ count })}
+    ${CounterDisplay({ count: count(), size: count() > 5 ? 'big' : 'small' })}
   `;
 });
 ```
 
-Pass the signal itself, `CounterDisplay({ count })`. A prop that takes a plain value gets the value the signal has when the
-child mounts, and never sees it change: the build warns when a prop reads a signal (THANE416).
+The child's props are plain values (`count: number`), and it reads them as such (`${props.count}`). Each click
+updates the count the child shows, and its class once the count passes 5. Everything in the child that reads the
+prop follows it: a binding (`${props.count}`, `class=${props.size}`, `class:big=${props.count > 5}`), a condition
+(`when(props.count > 0, …)`), the source of a list (`repeat(props.items, …)`), a function of the component that reads
+it, and a `computed()` or an `effect()` of its setup. A prop the child hands on to a child of its own
+(`Badge({ label: props.size })`) is followed there too.
+
+The compiler passes a prop whose value reads a signal as a getter, so the child reads the value as it is now, and
+hands the child the signals to follow. A value that calls a function of another file (`label: formatPrice(price())`)
+is followed as it runs ([Functions of Another File](templates.md#functions-of-another-file)). Passed as written: a
+value that reads no signal, and a function (`onPick: () => pick(id())` reads `id` when it runs).
+
+A setup that reads a prop into a variable keeps the value the prop had then, as it would a signal's:
+`const first = props.count` does not change. Read the prop where it is shown, or in a `computed()`.
+
+Props that are spread (`Card({ ...options() })`), and props that are not written out as an object
+(`Card(optionsFor(user()))`), cannot be followed one by one. When a signal they read changes, the child is given its
+props again, and is mounted again if one of them comes out as another value. Write the props out to keep the
+child's state.
+
+### Signal Props
+
+Pass a signal itself where the child writes it, or hands it to something that takes a signal:
+
+```typescript
+import { defineComponent, html } from 'thane';
+import type { Signal } from 'thane';
+
+export const Stepper = defineComponent<{ count: Signal<number> }>(
+  ({ props }) => html`<button @click=${props.count(props.count() + 1)}>Count: ${props.count()}</button>`,
+);
+```
+
+The parent passes `Stepper({ count })`, without the call. A zero-argument call on a prop in a template,
+`props.count()`, is compiled as a signal read. A prop typed as a function is a function of the parent, with
+arguments or without (`props.format(price())`, `props.label()` where `label: () => string`): the binding follows the
+signals read as the call runs ([Functions of Another File](templates.md#functions-of-another-file)). Type a prop the
+template calls as what it is: one typed `any` is read as a signal when it is called without arguments. A child that
+reads a signal prop and does not write it takes a `ReadonlySignal`, which a `computed()` is too.
 
 ### Slots
 

@@ -89,6 +89,7 @@ const KEPT: Record<string, EntrySurface> = {
   'thane/runtime': {
     values: [
       '__T',
+      '__any',
       '__batchRows',
       '__bindIf',
       '__bindIfExpr',
@@ -98,6 +99,8 @@ const KEPT: Record<string, EntrySurface> = {
       '__enableKeyframeScoping',
       '__mf',
       '__nc',
+      '__pf',
+      '__pk',
       '__registerComponent',
       '__registerComponentLean',
       '__sig',

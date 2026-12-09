@@ -30,6 +30,7 @@ import { HostContext } from './probes/host-context.js';
 import { HyphenatedTag } from './probes/hyphenated-tag.js';
 import { ImportedFragments } from './probes/imported-fragments.js';
 import { IndexChildProps } from './probes/index-child-props.js';
+import { LiveProps } from './probes/live-props.js';
 import { MultiRootBranch } from './probes/multi-root-branch.js';
 import { NestedListRowRoot } from './probes/nested-list-row-root.js';
 import { NestedLists } from './probes/nested-lists.js';
@@ -96,6 +97,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   hyphenatedTag: HyphenatedTag,
   importedFragments: ImportedFragments,
   indexChildProps: IndexChildProps,
+  liveProps: LiveProps,
   multiRootBranch: MultiRootBranch,
   nestedListRowRoot: NestedListRowRoot,
   nestedLists: NestedLists,

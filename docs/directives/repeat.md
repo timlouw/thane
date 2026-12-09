@@ -154,16 +154,21 @@ html`
 `
 ```
 
-A component reads its props when it mounts. When a row's item changes (a new object under the same key, the
-item at a position without a key, or a row that moves, for props that read the index), the props of a child
-that reads the row are worked out again, and when one of them is not the value the child has (`Object.is`), the
-child is mounted again with them: the old instance is destroyed (its `onDestroy` runs) and a new one mounts.
-Props that come out the same keep the instance, so an immutable update that copies every item re-mounts only
-the children whose props changed. This holds wherever the child is in the row: in a `when()` branch of it, or
-in a list inside it whose props read the outer row. Props that call an item that is a signal
-(`Card({ title: product().title })`) are worked out again when that signal is written too, wherever the child
-is in the row. To keep one instance and update it in place, pass it the item's signal (the
-`Signal<Signal<T>[]>` pattern above) and change that signal instead.
+A prop that reads a signal is live in a row as it is anywhere
+([Props That Read a Signal](../components.md#props-that-read-a-signal)). In
+`TodoRow({ done: todo.done(), editing: editingId() === todo.id })` both props are: the child follows the signal the
+item holds, the component's `editingId`, and the row's item when the list gives the row another, and it stays
+mounted. So does a prop that calls an item that is a signal (`Card({ title: product().title })`).
+
+A prop that reads the row's item or index and no signal is a value: `TodoRow({ todo })`, `Card({ title: todo.title })`.
+When a row's item changes (a new object under the same key, the item at a position without a key, or a row that
+moves, for props that read the index), these props are worked out again, and when one of them is not the value the
+child has (`Object.is`), the child is mounted again with them: the old instance is destroyed (its `onDestroy` runs)
+and a new one mounts. Props that come out the same keep the instance, so an immutable update that copies every item
+re-mounts only the children whose props changed. A value made in the props (`tags: []`, `style: { … }`) is another
+value every time: declare it outside the row. This holds wherever the child is in the row: in a `when()` branch of
+it, or in a list inside it whose props read the outer row. To keep one instance and update it in place, pass it the
+item's signal (the `Signal<Signal<T>[]>` pattern above) and change that signal instead.
 
 A `.map()` in content is compiled as `repeat()` without a key: `${products().map((product) => ProductCard({ product }))}`
 (see [JavaScript Control Flow](../templates.md#javascript-control-flow)).
@@ -225,19 +230,19 @@ From the [e-commerce app](../examples/e-commerce-app.md):
 
 ```typescript
 import { defineComponent, html, repeat } from 'thane';
-import type { ReadonlySignal, Signal } from 'thane';
+import type { Signal } from 'thane';
 import type { AppStateProduct } from '../../models/app-state.models.js';
 import { ProductCard } from '../ProductCard/ProductCard.js';
 import styles from './ProductGrid.module.css';
 
 type ProductGridProps = {
-  products: ReadonlySignal<Signal<AppStateProduct>[]>;
+  products: Signal<AppStateProduct>[];
 };
 
 export const ProductGrid = defineComponent<ProductGridProps>(({ props }) => ({
   template: html`
     <div class="productGrid">
-      ${repeat(props.products(), (product) => ProductCard({ product }), {
+      ${repeat(props.products, (product) => ProductCard({ product }), {
         key: (product) => product().id,
         empty: html`<p>No products found.</p>`,
       })}

@@ -100,6 +100,14 @@ const checkModifiers = (attribute: string, modifiers: readonly string[]): void =
  */
 export const TRACKED = '*';
 
+/**
+ * In a binding's list of signals: its expression reads a prop of the component (`props.label`, or the props
+ * whole), whose value the parent may have passed as a getter over signals. It is the name of what the parent
+ * handed over for the props to follow, which the component's binding function declares when a binding of its
+ * lists it (see index.ts): the binding subscribes to it as to a signal.
+ */
+export const PROPS = '_pf';
+
 /** A list of signals; one that holds TRACKED is TRACKED alone */
 const signalList = (signals: string[]): string[] => (signals.includes(TRACKED) ? [TRACKED] : signals);
 
@@ -125,6 +133,14 @@ export interface TemplateScope {
   isFunction(name: string): boolean;
   /** The signals such a function reads, its helpers' included; TRACKED among them when it calls an unseen one */
   readsOf(name: string): string[];
+  /**
+   * Whether `node` is the component's props where a value is read from them: `props` in `props.label`, which is
+   * not a prop that is called (`props.count()`, `props.format(n)`), or the props whole (`describe(props)`,
+   * `{ ...props }`). Never in a scope without props (an exported fragment).
+   */
+  readsProp(node: ts.Node): boolean;
+  /** Notes that a list of signals holds PROPS: the component's binding function then declares it */
+  propsFollowed(): void;
   /** Whether the name is a ref the component declares (`const input = ref()`) */
   isRef(name: string): boolean;
   /**
@@ -158,6 +174,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
 
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && templateScope?.callsUnseen(node)) signals.push(TRACKED);
+    if (templateScope?.readsProp(node) && !signals.includes(PROPS)) signals.push(PROPS);
     // A function of the component is not a signal: the binding follows the signals it reads
     if (
       ts.isCallExpression(node) &&
@@ -205,7 +222,9 @@ export function extractSignalsFromExpression(expression: string): string[] {
   };
 
   visit(sourceFile);
-  return signalList(signals);
+  const list = signalList(signals);
+  if (list.includes(PROPS)) templateScope?.propsFollowed();
+  return list;
 }
 
 /** Whether the character at `pos` is escaped: an odd run of backslashes before it (`\${` is text). */
