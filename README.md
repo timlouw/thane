@@ -57,14 +57,13 @@ export const Counter = defineComponent(() => {
 #### ⚙️ What the compiler generates
 
 ```javascript
-// Static template (parsed once, cloned per instance)
+// Static template (parsed once, cloned per instance), first value included
 const __tpl = __T(`<button>Clicks: <!---->0<!----></button>`);
 
 // _ns: the clone's elements, in document order
 __b: (_ctx, _ns) => {
   // A compile-time path to the text node, no search
   const _b0 = _ns[0].lastChild.previousSibling;
-  _b0.data = count() ?? '';
 
   // Direct DOM binding: subscribe, skipping the first call
   _subs.push(count.subscribe(v => { _b0.data = v ?? ''; }, true));

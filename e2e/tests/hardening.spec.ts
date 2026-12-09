@@ -2683,4 +2683,29 @@ test.describe("a signal's literal first value", () => {
     await shows('count', '1', { 'data-n': '1' });
     expect(probe.pageErrors).toEqual([]);
   });
+
+  test('a signal written before the bindings start, or as they do, shows what was written', async ({ page }) => {
+    const probe = await mountProbe(page, 'heldFirstValues');
+    // Nothing wrote it: the page shows what the template holds
+    await expect(page.locator('.hf-held')).toHaveText('first');
+    await expect(page.locator('.hf-held')).toHaveAttribute('title', 'first');
+    // Written by the setup, by an effect, and by a function the setup calls
+    await expect(page.locator('.hf-early')).toHaveText('setup');
+    await expect(page.locator('.hf-early')).toHaveAttribute('title', 'setup');
+    await expect(page.locator('.hf-effect')).toHaveText('effect after setup');
+    await expect(page.locator('.hf-call')).toHaveText('call');
+    // Written by onMount, and by a child's setup as the child mounts
+    await expect(page.locator('.hf-mount')).toHaveText('mount');
+    await expect(page.locator('.hf-mount')).toHaveAttribute('title', 'mount');
+    await expect(page.locator('.hf-child')).toHaveText('child');
+
+    await page.locator('.hf-change').click();
+    await page.locator('.hf-write').click();
+    await expect(page.locator('.hf-held')).toHaveText('next');
+    await expect(page.locator('.hf-held')).toHaveAttribute('title', 'next');
+    await expect(page.locator('.hf-mount')).toHaveText('click');
+    await expect(page.locator('.hf-mount')).toHaveAttribute('title', 'click');
+    await expect(page.locator('.hf-call')).toHaveText('click');
+    expect(probe.pageErrors).toEqual([]);
+  });
 });

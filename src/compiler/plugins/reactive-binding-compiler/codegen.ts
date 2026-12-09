@@ -778,6 +778,16 @@ const expressionWrite = (binding: {
 const generateInitialValueCode = (binding: SimpleBinding): string => simpleWrite(binding, `${binding.signalName}()`);
 
 /**
+ * Whether the static template holds a simple binding's first value where the binding writes it: as its text, or
+ * as an attribute that stays in the markup (one written as a property is taken out, except `class`).
+ */
+const isInTemplate = (binding: SimpleBinding): boolean =>
+  binding.type === 'text' ||
+  (binding.type === 'attr' &&
+    !binding.property?.startsWith('class:') &&
+    (!binding.domProperty || binding.domProperty === 'className'));
+
+/**
  * Group simple bindings by their signal name for consolidated subscriptions
  */
 const groupBindingsBySignal = (bindings: SimpleBinding[]): Map<string, SimpleBinding[]> => {
@@ -855,7 +865,8 @@ const isSimpleConditional = (cond: ConditionalBlock): boolean =>
  * the others by the directive that contains them. `helpers` holds every runtime helper the
  * generated code calls, so that the component imports exactly those. For an exported fragment
  * (`fragment`), the body binds a copy of the template that is not in the page yet: it reaches the
- * nodes it binds, then puts the copy in its place (`_ctx.place()`), then binds.
+ * nodes it binds, then puts the copy in its place (`_ctx.place()`), then binds. `held` names the signals
+ * whose first value the template holds and which still hold it when this code runs (see held-signals.ts).
  */
 export const generateInitBindingsFunction = (
   bindings: BindingInfo[],
@@ -869,6 +880,7 @@ export const generateInitBindingsFunction = (
   componentTemplate = '',
   childHosts: ReadonlySet<string> = new Set(),
   fragment = false,
+  held: ReadonlySet<string> = new Set(),
 ): GeneratedInitBindingsArtifact => {
   const lines: string[] = [];
   // The component template's elements, by position
@@ -1910,9 +1922,14 @@ export const generateInitBindingsFunction = (
     for (const evt of parts.events) scope.at(evt.elementId, nodeVar(evt.elementId));
     for (const id of ids.filter(isText)) scope.text(id, nodeVar(id));
 
-    // Simple bindings: the initial value, and one subscription per signal
+    // Simple bindings: the initial value, and one subscription per signal. In the component's own template,
+    // a value the template holds, of a signal that still holds it, is there already: a branch is made later,
+    // and a row for each item, so theirs are written.
     const simpleBindings = parts.bindings.filter(isSimpleBinding);
-    for (const binding of simpleBindings) sink.statement(`${generateInitialValueCode(binding)};`);
+    for (const binding of simpleBindings) {
+      if (scope === top && held.has(binding.signalName) && isInTemplate(binding)) continue;
+      sink.statement(`${generateInitialValueCode(binding)};`);
+    }
     for (const [signalName, signalBindings] of groupBindingsBySignal(simpleBindings)) {
       sink.cleanup(generateConsolidatedSubscription(signalName, signalBindings));
     }

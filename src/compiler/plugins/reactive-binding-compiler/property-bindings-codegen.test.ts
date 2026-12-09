@@ -63,9 +63,11 @@ describe('Form attributes are written as DOM properties and left out of the stat
 
   test('class keeps className and its empty-static optimisation; svg keeps setAttribute', async () => {
     const js = await buildAndReadJs(componentApp('<p class=${name()}>x</p><svg><a disabled=${on()}></a></svg>'));
-    expect(js).toMatch(/\.className = name\(\)/);
-    expect(js).toMatch(/setAttribute\("disabled", on\(\)\)/);
+    // The template holds both first values, so each write is the subscription's
+    expect(js).toMatch(/\.className = v\b/);
+    expect(js).toMatch(/setAttribute\("disabled", v\)/);
     expect(componentTemplate(js)).toMatch(/<p class="alice">x<\/p>/);
+    expect(componentTemplate(js)).toMatch(/<a disabled="false"><\/a>/);
   });
 });
 

@@ -23,6 +23,7 @@ import { DuplicateIds } from './probes/duplicate-ids.js';
 import { EmptyIdEvent } from './probes/empty-id-event.js';
 import { FirstValues } from './probes/first-values.js';
 import { Fragments } from './probes/fragments.js';
+import { HeldFirstValues } from './probes/held-first-values.js';
 import { HelperCalls } from './probes/helper-calls.js';
 import { HelperReturn } from './probes/helper-return.js';
 import { HiddenRows } from './probes/hidden-rows.js';
@@ -93,6 +94,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   emptyIdEvent: EmptyIdEvent,
   firstValues: FirstValues,
   fragments: Fragments,
+  heldFirstValues: HeldFirstValues,
   helperCalls: HelperCalls,
   helperReturn: HelperReturn,
   hiddenRows: HiddenRows,
