@@ -273,8 +273,18 @@ export const TSCTypeCheckerPlugin = (options?: {
     name: NAME,
     setup(build) {
       build.onStart(() => runTypeCheck());
-      // Every file is loaded by now: `thane dev` holds no program, and no checker, from one build to the next
-      build.onEnd(() => options?.types?.use(null));
     },
   };
 };
+
+/**
+ * Lets go of a build's program when the build has ended, so that `thane dev` holds no program, and no checker,
+ * from one build to the next. It is registered last: esbuild ends the plugins in their order, and the one
+ * before it compiles the build's hot updates as it ends, which ask the types too.
+ */
+export const TypesEndPlugin = (types: TypeSource): Plugin => ({
+  name: `${NAME}-end`,
+  setup(build) {
+    build.onEnd(() => types.use(null));
+  },
+});

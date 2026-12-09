@@ -65,7 +65,6 @@ const onStartOf = (options: { strict?: boolean; projectRoot?: string }): (() => 
   let callback: (() => unknown) | undefined;
   TSCTypeCheckerPlugin(options).setup({
     onStart: (cb: () => unknown) => (callback = cb),
-    onEnd: () => {},
   } as unknown as PluginBuild);
   return async () => {
     await callback?.();

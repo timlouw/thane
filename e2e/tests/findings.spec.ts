@@ -101,10 +101,8 @@ test.describe('reactivity findings', () => {
     await expect(page.locator('.f3-total')).toHaveText('30');
 
     await setStore(page, 'price', 20);
-    expect(probe.pageErrors).toEqual([]);
-
-    test.fail(true, 'Finding 3 is open: a helper reading an imported signal is not followed (task 9)');
     expect(await textNow(page, '.f3-total')).toBe('60');
+    expect(probe.pageErrors).toEqual([]);
   });
 
   test('Finding 3: a helper that picks between store signals is followed', async ({ page }) => {
@@ -113,10 +111,11 @@ test.describe('reactivity findings', () => {
 
     await setStore(page, 'b', 'B1');
     await setStore(page, 'flag', false);
-    expect(probe.pageErrors).toEqual([]);
-
-    test.fail(true, 'Finding 3 is open: a helper reading an imported signal is not followed (task 9)');
     expect(await textNow(page, '.f3-picked')).toBe('B1');
+    // The signal the helper reads now is followed, and the one it read before is not
+    await setStore(page, 'b', 'B2');
+    expect(await textNow(page, '.f3-picked')).toBe('B2');
+    expect(probe.pageErrors).toEqual([]);
   });
 
   test('Finding 4: a helper over a signal the component declares is followed', async ({ page }) => {
@@ -140,11 +139,7 @@ test.describe('reactivity findings', () => {
   });
 
   test('Finding 6: an imported plain function called with no arguments renders and updates', async ({ page }) => {
-    const probe = await openProbe(page, 'finding6');
-    expect(probe.mountErrors.join('\n')).not.toContain('unknown probe');
-
-    test.fail(true, 'Finding 6 is open: the function is taken for a signal and the mount throws (task 9)');
-    expect(probe.mountErrors).toEqual([]);
+    const probe = await mountProbe(page, 'finding6');
     expect(await textNow(page, '.f6-label')).toBe('10 EUR');
     await setStore(page, 'currency', 'USD');
     expect(await textNow(page, '.f6-label')).toBe('10 USD');

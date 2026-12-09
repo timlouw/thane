@@ -1997,6 +1997,107 @@ test.describe('bindings that call a function of another module', () => {
   });
 });
 
+test.describe('signals and functions told apart by their types', () => {
+  /** What the signalsByType probe shows, each part as text */
+  const shown = (page: Page) =>
+    page.evaluate(() => {
+      const text = (node: Element | null): string => (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
+      const names = document.querySelector('.st-names')!;
+      const members = document.querySelector('.st-members')!;
+      return {
+        names: `${text(names)}|${names.getAttribute('title')}`,
+        members: `${text(members)}|${members.classList.contains('st-low')}`,
+        form: text(document.querySelector('.st-form')),
+        when: text(document.querySelector('.st-when')),
+        badge: text(document.querySelector('.st-badge')),
+        owner: text(document.querySelector('.st-owner')),
+        rows: [...document.querySelectorAll('.st-rows li')].map(
+          (li) => `${text(li)}|${li.classList.contains('st-done')}`,
+        ),
+      };
+    });
+  /** Live subscribers of the `done` signal that `window[name]` holds, or of the first item's */
+  const followers = (page: Page, name?: string): Promise<number> =>
+    page.evaluate((held) => {
+      const done = held ? (window as any)[held] : (window as any).__probe.signalsByType.todos()[0].done;
+      if (!Array.isArray(done._s)) throw new Error('signal internals changed: update followers in hardening.spec.ts');
+      return done._s.filter((callback: unknown) => callback != null).length;
+    }, name);
+
+  test('an imported signal, computed and function, the members of objects, and helpers over them', async ({ page }) => {
+    const probe = await mountProbe(page, 'signalsByType');
+    expect(await shown(page)).toEqual({
+      names: '3 false 3 left 30 6|3 left',
+      members: '3 1 6 cart of 3 a,b|false',
+      form: 'ada ADA',
+      when: '',
+      badge: '3 left 1',
+      owner: 'ann',
+      rows: ['a open|false', 'b done|true'],
+    });
+
+    // One write reaches the signal by its name, through the namespace, the computeds, and each function
+    await setProbe(page, 'signalsByType', 'stock', 1);
+    expect(await shown(page)).toEqual({
+      names: '1 true 1 left 10 2|1 left',
+      members: '1 1 2 cart of 1 a,b|true',
+      form: 'ada ADA',
+      when: 'low',
+      badge: '1 left 1',
+      owner: 'ann',
+      rows: ['a open|false', 'b done|true'],
+    });
+    await setProbe(page, 'signalsByType', 'stock', 0);
+    expect((await shown(page)).when).toBe('lownone');
+
+    // A signal that an imported object holds, and one that an object of the setup holds
+    await setProbe(page, 'signalsByType', 'count', 5);
+    expect((await shown(page)).members).toBe('0 5 0 cart of 0 a,b|true');
+    // The child's function prop followed the signal the function reads, and its signal prop its signal
+    expect((await shown(page)).badge).toBe('0 left 5');
+    await setProbe(page, 'signalsByType', 'name', 'bo');
+    expect((await shown(page)).form).toBe('bo BO');
+    // A signal held by the value a `when()` branch is given
+    await setProbe(page, 'signalsByType', 'nick', 'bob');
+    expect((await shown(page)).owner).toBe('bob');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test("a signal in a row's item is followed in its row, and let go with the item", async ({ page }) => {
+    const probe = await mountProbe(page, 'signalsByType');
+    await page.evaluate(() => ((window as any).__firstRow = document.querySelector('.st-rows li')));
+    const sameRow = () => page.evaluate(() => (window as any).__firstRow === document.querySelector('.st-rows li'));
+
+    // The signal is written, not the list: the row's class and text follow it, in the row that is there
+    expect(await followers(page)).toBe(2);
+    await page.evaluate(() => (window as any).__probe.signalsByType.todos()[0].done(true));
+    expect((await shown(page)).rows).toEqual(['a done|true', 'b done|true']);
+    expect(await sameRow()).toBe(true);
+
+    // Another item under the row's key: the row follows that item's signal, and the first one's no longer
+    await page.evaluate(() => {
+      const { todos } = (window as any).__probe.signalsByType;
+      (window as any).__oldDone = todos()[0].done;
+    });
+    await setProbe(page, 'signalsByType', 'renew', ' c ');
+    expect((await shown(page)).rows).toEqual(['c open|false', 'b done|true']);
+    expect(await sameRow()).toBe(true);
+    expect(await followers(page, '__oldDone')).toBe(0);
+    expect(await followers(page)).toBe(2);
+    await page.evaluate(() => (window as any).__probe.signalsByType.todos()[0].done(true));
+    expect((await shown(page)).rows).toEqual(['c done|true', 'b done|true']);
+
+    // A removed row follows nothing
+    await page.evaluate(() => {
+      const { todos } = (window as any).__probe.signalsByType;
+      (window as any).__oldDone = todos()[0].done;
+      todos([]);
+    });
+    expect(await followers(page, '__oldDone')).toBe(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
 test.describe('a value in a row that reads neither the item nor a signal', () => {
   /** Each row of a list of the rowConstants probe, as `class|title|text|disabled buttons` */
   const rows = (page: Page, list: string) =>

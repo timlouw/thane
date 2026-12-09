@@ -73,7 +73,11 @@ export const ComponentPrecompilerPlugin = (
     let resolver: ComponentResolver | null = null;
 
     // Read per file: a production build plans its selector renames in onStart, before any load
-    const compileOptions = (): CompileOptions => ({ minify: ctx?.minify, selectorMap: ctx?.selectorMap });
+    const compileOptions = (): CompileOptions => ({
+      minify: ctx?.minify,
+      selectorMap: ctx?.selectorMap,
+      types: ctx?.types,
+    });
     let scanned = false;
 
     // The component that declares each selector in this build. Two components with one selector would share

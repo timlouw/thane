@@ -107,6 +107,35 @@ removed. When the list gives a row another signal (a list without a key, or a ke
 signal), the row and what it nests follow that one, and let go of the one before. A row that never calls its
 item (a list of plain objects) has nothing to follow.
 
+### Signals an Item Holds
+
+An item can be a plain object that holds signals of its own. A binding of the row that calls one follows it, and
+writing that signal updates that row alone, without the list being written:
+
+```typescript
+type Todo = { id: number; title: string; done: Signal<boolean> };
+
+const todos = signal<Todo[]>([
+  { id: 1, title: 'Buy milk', done: signal(false) },
+  { id: 2, title: 'Walk dog', done: signal(true) },
+]);
+
+html`
+  ${repeat(
+    todos(),
+    (todo) => html`<li class:done=${todo.done()} @click=${() => todo.done(!todo.done())}>${todo.title}</li>`,
+    { key: 'id' },
+  )}
+`
+```
+
+The compiler knows `todo.done` for a signal by its type
+([Signals, Functions and Their Types](../templates.md#signals-functions-and-their-types)). Each such binding is an
+effect of its row ([Functions of Another File](../templates.md#functions-of-another-file)): it follows the signal of
+the item the row shows, takes the next item's when the list gives the row another, and is let go with the row. A list
+of 1,000 rows with two such bindings a row holds 2,000 effects, so for a large list whose items change one at a time,
+prefer items that are signals themselves (above): those rows subscribe without an effect.
+
 ## Child Components in Repeat
 
 A row can be a child component call, or hold one:

@@ -22,6 +22,7 @@ import {
   type HotState,
 } from './hot-modules.js';
 import { buildHotUpdates } from '../../cli/hot-updates.js';
+import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { createBuildContext } from '../../utils/index.js';
 import { createModuleResolver } from '../../utils/module-graph.js';
 
@@ -327,6 +328,16 @@ describe('the updates of a change', () => {
       '',
     ].join('\n'),
     'src/more.ts': 'export const more = 1;\n',
+    // A component whose binding calls a plain function of another module
+    'src/format.ts': "export const clicksLabel = (): string => 'c';\n",
+    'src/typed.ts': [
+      "import { defineComponent, html } from 'thane';",
+      "import { clicksLabel } from './format.js';",
+      "export const HotTyped = defineComponent('hot-typed', () => ({",
+      '  template: html`<b>${clicksLabel()}</b>`,',
+      '}));',
+      '',
+    ].join('\n'),
     'src/label.css': 'b { color: red; }\n',
     'src/theme.css': 'body { margin: 0; }\n',
     'src/theme.ts': [
@@ -358,9 +369,13 @@ describe('the updates of a change', () => {
   });
   afterAll(() => rm(root, { recursive: true, force: true }));
 
-  /** The updates when `changed` changed, with the modules recorded as a build records them */
-  const updatesFor = async (changed: string[]) => {
+  /**
+   * The updates when `changed` changed, with the modules recorded as a build records them; `types` is the
+   * build's type check
+   */
+  const updatesFor = async (changed: string[], types?: CalleeKinds) => {
     const buildContext = await createBuildContext(root);
+    if (types) buildContext.types = types;
     const hot = (buildContext.hot = createHotState());
     const resolveImport = createModuleResolver(root);
     for (const [file, text] of Object.entries(FILES)) {
@@ -424,6 +439,24 @@ describe('the updates of a change', () => {
     expect(update!.code).not.toContain('__thane_module__:src/more.ts');
     // A module without one names none
     expect((await updatesFor(['src/label.ts']))![0]!.lazy).toEqual([]);
+  });
+
+  test("a component file's is compiled with what the build's type check knows of the names it calls", async () => {
+    const source = FILES['src/typed.ts']!;
+    const types: CalleeKinds = {
+      has: () => true,
+      kindAt: (file, start, end) =>
+        file.endsWith('typed.ts') && source.slice(start, end) === 'clicksLabel' ? 'function' : 'unknown',
+    };
+    const [typed] = (await updatesFor(['src/typed.ts'], types))!;
+    // A plain function: the binding follows what it reads as it runs
+    expect(typed!.code).toMatch(/__track\)\(\(\) => \{[^}]*clicksLabel\)\(\)/);
+    expect(typed!.code).not.toContain('.subscribe(');
+    expect(typed!.needs['thane/runtime']).toContain('__track');
+    // Without the type check the name is read as a signal, which the development build checks
+    const [untyped] = (await updatesFor(['src/typed.ts']))!;
+    expect(untyped!.code).toContain('clicksLabel.subscribe(');
+    expect(untyped!.code).toContain('is not a signal, so its binding cannot follow it');
   });
 
   test("a stylesheet's runs the component file that imports it", async () => {

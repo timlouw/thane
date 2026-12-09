@@ -8,7 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PluginBuild } from 'esbuild';
 import ts from 'typescript';
-import { TSCTypeCheckerPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
 import type { LintRuleDefinition } from '../plugins/thane-linter/rules/types.js';
 import { createTempProject, removeTempProject, type TempProject } from '../testing/build-project.js';
@@ -55,12 +55,16 @@ export const App = defineComponent<{ title?: Signal<string> }>(({ props }) => {
   const helper = () => count() * 2;
   const alias = price;
   const size = 3;
+  const names = ['a', 'b'];
+  const { count: held } = cart;
+  const found = [price].find(Boolean);
   return {
     template: html\`
       <p title=\${format(price())} @click=\${() => (count(count() + 1), cart.clear())}>
         \${count()} \${doubled()} \${label()} \${total()} \${helper()} \${plain()} \${untyped()} \${alias()}
         \${cost()} \${store.price()} \${cart.total()} \${cart.count()} \${maybe?.()}
         \${either()} \${props.title?.()} \${lookalike()} \${size}
+        \${names.join()} \${Date.now()} \${String(size)} \${names.map(helper).length}
       </p>
     \`,
   };
@@ -79,8 +83,8 @@ const typeCheck = (
   let onEnd: (() => unknown) | undefined;
   TSCTypeCheckerPlugin({ strict: false, projectRoot, types }).setup({
     onStart: (cb: () => unknown) => (onStart = cb),
-    onEnd: (cb: () => unknown) => (onEnd = cb),
   } as unknown as PluginBuild);
+  TypesEndPlugin(types).setup({ onEnd: (cb: () => unknown) => (onEnd = cb) } as unknown as PluginBuild);
   const start = async (): Promise<string[]> => {
     const printed: string[] = [];
     const saved = { log: console.log, warn: console.warn, error: console.error };
@@ -150,9 +154,64 @@ describe('what a called name is, by its type', () => {
     expect(kind('main.ts', '${', 'lookalike')).toBe('function');
   });
 
+  test('a builtin: a method of a value and a function of the language, which the libraries declare', () => {
+    expect(kind('main.ts', '${', 'names.join')).toBe('builtin');
+    expect(kind('main.ts', '${', 'Date.now')).toBe('builtin');
+    expect(kind('main.ts', '${', 'String')).toBe('builtin');
+    expect(kind('main.ts', '${', 'names.map')).toBe('builtin');
+  });
+
   test('a value that may be missing is what it is when it is there', () => {
     expect(kind('main.ts', '${', 'maybe')).toBe('signal');
     expect(kind('main.ts', '${', 'props.title')).toBe('signal');
+  });
+
+  test('a name where it is declared, taken out of a value or imported, as where it is called', () => {
+    expect(kind('main.ts', 'const ', 'count')).toBe('signal');
+    expect(kind('main.ts', 'const ', 'total')).toBe('readonly-signal');
+    expect(kind('main.ts', 'const ', 'helper')).toBe('function');
+    expect(kind('main.ts', 'count: ', 'held')).toBe('signal');
+    expect(kind('main.ts', 'import { ', 'price')).toBe('signal');
+    expect(kind('main.ts', 'price, ', 'doubled')).toBe('readonly-signal');
+    expect(kind('main.ts', 'label, ', 'format')).toBe('function');
+    expect(kind('main.ts', 'cart, ', 'cost')).toBe('signal');
+    // One that may be missing is what it is when it is there
+    expect(kind('main.ts', 'const ', 'found')).toBe('signal');
+    expect(kind('main.ts', 'plain, ', 'maybe')).toBe('signal');
+    // A value that is not called
+    expect(kind('main.ts', 'const ', 'size')).toBe('unknown');
+    expect(kind('main.ts', 'import * as ', 'store')).toBe('unknown');
+  });
+
+  test('a member of a name, asked for where the name is declared or imported', () => {
+    const member = (before: string, name: string, ...members: string[]): CalleeKind => {
+      const source = readFileSync(mainPath, 'utf8');
+      const start = source.indexOf(before + name) + before.length;
+      return types.kindAt(mainPath, start, start + name.length, members);
+    };
+    expect(member('either, ', 'cart', 'count')).toBe('signal');
+    expect(member('either, ', 'cart', 'total')).toBe('readonly-signal');
+    expect(member('either, ', 'cart', 'clear')).toBe('function');
+    expect(member('import * as ', 'store', 'price')).toBe('signal');
+    expect(member('import * as ', 'store', 'cart', 'total')).toBe('readonly-signal');
+    expect(member('import * as ', 'store', 'format')).toBe('function');
+    expect(member('const ', 'names', 'join')).toBe('builtin');
+    // One that may be missing, and one of a value that may be
+    expect(member('const ', 'found', 'subscribe')).toBe('function');
+    expect(member('import * as ', 'store', 'maybe')).toBe('signal');
+    // No such member, and a member that is not called
+    expect(member('either, ', 'cart', 'absent')).toBe('unknown');
+    expect(member('const ', 'names', 'length')).toBe('unknown');
+  });
+
+  test('whether the check read a file', () => {
+    expect(types.has(mainPath)).toBe(true);
+    // Either kind of slash names the file
+    expect(types.has(mainPath.replaceAll('\\', '/'))).toBe(true);
+    expect(types.has(mainPath.replaceAll('/', '\\'))).toBe(true);
+    expect(types.has(join(project.srcDir, 'absent.ts'))).toBe(false);
+    expect(UNTYPED.has(mainPath)).toBe(false);
+    expect(createTypeSource().has(mainPath)).toBe(false);
   });
 
   test('inside a handler, which the check rewrites, a position is the same code', () => {

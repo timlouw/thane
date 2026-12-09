@@ -41,7 +41,8 @@ import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
 import { itemRowSignals, refInRow } from './repeat-analysis.js';
 import { setTemplateScope } from '../../utils/html-parser/index.js';
-import { templateScopeOf } from './template-scope.js';
+import { templateScopeOf, type KindAt } from './template-scope.js';
+import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { desugar, narrowing, substituteInTemplate, type BranchText } from './control-flow.js';
 
 // ============================================================================
@@ -737,7 +738,37 @@ export interface CompileOptions {
    * setup, or of the file, then keeps its value through a hot update (see keepSignalsHot)
    */
   hotModule?: string | undefined;
+  /**
+   * What a called name is by its type, from the build's type check: a template's call of a name the file does
+   * not declare is compiled as what it is (see template-scope.ts). Without it the syntax decides.
+   */
+  types?: CalleeKinds | undefined;
 }
+
+/** The type check's answers for one file, or undefined when the build has none, or its check did not read the file */
+const kindsOf = (options: CompileOptions, filePath: string): KindAt | undefined => {
+  const types = options.types;
+  return types?.has(filePath) ? (start, end, members) => types.kindAt(filePath, start, end, members) : undefined;
+};
+
+/**
+ * A development build's check of the names a template called as signals without the type check's word (a
+ * project without a tsconfig.json, a name typed `any`): one that has no `subscribe` as the template is bound
+ * is not a signal, and its binding could not follow it. A name without a value passes: a branch that reads it
+ * is not rendered. A production build drops the lines.
+ */
+const unsureGuards = (unsure: ReadonlySet<string>, owner: string): string =>
+  [...unsure]
+    .map((name) => {
+      const message =
+        `[thane] \`${name}()\` in \`${owner}\`'s template is not a signal, so its binding cannot follow it. ` +
+        `Give \`${name}\` a type the build can read, or write \`computed(() => ${name}())\` and call that.`;
+      return (
+        `if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && ${name} != null && typeof ${name}.subscribe !== 'function') ` +
+        `throw new Error(${JSON.stringify(message)});\n    `
+      );
+    })
+    .join('');
 
 /**
  * Transform a defineComponent source file: compile its stylesheets, and each of its components'
@@ -771,6 +802,7 @@ export const transformDefineComponentSource = (
 
 /** A component file as it is compiled: its one parse, its edits, and what its components share. */
 interface FileCompilation {
+  filePath: string;
   source: string;
   sourceFile: ts.SourceFile;
   /** Every change to the file, positioned on its one parse */
@@ -820,6 +852,7 @@ const transformComponent = (
   if (components.length === 0 && fragments.length === 0) return null;
 
   const file: FileCompilation = {
+    filePath,
     source,
     sourceFile,
     edits: [],
@@ -1192,7 +1225,8 @@ const compileComponent = (
     ? new Map([...file.moduleSignals, ...findSignalInitializers(setupArg)])
     : file.moduleSignals;
   // The signal detector resolves a template's calls in the component's scope
-  setTemplateScope(setupArg ? templateScopeOf(sourceFile, setupArg) : undefined);
+  const scope = setupArg ? templateScopeOf(sourceFile, setupArg, kindsOf(options, file.filePath)) : undefined;
+  setTemplateScope(scope);
   // Every return object's template is compiled; the last object is the component's: it
   // decides the features, loses its dead properties and receives the binding function.
   const returnObjects = setupArg ? findReturnObjects(setupArg) : [];
@@ -1221,6 +1255,8 @@ const compileComponent = (
     false,
     slotPropsOf(dcCall, sourceFile),
   );
+  if (scope?.unsure.size)
+    compiled.bindingsBody = unsureGuards(scope.unsure, component.name) + compiled.bindingsBody.trim();
   if (!returnedTemplate) {
     for (const templateInfo of htmlTemplates) {
       edits.push({ start: templateInfo.templateStart, end: templateInfo.templateEnd, replacement: '``' });
@@ -1327,8 +1363,11 @@ const compileFragment = (
 ): CompiledComponent => {
   const { sourceFile, edits } = file;
   // The signal detector resolves the template's calls in the module's scope
-  setTemplateScope(templateScopeOf(sourceFile));
+  const scope = templateScopeOf(sourceFile, undefined, kindsOf(file.options, file.filePath));
+  setTemplateScope(scope);
   const compiled = compileTemplates(file, [fragment.template], sourceFile, file.moduleSignals, templateName, true);
+  if (scope.unsure.size)
+    compiled.bindingsBody = unsureGuards(scope.unsure, fragment.name) + compiled.bindingsBody.trim();
   const params = compiled.elementList ? '_ctx, _ns' : '_ctx';
   edits.push({
     start: fragment.template.getStart(sourceFile),

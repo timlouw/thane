@@ -17,7 +17,7 @@ import {
 } from '../utils/index.js';
 
 import { clearAllDebounceTimers } from '../plugins/post-build-processor/file-copy.js';
-import { TSCTypeCheckerPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { createTypeSource } from '../utils/callee-kinds.js';
 import { ComponentPrecompilerPlugin } from '../plugins/component-precompiler/component-precompiler.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
@@ -96,8 +96,10 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   // Resolve esbuild targets: user-specified or built-in defaults
   const targets = config.target.length > 0 ? config.target : [...BROWSER_TARGETS];
 
-  // What a called name is by its type: the type check gives it each build's program, and the linter asks it
+  // What a called name is by its type: the type check gives it each build's program, and the linter and the
+  // component compiler ask it, for the build's hot updates too
   const types = createTypeSource();
+  buildContext.types = types;
   const plugins = [
     TSCTypeCheckerPlugin({ strict: config.strictTypeCheck, projectRoot, types }),
     ThaneLinterPlugin({ severities: config.lint, types }),
@@ -137,6 +139,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define, target: targets }) : undefined,
     }),
     ...(config.analyze ? [AnalyzePlugin(config.outDir)] : []),
+    TypesEndPlugin(types),
   ];
 
   // Resolve entry/chunk naming pattern based on hashFileNames
