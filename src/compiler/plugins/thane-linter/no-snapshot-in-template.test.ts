@@ -151,6 +151,15 @@ describe('THANE417: what is not a snapshot shown in a template', () => {
     );
   });
 
+  test('a signal made from a read is one in an excerpt too, which has no imports', () => {
+    expect(
+      lint(
+        'const count = signal(0);\nconst draft = signal(count());\n' +
+          'html`<input bind:value=${draft} /><p>${when(draft, html`<b>set</b>`)}</p>`;',
+      ),
+    ).toEqual([]);
+  });
+
   test('a value read once on purpose, with untrack()', () => {
     clean('const initial = untrack(() => count());', '<p>${initial}</p>');
   });

@@ -174,19 +174,6 @@ const memberTaken = (name: ts.Identifier): string => {
   return path.slice(1);
 };
 
-/** The names a file imports from thane's modules */
-const thaneImports = (sourceFile: ts.SourceFile): Set<string> => {
-  const names = new Set<string>();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const from = statement.moduleSpecifier.text;
-    const named = statement.importClause?.namedBindings;
-    if ((from !== 'thane' && !from.startsWith('thane/')) || !named || !ts.isNamedImports(named)) continue;
-    for (const element of named.elements) names.add(element.name.text);
-  }
-  return names;
-};
-
 /** An expression as the operand of `.name` or `[0]` */
 const operand = (text: string, node: ts.Expression): string =>
   ts.isIdentifier(node) ||
@@ -201,14 +188,11 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   const typed = types.has(filePath);
   const kindOf = (node: ts.Node): CalleeKind => types.kindAt(filePath, node.getStart(sourceFile), node.end);
   const text = (node: ts.Node): string => node.getText(sourceFile);
-  const thane = thaneImports(sourceFile);
   type Names = ReturnType<typeof propsNames>;
 
-  /** The call when it calls `name` as the file imports it from thane */
+  /** The call when it calls thane's `name`, which a file imports under that name (THANE413) */
   const thaneCall = (node: ts.Expression, name: string): ts.CallExpression | undefined =>
-    ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name && thane.has(name)
-      ? node
-      : undefined;
+    ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name ? node : undefined;
 
   /** Whether `node` is the props of the setup that names them so: `props`, or `ctx.props` */
   const isProps = (node: ts.Node, names: Names): boolean =>
