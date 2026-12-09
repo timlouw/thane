@@ -61,17 +61,16 @@ const counts = (page: Page, bucket: string): Promise<Record<string, number>> =>
   page.evaluate((name) => ({ ...((window as any).__counts?.[name] ?? {}) }), bucket);
 
 test.describe('reactivity findings', () => {
-  test('Finding 1: a signal read into a setup variable follows the signal', async ({ page }) => {
+  // The variable itself (`const name = user().name`, then `${name}`) fails the build: src/compiler/findings.test.ts
+  test('Finding 1: the two forms the build points to follow the signal', async ({ page }) => {
     const probe = await mountProbe(page, 'finding1');
-    await expect(page.locator('.f1-hoisted')).toHaveText('Ada');
+    await expect(page.locator('.f1-computed')).toHaveText('Ada');
     await expect(page.locator('.f1-direct')).toHaveText('Ada');
 
     await setStore(page, 'user', { name: 'Grace' });
     await expect(page.locator('.f1-direct')).toHaveText('Grace');
+    expect(await textNow(page, '.f1-computed')).toBe('Grace');
     expect(probe.pageErrors).toEqual([]);
-
-    test.fail(true, 'Finding 1 is open: the variable is a snapshot and the build says nothing (task 11)');
-    expect(await textNow(page, '.f1-hoisted')).toBe('Grace');
   });
 
   test('Finding 2: a prop expression over a signal the file declares updates the child', async ({ page }) => {

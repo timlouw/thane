@@ -28,6 +28,7 @@ import type { Diagnostic } from '../types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
 import { buildAndReadJs } from './build-project.js';
 
@@ -91,6 +92,21 @@ const LINT: readonly Fixture[] = [
     ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
     `export const App = defineComponent(() => ({ template: html\`<p></p>\`, onMoun: () => {}, ${'state'.repeat(40)}: 1 }));`,
   ],
+  // A variable read from a signal once, in each wording: with the expression to read instead, through another
+  // variable, taken out of the props by the setup's parameter, and read by a function the template calls
+  [
+    ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+    `import { defineComponent, signal, html } from 'thane';
+export const App = defineComponent(({ props: { label } }) => {
+  const count = signal(0);
+  const n = count();
+  const next = n + 1;
+  const ${'total'.repeat(20)} = ${LONG_CALL} + count();
+  const shout = () => \`\${next}!\`;
+  const loud = () => label;
+  return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
+});`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -152,9 +168,12 @@ const missed: string[] = [];
 
 const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
+/** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
+const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true };
+
 const lint = (source: string): Diagnostic[] => {
   const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  return allRules.flatMap((rule) => rule.check(file, FILE));
+  return allRules.flatMap((rule) => rule.check(file, FILE, NO_KINDS));
 };
 
 /** `run` with the console quiet: the compiler also prints what it reports */
@@ -287,6 +306,7 @@ describe('every diagnostic', () => {
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
+        ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
         ErrorCode.REPEAT_OPTIONS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,

@@ -1,7 +1,7 @@
-import { defineComponent, html } from 'thane';
+import { defineComponent, html, type Signal } from 'thane';
 
 type PropGrandchildProps = {
-  valueA: any;
+  valueA: Signal<number>;
 };
 
 // The leaf reads its prop directly in the template: `props.valueA()` is a tracked signal read

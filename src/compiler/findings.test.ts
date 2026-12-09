@@ -3,11 +3,12 @@
  * open is `test.failing`, which passes while the assertion fails and fails once it holds, so the fix has
  * to remove the marker. The findings a page shows are in e2e/tests/findings.spec.ts.
  *
- * Both builds run without the strict type check, as `thane build` does by default.
+ * The builds run without the strict type check, as `thane build` does by default.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { runBuild } from './cli/build.js';
 import {
+  TEST_TSCONFIG,
   createTempProject,
   createTestBuildConfig,
   removeTempProject,
@@ -23,9 +24,12 @@ afterEach(async () => {
   project = null;
 });
 
-/** Builds `source` as src/main.ts. Returns 'resolved' or the rejection message, followed by everything the build printed. */
-const build = async (source: string): Promise<string> => {
-  project = await createTempProject(source);
+/**
+ * Builds `source` as src/main.ts, beside `files`. Returns 'resolved' or the rejection message, followed by
+ * everything the build printed.
+ */
+const build = async (source: string, files: Record<string, string> = {}): Promise<string> => {
+  project = await createTempProject(source, files);
   const printed: string[] = [];
   const saved = { log: console.log, info: console.info, error: console.error, warn: console.warn };
   const capture = (...a: unknown[]) => void printed.push(a.map(plain).join(' '));
@@ -53,6 +57,85 @@ const component = (setup: string[]): string =>
     "mount(App, { target: document.getElementById('app')! });",
     '',
   ].join('\n');
+
+describe('Finding 1: a signal read into a setup variable, shown in a template', () => {
+  const MOUNT = "mount(App, { target: document.getElementById('app')! });";
+
+  test('fails the build with THANE417: a signal the file declares', async () => {
+    const output = await build(
+      component(['const count = signal(0);', 'const double = count() * 2;', 'return html`<p>${double}</p>`;']),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('THANE417');
+    expect(output).toContain('`double` was read once from `count()` in setup and will not update.');
+    expect(output).toContain('Read `count() * 2` in the template, or make `double` a `computed`.');
+  }, 60000);
+
+  test('fails the build with THANE417: a signal of a store, which the type check knows', async () => {
+    const output = await build(
+      [
+        "import { defineComponent, html, mount } from 'thane';",
+        "import { user } from './store.js';",
+        "export const App = defineComponent('finding-app', () => {",
+        '  const name = user().name;',
+        '  return html`<p>${name}</p>`;',
+        '});',
+        MOUNT,
+        '',
+      ].join('\n'),
+      {
+        'tsconfig.json': TEST_TSCONFIG,
+        'src/store.ts': "import { signal } from 'thane';\nexport const user = signal({ name: 'Ada' });\n",
+      },
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('THANE417');
+    expect(output).toContain('`name` was read once from `user()` in setup and will not update.');
+  }, 60000);
+
+  test('fails the build with THANE417: a signal prop that is called, and a prop that is a value', async () => {
+    const output = await build(
+      [
+        "import { defineComponent, signal, html, mount, type Signal } from 'thane';",
+        "const Sized = defineComponent<{ size: Signal<number>; label: string }>('finding-sized', ({ props }) => {",
+        '  const size = props.size();',
+        '  const { label } = props;',
+        '  return html`<p title=${label}>${size}</p>`;',
+        '});',
+        "export const App = defineComponent('finding-app', () => {",
+        '  const size = signal(1);',
+        "  return html`<div>${Sized({ size, label: 'Size' })}</div>`;",
+        '});',
+        MOUNT,
+        '',
+      ].join('\n'),
+      { 'tsconfig.json': TEST_TSCONFIG },
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('`size` was read once from `props.size()` in setup and will not update.');
+    expect(output).toContain('`label` was read once from `props` in setup and will not update.');
+    expect(output).toContain('Read `props.label` in the template, or make `label` a `computed`.');
+  }, 60000);
+
+  test('builds a variable that reads no signal, and one that is read once on purpose', async () => {
+    const output = await build(
+      [
+        "import { defineComponent, signal, html, mount, untrack } from 'thane';",
+        "export const App = defineComponent('finding-app', () => {",
+        '  const count = signal(0);',
+        "  const label = 'Total';",
+        '  const first = untrack(() => count());',
+        '  return html`<p title=${label}>${first} ${count()}</p>`;',
+        '});',
+        MOUNT,
+        '',
+      ].join('\n'),
+      { 'tsconfig.json': TEST_TSCONFIG },
+    );
+    expect(output).toStartWith('resolved');
+    expect(output).not.toContain('THANE417');
+  }, 60000);
+});
 
 describe('Finding 11: a write to a computed', () => {
   // Open until the build has a rule for it: today the type checker prints TS2554 and the build succeeds

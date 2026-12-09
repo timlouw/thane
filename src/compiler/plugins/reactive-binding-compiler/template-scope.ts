@@ -27,6 +27,7 @@
  */
 
 import ts from 'typescript';
+import { isNameOnly, propsNames } from '../../utils/ast-utils.js';
 import type { CalleeKind } from '../../utils/callee-kinds.js';
 import { PROPS, TRACKED, type TemplateScope } from '../../utils/html-parser/index.js';
 
@@ -38,40 +39,6 @@ export type KindAt = (start: number, end: number, members?: readonly string[]) =
  * binding reads a prop
  */
 export type ComponentScope = TemplateScope & { readonly unsure: ReadonlySet<string>; followsProps(): boolean };
-
-/**
- * How a setup's code names its props: the name it takes them out of its context under (`({ props })`), or the
- * name of the context itself (`(ctx) => … ctx.props`)
- */
-const propsNames = (setup?: ts.FunctionLikeDeclaration): { props?: string; context?: string } => {
-  const parameter = setup?.parameters[0]?.name;
-  if (!parameter) return {};
-  if (ts.isIdentifier(parameter)) return { context: parameter.text };
-  if (!ts.isObjectBindingPattern(parameter)) return {};
-  for (const element of parameter.elements) {
-    const key = element.propertyName ?? element.name;
-    if (ts.isIdentifier(key) && key.text === 'props' && ts.isIdentifier(element.name)) {
-      return { props: element.name.text };
-    }
-  }
-  return {};
-};
-
-/** Whether an identifier names a property or declares a name, and so is no read of a variable */
-const isNameOnly = (node: ts.Identifier): boolean => {
-  const parent = node.parent;
-  return (
-    ((ts.isPropertyAccessExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isMethodDeclaration(parent) ||
-      ts.isGetAccessorDeclaration(parent) ||
-      ts.isSetAccessorDeclaration(parent) ||
-      ts.isParameter(parent) ||
-      ts.isVariableDeclaration(parent)) &&
-      parent.name === node) ||
-    (ts.isBindingElement(parent) && parent.initializer !== node)
-  );
-};
 
 const SIGNAL_FACTORIES = new Set(['signal', 'computed']);
 

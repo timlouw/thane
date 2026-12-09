@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 11 compile-time lint rules (THANE400–THANE415; THANE401, THANE402, THANE406, THANE407 and THANE410 are retired, and so is THANE416) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
+Thane includes 12 compile-time lint rules (THANE400–THANE417; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block.
 
 The compiler reports a few more problems itself, while it compiles a template: see [Template Errors](#template-errors).
 The two codes of the build itself are under [Build Errors](#build-errors).
@@ -39,6 +39,7 @@ Every entry below is under an anchor of its code's name, in lower case: `#thane4
 | THANE413 | [no-aliased-thane-import](#thane413)         | Error    |
 | THANE414 | [no-uncalled-signal](#thane414)              | Error    |
 | THANE415 | [no-unknown-component-key](#thane415)        | Error    |
+| THANE417 | [no-snapshot-in-template](#thane417)         | Error    |
 
 ---
 
@@ -398,6 +399,67 @@ THANE416 (no-signal-snapshot-prop) warned about a child's prop whose value reads
 (`Badge({ count: count() })`), because the child got the value the signal had when it mounted. A prop that reads a
 signal now stays live (see [Props That Read a Signal](components.md#props-that-read-a-signal)). The code is not
 reused.
+
+---
+
+<a id="thane417"></a>
+
+## THANE417 — no-snapshot-in-template
+
+**Severity:** Error
+
+A setup runs once. A variable it fills from a signal holds the value the signal had then, so a template that shows
+the variable never changes. A prop is the same: it follows the parent's signal where it is read
+([Props That Read a Signal](components.md#props-that-read-a-signal)), and a variable holds what it was.
+
+<!-- fails: THANE417 -->
+```typescript
+// ❌ BAD — each variable is read once in setup, and the template shows what it was then
+export const Profile = defineComponent<{ label: string }>(({ props }) => {
+  const count = signal(0);
+  const double = count() * 2;
+  const { name } = user(); // `user` is a signal of a store
+  const label = props.label;
+  const shout = () => label.toUpperCase();
+  return html`<p title=${shout()}>${name} ${double}</p>`;
+});
+```
+
+```typescript
+// ✅ GOOD — read where the template shows it, or in a `computed` or a function, which read it each time
+export const Profile = defineComponent<{ label: string }>(({ props }) => {
+  const count = signal(0);
+  const double = computed(() => count() * 2);
+  const shout = () => props.label.toUpperCase();
+  return html`<p title=${shout()}>${user().name} ${double()}</p>`;
+});
+```
+
+It reports where a template reads such a variable as a value: in text, in an attribute, as the condition of
+`when()`, the list of `repeat()` or a child's prop, and inside a function or a `computed` of the file that the
+template calls. The variable is a `const` or a `let` of a setup or of the module whose initialiser reads:
+
+- a signal: `count()`, a store's `user()`, a signal prop that is called (`props.count()`);
+- a prop: `props.label`, `const { label } = props`, or `({ props: { label } })` in the setup's parameter;
+- another such variable (`const next = double + 1`).
+
+Not reported:
+
+- a variable that is itself a signal, a computed, a function or a template (`const draft = signal(count())`);
+- a signal or a function that the variable holds, called in the template (`form.name()`);
+- what an event handler reads, and a function handed to a child (`onPick: () => pick(id)`), which run later;
+- a value read once on purpose, which is written with [`untrack()`](signals.md#untrack):
+
+```typescript
+const count = signal(0);
+const initial = untrack(() => count()); // the count as the component was created
+
+html`<p>Started at ${initial}, now ${count()}</p>`;
+```
+
+A store's signal is known by its type, and so is which prop is a value and which is a signal or a function handed
+on ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)). A prop typed `any` counts
+as a value: give it its type, or read it where the template shows it.
 
 ---
 

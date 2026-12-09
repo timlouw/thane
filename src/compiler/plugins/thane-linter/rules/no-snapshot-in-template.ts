@@ -1,0 +1,483 @@
+/**
+ * THANE417 — no-snapshot-in-template
+ *
+ * A setup runs once. A variable it fills from a signal holds the value the signal had then, so a template that
+ * shows the variable never changes:
+ *
+ *   const name = user().name;                   // read once
+ *   html`<p>${name}</p>`                        // ❌ stays what it was
+ *   html`<p>${user().name}</p>`                 // ✅ the binding follows `user`
+ *   const name = computed(() => user().name);   // ✅ and so does `${name()}`
+ *
+ * Reported where a template reads such a variable as a value: in text, an attribute, the condition of `when()`,
+ * the list of `repeat()`, a child's prop; and where it calls a function or a computed of the file whose body
+ * reads one (`const shout = () => name.toUpperCase()`, then `${shout()}`). Such a variable is a `const` or `let`
+ * of a setup or of the module whose initialiser reads a signal (`count()`, a store's `user()`, `props.count()`),
+ * a prop (`props.label`, `const { label } = props`, `({ props: { label } })`), or another such variable.
+ *
+ * Not reported: a variable that is itself a signal, a computed, a function or a template; a read the
+ * initialiser makes inside a function (`untrack(() => count())` is how a value is read once on purpose); a
+ * signal or a function the variable holds, called in the template (`form.name()`); and what an event handler,
+ * or a function handed to a child, reads when it runs.
+ *
+ * A signal of another module is known by its type, and so is a prop that is a value: without the build's type
+ * check the rule sees the signals the file declares and `props.name()`.
+ */
+
+import ts from 'typescript';
+import type { Diagnostic } from '../../../types.js';
+import type { LintRuleDefinition } from './types.js';
+import { ErrorCode, snippet } from '../../../errors.js';
+import { FN } from '../../../utils/constants.js';
+import { isDefineComponentCall, isNameOnly, propsNames } from '../../../utils/ast-utils.js';
+import { UNTYPED, type CalleeKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import {
+  createReporter,
+  declarationKeyword,
+  eventOfSlot,
+  isTaggedWith,
+  readsDeclaredSignal,
+  slotsOf,
+} from './lint-utils.js';
+
+type Setup = ts.ArrowFunction | ts.FunctionExpression;
+
+const COMPUTED = 'computed';
+
+/** A variable that holds what was read once */
+interface Snapshot {
+  /** What it was read from, as the source writes it: `user()`, `props.label` */
+  from: string;
+  /** The expression that reads the same value as it is now, where the declaration gives one: `user().name` */
+  live: string | undefined;
+  /** What read it: a setup's statement, the module's, or the setup's parameter (`({ props: { label } })`) */
+  by: 'setup' | 'module' | 'parameter';
+}
+
+/** Where a read of a name gets its value, when that is a variable which can hold a snapshot */
+interface Declared {
+  name: ts.Identifier;
+  /** Undefined for a name the setup's parameter takes out of the props */
+  declaration: ts.VariableDeclaration | undefined;
+  setup: Setup | undefined;
+}
+
+/** Through what changes nothing of a value: parentheses, `!`, `as` and `satisfies` */
+const bare = (node: ts.Expression): ts.Expression => {
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node)
+  ) {
+    node = node.expression;
+  }
+  return node;
+};
+
+/** The function when it is a component's setup: an argument of `defineComponent(…)` */
+const asSetup = (node: ts.Node): Setup | undefined =>
+  (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&
+  ts.isCallExpression(node.parent) &&
+  isDefineComponentCall(node.parent) &&
+  node.parent.arguments.includes(node)
+    ? node
+    : undefined;
+
+/** The identifier that binds `name` in a declaration's name or pattern */
+const bindingOf = (binding: ts.BindingName, name: string): ts.Identifier | undefined => {
+  if (ts.isIdentifier(binding)) return binding.text === name ? binding : undefined;
+  for (const element of binding.elements) {
+    const found = ts.isOmittedExpression(element) ? undefined : bindingOf(element.name, name);
+    if (found) return found;
+  }
+  return undefined;
+};
+
+/** Whether a setup's parameter takes `bound` out of the props: `({ props: { label } })` */
+const takenFromProps = (parameter: ts.ParameterDeclaration, bound: ts.Identifier): boolean =>
+  ts.isObjectBindingPattern(parameter.name) &&
+  parameter.name.elements.some((element) => {
+    const key = element.propertyName ?? element.name;
+    return (
+      ts.isIdentifier(key) &&
+      key.text === 'props' &&
+      !ts.isIdentifier(element.name) &&
+      bound.pos >= element.name.pos &&
+      bound.end <= element.name.end
+    );
+  });
+
+/** What a read of a name refers to, through the scopes around it: a variable, a function, or neither */
+const resolve = (
+  id: ts.Identifier,
+):
+  | { variable: Declared; keyword: string; scope: ts.Node }
+  | { parameter: ts.ParameterDeclaration; name: ts.Identifier; of: ts.SignatureDeclaration }
+  | { fn: ts.FunctionDeclaration }
+  | undefined => {
+  const name = id.text;
+  for (let node: ts.Node = id.parent; ; node = node.parent) {
+    if (ts.isFunctionLike(node)) {
+      for (const parameter of node.parameters) {
+        const bound = bindingOf(parameter.name, name);
+        if (bound) return { parameter, name: bound, of: node };
+      }
+    }
+    if (
+      (ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isForStatement(node)) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.initializer) &&
+      node.initializer.declarations.some((declaration) => bindingOf(declaration.name, name))
+    ) {
+      return undefined;
+    }
+    if (ts.isCatchClause(node) && node.variableDeclaration && bindingOf(node.variableDeclaration.name, name)) {
+      return undefined;
+    }
+    if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isModuleBlock(node)) {
+      for (const statement of node.statements) {
+        if (ts.isVariableStatement(statement)) {
+          for (const declaration of statement.declarationList.declarations) {
+            const bound = bindingOf(declaration.name, name);
+            if (!bound) continue;
+            const setup = ts.isBlock(node) ? asSetup(node.parent) : undefined;
+            return {
+              variable: { name: bound, declaration, setup },
+              keyword: declarationKeyword(statement.declarationList),
+              scope: node,
+            };
+          }
+        } else if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) {
+          return { fn: statement };
+        } else if (
+          (ts.isClassDeclaration(statement) || ts.isEnumDeclaration(statement)) &&
+          statement.name?.text === name
+        ) {
+          return undefined;
+        }
+      }
+    }
+    if (ts.isSourceFile(node)) return undefined;
+  }
+};
+
+/** What a parameter's pattern takes `name` from, as a read of the parameter would write it: `props.user.name` */
+const memberTaken = (name: ts.Identifier): string => {
+  let path = '';
+  for (let node: ts.Node = name.parent; ts.isBindingElement(node); node = node.parent.parent) {
+    const key = node.propertyName ?? node.name;
+    path = ts.isArrayBindingPattern(node.parent)
+      ? `[${node.parent.elements.indexOf(node)}]${path}`
+      : `.${ts.isIdentifier(key) ? key.text : '…'}${path}`;
+  }
+  return path.slice(1);
+};
+
+/** The names a file imports from thane's modules */
+const thaneImports = (sourceFile: ts.SourceFile): Set<string> => {
+  const names = new Set<string>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const from = statement.moduleSpecifier.text;
+    const named = statement.importClause?.namedBindings;
+    if ((from !== 'thane' && !from.startsWith('thane/')) || !named || !ts.isNamedImports(named)) continue;
+    for (const element of named.elements) names.add(element.name.text);
+  }
+  return names;
+};
+
+/** An expression as the operand of `.name` or `[0]` */
+const operand = (text: string, node: ts.Expression): string =>
+  ts.isIdentifier(node) ||
+  ts.isCallExpression(node) ||
+  ts.isPropertyAccessExpression(node) ||
+  ts.isElementAccessExpression(node)
+    ? text
+    : `(${text})`;
+
+const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
+  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_SNAPSHOT_IN_TEMPLATE, 'error');
+  const typed = types.has(filePath);
+  const kindOf = (node: ts.Node): CalleeKind => types.kindAt(filePath, node.getStart(sourceFile), node.end);
+  const text = (node: ts.Node): string => node.getText(sourceFile);
+  const thane = thaneImports(sourceFile);
+  type Names = ReturnType<typeof propsNames>;
+
+  /** The call when it calls `name` as the file imports it from thane */
+  const thaneCall = (node: ts.Expression, name: string): ts.CallExpression | undefined =>
+    ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name && thane.has(name)
+      ? node
+      : undefined;
+
+  /** Whether `node` is the props of the setup that names them so: `props`, or `ctx.props` */
+  const isProps = (node: ts.Node, names: Names): boolean =>
+    ts.isIdentifier(node)
+      ? node.text === names.props && !isNameOnly(node)
+      : ts.isPropertyAccessExpression(node) &&
+        node.name.text === 'props' &&
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === names.context;
+
+  /** Whether a call without arguments of `callee` reads a signal */
+  const readsSignal = (callee: ts.Expression, names: Names): boolean => {
+    const kind = kindOf(callee);
+    if (kind === 'signal' || kind === 'readonly-signal') return true;
+    if (kind !== 'unknown') return false;
+    const called = bare(callee);
+    if (ts.isIdentifier(called)) return readsDeclaredSignal(called);
+    // A prop that is called is a signal the parent handed over
+    return ts.isPropertyAccessExpression(called) && isProps(bare(called.expression), names);
+  };
+
+  /**
+   * Whether `node` reads a prop as a value: `props.label`, `props[key]`, the props spread. Not a prop that is
+   * called, and not a signal or a function handed on (`props.count`, `props.onPick`). The type check says which
+   * a prop is, so without it no prop counts.
+   */
+  const readsProp = (node: ts.Node, names: Names): boolean => {
+    if (!typed) return false;
+    if (ts.isSpreadAssignment(node) || ts.isSpreadElement(node)) return isProps(bare(node.expression), names);
+    if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) return false;
+    if (!isProps(bare(node.expression), names)) return false;
+    if (ts.isCallExpression(node.parent) && node.parent.expression === node) return false;
+    return kindOf(node) === 'unknown';
+  };
+
+  const snapshots = new Map<ts.Identifier, Snapshot | null>();
+
+  /** The snapshot a read of a name reads, when the name is such a variable */
+  const snapshotAt = (id: ts.Identifier): Snapshot | undefined => {
+    const found = resolve(id);
+    let declared: Declared | undefined;
+    if (found && 'variable' in found) {
+      // A `const` or `let` of a setup or of the module
+      const here = found.variable.setup !== undefined || ts.isSourceFile(found.scope);
+      if (here && (found.keyword === 'const' || found.keyword === 'let')) declared = found.variable;
+    } else if (found && 'parameter' in found) {
+      const setup = asSetup(found.of);
+      if (setup && found.parameter === setup.parameters[0] && takenFromProps(found.parameter, found.name)) {
+        declared = { name: found.name, declaration: undefined, setup };
+      }
+    }
+    if (!declared) return undefined;
+    if (!snapshots.has(declared.name)) {
+      // While it is worked out, a variable is no snapshot of itself
+      snapshots.set(declared.name, null);
+      snapshots.set(declared.name, snapshotOf(declared));
+    }
+    return snapshots.get(declared.name) ?? undefined;
+  };
+
+  /**
+   * What an expression reads as it is evaluated: the first signal, prop or snapshot (`from`), and whether it
+   * reads a snapshot at all (`through`). What a function or a template inside it reads is read later.
+   */
+  const readsOf = (expression: ts.Node, names: Names): { from: string | undefined; through: boolean } => {
+    let from: string | undefined;
+    let through = false;
+    const visit = (node: ts.Node): void => {
+      if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isTaggedTemplateExpression(node)) return;
+      if (ts.isTypeNode(node)) return;
+      if (ts.isCallExpression(node) && node.arguments.length === 0 && readsSignal(node.expression, names)) {
+        from ??= text(node);
+        return;
+      }
+      if (readsProp(node, names)) {
+        from ??= text(ts.isSpreadAssignment(node) || ts.isSpreadElement(node) ? node.expression : node);
+        return;
+      }
+      if (ts.isIdentifier(node)) {
+        const snapshot = isNameOnly(node) ? undefined : snapshotAt(node);
+        if (snapshot) {
+          from ??= snapshot.from;
+          through = true;
+        }
+        return;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(expression);
+    return { from, through };
+  };
+
+  /**
+   * How a template reads, as it is now, what a declaration read once: the initialiser, or the member of it that
+   * one level of a pattern takes (`const { name } = user()` is `user().name`, `const [first] = items()` is
+   * `items()[0]`). Undefined where that is not one expression.
+   */
+  const liveRead = (
+    name: ts.Identifier,
+    declaration: ts.VariableDeclaration,
+    init: ts.Expression,
+  ): string | undefined => {
+    // A literal that holds a read among other things is not what a template would write
+    if (ts.isIdentifier(declaration.name)) {
+      return ts.isObjectLiteralExpression(init) || ts.isArrayLiteralExpression(init) ? undefined : text(init);
+    }
+    const element = name.parent;
+    if (
+      !ts.isBindingElement(element) ||
+      element.parent !== declaration.name ||
+      element.dotDotDotToken ||
+      element.initializer
+    ) {
+      return undefined;
+    }
+    const from = operand(text(init), init);
+    if (ts.isArrayBindingPattern(declaration.name)) return `${from}[${declaration.name.elements.indexOf(element)}]`;
+    const key = element.propertyName ?? element.name;
+    return ts.isIdentifier(key) ? `${from}.${key.text}` : undefined;
+  };
+
+  const snapshotOf = ({ name, declaration, setup }: Declared): Snapshot | null => {
+    // A signal, a computed or a function is not a value that was read
+    if (kindOf(name) !== 'unknown') return null;
+    if (!declaration) {
+      // Taken out of the props by the setup's parameter. Which prop is a value, the type check says.
+      const prop = memberTaken(name);
+      return typed ? { from: prop, live: prop, by: 'parameter' } : null;
+    }
+    const init = declaration.initializer && bare(declaration.initializer);
+    if (!init || ts.isFunctionLike(init) || ts.isClassLike(init) || ts.isTaggedTemplateExpression(init)) return null;
+    // A signal that starts from what another one holds is a signal: `signal(count())`
+    if (thaneCall(init, FN.SIGNAL) || thaneCall(init, COMPUTED)) return null;
+    const names = propsNames(setup);
+    const by = setup ? 'setup' : 'module';
+    // `const { label } = props` reads the prop as it is then
+    if (typed && !ts.isIdentifier(declaration.name) && isProps(init, names)) {
+      return { from: text(init), live: liveRead(name, declaration, init), by };
+    }
+    const { from, through } = readsOf(init, names);
+    if (from === undefined) return null;
+    // Through another snapshot, the initialiser is no live read wherever it is written
+    return { from, live: through ? undefined : liveRead(name, declaration, init), by };
+  };
+
+  /**
+   * Whether a read of a variable only calls a signal or a function that the variable holds (`form.name()`,
+   * `t('title')`), which is no read of what the variable was given. A method the language declares reads the
+   * value itself (`name.trim()`, `rows.map(…)`).
+   */
+  const callsThrough = (id: ts.Identifier): boolean => {
+    let node: ts.Expression = id;
+    for (;;) {
+      const parent = node.parent;
+      const inner =
+        ts.isPropertyAccessExpression(parent) ||
+        ts.isElementAccessExpression(parent) ||
+        ts.isNonNullExpression(parent) ||
+        ts.isParenthesizedExpression(parent);
+      if (!inner || parent.expression !== node) break;
+      node = parent;
+    }
+    const call = node.parent;
+    return ts.isCallExpression(call) && call.expression === node && kindOf(node) !== 'builtin';
+  };
+
+  /** The function a call of a name runs, when the file declares it: a function, or what `computed()` is given */
+  const functionOf = (callee: ts.Identifier): ts.FunctionLikeDeclaration | undefined => {
+    const found = resolve(callee);
+    if (!found || 'parameter' in found) return undefined;
+    if ('fn' in found) return found.fn;
+    const declaration = found.variable.declaration;
+    const init = declaration?.initializer && bare(declaration.initializer);
+    if (!init || !declaration || !ts.isIdentifier(declaration.name)) return undefined;
+    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return init;
+    const given = thaneCall(init, COMPUTED)?.arguments[0];
+    return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
+  };
+
+  /** The first snapshot a function reads when it runs, through the functions of the file it calls */
+  const staleIn = (
+    fn: ts.FunctionLikeDeclaration,
+    seen: Set<ts.Node>,
+  ): { variable: ts.Identifier; snapshot: Snapshot } | undefined => {
+    const visit = (node: ts.Node): { variable: ts.Identifier; snapshot: Snapshot } | undefined => {
+      if (ts.isTypeNode(node) || isTaggedWith(node, [FN.HTML])) return undefined;
+      if (ts.isIdentifier(node)) {
+        const snapshot = isNameOnly(node) ? undefined : snapshotAt(node);
+        return snapshot && !callsThrough(node) ? { variable: node, snapshot } : undefined;
+      }
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        const called = functionOf(node.expression);
+        if (called && !seen.has(called)) {
+          seen.add(called);
+          const found = staleIn(called, seen);
+          if (found) return found;
+        }
+      }
+      return ts.forEachChild(node, visit);
+    };
+    return fn.body ? visit(fn.body) : undefined;
+  };
+
+  const where = (snapshot: Snapshot): string => (snapshot.by === 'module' ? 'as the module loaded' : 'in setup');
+
+  /** A read in a template: what the template evaluates each time it is rendered or updated */
+  const visitRead = (node: ts.Node): void => {
+    // A template inside is visited on its own
+    if (ts.isTypeNode(node) || isTaggedWith(node, [FN.HTML])) return;
+    // A function that is not called here (a handler handed to a child) reads when it runs
+    if (
+      ts.isFunctionLike(node) &&
+      !(ts.isCallExpression(node.parent) && node.parent.arguments.includes(node as never))
+    ) {
+      return;
+    }
+    if (ts.isIdentifier(node)) {
+      const snapshot = isNameOnly(node) ? undefined : snapshotAt(node);
+      if (!snapshot || callsThrough(node)) return;
+      const name = snippet(node.text, 32);
+      report(
+        node,
+        `\`${name}\` was read once from \`${snippet(snapshot.from, 40)}\` ${where(snapshot)} and will not update.`,
+        snapshot.by === 'parameter'
+          ? `Take \`props\` in the setup's parameter, and read \`${snippet(snapshot.from, 40)}\` in the template.`
+          : snapshot.live !== undefined
+            ? `Read \`${snippet(snapshot.live)}\` in the template, or make \`${name}\` a \`computed\`.`
+            : `Read \`${snippet(snapshot.from)}\` in the template, or in a \`computed\` that the template calls.`,
+      );
+      return;
+    }
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const called = functionOf(node.expression);
+      const stale = called && staleIn(called, new Set([called]));
+      if (stale) {
+        const fn = snippet(node.expression.text, 32);
+        const read = snippet(stale.snapshot.live ?? stale.snapshot.from, 40);
+        report(
+          node,
+          `\`${fn}()\` reads \`${snippet(stale.variable.text, 32)}\`, which was read once ${where(stale.snapshot)} and will not update.`,
+          stale.snapshot.by === 'parameter'
+            ? `Take \`props\` in the setup's parameter, and read \`${read}\` inside \`${fn}\`.`
+            : `Read \`${read}\` inside \`${fn}\`, which runs each time the template needs it.`,
+        );
+      }
+    }
+    ts.forEachChild(node, visitRead);
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (isTaggedWith(node, [FN.HTML])) {
+      for (const slot of slotsOf(node)) {
+        // A handler reads what it reads when the event comes
+        if (!eventOfSlot(slot)) visitRead(slot.expression);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
+  return diagnostics;
+};
+
+export const noSnapshotInTemplate: LintRuleDefinition = {
+  meta: {
+    code: ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+    name: 'no-snapshot-in-template',
+    severity: 'error',
+    description: 'A template reads a signal where it shows it: not a variable the setup read it into once.',
+  },
+  check,
+};

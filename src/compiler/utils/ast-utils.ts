@@ -370,3 +370,37 @@ export const isFunctionExpressionText = (expression: string): boolean => {
   const parsed = parseWholeExpression(expression);
   return parsed !== null && (ts.isArrowFunction(parsed.node) || ts.isFunctionExpression(parsed.node));
 };
+
+/**
+ * How a setup's code names its props: the name it takes them out of its context under (`({ props })`), or the
+ * name of the context itself (`(ctx) => … ctx.props`)
+ */
+export const propsNames = (setup?: ts.FunctionLikeDeclaration): { props?: string; context?: string } => {
+  const parameter = setup?.parameters[0]?.name;
+  if (!parameter) return {};
+  if (ts.isIdentifier(parameter)) return { context: parameter.text };
+  if (!ts.isObjectBindingPattern(parameter)) return {};
+  for (const element of parameter.elements) {
+    const key = element.propertyName ?? element.name;
+    if (ts.isIdentifier(key) && key.text === 'props' && ts.isIdentifier(element.name)) {
+      return { props: element.name.text };
+    }
+  }
+  return {};
+};
+
+/** Whether an identifier names a property or declares a name, and so is no read of a variable */
+export const isNameOnly = (node: ts.Identifier): boolean => {
+  const parent = node.parent;
+  return (
+    ((ts.isPropertyAccessExpression(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isGetAccessorDeclaration(parent) ||
+      ts.isSetAccessorDeclaration(parent) ||
+      ts.isParameter(parent) ||
+      ts.isVariableDeclaration(parent)) &&
+      parent.name === node) ||
+    (ts.isBindingElement(parent) && parent.initializer !== node)
+  );
+};

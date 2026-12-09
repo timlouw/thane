@@ -1,9 +1,9 @@
-import { defineComponent, html } from 'thane';
+import { defineComponent, html, type Signal } from 'thane';
 import { PropGrandchild } from './prop-grandchild.js';
 
 type PropChildProps = {
-  valueA: any;
-  valueB: any;
+  valueA: Signal<number>;
+  valueB: Signal<number>;
 };
 
 export const PropChild = defineComponent<PropChildProps>('prop-child', ({ props }) => {

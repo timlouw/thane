@@ -18,7 +18,21 @@ Call with no arguments to read:
 count(); // 0
 ```
 
-Inside `computed()` or `effect()`, reading a signal automatically tracks it as a dependency.
+Inside `computed()` or `effect()`, reading a signal automatically tracks it as a dependency. A template
+follows the signals it reads itself (`${count()}`).
+
+A read anywhere else gives the value as it is at that moment. A component's setup runs once, so a variable it
+fills from a signal keeps that first value:
+
+```typescript
+const count = signal(0);
+const double = count() * 2; // 0, whatever count becomes
+const live = computed(() => count() * 2); // follows count
+```
+
+A template that shows such a variable (`${double}`) fails the build
+([THANE417](lint-rules.md#thane417)): read the signal in the template, or make the variable a `computed`.
+A value that is meant to be read once is written with [`untrack()`](#untrack).
 
 ## Writing a Signal
 
@@ -299,7 +313,7 @@ Key behaviors:
 
 ## Untrack
 
-`untrack()` reads signals without registering a dependency. Use it inside `computed()` or `effect()` when you want to read a value without tracking it.
+`untrack()` reads signals without registering a dependency. Use it inside `computed()` or `effect()` when you want to read a value without tracking it, and in a setup for a value that is read once on purpose (`const initial = untrack(() => count())`), which a template may then show.
 
 ```typescript
 import { signal, computed, untrack } from 'thane';
