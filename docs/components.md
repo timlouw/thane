@@ -101,8 +101,11 @@ hands the child the signals to follow. A value that calls a function of another 
 is followed as it runs ([Functions of Another File](templates.md#functions-of-another-file)). Passed as written: a
 value that reads no signal, and a function (`onPick: () => pick(id())` reads `id` when it runs).
 
-A setup that reads a prop into a variable keeps the value the prop had then, as it would a signal's:
-`const first = props.count` does not change. Read the prop where it is shown, or in a `computed()`.
+A setup that reads a prop into a variable keeps the value the prop had then, as it would a signal's: after
+`const first = props.count`, `first` does not change. Taking the props apart is the same read, in the setup
+(`const { count } = props`) or in its parameter (`({ props: { count } })`). A template that shows such a variable
+fails the build ([THANE417](lint-rules.md#thane417)): read the prop where it is shown (`${props.count}`), or in
+a `computed()`. A signal or a function prop is handed over as it is, so `const { onPick } = props` is fine.
 
 Props that are spread (`Card({ ...options() })`), and props that are not written out as an object
 (`Card(optionsFor(user()))`), cannot be followed one by one. When a signal they read changes, the child is given its

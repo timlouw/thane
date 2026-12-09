@@ -1,4 +1,4 @@
-import { defineComponent, signal, html, when, repeat, type ReadonlySignal } from 'thane';
+import { defineComponent, signal, html, when, repeat, untrack, type ReadonlySignal } from 'thane';
 import { expose } from '../shared/expose.js';
 import { stock, low, stockLabel, cart, tags } from '../shared/typed-store.js';
 import * as store from '../shared/typed-store.js';
@@ -21,8 +21,9 @@ export const SignalsByType = defineComponent('hardening-signals-by-type', () => 
     { id: 1, title: ' a ', done: signal(false) },
     { id: 2, title: ' b ', done: signal(true) },
   ]);
-  // A value the setup may not have: the branch that is given it reads the signal it holds
-  const owner = todos().length > 0 ? { nick: signal('ann') } : undefined;
+  // A value the setup may not have: the branch that is given it reads the signal it holds. Whether there is
+  // one is read once on purpose, which `untrack()` says.
+  const owner = untrack(() => todos().length > 0) ? { nick: signal('ann') } : undefined;
   const total = () => stock() * 10;
   const twice = (given: () => number) => given() * 2;
   // Another first item under the same key, with a signal of its own

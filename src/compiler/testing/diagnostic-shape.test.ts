@@ -28,8 +28,9 @@ import type { Diagnostic } from '../types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import { runProjectTypeCheck } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import type { CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
-import { buildAndReadJs } from './build-project.js';
+import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject } from './build-project.js';
 
 /** The longest a diagnostic's sentence may be */
 const MAX = 160;
@@ -91,6 +92,30 @@ const LINT: readonly Fixture[] = [
     ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
     `export const App = defineComponent(() => ({ template: html\`<p></p>\`, onMoun: () => {}, ${'state'.repeat(40)}: 1 }));`,
   ],
+  // A variable read from a signal once, in each wording: with the expression to read instead, through another
+  // variable, taken out of the props by the setup's parameter, and read by a function the template calls
+  [
+    ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+    `import { defineComponent, signal, html } from 'thane';
+export const App = defineComponent(({ props: { label } }) => {
+  const count = signal(0);
+  const n = count();
+  const next = n + 1;
+  const ${'total'.repeat(20)} = ${LONG_CALL} + count();
+  const shout = () => \`\${next}!\`;
+  const loud = () => label;
+  return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
+});`,
+  ],
+  // A signal written in a computed, in each wording: a computed that has a name, and one that has none
+  [
+    ErrorCode.NO_WRITE_IN_COMPUTED,
+    `import { signal, computed } from 'thane';
+const count = signal(0);
+const ${'total'.repeat(20)} = signal(0);
+const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}) + count());
+const list = [computed(() => count(1))];`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -144,6 +169,23 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} ? html\`<p>on</p>\` : ${LONG_TEXT}}</div>`],
 ];
 
+/**
+ * A module the type check reports as the build's own (THANE419), in each wording: a computed over two signals,
+ * over one and over none, and a read-only signal that is no computed
+ */
+const WRITES = `import { signal, computed, type ReadonlySignal } from 'thane';
+const price = signal(1);
+const quantity = signal(2);
+const ${'total'.repeat(20)} = computed(() => price() * quantity());
+const double = computed(() => price() * 2);
+const more = computed(() => double() + 1);
+const exposed: ReadonlySignal<number> = price;
+${'total'.repeat(20)}(1);
+double(2);
+more(3);
+exposed(4);
+`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -152,9 +194,12 @@ const missed: string[] = [];
 
 const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
+/** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
+const NO_KINDS: CalleeKinds = { kindAt: () => 'unknown', has: () => true };
+
 const lint = (source: string): Diagnostic[] => {
   const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  return allRules.flatMap((rule) => rule.check(file, FILE));
+  return allRules.flatMap((rule) => rule.check(file, FILE, NO_KINDS));
 };
 
 /** `run` with the console quiet: the compiler also prints what it reports */
@@ -245,6 +290,15 @@ beforeAll(async () => {
     const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot });
     take(ErrorCode.FILE_NOT_FOUND, await logged(run, false), [reported]);
   }
+
+  // The type check of a project that writes its computeds
+  const writes = await createTempProject(WRITES, { 'tsconfig.json': TEST_TSCONFIG });
+  try {
+    const run = (): Promise<void> => runProjectTypeCheck({ strict: true, projectRoot: writes.root });
+    take(ErrorCode.NO_WRITE_TO_COMPUTED, await logged(run, true), [reported, located]);
+  } finally {
+    await removeTempProject(writes);
+  }
 }, 120_000);
 
 afterAll(() => {
@@ -287,6 +341,9 @@ describe('every diagnostic', () => {
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
+        ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+        ErrorCode.NO_WRITE_IN_COMPUTED,
+        ErrorCode.NO_WRITE_TO_COMPUTED,
         ErrorCode.REPEAT_OPTIONS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
         ErrorCode.WHEN_ARGUMENTS,
@@ -425,7 +482,7 @@ const matcher = (text: string): RegExp =>
 
 describe('every place the compiler reports from', () => {
   test('is found in its source', () => {
-    // The 12 rules, the template errors of the parser and the binding compiler, the selector check and the type check
+    // The 13 rules, the template errors of the parser and the binding compiler, the selector check and the type check
     expect(places.length).toBeGreaterThan(55);
     expect(places.filter((place) => place.own)).toHaveLength(4);
   });

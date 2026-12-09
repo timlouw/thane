@@ -24,6 +24,8 @@ import { singleReturnObject } from './single-return-object.js';
 import { noAliasedThaneImport } from './no-aliased-thane-import.js';
 import { noUncalledSignal } from './no-uncalled-signal.js';
 import { noUnknownComponentKey } from './no-unknown-component-key.js';
+import { noSnapshotInTemplate } from './no-snapshot-in-template.js';
+import { noWriteInComputed } from './no-write-in-computed.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -37,6 +39,8 @@ export { singleReturnObject } from './single-return-object.js';
 export { noAliasedThaneImport } from './no-aliased-thane-import.js';
 export { noUncalledSignal } from './no-uncalled-signal.js';
 export { noUnknownComponentKey } from './no-unknown-component-key.js';
+export { noSnapshotInTemplate } from './no-snapshot-in-template.js';
+export { noWriteInComputed } from './no-write-in-computed.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -54,4 +58,6 @@ export const allRules: readonly LintRuleDefinition[] = [
   noAliasedThaneImport,
   noUncalledSignal,
   noUnknownComponentKey,
+  noSnapshotInTemplate,
+  noWriteInComputed,
 ];

@@ -1,5 +1,6 @@
 /**
- * Thane Linter — runs on every .ts file, reusing the compiler's AST.
+ * Thane Linter — runs on every .ts file that holds what a rule is about (a component, a `mount()` call, a
+ * `computed()`), reusing the compiler's AST.
  * Rules are functions: (sourceFile, filePath, types) → Diagnostic[], where `types` says what a called name is
  * by its type (utils/callee-kinds.ts).
  */
@@ -19,6 +20,12 @@ const ENTRY_POINT_RULES = new Set(['THANE411']);
 
 /** Quick string check for files that contain mount() calls */
 const hasMountCall = (source: string): boolean => source.includes('mount(');
+
+/** Rule codes about a computed itself, which apply to every file that creates one: a store module is such a file */
+const COMPUTED_RULES = new Set(['THANE418']);
+
+/** Quick string check for files that contain computed() calls */
+const hasComputedCall = (source: string): boolean => source.includes('computed(');
 
 export interface ThaneLinterOptions {
   /**
@@ -52,20 +59,25 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
 
         const isComponent = extendsComponentQuick(source.source);
         const isEntryPoint = hasMountCall(source.source);
+        const hasComputed = hasComputedCall(source.source);
 
-        // Skip files that are neither component files nor entry points
-        if (!isComponent && !isEntryPoint) return undefined;
+        // Skip files that hold nothing a rule is about
+        if (!isComponent && !isEntryPoint && !hasComputed) return undefined;
 
         const diagnostics: Diagnostic[] = [];
 
         for (const rule of rules) {
           if (severities[rule.meta.code] === 'off') continue;
 
-          // Skip entry-point-only rules on non-entry files, and
-          // skip component-only rules on non-component files
-          const isEntryRule = ENTRY_POINT_RULES.has(rule.meta.code);
-          if (isEntryRule && !isEntryPoint) continue;
-          if (!isEntryRule && !isComponent) continue;
+          // An entry-point rule runs on entry files, a rule about computeds on files that create one, and
+          // every other rule on component files
+          const code = rule.meta.code;
+          const applies = ENTRY_POINT_RULES.has(code)
+            ? isEntryPoint
+            : COMPUTED_RULES.has(code)
+              ? hasComputed
+              : isComponent;
+          if (!applies) continue;
 
           for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {
             const configured = withConfiguredSeverity(diagnostic, severities);

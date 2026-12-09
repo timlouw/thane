@@ -14,6 +14,7 @@ import { ChildHosts } from './probes/child-hosts.js';
 import { ChildSameId } from './probes/child-same-id.js';
 import { ComponentRowTemplate } from './probes/component-row-template.js';
 import { ComponentRowsInWhen } from './probes/component-rows-in-when.js';
+import { ComputedThrows } from './probes/computed-throws.js';
 import { ControlFlow } from './probes/control-flow.js';
 import { CssCommentQuote } from './probes/css-comment-quote.js';
 import { CssNamespace } from './probes/css-namespace.js';
@@ -72,6 +73,7 @@ import { TrackedThrows } from './probes/tracked-throws.js';
 import { TextNextToElements } from './probes/text-next-to-elements.js';
 import { TextPositions } from './probes/text-positions.js';
 import { TopLevelBranches } from './probes/top-level-branches.js';
+import { WriteInComputed, WriteInComputedLater } from './probes/write-in-computed.js';
 
 const probes: Record<string, ComponentHTMLSelector<any>> = {
   backslashEscape: BackslashEscape,
@@ -81,6 +83,7 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   childSameId: ChildSameId,
   componentRowTemplate: ComponentRowTemplate,
   componentRowsInWhen: ComponentRowsInWhen,
+  computedThrows: ComputedThrows,
   controlFlow: ControlFlow,
   cssCommentQuote: CssCommentQuote,
   cssNamespace: CssNamespace,
@@ -139,6 +142,8 @@ const probes: Record<string, ComponentHTMLSelector<any>> = {
   textNextToElements: TextNextToElements,
   textPositions: TextPositions,
   topLevelBranches: TopLevelBranches,
+  writeInComputed: WriteInComputed,
+  writeInComputedLater: WriteInComputedLater,
 };
 
 const win = window as any;

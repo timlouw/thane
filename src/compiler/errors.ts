@@ -48,6 +48,9 @@ export enum ErrorCode {
   NO_UNCALLED_SIGNAL = 'THANE414',
   NO_UNKNOWN_COMPONENT_KEY = 'THANE415',
   // THANE416 (no-signal-snapshot-prop) is retired and not reused: a child's prop that reads a signal stays live
+  NO_SNAPSHOT_IN_TEMPLATE = 'THANE417',
+  NO_WRITE_IN_COMPUTED = 'THANE418',
+  NO_WRITE_TO_COMPUTED = 'THANE419',
 }
 
 /** What `lint` in thane.config.json sets a code to: left out, or reported as a warning or an error */

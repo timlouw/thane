@@ -101,7 +101,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   const types = createTypeSource();
   buildContext.types = types;
   const plugins = [
-    TSCTypeCheckerPlugin({ strict: config.strictTypeCheck, projectRoot, types }),
+    TSCTypeCheckerPlugin({ strict: config.strictTypeCheck, projectRoot, types, severities: config.lint }),
     ThaneLinterPlugin({ severities: config.lint, types }),
     ComponentPrecompilerPlugin(buildContext),
     GlobalCSSBundlerPlugin({

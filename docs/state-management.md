@@ -59,7 +59,8 @@ export const cart: ReadonlySignal<string[]> = items;
 export const addToCart = (id: string) => items([...items(), id]);
 ```
 
-`cart()` in a template follows the cart; `cart([])` elsewhere is a type error.
+`cart()` in a template follows the cart; `cart([])` elsewhere fails the build
+([THANE419](lint-rules.md#thane419)).
 
 ### Objects and Functions of a Store
 

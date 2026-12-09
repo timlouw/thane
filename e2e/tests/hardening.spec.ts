@@ -2577,3 +2577,70 @@ test.describe('props that read a signal stay live', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 });
+
+test.describe('a computed that fails', () => {
+  test('as it computes again for a binding: the last value stays, and the error is reported', async ({ page }) => {
+    const probe = await mountProbe(page, 'computedThrows');
+    await expect(page.locator('.ct-half')).toHaveText('0.5');
+
+    await setProbe(page, 'computedThrows', 'count', -1);
+    await expect.poll(() => probe.pageErrors).toEqual(['negative: -1']);
+    await expect(page.locator('.ct-half')).toHaveText('0.5');
+
+    // It gives a value again, and nothing more is reported
+    await setProbe(page, 'computedThrows', 'count', 4);
+    await expect(page.locator('.ct-half')).toHaveText('2');
+    expect(probe.pageErrors).toEqual(['negative: -1']);
+  });
+});
+
+test.describe('a signal written while a computed works out its value', () => {
+  const development = (): boolean => !test.info().project.name.includes('-prod-');
+  /** The error a development build gives a write made while a computed's function runs */
+  const written = (derivation: string, component: string): string =>
+    `[thane] A signal is written while the computed \`${derivation}\` of the component \`${component}\` works out ` +
+    'its value. A computed only reads signals: make what is written a computed of its own, or write it in an effect().';
+
+  test('as the component mounts: a development build does not mount it, a production build has no check', async ({
+    page,
+  }) => {
+    const probe = await openProbe(page, 'writeInComputed');
+    if (development()) {
+      expect(await probe.mountErrors()).toEqual([
+        `Error: ${written('() => record(count()) * 2', 'hardening-write-in-computed')}`,
+      ]);
+      // Nothing was written
+      await expect(page.locator('.wc-last')).toHaveText('0');
+      return;
+    }
+    expect(await probe.mountErrors()).toEqual([]);
+    await expect(page.locator('.wc-double')).toHaveText('2');
+    await expect(page.locator('.wc-last')).toHaveText('1');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('after the mount: a development build reports it and keeps the value, a production build has no check', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'writeInComputedLater');
+    await expect(page.locator('.wc-double')).toHaveText('2');
+    await expect(page.locator('.wc-last')).toHaveText('0');
+
+    await setProbe(page, 'writeInComputedLater', 'count', 2);
+    if (development()) {
+      await expect
+        .poll(() => probe.pageErrors)
+        .toEqual([written('() => (count() > 1 ? record(count()) : count()) * 2', 'hardening-write-in-computed-later')]);
+      await expect(page.locator('.wc-double')).toHaveText('2');
+      await expect(page.locator('.wc-last')).toHaveText('0');
+      // The computed gives a value again once its function no longer writes
+      await setProbe(page, 'writeInComputedLater', 'count', 0);
+      await expect(page.locator('.wc-double')).toHaveText('0');
+      expect(probe.pageErrors).toHaveLength(1);
+      return;
+    }
+    await expect(page.locator('.wc-double')).toHaveText('4');
+    await expect(page.locator('.wc-last')).toHaveText('2');
+    expect(probe.pageErrors).toEqual([]);
+  });
+});

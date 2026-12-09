@@ -18,7 +18,21 @@ Call with no arguments to read:
 count(); // 0
 ```
 
-Inside `computed()` or `effect()`, reading a signal automatically tracks it as a dependency.
+Inside `computed()` or `effect()`, reading a signal automatically tracks it as a dependency. A template
+follows the signals it reads itself (`${count()}`).
+
+A read anywhere else gives the value as it is at that moment. A component's setup runs once, so a variable it
+fills from a signal keeps that first value:
+
+```typescript
+const count = signal(0);
+const double = count() * 2; // 0, whatever count becomes
+const live = computed(() => count() * 2); // follows count
+```
+
+A template that shows such a variable (`${double}`) fails the build
+([THANE417](lint-rules.md#thane417)): read the signal in the template, or make the variable a `computed`.
+A value that is meant to be read once is written with [`untrack()`](#untrack).
 
 ## Writing a Signal
 
@@ -48,6 +62,9 @@ const doubled = computed(() => count() * 2);
 const view: ReadonlySignal<number> = count; // ✅
 const write: Signal<number> = doubled;      // ❌ type error: a computed cannot be written
 ```
+
+A computed called with an argument, `doubled(10)`, writes nothing, and fails the build
+([THANE419](lint-rules.md#thane419)): write the signal it reads, `count(5)`.
 
 ## Subscribing Manually
 
@@ -112,6 +129,7 @@ Computed signals:
 - **Dirty-marking** — a dependency that notifies marks the computed dirty; re-evaluation is deferred until the next read. A computed over two computeds that share a source (a diamond) notifies its own subscribers once, with the final value.
 - **Differential tracking** — if a re-evaluation reads different signals than before, subscriptions are updated automatically. New deps are added, old deps are removed.
 - **Subscribe** — computeds expose `.subscribe()` just like regular signals.
+- **Errors** — when the function throws, a read of the computed throws that error, at each read until a dependency changes. A subscriber is given values, so it keeps the last one: a template binding goes on showing it, and the error is reported once the notification is over (asynchronously, via `queueMicrotask`), unless something that reads the computed was given it.
 
 A read is always fresh. Inside a `batch()` function, and while subscribers run, a source can have changed without having notified the computed yet; a computed read there computes again when any signal was written since it last computed:
 
@@ -128,6 +146,37 @@ batch(() => {
 ```
 
 Its subscribers are still notified once, with the final value, after the batch or the cascade.
+
+### A Computed Writes No Signal
+
+A computed works out its value from the signals it reads, and writes none: a write there would happen whenever
+something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and a
+write that a function it calls makes throws in a development build, which makes it an error of the computed's
+function. A value that depends on other signals is a computed of its own, and a side effect is an
+[effect](#effects):
+
+<!-- fails: THANE418 -->
+```typescript
+// ❌ reading `double` writes `last`
+const count = signal(0);
+const last = signal(0);
+const double = computed(() => {
+  last(count());
+  return count() * 2;
+});
+```
+
+```typescript
+import { signal, computed, effect } from 'thane';
+
+const count = signal(0);
+const double = computed(() => count() * 2);
+const last = computed(() => count());
+
+effect(() => {
+  document.title = `Count: ${count()}`;
+});
+```
 
 ### Disposing a Computed
 
@@ -299,7 +348,7 @@ Key behaviors:
 
 ## Untrack
 
-`untrack()` reads signals without registering a dependency. Use it inside `computed()` or `effect()` when you want to read a value without tracking it.
+`untrack()` reads signals without registering a dependency. Use it inside `computed()` or `effect()` when you want to read a value without tracking it, and in a setup for a value that is read once on purpose (`const initial = untrack(() => count())`), which a template may then show.
 
 ```typescript
 import { signal, computed, untrack } from 'thane';

@@ -14,14 +14,14 @@ expected failure until its fix is in.
 
 | Finding | What you write | What happens today | What will fix it |
 | :------ | :------------- | :----------------- | :--------------- |
-| 1 | `const name = user().name;` in the setup, then `${name}` | The text is the first value and never updates. The build says nothing. Read the signal in the template: `${user().name}` | A build error for a signal read into a setup variable |
 | 9 | Two loads started one after the other, each ending in `.then((value) => result(value))`, and the first answers last | The older answer replaces the newer one ([No Async Component Setup](#no-async-component-setup)) | Async computeds, which drop an answer that is no longer the latest |
 | 10 | A load whose promise rejects, with the state set in `.then()` only | The page stays on "loading"; the failure shows only as an uncaught error in the console | A `failed` branch next to the loaded one |
-| 11 | `doubled(5)`, where `doubled` is a `computed` | The type check prints `TS2554: Expected 0 arguments, but got 1`, and `thane build` still exits 0 with a bundle. `thane typecheck` and `thane build --strict-type-check` exit 1 | A build error that names the computed, and type errors that fail every build |
-| 12 | A signal written inside a `computed`'s function | Accepted | A build error |
 
 Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
 
+- Finding 1: `const name = user().name;` in the setup, then `${name}`, showed the first value and never updated,
+  and the build said nothing. A variable holds what it was given, so this is now a build error that says what to
+  write instead: `${user().name}`, or a `computed` ([THANE417](lint-rules.md#thane417)).
 - Finding 2: `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}`, gave the
   child the first value, and it never updated. A prop that reads a signal now stays live
   ([Props That Read a Signal](components.md#props-that-read-a-signal)).
@@ -37,6 +37,13 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
 - Finding 7: effects and computeds of a destroyed component kept running.
 - Finding 8: an effect ran once for each signal a `batch` changed. It runs once
   ([When an Effect Runs Again](signals.md#when-an-effect-runs-again)).
+- Finding 11: `doubled(5)`, where `doubled` is a `computed`, wrote nothing. The type check printed
+  `TS2554: Expected 0 arguments, but got 1`, and `thane build` still made a bundle. It is now a build error that
+  names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)).
+- Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
+  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and a write that a
+  function the computed calls makes is an error in a development build
+  ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)).
 
 ## Compiler Constraints
 

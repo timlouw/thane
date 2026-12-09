@@ -13,6 +13,9 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { runBuild } from '../cli/build.js';
 import type { BuildConfig } from '../cli/types.js';
+import type { PluginBuild } from 'esbuild';
+import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
+import { createTypeSource, type TypeSource } from '../utils/callee-kinds.js';
 
 export interface TempProject {
   root: string;
@@ -124,4 +127,44 @@ export const buildAndReadJs = async (
   } finally {
     await removeTempProject(project);
   }
+};
+
+/** A tsconfig.json for a temp project whose files the type check is to read */
+export const TEST_TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    target: 'ESNext',
+    module: 'ESNext',
+    moduleResolution: 'Bundler',
+    lib: ['ESNext', 'DOM'],
+    strict: true,
+    skipLibCheck: true,
+    noEmit: true,
+  },
+  include: ['./src/**/*.ts', './.thane/types/**/*.d.ts'],
+});
+
+/**
+ * Runs the build's type check on a temp project (which needs a tsconfig.json), as a build does before it loads
+ * a file. Returns what a lint rule or the component compiler asks about the project's sources (`types`), what
+ * the check printed, and `end`, which lets the program go as the end of a build does.
+ */
+export const typeCheckProject = async (
+  project: TempProject,
+): Promise<{ types: TypeSource; printed: string[]; end: () => void }> => {
+  const types = createTypeSource();
+  let onStart: (() => unknown) | undefined;
+  let onEnd: (() => unknown) | undefined;
+  TSCTypeCheckerPlugin({ strict: false, projectRoot: project.root, types }).setup({
+    onStart: (callback: () => unknown) => (onStart = callback),
+  } as unknown as PluginBuild);
+  TypesEndPlugin(types).setup({ onEnd: (callback: () => unknown) => (onEnd = callback) } as unknown as PluginBuild);
+  const printed: string[] = [];
+  const saved = { log: console.log, warn: console.warn, error: console.error };
+  console.log = console.warn = console.error = (...args: unknown[]) => void printed.push(args.join(' '));
+  try {
+    await onStart?.();
+  } finally {
+    Object.assign(console, saved);
+  }
+  return { types, printed, end: () => void onEnd?.() };
 };
