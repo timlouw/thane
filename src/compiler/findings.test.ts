@@ -178,6 +178,37 @@ describe('Finding 12: a write inside a computed', () => {
     expect(output).toContain('Make `other` a `computed` of its own, or write it in an `effect()`.');
   }, 60000);
 
+  test('fails the build with THANE418: a computed of a store module, which holds no component', async () => {
+    const output = await build(
+      [
+        "import { defineComponent, html, mount } from 'thane';",
+        "import { total } from './store.js';",
+        "export const App = defineComponent('finding-app', () => html`<p>${total()}</p>`);",
+        "mount(App, { target: document.getElementById('app')! });",
+        '',
+      ].join('\n'),
+      {
+        'tsconfig.json': TEST_TSCONFIG,
+        'src/store.ts': [
+          "import { signal, computed } from 'thane';",
+          'export const count = signal(1);',
+          'export const last = signal(0);',
+          'export const total = computed(() => {',
+          '  last(count());',
+          '  return count() * 2;',
+          '});',
+          '',
+        ].join('\n'),
+      },
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('THANE418');
+    expect(output).toContain('store.ts:5:3');
+    expect(output).toContain(
+      '`last(count())` writes a signal inside the computed `total`, which only works out its value.',
+    );
+  }, 60000);
+
   test('a write that a function the computed calls makes builds: a development build reports it as it runs', async () => {
     const output = await build(
       component([

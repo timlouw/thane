@@ -496,8 +496,9 @@ effect(() => {
 ```
 
 It reports a signal called with an argument in the function `computed()` is given, and in a callback that function
-runs (`items().forEach((item) => seen(item.id))`). The signal is one the file declares with `signal()`, a store's, or
-a signal prop: the last two are known by their types
+runs (`items().forEach((item) => seen(item.id))`), in every file of the build: a computed of a store module is
+checked like a component's. The signal is one the file declares with `signal()`, a store's, or a signal prop: the
+last two are known by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
 
 Not reported:
