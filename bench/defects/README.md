@@ -122,18 +122,23 @@ bun node_modules/typescript/bin/tsc --noEmit -p bench/defects                   
 ```
 
 A run directory is named `<spec>-<arm>-<n>`. A results folder holds `runs/` (each run as the agent left it: its
-`src/`, its `.runlog`, `session.json` and `reply.txt`) and `results.json` (the scores).
+`src/`, its `.runlog`, `session.json` and `reply.txt`), `results.json` (the scores) and, when a run was void,
+`void/` with that run and its reason.
 
 ## What the Numbers Do Not Say
 
 - **Isolation is by instruction.** The prompt tells an agent to stay in its run directory. Nothing stops it from
   reading the hidden tests or a reference app on the same machine. `collect.ts` lists every path outside the run
-  directory that a session named, and a session with one is read by hand before its run counts.
+  directory that a session named, and a session with one is read by hand before its run counts. The paths it
+  lists are absolute ones: a relative path that climbs out of the run directory (`../..`) is not seen, and a
+  set's transcripts are searched for those by hand.
 - **A defect is a failed test, not a bug count.** One mistake can fail several tests, and a mistake no test looks
   for is not counted. The hidden tests were written by Thane's author, with the brief and the React reference
   first and the other references after.
-- **One model, one prompt, small apps.** A pilot is five runs a cell: enough to see a large difference, and not a
-  small one. Medians are given with their ranges for that reason.
+- **One prompt, small apps.** A pilot is five runs a cell: enough to see a large difference, and not a small one.
+  Medians are given with their ranges for that reason. A set is one model's runs, and its folder is named for the
+  size of that model and the day (`large-2026-12-10`, and `mid` and `small` are the other sizes): `collect.ts`
+  prices a session by it.
 - **Training data differs by arm.** A model has seen a great deal of React, some Solid 1, and next to nothing of
   Solid 2.0, ReactiveScript or Thane. The documentation rule above is what each of the last three has instead.
 - **Thane is the arm of the repository the harness lives in.** Its version is the working tree's, and its guide is
