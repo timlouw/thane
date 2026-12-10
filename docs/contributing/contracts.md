@@ -35,7 +35,7 @@ components must be rebuilt with the matching version.
   return `{ __f(target, props?, extras?) }`. The factory clones `template`, lists the clone's elements
   (`querySelectorAll('*')`, before the clone is inserted, because the target may hold other nodes),
   appends the clone to `target` and calls the setup result's `__b(ctx, elements)`. `__registerComponent`
-  also owns what the setup and `onMount` create (computeds, effects, `onCleanup()` functions) and disposes them
+  also owns what the setup and `onMount` create (computeds, linked signals, effects, `onCleanup()` functions) and disposes them
   when the instance is destroyed, after `onDestroy`; the compiler emits it for a setup that may create one.
 - `__b(ctx, elements) → cleanup?`: the component's binding function. `elements[i]` is the template's
   i-th element in document order; compiled code reaches every node it binds by that position or by a
@@ -119,7 +119,9 @@ components must be rebuilt with the matching version.
   over it, in one write. `_o` is those values and what shows them, set by `__opt` alone.
 - `thane dev` only, from `thane/runtime/hot`: `__hotSignal(signal, name, module?) → signal` registers a setup's
   (or, with `module`, a module's) signal with the page's hot state, and starts it from the value of the signal of
-  that name it replaces.
+  that name it replaces. `__hotGlobalStyles(module, registerGlobalStyles, ...styles)` is what a module's
+  `registerGlobalStyles(...styles)` is compiled into: under the development server the sheets are the module's, and
+  a hot update that runs the module again replaces them; in any other page it calls the function it is given.
 
 ## Policy
 

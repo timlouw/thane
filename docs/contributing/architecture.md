@@ -6,7 +6,7 @@
 src/
   compiler/                    # Build-time compiler (runs in Bun)
     cli/                       # CLI entry point, argument parsing, config resolution, runBuild, hot updates,
-                               # thane init and generate (scaffold.ts)
+                               # thane check (check.ts), thane init and generate (scaffold.ts)
     plugins/                   # esbuild plugin pipeline
       async-computed/          # Compiles computed(async …): the call of the runtime's async computed, each await wrapped;
                                # and the optimistic() calls in the function of an action
@@ -20,17 +20,20 @@ src/
       tsc-type-checker/        # Type sync and TypeScript type checking at build start
     testing/                   # Shared helpers for build-through tests (not published)
     utils/                     # Shared compiler utilities (HTML parser, AST helpers, file scan, logger, what a called name is by its type)
-    errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE203, THANE400–THANE427, THANE429)
+    errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE203, THANE400–THANE429)
+    types.ts                   # The compiler's own types: the build context, a component's definition
   contracts/                   # Names shared by the compiler and the runtime's compiled-output contract
     compiler/                  # Binding kinds, parser states, the code generator's result type
     runtime/                   # Runtime helper names, package entry specifiers
     syntax/                    # Framework function names the compiler and linter recognise
   runtime/                     # Browser runtime: an app bundles the part it uses
-    signal.ts                  # signal(), computed(), effect(), batch(), untrack(), onCleanup() and ownership
+    signal.ts                  # signal(), computed(), linked(), effect(), batch(), untrack(), onCleanup() and ownership
     async-computed.ts          # the async computed (__ac), which only an app that writes computed(async …) bundles
     action.ts                  # action(), and the optimistic values of a call (__opt): only an app that imports action bundles it
-    component.ts               # mount(), unmount(), registration factories, style scoping; defineComponent() throws
+    component.ts               # mount(), unmount(), registration factories, style scoping; defineComponent() and
+                               # definePage() throw
     dom-binding.ts             # when() conditionals, keyed repeat reconciler
+    dom-prototype.ts           # 'thane/runtime/dom': Node's cloneNode and insertBefore, which only a compiled list imports
     fragment.ts                # mounting a compiled fragment or slot (__mf)
     markers.ts                 # html, css, when(), repeat(): the template markers' types (they throw at run time)
     ref.ts                     # ref()
@@ -43,6 +46,7 @@ src/
     router-exports.ts          # 'thane/router': the router's functions
     internal.ts                # 'thane/runtime': the helpers compiled code imports
     hot-exports.ts             # 'thane/runtime/hot': the helpers only a thane dev build's compiled code imports
+  ts-plugin/                   # 'thane/ts-plugin': the editor plugin, which gives the editor the template types the build checks
 
 e2e/                           # End-to-end Playwright browser tests
   contract-app/                # Test components exercising the compiler ↔ runtime contract
@@ -55,7 +59,8 @@ e2e/                           # End-to-end Playwright browser tests
   findings-app/                # One probe component per reactivity finding; an open one is an expected failure
   scenarios-app/               # ReactiveScript's rejected programs that build, ported; one that misbehaves is an expected failure
   tests/                       # Playwright spec files
-  .build/, test-results/       # Generated: app builds and Playwright output (ignored)
+  .build/, .build-prod/        # Generated: the apps' development and production builds (ignored)
+  test-results/                # Generated: Playwright output (ignored)
 
 example-apps/
   benchmark/                   # js-framework-benchmark implementation (keyed reconciler stress test)
@@ -72,23 +77,25 @@ docs/                          # Developer documentation
   assets/                      # Logo and images used by the README
 
 scripts/                       # Repo maintenance scripts: app type checks, package surface check,
-                               # size report, compiled-output snapshots
+                               # size report, compiled-output snapshots, the editor plugin's bundle
 ```
 
 Unit tests sit next to the code they cover (`*.test.ts`); they are excluded from the published build.
 
 ## Compiler Pipeline
 
-`runBuild()` (`cli/build.ts`) first resolves the project root (the nearest folder above the entry with a `tsconfig.json` or `package.json`) and scans the working directory, and the project root when it lies outside it, for `defineComponent()` calls (`createBuildContext`, `utils/file-utils.ts`). That map of components by name is how child component calls are recognised. A watch rebuild scans again in the component compiler's `onStart` (`refreshBuildContext`), updating the context every plugin holds; the source cache checks modification times, so only changed files are parsed again.
+`runBuild()` (`cli/build.ts`) first resolves the project root (the nearest folder above the entry with a `tsconfig.json` or `package.json`) and scans the working directory, and the project root when it lies outside it, for `defineComponent()` and `definePage()` calls (`createBuildContext`, `utils/file-utils.ts`). A call in a template is a child component when the file declares or imports one of the components of that list under the name (`utils/component-resolver.ts`); two components in different files may share a name. A watch rebuild scans again in the component compiler's `onStart` (`refreshBuildContext`), updating the context every plugin holds; the source cache checks modification times, so only changed files are parsed again.
 
 The build is then an **esbuild plugin pipeline**, registered in this order. esbuild runs the `onStart` callbacks concurrently and waits for all of them before it loads a file, and for each file the first `onLoad` callback that returns contents wins.
 
-1. **TSC Type Checker** (`onStart`) — syncs `.thane/types` (`syncProjectTypes`: the `.css` declaration file and one route-type file per `defineRoutes()` table), then type-checks the project with `ts.createProgram`. Its compiler host serves each source with its template values typed (`template-types.ts`, for the checker only: content as `(value) satisfies ThaneContent`, a value in a tag as `ThaneAttribute`, a handler as `(handler) satisfies ThaneEventListener<'click'>`, any other event expression as `__thaneEventCall(expression)`), and a ref as `__thaneTag<'input'>()(ref)`, a `bind:` signal as `ThaneBind`), and the diagnostics are mapped back to the source as written; the declaration of those types is its own, and its diagnostics are not reported. A diagnostic that refuses the argument of a call of a read-only signal (`TS2554` on `doubled(5)`) is reported as the build's own in its place (THANE419, `computed-writes.ts`), with the severity `lint` gives the code, and an error among those fails the build, strict or not. The host reads each project source through the build's source cache, parsed with the program's options, so that the rest of the build reads the same parse, and keeps its other parses (rewritten sources, declaration files) from one check to the next while they are unchanged. esbuild waits for it. A failed sync fails the build under the `types-sync` label. Each check hands its program to the build's type source (`createTypeSource`, `utils/callee-kinds.ts`) until that build ends, which tells the rest of the build what an expression is by its type: `kindAt(file, start, end)` answers `signal` (what `signal()` returns), `readonly-signal` (what `computed()` returns, or a `ReadonlySignal`), `builtin` (a function every signature of which a default library file declares: `label.trim`, `Date.now`), `function` (anything else that can be called) or `unknown` (not callable, `any`, a union of different kinds, or no check has run). The span is an expression where it is written, or a name where it is declared or imported; a fourth argument asks for a member of it (`['cart', 'total']` of the span of a `store`), and `has(file)` says whether the check read the file; `computedReads(file, start, end)` gives the signals that a computed declared with `computed(fn)` reads, for THANE419's fix. `referencesOf(file, start, end)` gives every place the project's sources name what a name declares, through an import, a re-export and an alias, for the rules that ask how an async computed or an action is used (THANE420, THANE421). The program is let go by a plugin of its own, registered last (`TypesEndPlugin`), because esbuild runs the `onEnd` callbacks in order and the post-build step compiles the hot updates in its own. Positions are those of the source as written; the type source maps them into the typed copy the checker read
+1. **TSC Type Checker** (`onStart`) — syncs `.thane/types` (`syncProjectTypes`: the `.css` declaration file and one route-type file per `defineRoutes()` table), then type-checks the project with `ts.createProgram`. Its compiler host serves each source with its template values typed (`template-types.ts`, for the checker only: content as `(value) satisfies ThaneContent`, a value in a tag as `ThaneAttribute`, a handler as `(handler) satisfies ThaneEventListener<'click'>`, any other event expression as `__thaneEventCall(expression)`), and a ref as `__thaneTag<'input'>()(ref)`, a `bind:` signal as `ThaneBind`), and the diagnostics are mapped back to the source as written; the declaration of those types is its own, and its diagnostics are not reported. A diagnostic that refuses the argument of a call of a read-only signal (`TS2554` on `doubled(5)`) is reported as the build's own in its place (THANE419, `computed-writes.ts`), with the severity `lint` gives the code, and an error among those fails the build, strict or not. A signal put where its value was meant (`${count}`, `when(open, …)`) is reported the same way, in place of the type error (THANE414, `uncalled-signals.ts`). The host reads each project source through the build's source cache, parsed with the program's options, so that the rest of the build reads the same parse, and keeps its other parses (rewritten sources, declaration files) from one check to the next while they are unchanged. esbuild waits for it. A failed sync fails the build under the `types-sync` label. Each check hands its program to the build's type source (`createTypeSource`, `utils/callee-kinds.ts`) until that build ends, which tells the rest of the build what an expression is by its type: `kindAt(file, start, end)` answers `signal` (what `signal()` returns), `readonly-signal` (what `computed()` returns, or a `ReadonlySignal`), `async-computed` (what `computed(async …)` returns), `builtin` (a function every signature of which a default library file declares: `label.trim`, `Date.now`), `function` (anything else that can be called) or `unknown` (not callable, `any`, a union of different kinds, or no check has run). The span is an expression where it is written, or a name where it is declared or imported; a fourth argument asks for a member of it (`['cart', 'total']` of the span of a `store`), and `has(file)` says whether the check read the file; `computedReads(file, start, end)` gives the signals that a computed declared with `computed(fn)` reads, for THANE419's fix. `referencesOf(file, start, end)` gives every place the project's sources name what a name declares, through an import, a re-export and an alias, for the rules that ask how an async computed or an action is used (THANE420, THANE421). The program is let go by a plugin of its own, registered last (`TypesEndPlugin`), because esbuild runs the `onEnd` callbacks in order and the post-build step compiles the hot updates in its own. Positions are those of the source as written; the type source maps them into the typed copy the checker read
 2. **Thane Linter** (`onLoad` `.ts`) — runs the rules on the app's own component files, not on a file in `node_modules` or in the runtime's own sources (THANE411 on files that call `mount()`; THANE418, THANE420, THANE424, THANE427 and THANE429 on every file that calls `computed()` or `linked()`; THANE428 on every file that calls `effect()`; THANE421 on every file that calls `action()`; THANE422 and THANE423 on every file with an `await` or a `.then()`, `.catch()` or `.finally()`), giving each rule the source file, its path and the build's type source; returns errors, otherwise nothing, so the next plugin loads the file
 3. **Component Precompiler** (`onLoad` `.ts`, label `component-compiler`) — in any file that calls `computed()`, the async computeds (`async-computed/async-computed.ts`: `computed(async …)` becomes `__ac(…)` with each `await` wrapped, as edits on the file's parse, which the binding compiler applies with its own in a file with templates; a `for await`, a generator or an `await using` in one is THANE426); in any file that writes `.optimistic(`, the optimistic values of its actions (`async-computed/optimistic.ts`: `user.optimistic(next)` in the function given to `action()` becomes `_o(user, next)`, and that function starts with `const _o = __opt();`, as edits on the same parse; an `optimistic()` of an async computed anywhere else is THANE425); the mount-call optimiser for files without templates; `css`-only modules; for files with `html` templates: checks that no two components of the build share a selector (THANE013), resolves the components and fragments the file can call and use, calls the reactive binding compiler (`transformDefineComponentSource`), compiles `css` templates and strips the `html` tags. Under `thane dev` it also adds what hot updates need to every project module (see below). An exception becomes the file's build error
 4. **Global CSS Bundler** (`onLoad` `.css`) — `transformCss` on the file (`:host-context`, statement at-rules, planned renames, minify in prod or strip comments in dev), exported as a string
 5. **Minification** (`onStart`, prod only) — reads the project's sources and plans selector renames into `buildContext.selectorMap`. Templates and stylesheets are minified by the compiler where it emits them; emitted JavaScript is minified by esbuild and never edited
-6. **Post-Build Processor** (`onStart`, `onEnd`, `onDispose`) — `onStart` empties the output directory (unless `emptyOutDir` is off; `thane dev` empties it before its first build only); `onEnd` copies assets, writes `index.html` with the entry `<script>` tags from the metafile, compresses, prints the size report and starts the dev server, or, on a rebuild, sends the open pages a hot update or a reload
+6. **Post-Build Processor** (`onStart`, `onEnd`, `onDispose`) — `onStart` empties the output directory (unless `emptyOutDir` is off; `thane dev` empties it before its first build only); `onEnd` copies the public folder and the assets, writes `index.html` with the entry `<script>` tags from the metafile and, in a production build, the own `index.html` of every route without parameters, with the route's head, compresses, prints the size report and starts the dev server, or, on a rebuild, sends the open pages a hot update or a reload
+
+Three more plugins have no part in compiling. `AnalyzePlugin` (with `--analyze`) writes esbuild's metafile into the output folder. `ReportPlugin` prints esbuild's own errors and the line that counts a failed build's errors. `TypesEndPlugin`, registered last, lets go of the type check's program.
 
 ### Hot Updates
 
