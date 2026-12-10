@@ -218,6 +218,16 @@ programs, each ported and built, and run when it builds.
 
 ---
 
+## The Defect Benchmark
+
+A coding agent builds the same three features in React 19, Solid 2.0, ReactiveScript and Thane, and hidden tests
+count the reactive-state defects in what it built: a pilot of 60 sessions on each of two models, with what the
+sessions ran into and what the pilot found in Thane.
+
+**→ [The Defect Benchmark: a Pilot](benchmarks/defects.md)**
+
+---
+
 ## Lint Rules
 
 The lint rules (THANE400–THANE429) and the compiler's build errors (THANE006–THANE018) that catch silent failures

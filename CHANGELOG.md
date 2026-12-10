@@ -116,6 +116,19 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 - **ReactiveScript's rejected programs, run against Thane** ([docs/benchmarks/reactivescript-scenarios.md](docs/benchmarks/reactivescript-scenarios.md)). [ReactiveScript](https://github.com/solidjs/reactivescript)'s scenarios list the programs that its checker refuses. The 75 of them about writes and async values are each written in Thane: the build refuses 34 (26 by a rule of Thane's own, 8 by the type check), 17 build and are correct, 8 build and misbehave, and 16 need something Thane does not have. Every port is a fixture that the test suite builds, the ones that build run in the e2e suite, and the page says what the 8 are and what to write instead.
 - **A guide for coding agents ships in the package: `AGENTS.md`, and the same text as `llms.txt`.** Under 2,000 words, to be read whole before a task: one small app in seven files that between them use every form the compiler accepts (a store, a component with every kind of binding, a list, both forms of `when()`, a slot, a ref, routes with a guard, a redirect and search parameters, a shell, the entry), each diagnostic code on a line with what to write instead, what differs from React, Solid and Lit, and `thane check` as the way to verify work. The test suite builds the app with its types, and fails when a diagnostic code, an export of `thane`, a function of `thane/router`, a kind of binding, a directive or an event modifier is not in the guide, so it cannot fall behind the compiler. `thane init` puts a copy at the root of a new project.
 - **A page for the people who put an agent to work on a Thane app** ([docs/thane-for-agents.md](docs/thane-for-agents.md)): what `AGENTS.md` tells the agent and where it is, which mistakes the build refuses and what it does not promise, `thane check` as the loop that ends on `Check passed.`, and each React habit with the form the build asks for instead.
+- **A defect benchmark, and its pilot** ([docs/benchmarks/defects.md](docs/benchmarks/defects.md)).
+  `bench/defects` gives a coding agent the same three briefs in React 19, Solid 2.0, ReactiveScript and Thane (a
+  product catalogue, a cart whose quantities are saved, a live stock watcher), and runs what it built against
+  hidden tests that land answers out of order, fail requests and count the feeds left open. A hidden test that
+  fails is a defect, counted by kind: stale UI after a state change, a lost update from an async race, UI stuck
+  after a failure, a leaked subscription, an optimistic value wiped by a reload. A reference app in each
+  framework passes every hidden test, and a naive draft fails them. The pilot is 60 sessions with a large model
+  and 60 with a small one. With the large model, 58 of 60 runs have no defect. With the small model, React,
+  Solid 2.0 and Thane stay there and ReactiveScript's carts do not. Thane and React have no failed hidden test
+  in 30 runs each, which shows that an agent did not ship more defects in Thane than in React, and not that it
+  ships fewer: the page says what the suite is too easy to tell. The pilot found the two runtime bugs fixed
+  below, and that an attribute binding never removes its attribute ([Known
+  Limitations](docs/known-limitations.md#an-attribute-binding-never-removes-its-attribute)).
 
 ### Changed
 

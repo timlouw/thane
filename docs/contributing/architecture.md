@@ -63,6 +63,7 @@ example-apps/
   store/react/                 # The same app built with React, for comparison
 
 bench/                         # In-repo benchmark harness (bench/README.md)
+  defects/                     # The defect benchmark: briefs, hidden tests, reference apps, and the harness that scores an agent's app (bench/defects/README.md)
 
 AGENTS.md, llms.txt            # The guide the package ships for coding agents: one text under two names
 

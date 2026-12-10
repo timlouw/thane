@@ -125,6 +125,25 @@ bun run bench:first-paint baseline my-change   # when the page first paints, ove
 
 See [bench/README.md](../../bench/README.md) for the workflow and how to read the results.
 
+## The Defect Benchmark
+
+`bench/defects/` gives a coding agent the same brief in React 19, Solid 2.0, ReactiveScript and Thane, runs what
+it built against hidden tests, and counts the ones that fail by the kind of defect. It installs each framework's
+packages in a folder of its own and drives the Chromium that Playwright bundles. It is not part of
+`bun run verify`.
+
+```bash
+# Each arm's packages, once. Thane is packed from ./dist: run it again after a build that changed Thane
+bun bench/defects/harness/setup.ts
+
+# Every reference app passes every test, and every naive draft passes the visible tests and fails the hidden ones
+bun bench/defects/harness/validate.ts
+```
+
+Run the second after a change to a spec, a test or the harness, and after a change to Thane that could change what
+the Thane references do. [bench/defects/README.md](../../bench/defects/README.md) has the method, the commands
+and what counts as a run; the results are [a page of the docs](../benchmarks/defects.md).
+
 ## Package, Size and Output Checks
 
 ```bash
