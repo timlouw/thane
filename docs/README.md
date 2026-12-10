@@ -25,6 +25,15 @@ mount(Counter);
 
 ---
 
+## Thane for Agents
+
+For the people who put an AI coding agent to work on a Thane app: the guide the agent reads (`AGENTS.md`), what
+the build guarantees, how the agent checks its work with `thane check`, and what it brings from React.
+
+**→ [Thane for Agents](agents.md)**
+
+---
+
 ## Signals
 
 Reactive primitives — `signal()`, `computed()`, `linked()`, `effect()`, `batch()`, `untrack()`, `onCleanup()`.
