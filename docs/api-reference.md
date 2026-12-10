@@ -178,8 +178,8 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 
 | Export                 | Signature                                                          | Description                               |
 | :--------------------- | :----------------------------------------------------------------- | :---------------------------------------- |
-| `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => ComponentHTMLSelector<P>`                   | Define a component: its setup returns its object, or its template alone |
-| `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => ComponentHTMLSelector<P>` | Define a component with explicit selector |
+| `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType | Fragment) => Component<P>`                   |\| Fragment) => Component<P>`                   | Define a component: its setup returns its object, or its template alone |
+| `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component with explicit selector |
 | `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
 | `mount`                | `(component, options?: MountOptions) => MountHandle`, `(routes, options?) => MountHandle` | Mount a component (with `routes`, the app's shell), or the routes alone |
 | `unmount`              | `(handle: MountHandle) => void`                                    | Destroy a mounted component               |
@@ -243,7 +243,7 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 | `Action<A>`                | What `action()` returns, `A` being its arguments as a tuple: a prop or a parameter that receives one ([Actions](#actions)) |
 | `ComponentContext<P>`      | The setup function's parameter, for example in a helper shared by several setup functions  |
 | `PageContext<Pattern>`     | A page's: `PageContext<'/users/:id'>['route']` is the type of that page's `route`          |
-| `ComponentHTMLSelector<P>` | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
+| `Component<P>`             | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
 | `Fragment`                 | An `html` template as a value: a fragment a module exports, a prop that holds one (a slot)  |
 | `Ref<T>`                   | What `ref<T>()` gives: `el`, the element of the tag that holds it                              |
 | `MountHandle`              | The result of `mount()`, kept to destroy the component later                                |
@@ -256,7 +256,7 @@ import type {
   AsyncComputed,
   Action,
   ComponentContext,
-  ComponentHTMLSelector,
+  Component,
   Fragment,
   MountHandle,
   Ref,
@@ -309,7 +309,7 @@ interface PageContext<Pattern extends string = string> {
 
 // Calling a component in a template gives a Fragment
 // Called without props when they are all optional: Nav()
-type ComponentHTMLSelector<P> = {} extends P ? (props?: P) => Fragment : (props: P) => Fragment;
+type Component<P> = {} extends P ? (props?: P) => Fragment : (props: P) => Fragment;
 
 // An html template, a child component call or a directive: it has no members
 interface Fragment {}
@@ -365,7 +365,7 @@ interface MountOptions {
 ```typescript
 // A route that shows a page
 interface PageRoute {
-  component: (() => Promise<any>) | ComponentHTMLSelector<any>; // Lazy or eager component
+  component: Component<any> | Page | (() => Promise<any>); // A component or a page, given or loaded lazily
   meta?: RouteMeta | ((route: UntypedRouteContext) => RouteMeta); // The document head (routing.md, Route Heads)
   canEnter?: (route: UntypedRouteContext) => boolean | RoutePaths | Promise<boolean | RoutePaths>; // routing.md, Redirects and Guards
   search?: SearchSchema; // The query parameters the page reads, each with its parser (routing.md, Search Parameters)

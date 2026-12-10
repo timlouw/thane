@@ -6,7 +6,7 @@
  * `window.__mountProbe()` themselves. `&target=body` mounts into document.body instead of #app. A mount
  * that throws is recorded in `window.__mountErrors`.
  */
-import { mount, type ComponentHTMLSelector } from 'thane';
+import { mount, type Component } from 'thane';
 import { BackslashEscape } from './probes/backslash-escape.js';
 import { BodyMount } from './probes/body-mount.js';
 import { BranchPositions } from './probes/branch-positions.js';
@@ -77,7 +77,7 @@ import { TextPositions } from './probes/text-positions.js';
 import { TopLevelBranches } from './probes/top-level-branches.js';
 import { WriteInComputed, WriteInComputedLater } from './probes/write-in-computed.js';
 
-const probes: Record<string, ComponentHTMLSelector<any>> = {
+const probes: Record<string, Component<any>> = {
   backslashEscape: BackslashEscape,
   bodyMount: BodyMount,
   branchPositions: BranchPositions,

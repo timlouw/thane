@@ -214,7 +214,7 @@ mount(Shell, { routes }); // mount(App) without a router, mount(routes) without 
 
 `mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it too. A setup's argument is its
 `ComponentContext` (`props`, `root`) or `PageContext` (`route`, `root`); `root` is the host element. The other types
-are `Ref`, `AsyncComputed`, `Action`, `RoutePaths` (a path of the route table) and `ComponentHTMLSelector` (a
+are `Ref`, `AsyncComputed`, `Action`, `RoutePaths` (a path of the route table) and `Component` (a
 component). `thane/router` also has `setMeta()`, for a head that depends on loaded data, and `metaName()`,
 `metaProperty()` and `linkTag()`, for head fields of the app's own.
 

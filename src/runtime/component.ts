@@ -21,7 +21,7 @@ type ComponentProps = Record<string, any>;
  * A component, as a template calls it: `${Card({ title })}`. A component whose props are all optional (or that
  * has none) can be called without them: `${Nav()}`.
  */
-export type ComponentHTMLSelector<T> = {} extends T ? (props?: T) => Fragment : (props: T) => Fragment;
+export type Component<T> = {} extends T ? (props?: T) => Fragment : (props: T) => Fragment;
 
 /**
  * What a component's setup receives: its host element and its props. A page's setup receives its route,
@@ -342,11 +342,8 @@ export function __enableKeyframeScoping(): void {
  *   template: html`<button>Click me</button>`,
  * }));
  */
-export function defineComponent<P extends ComponentProps = {}>(setup: SetupFunction<P>): ComponentHTMLSelector<P>;
-export function defineComponent<P extends ComponentProps = {}>(
-  selector: string,
-  setup: SetupFunction<P>,
-): ComponentHTMLSelector<P>;
+export function defineComponent<P extends ComponentProps = {}>(setup: SetupFunction<P>): Component<P>;
+export function defineComponent<P extends ComponentProps = {}>(selector: string, setup: SetupFunction<P>): Component<P>;
 export function defineComponent(): never {
   throw new Error(
     "[thane] defineComponent() ran uncompiled. The compiler turns each component's defineComponent() call into the " +
@@ -611,7 +608,7 @@ export interface MountHandle {
  * @throws {Error} If the component argument is not a valid defineComponent() or definePage() result
  */
 export function mountComponent(
-  component: ComponentHTMLSelector<any> | Page,
+  component: Component<any> | Page,
   target: HTMLElement = document.body,
   props?: Record<string, any>,
   extras?: { route?: UntypedRouteContext | undefined },
@@ -669,7 +666,7 @@ export interface MountOptions {
 
 /** The router's mount: a shell (or none) and the routes, into the target. @internal */
 type RouterMount = (
-  shell: ComponentHTMLSelector<any> | undefined,
+  shell: Component<any> | undefined,
   routes: import('./router.js').RoutesConfig,
   options: MountOptions,
   target: HTMLElement,
@@ -701,17 +698,17 @@ export function __setRouterMount(fn: RouterMount): void {
  *
  * @returns A MountHandle with a `destroy()` method.
  */
-export function mount(component: ComponentHTMLSelector<any>, options?: MountOptions): MountHandle;
+export function mount(component: Component<any>, options?: MountOptions): MountHandle;
 export function mount(
   routes: import('./router.js').RoutesConfig,
   options?: Omit<MountOptions, 'props' | 'routes'>,
 ): MountHandle;
 export function mount(
-  app: ComponentHTMLSelector<any> | import('./router.js').RoutesConfig,
+  app: Component<any> | import('./router.js').RoutesConfig,
   options: MountOptions = {},
 ): MountHandle {
   const target = options.target ?? document.body;
-  const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as ComponentHTMLSelector<any>) : undefined;
+  const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as Component<any>) : undefined;
   // The routes alone: defineRoutes() gives every table its notFound route
   const alone = !shell && !!app && 'notFound' in app ? (app as import('./router.js').RoutesConfig) : undefined;
   const routes = shell ? options.routes : alone;
@@ -720,5 +717,5 @@ export function mount(
     return _routerMount(shell, routes, options, target);
   }
   // Neither a component nor routes: mountComponent reports it
-  return mountComponent(shell ?? (app as ComponentHTMLSelector<any>), target, options.props);
+  return mountComponent(shell ?? (app as Component<any>), target, options.props);
 }

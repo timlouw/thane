@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 import { mountComponent } from './component.js';
-import type { ComponentHTMLSelector } from './component.js';
+import type { Component } from './component.js';
 
 // ─────────────────────────────────────────────────────────────
 //  Minimal fake HTMLElement for className / classList
@@ -38,13 +38,13 @@ class FakeHTMLElement {
 //  Helper to create a fake component ref with a given selector
 // ─────────────────────────────────────────────────────────────
 
-function fakeComponent(selector: string): ComponentHTMLSelector<{}> {
+function fakeComponent(selector: string): Component<{}> {
   return {
     __f: (target: HTMLElement) => {
       target.classList.add(selector);
       return { root: target as any };
     },
-  } as unknown as ComponentHTMLSelector<{}>;
+  } as unknown as Component<{}>;
 }
 
 // ─────────────────────────────────────────────────────────────

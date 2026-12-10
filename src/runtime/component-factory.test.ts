@@ -24,7 +24,7 @@ import {
   unmount,
 } from './component.js';
 import { computed, effect, onCleanup, signal } from './signal.js';
-import type { ComponentHTMLSelector } from './component.js';
+import type { Component } from './component.js';
 
 // ─────────────────────────────────────────────────────────────
 //  Fake DOM with an operation log
@@ -531,7 +531,7 @@ describe('__pf and __any: what the props of a child follow', () => {
 // ─────────────────────────────────────────────────────────────
 
 /** A component ref whose factory logs its arguments and returns the given instance fields. */
-const fakeRef = (fields: Record<string, unknown> = {}, seen: { args?: unknown[] } = {}): ComponentHTMLSelector<any> =>
+const fakeRef = (fields: Record<string, unknown> = {}, seen: { args?: unknown[] } = {}): Component<any> =>
   ({
     __f: function (target: any, ...rest: unknown[]) {
       seen.args = [target, ...rest];
@@ -539,7 +539,7 @@ const fakeRef = (fields: Record<string, unknown> = {}, seen: { args?: unknown[] 
       target.classList.add('comp');
       return { root: target, ...fields };
     },
-  }) as unknown as ComponentHTMLSelector<any>;
+  }) as unknown as Component<any>;
 
 describe('mountComponent', () => {
   test('a value without __f is rejected', () => {
@@ -620,7 +620,7 @@ describe('mountComponent', () => {
         t.classList.add('comp');
         return { root: other };
       },
-    } as unknown as ComponentHTMLSelector<any>;
+    } as unknown as Component<any>;
     const handle = mountComponent(ref, target);
     expect(handle.root).toBe(other);
     log = [];

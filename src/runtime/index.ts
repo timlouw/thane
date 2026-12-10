@@ -18,7 +18,7 @@ export {
   mount,
   unmount,
   type ComponentContext,
-  type ComponentHTMLSelector,
+  type Component,
   type MountHandle,
   type PageContext,
 } from './component.js';

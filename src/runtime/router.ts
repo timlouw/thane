@@ -19,7 +19,7 @@
  *     Thane commands; a page's `route.params` is typed from the pattern its `definePage()` is given.
  */
 
-import type { MountHandle, ComponentHTMLSelector, Page } from './component.js';
+import type { MountHandle, Component, Page } from './component.js';
 import { mountComponent, unmount, __setRouteContextProvider, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
@@ -221,7 +221,7 @@ export interface UntypedRouteContext extends RouteContextBase<string, string, Re
 // ─────────────────────────────────────────────────────────────
 
 export type LazyRouteComponent = () => Promise<any>;
-export type EagerRouteComponent = ComponentHTMLSelector<any> | Page;
+export type EagerRouteComponent = Component<any> | Page;
 export type RouteComponent = LazyRouteComponent | EagerRouteComponent;
 
 /** A route's head: its fields, or a function of the route that returns them (for a route with parameters) */

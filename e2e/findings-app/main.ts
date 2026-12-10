@@ -6,7 +6,7 @@
  * `window.__atMount`. The spec (tests/findings.spec.ts) asserts the correct behaviour for each; a finding that
  * is still open is marked there as an expected failure.
  */
-import { mount, type ComponentHTMLSelector } from 'thane';
+import { mount, type Component } from 'thane';
 import { Finding1 } from './probes/finding-1.js';
 import { Finding2Local } from './probes/finding-2-local.js';
 import { Finding2Store } from './probes/finding-2-store.js';
@@ -23,7 +23,7 @@ import { AsyncComputedProbe } from './probes/async-computed.js';
 import { WhenStates } from './probes/when-states.js';
 import { Actions } from './probes/actions.js';
 
-const probes: Record<string, ComponentHTMLSelector<any>> = {
+const probes: Record<string, Component<any>> = {
   finding1: Finding1,
   finding2Local: Finding2Local,
   finding2Store: Finding2Store,
