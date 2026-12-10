@@ -314,7 +314,7 @@ Commands:
 
 Options:
   --prod, -p          Production build (default: development)
-  --gzip              Enable gzip compression (production only)
+  --gzip              Write a .gz and a .br file beside each output file
   --entry <path>      Custom entry point (default: ./src/main.ts)
   --out <dir>         Output directory (default: ./dist)
   --assets <dir>      Assets directory (default: ./src/assets)
