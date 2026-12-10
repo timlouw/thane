@@ -464,6 +464,42 @@ describe('an async computed that fails', () => {
     });
     expect(awaited).toEqual([]);
   });
+
+  test('a failure first followed by what the end of loading puts on the page is not reported', async () => {
+    // What `when(user.loading(), A, B)` does when B shows `user.error()`: nothing reads the error until loading ends
+    const branch = await reported(async () => {
+      const user = __ac(() => async (): Promise<string> => {
+        throw new Error('shown when loading ends');
+      });
+      user.loading.subscribe((loading) => {
+        if (!loading) user.error.subscribe(() => {}, true);
+      }, true);
+      await settled();
+    });
+    expect(branch).toEqual([]);
+
+    // A computed that reads the error only once loading has ended follows it from then on
+    const derived = await reported(async () => {
+      const user = __ac(() => async (): Promise<string> => {
+        throw new Error('read when loading ends');
+      });
+      const failed = computed(() => !user.loading() && user.error() !== undefined);
+      failed.subscribe(() => {}, true);
+      await settled();
+      expect(failed()).toBe(true);
+    });
+    expect(derived).toEqual([]);
+
+    // Loading ends and still nothing reads the error: reported
+    const unread = await reported(async () => {
+      const user = __ac(() => async (): Promise<string> => {
+        throw new Error('never read');
+      });
+      user.loading.subscribe(() => {}, true);
+      await settled();
+    });
+    expect(unread.map(String)).toEqual(['Error: never read']);
+  });
 });
 
 describe('whether a value has loaded comes from the run, not from the value', () => {

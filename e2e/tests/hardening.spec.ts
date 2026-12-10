@@ -2674,6 +2674,20 @@ test.describe('a computed that fails', () => {
   });
 });
 
+test.describe('a computed that changed while nothing read it', () => {
+  test('tells the branch that then shows it of a change back to its first value', async ({ page }) => {
+    const probe = await mountProbe(page, 'computedShownLate');
+    await page.click('.csl-start');
+    await expect(page.locator('.csl-text')).toHaveText('busy');
+    await expect(page.locator('.csl-when')).toHaveText('waiting');
+
+    await page.click('.csl-done');
+    await expect(page.locator('.csl-text')).toHaveText('idle');
+    await expect(page.locator('.csl-when')).toHaveText('ready');
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
 test.describe('a signal written while a computed works out its value', () => {
   const development = (): boolean => !test.info().project.name.includes('-prod-');
   /** The error a development build gives a write made while a computed's function runs */

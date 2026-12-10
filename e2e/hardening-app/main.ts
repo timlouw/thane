@@ -14,6 +14,7 @@ import { ChildHosts } from './probes/child-hosts.js';
 import { ChildSameId } from './probes/child-same-id.js';
 import { ComponentRowTemplate } from './probes/component-row-template.js';
 import { ComponentRowsInWhen } from './probes/component-rows-in-when.js';
+import { ComputedShownLate } from './probes/computed-shown-late.js';
 import { ComputedThrows } from './probes/computed-throws.js';
 import { ControlFlow } from './probes/control-flow.js';
 import { CssCommentQuote } from './probes/css-comment-quote.js';
@@ -87,6 +88,7 @@ const probes: Record<string, Component<any>> = {
   childSameId: ChildSameId,
   componentRowTemplate: ComponentRowTemplate,
   componentRowsInWhen: ComponentRowsInWhen,
+  computedShownLate: ComputedShownLate,
   computedThrows: ComputedThrows,
   controlFlow: ControlFlow,
   cssCommentQuote: CssCommentQuote,

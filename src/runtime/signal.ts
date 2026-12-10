@@ -642,11 +642,17 @@ export function computed<T>(
 
   // Subscribe method — mimics signal.subscribe interface
   fn.subscribe = (cb: (val: T) => void, skipInitial?: boolean): (() => void) => {
+    // While nothing follows, the value can change without `notified` knowing. The first to follow starts from
+    // the value as it is now, which it reads as it subscribes (a binding before, a when() after): a change is
+    // measured against that, or a change back to what the last followers were given would be told to no one
+    const first = slots._s.length === slots._nn;
     const unsubscribe = (sharedSubscribe<T>).call(slots as SignalInternal<T>, cb, true);
-    if (!skipInitial) {
+    if (first || !skipInitial) {
       // Re-evaluate if dirty before calling subscriber
       if (dirty && !disposed) evaluate();
       notified = value;
+    }
+    if (!skipInitial) {
       if (failed) {
         failed = 2;
         // Clean up the subscriber before throwing so no orphan subscription leaks.
