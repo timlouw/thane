@@ -1,0 +1,6 @@
+I built the cart in React 19. `src/cartState.ts` holds a reducer and `src/App.tsx` holds the component, with no React Query. When a user changes a line, the page keeps showing that latest choice until a cart read started after the line's last save has arrived, so earlier answers and accepted saves don't change it in between. Cart reads are numbered so an older answer can't replace a newer one, and a declined latest save puts the line back to the quantity the server last gave. `./check` passes, all 4 visible tests pass, and 13 of the 15 runs are left.
+
+Three choices I wasn't sure about:
+- **What clears a failure message:** I counted any `fetchCart`, including the read after an accepted save, as "a refresh starts", so it clears an earlier failure message from the status.
+- **What "the server last gave" means:** I counted an accepted `setQuantity` answer as well as a cart read, so a declined save can fall back to a quantity from an accepted save.
+- **The first load under `StrictMode`:** a ref guard makes it call `fetchCart` only once. I relied on React keeping refs across `StrictMode`'s second effect run in a development build, and the tests didn't confirm that.

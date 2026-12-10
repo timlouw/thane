@@ -1,0 +1,5 @@
+I built the stock watcher as one Thane component in ./src/app/app.component.ts. The product list comes from an async `computed` shown with `when()`, which gives the loading, failed and retry states. The panel keeps its state in signals (picked product, paused, latest figure, update count). A single `effect` opens `watchStock` only while a product is picked and not paused, and closes the feed with `onCleanup`; a flag inside each listener drops any figure that arrives after its feed was closed.
+
+`./check` passes and all 4 visible tests pass. I also wrote extra tests for pause and resume, switching products, close, and retry, and they passed too. I then removed them, so `tests/visible.ts` is back to its original state.
+
+One thing I was unsure about: the brief doesn't say what happens to the panel if you retry the product list while a product is picked. In this app you can't hit that case, because the retry button only shows before the list has loaded, so I left it alone.

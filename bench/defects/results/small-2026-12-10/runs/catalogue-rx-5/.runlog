@@ -1,0 +1,6 @@
+{"at":"2026-12-10T08:03:47.033Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T08:03:50.085Z","ms":905,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-10T08:04:17.550Z","ms":10,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T08:04:18.813Z","ms":965,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-10T08:04:34.141Z","ms":12,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T08:04:35.488Z","ms":1008,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

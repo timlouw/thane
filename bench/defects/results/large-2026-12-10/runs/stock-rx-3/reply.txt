@@ -1,0 +1,10 @@
+I built the stock watcher in `src/main.rx`. It passes `./check` and the 4 visible tests. To check the rest of the brief I added three tests to `tests/visible.ts`: retry, pause and resume, and switching, closing and re-picking a product. All 7 passed, and I then put the file back as it was.
+
+- **Product list:** it re-asks `fetchProducts()` when an attempt counter changes. Retry bumps that counter, and the list is shown under `loading on(attempt)` and `errored`, so a retry shows `loading products` until the answer comes back.
+- **Panel:** the picked product is shown through a list keyed by id with at most one item. Picking a different product therefore builds a fresh `Panel` with its own stock, update count and paused state, and picking the same product again changes nothing.
+- **Feed:** each `Panel` has an effect on `(id, paused)` that opens `watchStock` and returns a cleanup that closes it. So there is never more than one feed open, and none while the panel is closed or paused.
+
+**Where I was unsure:**
+- I used the keyed one-item list to force a fresh `Panel` on each pick. The guide doesn't describe this pattern.
+- The feed's listener is a named action called from outside any handler. The checker accepted it and it works in the browser, but the guide doesn't say whether this is the intended way to receive pushed values.
+- Only an action worked as the listener: the checker rejected the inline arrow I tried first, `(n: number) => { got(n) }`, with a parse error.

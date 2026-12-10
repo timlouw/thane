@@ -1,0 +1,6 @@
+I built the catalogue in `src/App.tsx` with plain Solid 2.0 signals and event handlers; `./check` is clean and all 4 visible tests pass after 2 of the 15 runs. Each list and detail request gets a request number and only the newest answer is used, so a late answer never shows. A list answer that lacks the selected product clears the selection, while loading or a failure leaves it alone, and list and detail failures never affect each other.
+
+I wasn't sure about three things the brief leaves open:
+- **Repeat clicks:** clicking the category that is already current, or the row that is already selected, does nothing rather than asking again.
+- **Retry button placement:** I put `retry-list` and `retry-detail` next to the `list` and `detail` elements rather than inside them, so those elements read exactly as the brief words them.
+- **Async primitives:** I tracked loading and error state myself instead of using Solid's async memos with `<Loading>`/`<Errored>`, because they keep the old list on screen during a change, and the brief wants `loading <category>` shown at once.

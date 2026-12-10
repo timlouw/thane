@@ -1,0 +1,6 @@
+I built the cart in Thane. `src/app/app.component.ts` holds the page and `src/app/cart.store.ts` holds the state. The store has `load` and `save` actions and keeps a per-line record of the quantity the user chose. A chosen quantity is shown at once and stays until a cart read that started after the line's last save answered arrives. So late or older answers can't change it, and a declined save puts the line back to the quantity the server last gave, which includes a quantity from an accepted save whose read hasn't arrived yet. `./check` passes, and the 4 visible tests pass. I also added 5 tests of my own to `tests/visible.ts` (declines, out-of-order answers, failed refresh, retry, empty cart); they passed and I then put the file back as it was.
+
+Three readings of the brief I wasn't sure about:
+- **Status after a declined save:** only the user's own actions (a click on `more`/`less`, `refresh` or `retry-cart`) clear the failure message. The automatic re-read after an accepted save does not, so a decline can still show once other saves finish.
+- **Failed first load:** it shows only `cart error: …` in the cart, and the status stays empty.
+- **Older save accepted after the latest was declined:** the line switches to the accepted quantity straight away.

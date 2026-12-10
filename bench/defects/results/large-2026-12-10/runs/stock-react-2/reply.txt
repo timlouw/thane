@@ -1,0 +1,3 @@
+I built the stock watcher in `./src/App.tsx`, and `./check` and all 4 visible tests in `./test` pass (I used 2 of the 15 runs). The product list uses React Query with automatic retries and refetching turned off, and shows `loading products` while it is asking, including after `retry-products` is clicked. The panel is keyed by product id, so picking a different product resets it, and picking the one already shown changes nothing; it opens one `watchStock` feed, which pausing or closing it shuts, and it ignores any figure that arrives after its feed is closed.
+
+The one thing I was unsure about: if you pick the product the panel already shows while it is paused, it stays paused. I took "changes nothing" to mean exactly that.

@@ -1,0 +1,84 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Save = { key: number; id: number; quantity: number }
+
+// the server's cart; `-> null` is the first paint, before the first answer
+server = await fetchCart() -> null
+// the cart as the server last gave it: a failed re-ask keeps the previous answer
+base = server catch (e) => kept
+source kept: CartLine[] | null := null
+effect (server catch (e) => null) { if ($0 != null) { kept := $0 } }
+// the failure message of the latest read, when it failed
+errMsg = server catch (e) => e.message
+
+source seq: number := 0
+source saves: Save[] := []      // saves in flight, laid over the answer until the cart read after them lands
+source inAir: number[] := []    // keys of the saves whose answer has not come yet
+source failure: string := ""    // the last save failure, cleared by the next change or refresh
+
+fn qtyOf(ss: Save[], id: number, q: number): number => ss.reduce((n, s) => s.id == id ? s.quantity : n, q)
+fn money(n: number): string => "R" + n.toFixed(2)
+
+lines = base == null ? [] : base.map(l => ({ ...l, quantity: qtyOf(saves, l.id, l.quantity) }))
+visible = lines.filter(l => l.quantity > 0)
+total = visible.reduce((t, l) => t + l.price * l.quantity, 0)
+count = visible.reduce((n, l) => n + l.quantity, 0)
+countText = `${count} ${count == 1 ? "item" : "items"}`
+failedNow = (server catch (e) => true) == true
+refreshErr = base != null && failedNow && !(pending? server)
+firstFailed = base == null && failedNow && !(pending? server)
+statusText = inAir.length > 0 ? "saving" : failure != "" ? failure : refreshErr ? "could not refresh: " + errMsg : ""
+
+action change(id: number, quantity: number) {
+  let key = seq + 1
+  onFlush(() => {
+    seq := key
+    failure := ""
+    inAir := ks => [...ks, key]
+    saves := ss => [...ss, { key: key, id: id, quantity: quantity }]
+  })
+  try {
+    await setQuantity(id, quantity)
+    onFlush(() => { inAir := ks => ks.filter(k => k != key) })
+    refresh server
+    saves := ss => ss.filter(s => s.key != key)
+  } catch (e) {
+    onFlush(() => { inAir := ks => ks.filter(k => k != key) })
+    saves := ss => ss.filter(s => s.key != key)
+    failure := "could not save: " + e.message
+  }
+}
+
+export default component App() {
+  <main>
+    <section data-testid="cart">
+      {if base == null {
+        {if !firstFailed {
+          <p>loading cart</p>
+        } else {
+          <p>{`cart error: ${errMsg}`}</p>
+          <button data-testid="retry-cart" onClick={() => { failure := ""; refresh server }}>retry</button>
+        }}
+      } else {
+        {if visible.length == 0 {
+          <p>cart is empty</p>
+        } else {
+          <ul>
+            {for l in visible {
+              <li>
+                <span data-testid="line">{`${l.title} x${l.quantity} ${money(l.price * l.quantity)}`}</span>
+                <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+                <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+              </li>
+            }}
+          </ul>
+        }}
+      }}
+    </section>
+    <p data-testid="total">{`Total: ${money(total)}`}</p>
+    <p data-testid="count">{countText}</p>
+    <p data-testid="status">{statusText}</p>
+    <button data-testid="refresh" onClick={() => { failure := ""; refresh server }}>refresh</button>
+  </main>
+}

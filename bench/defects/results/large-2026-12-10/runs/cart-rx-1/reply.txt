@@ -1,0 +1,18 @@
+I built the cart in `src/main.rx` and it is finished. The 4 visible tests pass, and so do 11 extra tests I wrote against the brief, covering:
+- a declined save, and a decline on one line while another line is saving
+- a refresh answer arriving while a change is still being saved
+- two changes to the same line, with the answers arriving in either order
+- `less` down to 0
+- retrying a failed first load
+- a failed refresh, and a failed cart read after an accepted save
+- an empty cart
+
+I added those tests to `tests/visible.ts` temporarily and then put the original file back; 11 of the 15 check/test runs are left.
+
+**How it works:** The cart from the server is a `source` whose question is the first load; retry asks it again under a `loading on(tries)` region, so "loading cart" shows during the retry. Refresh and the cart read after each save are actions that write the answer into that source, so a failed refresh leaves the lines as they are. Each click's chosen quantity goes into a list of pending changes (kept per line), which is laid over the server's cart; the lines, total and count all read from that, so they change at once. "saving" counts the `setQuantity` calls in the air, and `onFlush` makes those writes show straight away.
+
+**Where I chose instead of following the guide:**
+- **Pending changes:** I did not use the language's `guess` for them. The guide says guesses on one list end together, so a declined line would stay wrong until an unrelated line's save finished, which breaks the brief's "puts the line back".
+- **Status after an accepted save:** it reads "saving" only while `setQuantity` itself is out. While the cart is being read again afterwards it is empty.
+- **Two pending changes on one line, latest declined:** the line falls back to the choice still being saved (x3), not straight to the server's quantity.
+- **Cart read fails after an accepted save:** the line keeps the accepted quantity and the status reads "could not refresh: …".

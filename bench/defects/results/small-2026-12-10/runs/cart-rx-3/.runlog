@@ -1,0 +1,9 @@
+{"at":"2026-12-10T07:47:57.946Z","ms":9,"cmd":"check","ok":false,"out":"src/main.rx:87  UNHANDLED_FAILURE  a reader of total (in <App>) can fail with Error and no catch or errored boundary above it discharges Error — wrap it in `errored fallback(e) { … } { … }`, or catch it: `… catch (e) => …`\nsrc/main.rx:88  UNHANDLED_FAILURE  a reader of count (in <App>) can fail with Error and no catch or errored boundary above it discharges Error — wrap it in `errored fallback(e) { … } { … }`, or catch it: `… catch (e) => …`"}
+{"at":"2026-12-10T07:48:02.122Z","ms":11,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:48:05.662Z","ms":1160,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T07:48:36.166Z","ms":2596,"cmd":"test","ok":false,"build":true,"passed":7,"total":9}
+{"at":"2026-12-10T07:49:29.904Z","ms":2514,"cmd":"test","ok":false,"build":true,"passed":8,"total":9}
+{"at":"2026-12-10T07:50:05.009Z","ms":2367,"cmd":"test","ok":true,"build":true,"passed":9,"total":9}
+{"at":"2026-12-10T07:50:15.623Z","ms":2702,"cmd":"test","ok":false,"build":true,"passed":10,"total":11}
+{"at":"2026-12-10T07:50:19.205Z","ms":10,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:50:20.502Z","ms":1064,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

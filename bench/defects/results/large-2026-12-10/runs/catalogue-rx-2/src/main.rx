@@ -1,0 +1,111 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+import { Product, ProductDetail } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn price(n: number): string => `R${n.toFixed(2)}`
+fn found(it: ProductDetail | null, id: number): ProductDetail => it == null ? throw NotFound(id) : it
+
+// Reports what the list shows now to the page: the ids of its rows, or null while it shows none
+// because it is loading or failed.
+component Shown(props: { ids: number[] | null; onShown: (ids: number[] | null) => void }) {
+  effect (props.ids) { props.onShown($0) }
+  <span hidden></span>
+}
+
+component Rows(props: {
+  products: Product[];
+  selected: number | null;
+  onPick: (id: number) => void;
+  onShown: (ids: number[] | null) => void;
+}) {
+  ids = props.products.map(p => p.id)
+  <div>
+    <Shown ids={ids} onShown={props.onShown} />
+    {if props.products.length == 0 {
+      <p>no products</p>
+    } else {
+      <ul>
+        {for p in props.products {
+          <li
+            data-testid="product"
+            aria-current={props.selected == p.id ? "true" : undefined}
+            onClick={() => { props.onPick(p.id) }}
+          >{p.title} {price(p.price)}</li>
+        }}
+      </ul>
+    }}
+  </div>
+}
+
+component Detail(props: { id: number }) {
+  source attempt := 0
+  product = attempt >= 0 ? found(await fetchProduct(props.id), props.id) : null
+  key = `${props.id}:${attempt}`
+  <div>
+    {loading on(key) fallback { <p>loading #{props.id}</p> } {
+      {errored fallback(e) { <p>detail error: {e.message}</p> } {
+        {if product != null {
+          <h2>{product.title}</h2>
+          <p>{price(product.price)}</p>
+          <p>{product.description}</p>
+        }}
+      }}
+    }}
+    <button data-testid="retry-detail" onClick={() => { attempt := attempt + 1 }}>retry</button>
+  </div>
+}
+
+export default component App() {
+  source category: "all" | "mugs" | "shirts" := "all"
+  source listAttempt := 0
+  source selected: number | null := null
+  source count := 0
+
+  products = listAttempt >= 0 ? await fetchProducts(category) : []
+  listKey = `${category}:${listAttempt}`
+
+  <main>
+    <nav>
+      <button data-testid="category-all" onClick={() => { category := "all" }}>all</button>{" "}
+      <button data-testid="category-mugs" onClick={() => { category := "mugs" }}>mugs</button>{" "}
+      <button data-testid="category-shirts" onClick={() => { category := "shirts" }}>shirts</button>
+    </nav>
+    <p data-testid="count">{count} {count == 1 ? "product" : "products"}</p>
+    <section data-testid="list">
+      {loading on(listKey) fallback {
+        <Shown ids={null} onShown={ids => { count := 0 }} />
+        <p>loading {category}</p>
+      } {
+        {errored fallback(e) {
+          <Shown ids={null} onShown={ids => { count := 0 }} />
+          <p>list error: {e.message}</p>
+          <button data-testid="retry-list" onClick={() => { listAttempt := listAttempt + 1 }}>retry</button>
+        } {
+          <Rows
+            products={products}
+            selected={selected}
+            onPick={id => { selected := id }}
+            onShown={ids => {
+              if (ids == null) {
+                count := 0
+              } else {
+                count := ids.length
+                if (selected != null && !ids.includes(selected)) {
+                  selected := null
+                }
+              }
+            }}
+          />
+        }}
+      }}
+    </section>
+    <section data-testid="detail">
+      {if selected == null {
+        <p>select a product</p>
+      } else {
+        <Detail id={selected} />
+      }}
+    </section>
+  </main>
+}

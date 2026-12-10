@@ -1,0 +1,6 @@
+I built the catalogue in `./src/App.tsx` with plain React state and effects: `./check` is clean and all 4 visible tests pass. Each list or detail request is a new object (a new category, a selection or a retry), and an answer only shows if it belongs to the current request, so a late answer for an old category or product never appears. When a list answer arrives without the selected product, the selection is cleared; failures in the list and the detail don't touch each other.
+
+Things I was unsure about:
+- **Repeated clicks:** clicking the category already shown, or the row already selected, does not ask the backend again.
+- **Retry buttons:** `retry-list` and `retry-detail` sit outside the `list` and `detail` elements, so those elements read exactly the text the brief gives.
+- **StrictMode:** a request object's promise is kept in a ref, so running an effect twice in development doesn't ask the backend twice.

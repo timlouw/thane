@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 122806,
+  "turns": 7,
+  "toolCalls": 9,
+  "tokens": {
+    "input": 14,
+    "cacheWrite": 84730,
+    "cacheRead": 298051,
+    "output": 25271
+  },
+  "usd": 0.0262,
+  "outside": [
+    "its own saved output (tool-results/bqvoo5ksb.txt)"
+  ]
+}

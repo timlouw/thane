@@ -1,0 +1,6 @@
+I built the catalogue in `./src/App.tsx`, using plain Solid 2.0 signals; `./check` passes and all 4 visible tests pass, with 12 runs left. The two fetches are handled in event handlers and their promise callbacks rather than Solid's async memos with `<Loading>`. Each request carries a number, and an answer is shown only if no newer request has been made, so a late or out-of-order answer never shows. When a category's list arrives without the selected product, the selection is cleared; a failed list leaves the detail alone and a failed detail leaves the list alone.
+
+I was unsure about these choices:
+- **Same button twice:** clicking the category that is already chosen, or the row that is already selected, does not ask the backend again.
+- **Retry buttons:** `retry-list` and `retry-detail` sit just outside the `list` and `detail` elements, so those elements hold only the text the brief gives (in case a hidden test checks it exactly).
+- **Unselected rows** have no `aria-current` attribute at all, rather than `aria-current="false"`.

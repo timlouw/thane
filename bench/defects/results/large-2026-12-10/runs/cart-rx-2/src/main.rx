@@ -1,0 +1,108 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+// a change of a line's quantity: "saving" until the server answers the save, "accepted" until the cart read after
+// it arrives, then "done"; a line's changes go away together once all of them are done
+type Change = { id: number; quantity: number; tok: number; state: string }
+
+fn money(n: number): string => `R${n.toFixed(2)}`
+fn plural(n: number): string => n == 1 ? `${n} item` : `${n} items`
+// the latest change of a line, else the server's quantity
+fn qtyOf(cs: Change[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+fn allDone(cs: Change[], id: number): boolean => cs.every(c => c.id != id || c.state == "done")
+fn prune(cs: Change[]): Change[] => cs.filter(c => !allDone(cs, c.id))
+fn arrived(cs: Change[]): Change[] => prune(cs.map(c => c.state == "accepted" ? { ...c, state: "done" } : c))
+
+export default component App() {
+  // what the server has: asked on load, again after every accepted save and by the refresh button
+  answer = await fetchCart() -> null
+  // every answer is a new value (`mark`), so the effects below see each one, even one equal to the last
+  got = (answer == null ? { ok: true, lines: null, error: "", mark: () => 0 } : { ok: true, lines: answer, error: "", mark: () => 0 }) catch (e) => ({ ok: false, lines: null, error: e.message, mark: () => 0 })
+
+  // the last cart the server gave: a failed read leaves it as it is
+  source kept: CartLine[] | null := null
+  // changes made on this page, laid over the server's cart
+  source changing: Change[] := []
+  source nextTok := 0
+  source saves := 0
+  source failure := ""
+
+  effect (got) {
+    if ($0.ok && $0.lines != null) {
+      kept := $0.lines
+      changing := cs => arrived(cs)
+    }
+  }
+  effect (got) {
+    if (!$0.ok && kept != null) { failure := `could not refresh: ${$0.error}` }
+  }
+
+  all = (kept ?? []).map(l => ({ id: l.id, title: l.title, price: l.price, quantity: qtyOf(changing, l.id, l.quantity) }))
+  lines key id = all.filter(l => l.quantity > 0)
+  total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+  count = lines.reduce((s, l) => s + l.quantity, 0)
+  state = kept != null ? "lines" : !got.ok && !(pending? answer) ? "error" : "loading"
+  status = saves > 0 ? "saving" : failure
+
+  action change(id: number, q: number) {
+    let tok = nextTok
+    onFlush(() => {
+      nextTok := tok + 1
+      saves := n => n + 1
+      failure := ""
+      changing := cs => [...cs, { id: id, quantity: q, tok: tok, state: "saving" }]
+    })
+    try {
+      await setQuantity(id, q)
+      onFlush(() => {
+        saves := n => n - 1
+        changing := cs => cs.map(c => c.tok == tok ? { ...c, state: "accepted" } : c)
+        refresh answer
+      })
+    } catch (e) {
+      let m = e.message
+      onFlush(() => {
+        saves := n => n - 1
+        changing := cs => prune(cs.filter(c => c.tok != tok))
+        failure := `could not save: ${m}`
+      })
+    }
+  }
+
+  action reload() {
+    onFlush(() => { failure := "" })
+    refresh answer
+  }
+
+  action retry() {
+    affects answer
+    refresh answer
+  }
+
+  <main>
+    <div data-testid="cart">
+      {if state == "loading" {
+        <p>loading cart</p>
+      } else if state == "error" {
+        <p>cart error: {got.error}</p>
+        <button data-testid="retry-cart" onClick={() => { retry() }}>retry</button>
+      } else if lines.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in lines {
+            <li>
+              <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>{" "}
+              <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>{" "}
+              <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <p data-testid="total">Total: {money(total)}</p>
+    <p data-testid="count">{plural(count)}</p>
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+  </main>
+}

@@ -1,0 +1,74 @@
+import pure { fetchProducts } from "./api"
+import { watchStock } from "./api"
+import { Product } from "./api"
+
+type Figure = { id: number; stock: number; updates: number }
+
+export default component App() {
+  source attempt: number := 0
+  products = attempt >= 0 ? await fetchProducts() : []
+
+  source picked: Product | null := null
+  source paused: boolean := false
+  source last: Figure | null := null
+
+  pickedId = picked == null ? null : picked.id
+  shown = last != null && pickedId == last.id ? last : null
+  stockText = shown == null ? "stock: …" : shown.stock == 0 ? "stock: sold out" : `stock: ${shown.stock}`
+  updatesText = shown == null ? "0 updates" : shown.updates == 1 ? "1 update" : `${shown.updates} updates`
+  lowStock = shown != null && shown.stock >= 1 && shown.stock <= 3
+
+  action deliver(id: number, n: number) {
+    last := cur => (cur != null && cur.id == id ? { id: id, stock: n, updates: cur.updates + 1 } : { id: id, stock: n, updates: 1 })
+  }
+
+  effect (pickedId, paused) {
+    return pickedId == null || paused ? () => {} : watchStock(pickedId, n => { deliver(pickedId, n) })
+  }
+
+  <main>
+    {loading on(attempt) fallback { <p data-testid="products">loading products</p> } {
+      {errored fallback(e) {
+        <div>
+          <p data-testid="products">products error: {e.message}</p>
+          <button data-testid="retry-products" onClick={() => { attempt := attempt + 1 }}>retry</button>
+        </div>
+      } {
+        <ul>
+          {for p in products {
+            <li>
+              <button data-testid="product" onClick={() => {
+                if (picked == null || picked.id != p.id) {
+                  picked := p
+                  paused := false
+                  last := null
+                }
+              }}>{p.title}</button>
+            </li>
+          }}
+        </ul>
+      }}
+    }}
+
+    <section data-testid="panel">
+      {if picked == null {
+        <p>pick a product</p>
+      } else {
+        <div>
+          <h2>watching {picked.title}</h2>
+          <p data-testid="stock">{stockText}</p>
+          <p data-testid="updates">{updatesText}</p>
+          {if lowStock {
+            <p data-testid="badge">low stock</p>
+          }}
+          <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+          <button data-testid="close" onClick={() => {
+            picked := null
+            paused := false
+            last := null
+          }}>close</button>
+        </div>
+      }}
+    </section>
+  </main>
+}

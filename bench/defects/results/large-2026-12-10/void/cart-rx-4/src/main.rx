@@ -1,0 +1,107 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+// A quantity the user chose whose save has not finished; `click` tells a later choice for the line from an earlier one.
+type Choice = { id: number; quantity: number; click: number }
+
+fn money(n: number): string => "R" + n.toFixed(2)
+fn qtyOf(cs: Choice[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+fn overlay(ls: CartLine[], cs: Choice[]): CartLine[] => ls.map(l => ({ id: l.id, title: l.title, price: l.price, quantity: qtyOf(cs, l.id, l.quantity) })).filter(l => l.quantity > 0)
+fn withQty(ls: CartLine[], id: number, q: number): CartLine[] => ls.map(l => l.id == id ? { ...l, quantity: q } : l)
+fn choose(cs: Choice[], c: Choice): Choice[] => [...cs.filter(x => x.id != c.id), c]
+fn settle(cs: Choice[], click: number): Choice[] => cs.filter(x => x.click != click)
+
+export default component App() {
+  source cart: CartLine[] := []          // the last cart the server gave
+  source phase: string := "loading"      // the first load: "loading" | "error" | "ready"
+  source loadError: string := ""
+  source failure: string := ""           // the last failure, for the status
+  source saves: number := 0              // saves in the air
+  source clicks: number := 0             // changes made so far
+  source choices: Choice[] := []         // the latest unsettled choice per line, laid over the server's cart
+
+  lines key id = overlay(cart, choices)
+  total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+  count = lines.reduce((s, l) => s + l.quantity, 0)
+  status = saves > 0 ? "saving" : failure
+
+  action loadCart() {
+    onFlush(() => { phase := "loading"; failure := "" })
+    try {
+      let fresh = await fetchCart()
+      onFlush(() => { cart := fresh; phase := "ready" })
+    } catch (e) {
+      onFlush(() => { loadError := e.message; phase := "error" })
+    }
+  }
+
+  action refreshCart() {
+    onFlush(() => { failure := "" })
+    try {
+      let fresh = await fetchCart()
+      onFlush(() => { cart := fresh; phase := "ready" })
+    } catch (e) {
+      onFlush(() => { failure := `could not refresh: ${e.message}` })
+    }
+  }
+
+  // Every write lands at once (onFlush), so one line's answer never waits for another line's save.
+  action change(id: number, quantity: number) {
+    let click = clicks + 1
+    onFlush(() => {
+      clicks := click
+      choices := cs => choose(cs, { id: id, quantity: quantity, click: click })
+      saves := n => n + 1
+      failure := ""
+    })
+    try {
+      let saved = await setQuantity(id, quantity)
+      onFlush(() => { saves := n => n - 1 })
+      try {
+        let fresh = await fetchCart()
+        onFlush(() => { cart := fresh; choices := cs => settle(cs, click) })
+      } catch (e) {
+        onFlush(() => {
+          cart := c => withQty(c, saved.id, saved.quantity)
+          choices := cs => settle(cs, click)
+          failure := `could not refresh: ${e.message}`
+        })
+      }
+    } catch (e) {
+      onFlush(() => {
+        saves := n => n - 1
+        choices := cs => settle(cs, click)
+        failure := `could not save: ${e.message}`
+      })
+    }
+  }
+
+  effect () { loadCart() }
+
+  <main>
+    <section data-testid="cart">
+      {if phase == "loading" {
+        <p>loading cart</p>
+      } else if phase == "error" {
+        <p>cart error: {loadError}</p>
+        <button data-testid="retry-cart" onClick={() => { loadCart() }}>retry</button>
+      } else if lines.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in lines {
+            <li>
+              <span data-testid="line">{`${l.title} x${l.quantity} ${money(l.price * l.quantity)}`}</span>{" "}
+              <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>{" "}
+              <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </section>
+    <p data-testid="total">{`Total: ${money(total)}`}</p>
+    <p data-testid="count">{`${count} ${count == 1 ? "item" : "items"}`}</p>
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => { refreshCart() }}>refresh</button>
+  </main>
+}

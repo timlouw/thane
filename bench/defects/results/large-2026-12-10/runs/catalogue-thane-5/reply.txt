@@ -1,0 +1,7 @@
+I built the catalogue as one component, `src/app/app.component.ts`. The list and the detail each load through an async `computed()`, so only the newest request's answer can show. The rows and the count are left empty while the list is loading or has failed, and an `effect()` clears the selection once a loaded list no longer holds the selected product. The 4 visible tests pass, and so did 3 extra tests I wrote for detail races, errors, "not found", the two retry buttons, the selection following the list, and "no products". I then removed those extra tests and put `tests/visible.ts` back as it was.
+
+- **Uncaught error on list failure:** my first version failed the list-failure test with "uncaught: timeout". Thane throws a failure as uncaught when nothing on the page is reading the error at that moment, and my code only read it after checking whether the list was loading, so during loading nobody read it. Now the list and detail errors are always read first, and that fixed it.
+- **Unselected rows:** they get `aria-current="false"` rather than no attribute. The brief only requires that no other row has `"true"`.
+- **Clicking the selected row again:** nothing happens, because the selection hasn't changed. Only `retry-detail` asks for the product again.
+
+I used 5 of the 15 check/test runs.

@@ -1,0 +1,112 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+// The quantities chosen on each line, in click order, until every save of that line has answered and the cart
+// read after an accepted one has arrived. `done`: its save was accepted, but the line still has saves out.
+type Edit = { id: number; quantity: number; done: boolean }
+
+fn add(es: Edit[], id: number, q: number): Edit[] => [...es, { id: id, quantity: q, done: false }]
+
+fn mark(es: Edit[], k: number, accepted: boolean): Edit[] => (accepted ? es.map((e, i) => i == k ? { id: e.id, quantity: e.quantity, done: true } : e) : es.filter((e, i) => i != k))
+
+fn tidy(es: Edit[], id: number): Edit[] => (es.some(e => e.id == id && !e.done) ? es : es.filter(e => e.id != id))
+
+// one save of line `id` with quantity `q` has answered: accepted, or declined (its choice is dropped)
+fn settle(es: Edit[], id: number, q: number, accepted: boolean): Edit[] => tidy(mark(es, es.findIndex(e => e.id == id && e.quantity == q && !e.done), accepted), id)
+
+fn shownQuantity(es: Edit[], line: CartLine): number => es.reduce((q, e) => e.id == line.id ? e.quantity : q, line.quantity)
+
+fn withQuantity(cs: CartLine[], id: number, q: number): CartLine[] => cs.map(c => c.id == id ? { id: c.id, title: c.title, price: c.price, quantity: q } : c)
+
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+fn itemsText(n: number): string => n == 1 ? "1 item" : `${n} items`
+
+export default component App() {
+  source tries := 0
+  // the server's cart as last read; asked on load and on retry, written by every later read
+  source cart: CartLine[] = tries >= 0 ? await fetchCart() : []
+  source edits: Edit[] := []
+  source saving := 0
+  source message := ""
+
+  lines key id = cart.map(c => ({ id: c.id, title: c.title, price: c.price, quantity: shownQuantity(edits, c) })).filter(c => c.quantity > 0)
+  total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+  count = lines.reduce((s, l) => s + l.quantity, 0)
+  status = saving > 0 ? "saving" : message
+
+  action change(id: number, q: number) {
+    onFlush(() => {
+      edits := es => add(es, id, q)
+      saving := s => s + 1
+      message := ""
+    })
+    try {
+      await setQuantity(id, q)
+    } catch (e) {
+      saving := s => s - 1
+      edits := es => settle(es, id, q, false)
+      message := `could not save: ${e.message}`
+      return
+    }
+    onFlush(() => { saving := s => s - 1 })
+    try {
+      let fresh = await fetchCart()
+      cart := fresh
+      edits := es => settle(es, id, q, true)
+    } catch (e) {
+      // the save was accepted: keep its quantity even though the cart could not be read again
+      cart := cs => withQuantity(cs, id, q)
+      edits := es => settle(es, id, q, true)
+      message := `could not refresh: ${e.message}`
+    }
+  }
+
+  action reload() {
+    onFlush(() => { message := "" })
+    try {
+      let fresh = await fetchCart()
+      cart := fresh
+    } catch (e) {
+      message := `could not refresh: ${e.message}`
+    }
+  }
+
+  <main>
+    <h1>Cart</h1>
+    <p data-testid="status">{status}</p>
+    {loading on(tries) fallback {
+      <div data-testid="cart">loading cart</div>
+      <p data-testid="total">Total: R0.00</p>
+      <p data-testid="count">0 items</p>
+    } {
+      errored fallback(e) {
+        <div data-testid="cart">
+          <p>cart error: {e.message}</p>
+          <button data-testid="retry-cart" onClick={() => { tries := tries + 1 }}>retry</button>
+        </div>
+        <p data-testid="total">Total: R0.00</p>
+        <p data-testid="count">0 items</p>
+      } {
+        <div data-testid="cart">
+          {if lines.length == 0 {
+            <p>cart is empty</p>
+          } else {
+            <ul>
+              {for l in lines {
+                <li>
+                  <span data-testid="line">{`${l.title} x${l.quantity} ${money(l.price * l.quantity)}`}</span>{" "}
+                  <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>{" "}
+                  <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+                </li>
+              }}
+            </ul>
+          }}
+        </div>
+        <p data-testid="total">{`Total: ${money(total)}`}</p>
+        <p data-testid="count">{itemsText(count)}</p>
+        <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+      }
+    }}
+  </main>
+}

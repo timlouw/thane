@@ -1,0 +1,5 @@
+Built the stock watcher in `./src/App.tsx` (default-exported `App`, the only file changed; `api.js`, `flights.js` and `api.d.ts` untouched). `./check` passes and `./test` passes all 4 visible tests; I used 2 of the 15 runs.
+
+How it works: the product list is requested once when the component is created, with failures stored as a message and a `retry-products` button that asks again. Picking a product resets paused, stock and updates; picking the same product is a no-op. A memo gives the id of the feed that should be open (picked product, not paused, else null), and a `createEffect` opens `watchStock` for that id and closes it in its cleanup, so only one feed exists at a time. Listeners ignore figures unless the product is still the one picked.
+
+Unsure about: the pause, resume, close and pick-another-product paths are implemented from the brief but not exercised by any test I ran, and the hidden tests may probe timing (e.g. a figure arriving in the same flush as a switch). I also assumed figures are integers, since the badge range is checked with `>= 1 && <= 3`.

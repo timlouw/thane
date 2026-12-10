@@ -1,0 +1,10 @@
+I built the stock watcher in Thane, and it passes `./check` and all 4 visible tests. I also wrote three tests of my own for retry, pause/resume, and switching and closing products. They passed, and I then removed them, leaving `tests/visible.ts` as it was.
+
+- **Files:** `src/app/stock.store.ts` holds the state. `src/app/app.component.ts` exports `App` and shows the page.
+- **Product list:** it loads through an async computed and shows `loading products` until the answer. On failure it shows the error message and a retry button.
+- **The feed:** one effect opens `watchStock` only while a product is picked and not paused, and closes the feed when that changes. Figures from a feed that is already closed are ignored, so a figure never shows for the wrong product.
+- **Picking:** picking a product resets the panel and starts it unpaused. Picking the product already shown does nothing.
+
+One thing I was unsure about: Thane's docs don't say clearly what the list shows while a retry is running after a failure. My test showed it goes back to `loading products`, as the brief asks.
+
+I used 3 of the 15 runs.

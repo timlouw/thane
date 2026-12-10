@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 131800,
+  "turns": 8,
+  "toolCalls": 8,
+  "tokens": {
+    "input": 16,
+    "cacheWrite": 64537,
+    "cacheRead": 390918,
+    "output": 27871
+  },
+  "usd": 0.0259,
+  "outside": [
+    "its own saved output (tool-results/bnevfpcu7.txt)"
+  ]
+}

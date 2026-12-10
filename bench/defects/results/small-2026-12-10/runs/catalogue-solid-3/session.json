@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 75909,
+  "turns": 9,
+  "toolCalls": 10,
+  "tokens": {
+    "input": 18,
+    "cacheWrite": 53365,
+    "cacheRead": 445335,
+    "output": 14405
+  },
+  "usd": 0.0183,
+  "outside": [
+    "its own saved output (tool-results/bb3x5tcbn.txt)"
+  ]
+}

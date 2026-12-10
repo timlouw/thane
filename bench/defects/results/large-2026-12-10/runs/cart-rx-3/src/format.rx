@@ -1,0 +1,2 @@
+export fn money(n: number): string => `R${n.toFixed(2)}`
+export fn itemsText(n: number): string => n == 1 ? "1 item" : `${n} items`

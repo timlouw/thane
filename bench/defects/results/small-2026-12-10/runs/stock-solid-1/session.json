@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 63962,
+  "turns": 9,
+  "toolCalls": 10,
+  "tokens": {
+    "input": 18,
+    "cacheWrite": 69906,
+    "cacheRead": 409049,
+    "output": 11724
+  },
+  "usd": 0.0187,
+  "outside": [
+    "its own saved output (tool-results/bc1444y87.txt)"
+  ]
+}

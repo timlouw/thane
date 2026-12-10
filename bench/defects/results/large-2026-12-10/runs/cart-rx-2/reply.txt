@@ -1,0 +1,10 @@
+I built the cart in `src/main.rx`. It passes `./check`, the 4 visible tests, and 8 tests of my own covering edge cases. I added those to `tests/visible.ts` for the runs and then put the original file back, so the tests directory is as it was given.
+
+How it works:
+- **Loading and refresh:** the server's cart is a loader with a first value (`answer = await fetchCart() -> null`). Failures are caught and turned into plain values. An effect copies each good answer into `kept`, so a failed refresh leaves the lines as they were and shows `could not refresh: …`. `retry-cart` shows `loading cart` until its answer comes back.
+- **Changing a quantity:** each click adds an entry to a `changing` list that sits on top of `kept`, and the line shows the newest entry for it. The entry is marked accepted when the save succeeds. It is removed in the same step that stores the next cart read, so the line never flicks back to the old quantity. A declined save removes only its own entry, and that happens straight away.
+- **Status:** a counter of saves in flight drives `saving`, and a separate value holds the last failure.
+
+I did not use the guide's `guess` pattern. While another save's re-read is out, a `guess` keeps a declined line at the wrong quantity until that re-read lands, so I tracked the changes myself instead. That goes against the guide's "don't track requests yourself" rule.
+
+One thing I was unsure about: the user changes a line twice, and the later change is declined while the earlier one is still waiting. The line then shows the earlier change, not the server's last quantity, which is one reading of the brief.

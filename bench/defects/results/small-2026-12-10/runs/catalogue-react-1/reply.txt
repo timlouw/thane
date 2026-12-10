@@ -1,0 +1,5 @@
+Built the product catalogue in one file, ./src/App.tsx (default-exported, hand-rolled with useState/useEffect, no react-query). ./check passes (strict tsc plus ESLint with the react-hooks and compiler rules) and ./test passes all 4 visible tests. 13 of 15 runs left.
+
+Design: each list or detail request is a new state object (retry = new attempt), and an answer only displays if it matches the current request; answers for a request that is no longer current are ignored, so stale answers never show or clear the selection. Each request starts once, guarded by a ref, so StrictMode's double effect does not ask the backend twice. When a list answer for the current category arrives, a selected product not among its rows is cleared. Clicking an already-selected row is a no-op, and the retry buttons are siblings of the list and detail text so their labels do not leak into the text the tests read.
+
+Unsure about: the no-op re-click on the selected row (the brief does not say whether it should re-ask); the retry buttons' text is "Retry"; and the hidden tests, which I could not run beyond the visible four.

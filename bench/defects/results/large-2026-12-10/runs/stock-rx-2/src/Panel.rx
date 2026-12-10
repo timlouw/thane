@@ -1,0 +1,33 @@
+import { watchStock, Product } from "./api"
+
+fn stockLabel(s: number | null): string => s == null ? "stock: …" : s == 0 ? "stock: sold out" : `stock: ${s}`
+fn updatesLabel(n: number): string => n == 1 ? "1 update" : `${n} updates`
+
+export component Panel(props: { product: Product; onClose: () => void }) {
+  source stock: number | null := null
+  source updates: number := 0
+  source paused: boolean := false
+
+  effect (props.product.id, paused) {
+    if ($1) {
+      return () => {}
+    }
+    return watchStock($0, (n) => {
+      stock := n
+      updates := u => u + 1
+    })
+  }
+
+  low = stock != null && stock >= 1 && stock <= 3
+
+  <div>
+    <p>watching {props.product.title}</p>
+    <p data-testid="stock">{stockLabel(stock)}</p>
+    <p data-testid="updates">{updatesLabel(updates)}</p>
+    {if low {
+      <span data-testid="badge">low stock</span>
+    }}
+    <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>{" "}
+    <button data-testid="close" onClick={() => { props.onClose() }}>close</button>
+  </div>
+}

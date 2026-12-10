@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 113367,
+  "turns": 10,
+  "toolCalls": 12,
+  "tokens": {
+    "input": 20,
+    "cacheWrite": 62091,
+    "cacheRead": 516122,
+    "output": 11871
+  },
+  "usd": 0.6512,
+  "outside": [
+    "its own saved output (tool-results/bhhs2h98u.txt)"
+  ]
+}

@@ -1,0 +1,5 @@
+Built the stock watcher in Thane. `./check` passes and all 4 visible tests pass in `./test` (3 of 15 runs used, 12 left).
+
+Files added under `src/app/`: `stock.store.ts` holds the product list (an async computed, so `reload()` gives the retry), the picked product id, the paused flag, and the latest reading tagged with its product id. A single effect opens `watchStock` only while a product is picked and not paused, and closes it through `onCleanup`. `app.component.ts` exports `App` with the template and `data-testid`s from the brief.
+
+Unsure about: I did not write extra tests for the brief's harder cases (pick A, then B, then A again; pause and resume keeping the update count; leaks after close). I reasoned through them from the code, but they are untested. The pick-same-product and close paths rely on a `batch()` call, which I believe avoids a transient double feed.

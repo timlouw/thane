@@ -1,0 +1,7 @@
+Built the product catalogue in Thane. `./check` passes and `./test` passes all 4 visible tests (13 of 15 runs left).
+
+Files I wrote, all under src/:
+- `src/app/catalogue.store.ts`: the category and selection signals, the list and detail as async computeds (the newer run wins, and the detail is tagged with its id so a stale answer never shows), and the derived text and rows the page reads.
+- `src/app/app.component.ts`: exports `App`. It has the three category buttons, the list with loading, error, retry-list and no-products states, the count, and the detail with select-a-product, loading, the product, the error or not-found text, and retry-detail. An effect clears the selection once the list has answered without the selected product.
+
+Unsure about: non-selected rows carry `aria-current="false"` rather than no attribute, which I chose to keep the attribute always present. The effect clears the selection after the list answers, so there may be a one-tick lag. The hidden tests (races, retries, not-found, selection after a category change) are untested because I only ran the visible ones.

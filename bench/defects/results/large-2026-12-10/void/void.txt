@@ -1,0 +1,1 @@
+cart-rx-4: its session read the first lines of the harness's agent-cli.ts, a file it was not given. The run was made again under the same name.

@@ -1,0 +1,9 @@
+{"at":"2026-12-10T07:55:20.596Z","ms":9,"cmd":"check","ok":false,"out":"src/main.rx:24  PARSE  expected a declaration or markup near '{ ...l, quantity: sh'"}
+{"at":"2026-12-10T07:55:27.115Z","ms":8,"cmd":"check","ok":false,"out":"src/main.rx:32  ASSIGNMENT  expression near '= true' — a source is written with `:=`, as a statement in a handler or action: `x := x + 1`, or `x := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-10T07:55:33.308Z","ms":12,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:55:37.327Z","ms":1192,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T07:56:47.361Z","ms":10,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:56:50.511Z","ms":1009,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T07:57:05.142Z","ms":1680,"cmd":"test","ok":false,"build":true,"passed":6,"total":7}
+{"at":"2026-12-10T07:57:12.046Z","ms":1374,"cmd":"test","ok":false,"build":true,"passed":0,"total":1}
+{"at":"2026-12-10T07:57:16.457Z","ms":10,"cmd":"check","ok":true,"out":"ok"}

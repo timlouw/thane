@@ -1,0 +1,94 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+// The server's cart: asked when the page opens, and again on each retry.
+source attempt := 0
+loaded = attempt >= 0 ? await fetchCart() : []
+
+// The cart as last read: kept until the server's answer changes.
+source snap: CartLine[] key id = loaded
+
+// Bumped each time the cart must be read again: after an accepted save, and on refresh.
+source reads := 0
+// That read as a value: its lines, or its failure's message, so a failed refresh never becomes a cart error.
+reply = (reads == 0 ? null : { lines: await fetchCart(), message: "" }) catch (e) => ({ lines: [], message: e.message })
+
+// Every change made in click order, laid over the cart: in flight (done false), or accepted (done true)
+// until the cart read after it arrives. A declined change is dropped.
+source clicks := 0
+source changes: { key: number; id: number; quantity: number; done: boolean }[] = []
+
+// The last failure's message; cleared by the next change or refresh.
+source failure := ""
+
+fn quantityOf(cs: { key: number; id: number; quantity: number; done: boolean }[], id: number, q: number): number =>
+  cs.reduce((n, c) => (c.id == id ? c.quantity : n), q)
+
+lines = snap.map(l => ({ ...l, quantity: quantityOf(changes, l.id, l.quantity) })).filter(l => l.quantity > 0)
+ready = (latest lines) catch (e) => []
+total = ready.reduce((t, l) => t + l.price * l.quantity, 0)
+count = ready.reduce((n, l) => n + l.quantity, 0)
+status = (pending? changes) ? "saving" : failure
+
+export action setLine(key: number, id: number, quantity: number) {
+  guess changes := cs => [...cs, { key: key, id: id, quantity: quantity, done: false }]
+  affects changes
+  onFlush(() => { failure := "" })
+  try {
+    await setQuantity(id, quantity)
+  } catch (e) {
+    changes := cs => cs.filter(c => c.key != key)
+    failure := `could not save: ${e.message}`
+    return
+  }
+  changes := cs => cs.map(c => (c.key == key ? { ...c, done: true } : c))
+  reads := r => r + 1
+}
+
+export default component App() {
+  effect (reply, reads) {
+    if ($1 > 0) {
+      if ($0 == null) {
+      } else if ($0.message == "") {
+        snap := $0.lines
+        changes := cs => cs.filter(c => !c.done)
+      } else {
+        failure := `could not refresh: ${$0.message}`
+      }
+    }
+  }
+
+  <main>
+    <h1>Cart</h1>
+    {loading on(attempt) fallback {
+      <section data-testid="cart"><p>loading cart</p></section>
+      <p data-testid="total">Total: R0.00</p>
+      <p data-testid="count">0 items</p>
+    } {
+      <section data-testid="cart">
+        {errored fallback(e) {
+          <p>cart error: {e.message}</p>
+          <button data-testid="retry-cart" onClick={() => { attempt := attempt + 1 }}>retry</button>
+        } {
+          {if lines.length == 0 {
+            <p>cart is empty</p>
+          } else {
+            <ul>
+              {for l in lines {
+                <li>
+                  <span data-testid="line">{`${l.title} x${l.quantity} R${(l.price * l.quantity).toFixed(2)}`}</span>{" "}
+                  <button data-testid="more" onClick={() => { let k = clicks + 1; clicks := k; setLine(k, l.id, l.quantity + 1) }}>more</button>{" "}
+                  <button data-testid="less" onClick={() => { let k = clicks + 1; clicks := k; setLine(k, l.id, l.quantity - 1) }}>less</button>
+                </li>
+              }}
+            </ul>
+          }}
+        }}
+      </section>
+      <p data-testid="total">{`Total: R${total.toFixed(2)}`}</p>
+      <p data-testid="count">{`${count} ${count == 1 ? "item" : "items"}`}</p>
+    }}
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => { failure := ""; reads := r => r + 1 }}>refresh</button>
+  </main>
+}

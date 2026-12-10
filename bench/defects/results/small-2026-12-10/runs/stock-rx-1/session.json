@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 105451,
+  "turns": 11,
+  "toolCalls": 15,
+  "tokens": {
+    "input": 22,
+    "cacheWrite": 74720,
+    "cacheRead": 593393,
+    "output": 20345
+  },
+  "usd": 0.0254,
+  "outside": [
+    "c:/users/~/appdata/local/temp/scratch/t37/pilot-small/visible.orig.ts"
+  ]
+}

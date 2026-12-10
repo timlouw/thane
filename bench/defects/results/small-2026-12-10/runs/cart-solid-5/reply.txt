@@ -1,0 +1,9 @@
+I built the cart in `src/App.tsx` (default-exported `App`, Solid 2 signals and `For`, no other files added). `./check` passes and all 4 visible tests pass in `./test`; I used 2 of the 15 runs.
+
+How it works: the server's last answer is kept as the base cart, and each changed line keeps its latest chosen quantity with a count of saves in the air. The line shows the chosen quantity until a cart read that was started after its last accepted save arrives. Only the newest read started is applied, so out-of-order answers cannot overwrite newer data. A declined save drops the line back to the server's quantity, unless an earlier accepted save is still waiting for its read.
+
+Unsure about:
+- After a failed first load, `status` stays empty; I treated only refresh and save failures as "could not refresh" / "could not save".
+- A failed read that follows an accepted save shows `could not refresh: ...`, and the chosen quantity stays on screen until a later read succeeds.
+- If a save is declined while an earlier save for the same line has been accepted, the line keeps showing the latest choice until that save's read lands. This is the one place where the brief's "back to the server's quantity" is only reached after a read.
+- I reasoned through the race and failure cases but did not run them, since the only runner executes the visible tests.

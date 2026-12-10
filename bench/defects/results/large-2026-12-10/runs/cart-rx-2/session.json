@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 480001,
+  "turns": 20,
+  "toolCalls": 23,
+  "tokens": {
+    "input": 40,
+    "cacheWrite": 119319,
+    "cacheRead": 1785225,
+    "output": 49001
+  },
+  "usd": 1.9338,
+  "outside": [
+    "its own saved output (tool-results/bsl3qrmdg.txt)"
+  ]
+}

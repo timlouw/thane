@@ -1,0 +1,33 @@
+import { CartLine } from "./api"
+import { money } from "./format.rx"
+
+// One line of the cart. Its pending choices are its own, so a declined save on one line
+// never waits for another line's save to end.
+export component Line(props: {
+  line: CartLine
+  save: (id: number, quantity: number) => void
+  onChoice: (id: number, quantity: number) => void
+}) {
+  source choices: number[] = []
+  choice = choices.length > 0 ? choices[choices.length - 1] : -1
+  quantity = choice >= 0 ? choice : props.line.quantity
+
+  effect (choice) { props.onChoice(props.line.id, $0) }
+
+  action change(q: number) {
+    try {
+      guess choices := cs => [...cs, q]
+      await props.save(props.line.id, q)
+    } catch (e) {
+      log(e)
+    }
+  }
+
+  {if quantity > 0 {
+    <li>
+      <span data-testid="line">{props.line.title} x{quantity} {money(props.line.price * quantity)}</span>{" "}
+      <button data-testid="more" onClick={() => { change(quantity + 1) }}>more</button>{" "}
+      <button data-testid="less" onClick={() => { change(quantity - 1) }}>less</button>
+    </li>
+  }}
+}

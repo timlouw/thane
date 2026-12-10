@@ -1,0 +1,81 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn found(it, id: number) => it == null ? throw NotFound(id) : it
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+// The rows of a loaded list. It is mounted only once the list has answered, so its effect runs on each answer.
+component Rows(props: {
+  items: { id: number; title: string; price: number }[]
+  picked: number | null
+  onPick: (id: number) => void
+  onListed: (ids: number[]) => void
+}) {
+  effect (props.items) { props.onListed($0.map(p => p.id)) }
+  {for p in props.items {
+    <p data-testid="product" aria-current={props.picked == p.id ? "true" : null} onClick={() => { props.onPick(p.id) }}>{p.title} {money(p.price)}</p>
+  }}
+  {if props.items.length == 0 { <p>no products</p> }}
+}
+
+export default component App() {
+  source category := "all"
+  source listAttempt := 0
+  source picked: number | null := null
+  source detailAttempt := 0
+
+  products = listAttempt < 0 ? [] : await fetchProducts(category)
+  shown = (pending? products) ? [] : (products catch (e) => [])
+  listKey = `${category}#${listAttempt}`
+  countText = `${shown.length} ${shown.length == 1 ? "product" : "products"}`
+
+  detail = picked == null ? null : detailAttempt < 0 ? null : found(await fetchProduct(picked), picked)
+
+  <main>
+    <nav>
+      <button data-testid="category-all" onClick={() => { category := "all" }}>All</button>
+      <button data-testid="category-mugs" onClick={() => { category := "mugs" }}>Mugs</button>
+      <button data-testid="category-shirts" onClick={() => { category := "shirts" }}>Shirts</button>
+    </nav>
+    {loading on(listKey) fallback {
+      <p data-testid="count">0 products</p>
+      <div data-testid="list">loading {category}</div>
+    } {
+      <p data-testid="count">{countText}</p>
+      {if pending? products {
+        <div data-testid="list">loading {category}</div>
+      } else {
+        {errored fallback(e) {
+          <div data-testid="list">list error: {e.message} <button data-testid="retry-list" onClick={() => { listAttempt := n => n + 1 }}>retry</button></div>
+        } {
+          <div data-testid="list">
+            <Rows items={products} picked={picked}
+              onPick={id => { picked := id }}
+              onListed={ids => { picked := p => p != null && !ids.some(i => i == p) ? null : p }} />
+          </div>
+        }}
+      }}
+    }}
+    <section data-testid="detail">
+      {if picked == null {
+        <p>select a product</p>
+      } else {
+        {if pending? detail {
+          <p>loading #{picked}</p>
+        } else {
+          {errored fallback(e) {
+            <p>detail error: {e.message}</p>
+          } {
+            <div>
+              <h2>{detail.title}</h2>
+              <p>{money(detail.price)}</p>
+              <p>{detail.description}</p>
+            </div>
+          }}
+        }}
+        <button data-testid="retry-detail" onClick={() => { detailAttempt := n => n + 1 }}>retry</button>
+      }}
+    </section>
+  </main>
+}

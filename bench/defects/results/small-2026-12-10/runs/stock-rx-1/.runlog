@@ -1,0 +1,3 @@
+{"at":"2026-12-10T07:32:52.297Z","ms":9,"cmd":"check","ok":false,"out":"src/main.rx:18  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-10T07:33:09.654Z","ms":11,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:33:13.753Z","ms":1259,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

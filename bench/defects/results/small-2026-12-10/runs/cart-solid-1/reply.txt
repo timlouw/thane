@@ -1,0 +1,5 @@
+Built the cart in `src/App.tsx` (default-exported root component; no other files changed). `./check` passes and all 4 visible tests pass on `./test`. Two runs used of 15 (13 left).
+
+The design: cart state lives in plain variables, changed by event handlers and answers, with a version signal that tells the view to re-read them. Each cart read is numbered and only the newest read's answer applies, so older answers cannot overwrite the page. Each line keeps the user's latest choice until its latest save settles, so answers arriving in between cannot change it. A declined latest save drops the choice and falls back to the last quantity the server gave. Status reads `saving` while any save is in the air, otherwise the last failure, which a new change or refresh clears.
+
+Unsure points: (1) a failed first load leaves status empty, since the brief names only save and refresh failures; (2) if a save is declined while an earlier save for the same line is still pending, the line falls back to the server's last value, not to the pending earlier choice; (3) I did not add tests of my own for the race and stuck cases, so those rest on reading the code, not on a run.

@@ -1,0 +1,7 @@
+{"at":"2026-12-10T06:53:46.035Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T06:54:18.343Z","ms":2545,"cmd":"test","ok":false,"build":true,"passed":11,"total":12}
+{"at":"2026-12-10T06:55:39.452Z","ms":11,"cmd":"check","ok":false,"out":"src/Line.rx:17  UNCAUGHT_ACTION_FAILURE  action change can fail with Error and does not catch it: a handler cannot (it does not await the action) — `try { … } catch (e) { … }` in the body"}
+{"at":"2026-12-10T06:55:43.452Z","ms":10,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T06:55:49.278Z","ms":2518,"cmd":"test","ok":false,"build":true,"passed":11,"total":12}
+{"at":"2026-12-10T06:56:18.307Z","ms":2505,"cmd":"test","ok":true,"build":true,"passed":12,"total":12}
+{"at":"2026-12-10T06:56:52.740Z","ms":1059,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

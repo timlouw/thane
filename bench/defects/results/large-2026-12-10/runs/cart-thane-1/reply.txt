@@ -1,0 +1,11 @@
+I built the cart in Thane. It passes `./check` and all 4 visible tests, using 2 of the 15 runs.
+
+- **Where it lives:** `src/app/cart.store.ts` holds the state and `src/app/app.component.ts` is the page.
+- **Loading and refreshing:** the cart is loaded by an async `computed`, which `refresh` and `retry-cart` both reload. A failed refresh keeps the last cart, so the lines stay as they are.
+- **Saving:** each `more`/`less` click is one call of an `action`, so `setQuantity` is called for every change and `saving` shows while any call is in the air. Each line remembers the user's latest choice and shows it until two things are true: none of its saves are still in the air, and a cart read that started after its last accepted save has arrived. An answer that lands in between can't change it, and it doesn't flash back to the old quantity when the save is accepted.
+- **Declined saves:** if the latest save is declined, the line goes back to what the server last said. That is whichever came later: the last cart read, or the quantity in an accepted `setQuantity` answer.
+
+Where the brief was ambiguous, I chose:
+1. "The quantity the server last gave" includes the quantity in an accepted `setQuantity` answer, not only the last cart read.
+2. If an earlier save is declined while a later one is still in the air, the line keeps showing the latest choice. It only goes back when the declined save is the latest one.
+3. A failure message in `status` is cleared only by a new change or by clicking `refresh`/`retry-cart`. The automatic re-read after an accepted save does not clear it.

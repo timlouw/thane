@@ -1,0 +1,10 @@
+{"at":"2026-12-10T08:02:58.462Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:16  ASSIGNMENT  expression near '= null && pickedId =' — a source is written with `:=`, as a statement in a handler or action: `x := x + 1`, or `x := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-10T08:03:06.291Z","ms":9,"cmd":"check","ok":false,"out":"src/main.rx:16  PARSE  expression near '== null && pickedId '"}
+{"at":"2026-12-10T08:03:12.311Z","ms":10,"cmd":"check","ok":false,"out":"src/main.rx:16  PARSE  expression near '== null ? null : pic'"}
+{"at":"2026-12-10T08:03:17.126Z","ms":8,"cmd":"check","ok":false,"out":"src/main.rx:23  JS_LOCAL  expected ')' near ': number) => {' — `let` declares a local only in a handler or action body: in a component or at a module's top level, state is `source x := …` and a value computed from others is an equation, `x = …`"}
+{"at":"2026-12-10T08:03:26.150Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:23  JS_LOCAL  expected ')' near ': number) => {' — `let` declares a local only in a handler or action body: in a component or at a module's top level, state is `source x := …` and a value computed from others is an equation, `x = …`"}
+{"at":"2026-12-10T08:03:31.930Z","ms":7,"cmd":"check","ok":false,"out":"src/main.rx:23  PARSE  expression near '? { id: id, stock: n'"}
+{"at":"2026-12-10T08:03:36.784Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:26  JS_RETURN  expected ')' near ': number) => { deliv' — a component has no `return`: its body is declarations, then its markup"}
+{"at":"2026-12-10T08:03:51.877Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:41  PARSE  expected '}' near 'picked == null || pi'"}
+{"at":"2026-12-10T08:03:56.875Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T08:04:00.557Z","ms":1051,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

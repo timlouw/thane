@@ -1,0 +1,7 @@
+I built the catalogue as one Thane component in `./src/app/app.component.ts`. `./check` passes and all 4 visible tests pass. I also ran three tests of my own, now removed (`tests/visible.ts` is back to the original), and they passed too: a slow answer for an old category, a selection cleared by a new list, and detail failure, retry, not found and a stale detail answer.
+
+- **How it works:** the list and the detail each load through an async `computed`, and the newest request wins. During a load, a retry or after a failure the page shows the loading or error state, not the last answer, and an `effect` clears the selection only once a category's rows have actually arrived.
+- **What I was unsure about:**
+  - Rows that aren't selected get `aria-current="false"` rather than no attribute, because the compiler writes attributes with `setAttribute` and there was no obvious way to remove one. A hidden test that expects the attribute to be missing would fail.
+  - The `retry-list` and `retry-detail` buttons sit next to the `list` and `detail` elements rather than inside them, so those elements read exactly `list error: …` or `loading #3`.
+  - A list failure first came up as an uncaught error because nothing was reading the error yet. Reading the error state before the loading flag fixed it.

@@ -1,0 +1,8 @@
+I built the cart app, and `./check` and all 4 visible tests pass (13 of 15 runs left). It is two files: `src/app/cart.store.ts` holds the state and `src/app/app.component.ts` holds the page.
+
+How it works: the cart the server last gave is kept on its own. Each click puts the chosen quantity over its line, so the line, total and count change at once. That chosen quantity stays until every save for the line has answered and a cart read that started after the last accepted save has arrived. Any answer that comes in before then cannot change the line. Saves and reads use Thane `action()`s, since the compiler only allows signal writes after an `await` inside an action. Each cart read is numbered, and an answer (or failure) older than the one already shown is dropped.
+
+Where the brief was unclear, I chose:
+- **Declined save while a newer click is still saving:** the line keeps the newer choice. The line goes back to the server's quantity only when the latest click's save is declined.
+- **When a failure message clears:** "could not save" / "could not refresh" stays until the next click, refresh or retry. The read that runs automatically after a save does not clear it.
+- **Failed reads count as "could not refresh":** this applies to any failed cart read after the first load, including the one after a save.

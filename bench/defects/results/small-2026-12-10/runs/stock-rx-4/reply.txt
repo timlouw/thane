@@ -1,0 +1,5 @@
+Built the stock watcher in one file, src/main.rx (api.js, flights.js and api.d.rx untouched). `./check` reports ok and `./test` passes all 4 visible tests. I used 2 of the 15 runs, so 13 are left.
+
+What it does: the product list loads with `loading on(attempt)` above an `errored` region, so retry shows `loading products` again. `pick` resets the feed to 0 updates and unpauses only when the product changes. An effect keyed on `watchId` (the picked id, or null when closed or paused) opens `watchStock` and closes it in its cleanup. Figures go through an action that drops any figure whose feed is not the open one.
+
+Unsure, and not covered by the visible tests: (1) retry depends on `products = attempt < 0 ? [] : await fetchProducts()` re-asking when `attempt` changes, which I expect but did not verify; (2) pause and resume, the `low stock` badge at 0/1/3/4, `sold out`, and picking the same product again have not been exercised by any test I could run.

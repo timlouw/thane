@@ -1,0 +1,6 @@
+I built the cart in Solid 2.0. `./check` is clean and all 4 visible tests pass (11 of 15 runs left). The files are ./src/App.tsx (the view) and ./src/cart.ts (the state). The state is kept in plain variables, with one counter signal that redraws the page, so two quick clicks each start from what the previous click did. Each line holds the user's latest choice until a cart read asked after that change's save was accepted arrives. Late answers to earlier saves or reads cannot overwrite it, and a declined latest change puts the line back to the last quantity the server gave.
+
+I had to guess at three points the brief leaves open:
+- **When a failure message clears:** only the user's next change, refresh or retry clears it. The automatic re-read after an accepted save does not, so an earlier declined save stays visible.
+- **Which quantity a decline goes back to:** an accepted save counts as the server giving that quantity, not just the last cart it sent.
+- **Refresh before the cart loads:** the refresh button is always shown, and a failure before any cart has loaded shows `cart error` rather than a status message.

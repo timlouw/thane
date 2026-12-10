@@ -1,0 +1,7 @@
+I built the stock watcher as one Thane component in `./src/app/app.component.ts`. `./check` passes, and so do the 4 visible tests plus 4 tests of my own for retry, close, pause/resume and switching products (8/8; 12 of 15 runs left). I added my tests to `tests/visible.ts` only for that run and then put the original file back.
+
+- **Product list:** loaded with an async `computed`, which shows `loading products`, the rows, or `products error: <message>` with a retry button that loads again.
+- **Feed:** one `effect` opens it only while a product is picked and the panel is not paused, and closes it when that changes. Each feed checks the product id before showing a figure, so a figure from an old feed never appears for another product.
+- **Picking:** choosing another product resets the stock to `…`, the count to 0 and un-pauses; picking the product already shown changes nothing, even when it is paused.
+
+I was unsure whether a later retry should show `loading products` again rather than the old list; I followed how Thane's async computed works, and my retry test passes.

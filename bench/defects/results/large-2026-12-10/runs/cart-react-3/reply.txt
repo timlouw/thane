@@ -1,0 +1,5 @@
+I built the cart in React 19: `src/App.tsx` holds the page, and a pure reducer in `src/cartState.ts` holds the state. Each click puts the chosen quantity over the server's copy of that line and saves it. The chosen quantity stays until all of that line's saves have answered and a cart read started after its last accepted save has arrived. A declined latest save puts the line back to the quantity the server last gave, and late answers from older cart reads are dropped. `./check` is clean, all 4 visible tests pass in `./test`, and 13 of the 15 runs are left.
+
+Two readings of the brief I was unsure about:
+- **Status message:** I clear the failure message only when the user starts something (`more`, `less`, `refresh` or `retry-cart`). The automatic cart read after an accepted save does not clear it, though if that read fails it still shows `could not refresh: <message>`.
+- **Declined save:** "the quantity the server last gave" includes the quantity in an accepted `setQuantity` answer, not only the last `fetchCart` result.

@@ -1,0 +1,7 @@
+I built the stock watcher in `src/main.rx`. It passes `./check`, the 4 visible tests, and 4 tests I wrote myself for retry, pause/resume/close and switching products. I took those tests back out afterwards, so `tests/visible.ts` is as it was; 12 of the 15 runs are left.
+
+- **Products:** the list is loaded by a question that reads a retry counter. The list sits in `loading on(attempt)` above an `errored` region, so pressing retry shows `loading products` again rather than leaving the old error up.
+- **Panel:** the picked product shows through a keyed `for` over a list of zero or one item. Picking a new product therefore makes a fresh `Panel` with stock, update count and pause state all reset.
+- **Feed:** the `Panel` opens it with `effect (id, paused)`, which returns the close function from `watchStock`. That closes the feed when the panel is paused, closed or replaced, so there is never more than one feed open. A figure from an old product can only reach that product's discarded panel, never the one on screen.
+
+The one thing I was unsure about is that the stock listener writes the panel's state from inside the effect. The checker accepted this and it works in the tests, but the guide doesn't say outright that it is supported.
