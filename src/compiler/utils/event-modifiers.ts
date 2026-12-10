@@ -39,9 +39,60 @@ export const listenerOptions = (modifiers: readonly string[]): string => {
 };
 
 /**
- * Whether a list row's handler with these modifiers is a listener on its element rather than the list's one
- * delegated listener: `.self` compares the event's target with the element, and the listener options apply to
- * a listener of the element's own
+ * The events a list delegates: one listener on the list's container serves every row. They are the common events
+ * that bubble. Any other event is a listener on the row's element: one that does not bubble (`focus`, `blur`,
+ * `mouseenter`, `scroll`, `toggle`, a media event) never reaches the container, and one the list does not know,
+ * such as a custom event, may not.
  */
-export const needsOwnListener = (modifiers: readonly string[]): boolean =>
-  modifiers.some((m) => m === 'self' || LISTENER_OPTIONS.includes(m));
+export const DELEGATED_EVENTS: ReadonlySet<string> = new Set([
+  'click',
+  'dblclick',
+  'auxclick',
+  'contextmenu',
+  'mousedown',
+  'mouseup',
+  'mousemove',
+  'mouseover',
+  'mouseout',
+  'pointerdown',
+  'pointerup',
+  'pointermove',
+  'pointerover',
+  'pointerout',
+  'pointercancel',
+  'touchstart',
+  'touchmove',
+  'touchend',
+  'touchcancel',
+  'keydown',
+  'keyup',
+  'keypress',
+  'input',
+  'beforeinput',
+  'change',
+  'submit',
+  'reset',
+  'focusin',
+  'focusout',
+  'dragstart',
+  'drag',
+  'dragend',
+  'dragenter',
+  'dragover',
+  'dragleave',
+  'drop',
+  'wheel',
+  'copy',
+  'cut',
+  'paste',
+]);
+
+/**
+ * Whether a list row's handler is a listener on its element rather than the list's one delegated listener: its
+ * event is not one the list delegates; `.self` compares the event's target with the element; `.stop` has to stop
+ * the event at the element, before it reaches the container and the listeners there; and the listener options
+ * apply to a listener of the element's own
+ */
+export const needsOwnListener = (eventName: string, modifiers: readonly string[]): boolean =>
+  !DELEGATED_EVENTS.has(eventName) ||
+  modifiers.some((m) => m === 'self' || m === 'stop' || LISTENER_OPTIONS.includes(m));
