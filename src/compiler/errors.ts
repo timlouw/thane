@@ -63,6 +63,7 @@ export enum ErrorCode {
   // The compiler's own, as it rewrites an async computed: a stream in one, which has one value for a run
   ASYNC_COMPUTED_STREAM = 'THANE426',
   PLAIN_READ_IN_ASYNC_COMPUTED = 'THANE427',
+  NO_RETURNED_CLEANUP = 'THANE428',
   ASYNC_COMPUTED_BY_NAME = 'THANE429',
 }
 

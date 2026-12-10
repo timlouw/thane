@@ -10,7 +10,7 @@ const CartPage = defineComponent('hardening-cart-page', () => {
   const count = computed(() => products().length);
   effect(() => {
     countCall('ownership', `effect ${count()}`);
-    return () => countCall('ownership', 'effect cleanup');
+    onCleanup(() => countCall('ownership', 'effect cleanup'));
   });
   const onResize = () => countCall('ownership', 'resize');
   return {

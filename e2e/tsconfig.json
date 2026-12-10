@@ -18,6 +18,7 @@
     "cart-app/**/*.ts",
     "hardening-app/**/*.ts",
     "findings-app/**/*.ts",
+    "scenarios-app/**/*.ts",
     "browser-error-app/**/*.ts",
     "tests/**/*.ts",
     "playwright.config.ts",

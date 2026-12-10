@@ -9,6 +9,8 @@ export const FRAMEWORK_FN = {
   CSS: 'css',
   REGISTER_GLOBAL_STYLES: 'registerGlobalStyles',
   ACTION: 'action',
+  /** A signal that starts from a computation: `linked(() => user().name)` */
+  LINKED: 'linked',
 } as const;
 
 /** The member of an async computed that an action's function calls to show an optimistic value: `user.optimistic(next)` */

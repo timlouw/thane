@@ -127,6 +127,37 @@ describe('THANE418: a signal written in a computed', () => {
       '`a(1)` writes a signal inside the computed `b`, which only works out its value. ' + FIX('a'),
     ]);
   });
+
+  test('the function of a linked signal is held to the same, and the message names it for what it is', () => {
+    expect(
+      lint(
+        component(
+          `const draft = linked(() => { other(n()); return n(); });
+           const fields = { name: linked(() => other(5)) };
+           const list = [linked(() => other(6))];`,
+        ),
+      ),
+    ).toEqual([
+      '`other(n())` writes a signal inside the linked signal `draft`, which only works out its value. ' + FIX('other'),
+      '`other(5)` writes a signal inside the linked signal `name`, which only works out its value. ' + FIX('other'),
+      '`other(6)` writes a signal inside a linked signal, which only works out its value. ' + FIX('other'),
+    ]);
+  });
+
+  test('a linked signal is a signal: a write to one in a computed is reported, and a write to one elsewhere is not', () => {
+    expect(
+      lint(
+        component(
+          `const draft = linked(() => n());
+           const bad = computed(() => draft(n() + 1));
+           const reset = () => draft(0);
+           effect(() => { draft(n()); });`,
+        ),
+      ),
+    ).toEqual([
+      '`draft(n() + 1)` writes a signal inside the computed `bad`, which only works out its value. ' + FIX('draft'),
+    ]);
+  });
 });
 
 describe('THANE418: what is not a write in a computed', () => {

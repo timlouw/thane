@@ -65,6 +65,12 @@ export interface CalleeKinds {
    * caller then knows of the one file it has.
    */
   referencesOf(fileName: string, start: number, end: number): readonly ts.Identifier[] | undefined;
+  /**
+   * Whether the expression that spans `start` to `end` in the file as written may be something that is called,
+   * by its type: a function, a signal, or a union with one. With `returned`, whether what a call of it returns
+   * may be. False without a program that read the file, and for a type the program cannot say (`any`).
+   */
+  mayBeFunction(fileName: string, start: number, end: number, returned?: boolean): boolean;
 }
 
 /** The program of a type check, and the way from a position in a source as written to the text it checked */
@@ -98,6 +104,7 @@ export const UNTYPED: CalleeKinds = {
   has: () => false,
   reportedUncalled: () => false,
   referencesOf: () => undefined,
+  mayBeFunction: () => false,
 };
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
@@ -247,6 +254,22 @@ export const createTypeSource = (): TypeSource => {
       return (type.isUnion() ? type.types : [type]).some(
         (part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
       );
+    },
+    mayBeFunction(fileName, start, end, returned) {
+      const node = located(fileName, start, end);
+      if (!node || !checker) return false;
+      const parts = (type: ts.Type): ts.Type[] => (type.isUnion() ? type.types : [type]);
+      const signatures = (type: ts.Type): readonly ts.Signature[] =>
+        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)
+          ? []
+          : checker!.getApparentType(type).getCallSignatures();
+      const called = (type: ts.Type): boolean => parts(type).some((part) => signatures(part).length > 0);
+      const type = checker.getTypeAtLocation(node);
+      return returned
+        ? parts(type).some((part) =>
+            signatures(part).some((signature) => called(checker!.getReturnTypeOfSignature(signature))),
+          )
+        : called(type);
     },
     referencesOf(fileName, start, end) {
       const node = located(fileName, start, end);

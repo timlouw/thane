@@ -66,6 +66,8 @@ const declaredIn = (statements: readonly ts.Statement[], name: string): Declared
             ? init.expression.text
             : undefined;
         if (isAsyncComputedCall(init)) return 'async-computed';
+        // A linked signal is a signal: it is written like one
+        if (factory === FN.LINKED) return 'signal';
         return factory === 'signal' || factory === 'computed' ? factory : 'other';
       }
     } else if (

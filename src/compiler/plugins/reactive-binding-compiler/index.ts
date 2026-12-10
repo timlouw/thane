@@ -134,14 +134,14 @@ const OWNERLESS_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 /** Calls that create what the running setup or effect owns */
-const OWNED_CALLS: ReadonlySet<string> = new Set(['computed', 'effect', 'onCleanup']);
+const OWNED_CALLS: ReadonlySet<string> = new Set(['computed', 'effect', 'onCleanup', FN.LINKED]);
 
 /**
  * Whether a component's setup may create what the component disposes when it is destroyed (a computed, an
- * effect, an onCleanup function): it calls computed(), effect() or onCleanup(), or, while it runs, makes any call
- * or `new` other than thane's signals and markers (a helper may create them). A call inside a function the setup
- * declares, such as a handler, runs later, outside the setup, and owns nothing. (A component with `onMount` has
- * the full factory anyway.)
+ * effect, a linked signal, an onCleanup function): it calls computed(), effect(), linked() or onCleanup(), or,
+ * while it runs, makes any call or `new` other than thane's signals and markers (a helper may create them). A
+ * call inside a function the setup declares, such as a handler, runs later, outside the setup, and owns nothing.
+ * (A component with `onMount` has the full factory anyway.)
  */
 const createsOwned = (setup: ts.FunctionLikeDeclaration): boolean => {
   let found = false;

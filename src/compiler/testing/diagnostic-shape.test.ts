@@ -27,7 +27,7 @@ import {
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
-import { allRules, asyncComputedByName } from '../plugins/thane-linter/rules/index.js';
+import { allRules, asyncComputedByName, noReturnedCleanup } from '../plugins/thane-linter/rules/index.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
@@ -118,14 +118,26 @@ export const App = defineComponent(({ props: { label } }) => {
   return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
 });`,
   ],
-  // A signal written in a computed, in each wording: a computed that has a name, and one that has none
+  // A signal written in a computed, in each wording: a computed that has a name, and one that has none; and
+  // in the function of a linked signal, with a name and without one
   [
     ErrorCode.NO_WRITE_IN_COMPUTED,
-    `import { signal, computed } from 'thane';
+    `import { signal, computed, linked } from 'thane';
 const count = signal(0);
 const ${'total'.repeat(20)} = signal(0);
 const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}) + count());
-const list = [computed(() => count(1))];`,
+const list = [computed(() => count(1))];
+const draft = linked(() => count(2));
+const drafts = [linked(() => count(3))];`,
+  ],
+  // A function an effect returns: written in a return, and as a branch of a condition
+  [
+    ErrorCode.NO_RETURNED_CLEANUP,
+    `import { effect } from 'thane';
+effect(() => {
+  return () => ${LONG_CALL};
+});
+effect(() => (ready ? () => ${LONG_CALL} : undefined));`,
   ],
   // An async computed a template shows, with nothing that shows its failure
   [
@@ -343,6 +355,9 @@ const OUTSIDE_ACTION: readonly string[] = [
 /** A module that passes `computed` a function by name (THANE429), which only the type of the call says */
 const BY_NAME = `import { computed } from 'thane';\nconst user = computed(loadUser);\nconst other = computed(${LONG_CALL});`;
 
+/** Effects that return what only its type says is a function (THANE428): a call as the body, and a function by name */
+const BY_TYPE = `import { effect } from 'thane';\neffect(() => source.subscribe(${LONG_CALL}));\neffect(${LONG_CALL});`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -358,6 +373,7 @@ const NO_KINDS: CalleeKinds = {
   has: () => true,
   reportedUncalled: () => false,
   referencesOf: () => undefined,
+  mayBeFunction: () => false,
 };
 
 const lint = (source: string): Diagnostic[] => {
@@ -486,6 +502,10 @@ beforeAll(async () => {
   const asyncCalls: CalleeKinds = { ...NO_KINDS, kindAt: () => 'async-computed' };
   const byName = ts.createSourceFile(FILE, BY_NAME, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   take(ErrorCode.ASYNC_COMPUTED_BY_NAME, asyncComputedByName.check(byName, FILE, asyncCalls), [reported, located]);
+  // The type check's word for what each effect returns: a function
+  const functions: CalleeKinds = { ...NO_KINDS, mayBeFunction: () => true };
+  const byType = ts.createSourceFile(FILE, BY_TYPE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  take(ErrorCode.NO_RETURNED_CLEANUP, noReturnedCleanup.check(byType, FILE, functions), [reported, located]);
 
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
@@ -584,6 +604,7 @@ describe('every diagnostic', () => {
         ErrorCode.OPTIMISTIC_OUTSIDE_ACTION,
         ErrorCode.ASYNC_COMPUTED_STREAM,
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
+        ErrorCode.NO_RETURNED_CLEANUP,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,

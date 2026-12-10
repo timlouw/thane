@@ -6,7 +6,7 @@
  * subscriber keeps its order and its count (notification-order.test.ts).
  */
 import { describe, expect, test } from 'bun:test';
-import { batch, computed, effect, signal } from './signal.js';
+import { batch, computed, effect, onCleanup, signal } from './signal.js';
 
 describe('an effect runs once for the writes it has not read yet', () => {
   test('a batch that sets two of its signals: one run, with both values', () => {
@@ -308,7 +308,7 @@ describe('an effect that is gone, or new, while runs wait', () => {
     const stop = effect(() => {
       const sum = a() + b();
       log.push(`run ${sum}`);
-      return () => log.push(`cleanup ${sum}`);
+      onCleanup(() => log.push(`cleanup ${sum}`));
     });
 
     batch(() => {

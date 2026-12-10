@@ -325,7 +325,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     const init = declaration.initializer && bare(declaration.initializer);
     if (!init || ts.isFunctionLike(init) || ts.isClassLike(init) || ts.isTaggedTemplateExpression(init)) return null;
     // A signal that starts from what another one holds is a signal: `signal(count())`
-    if (thaneCall(init, FN.SIGNAL) || thaneCall(init, COMPUTED)) return null;
+    if (thaneCall(init, FN.SIGNAL) || thaneCall(init, COMPUTED) || thaneCall(init, FN.LINKED)) return null;
     const names = propsNames(setup);
     const by = setup ? 'setup' : 'module';
     // `const { label } = props` reads the prop as it is then

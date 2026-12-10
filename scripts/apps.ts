@@ -29,6 +29,7 @@ const apps: [folder: string, entries: string[]][] = [
       './cart-app/main.ts',
       './hardening-app/main.ts',
       './findings-app/main.ts',
+      './scenarios-app/main.ts',
       './browser-error-app/main.ts',
     ],
   ],

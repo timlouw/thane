@@ -688,6 +688,15 @@ export function findBindingsInText(
     }
   }
 
+  // Where the text's own `${…}` open. One inside another's template literal (`${n() === 1 ? 'item' : `${n()} items`}`)
+  // is part of that expression, and no binding of its own
+  const ownExpressions = new Set<number>();
+  for (let from = 0, open: number; (open = text.indexOf('${', from)) !== -1;) {
+    const end = isEscaped(text, open) ? -1 : templateExpressionEnd(text, open);
+    if (end !== -1) ownExpressions.add(open);
+    from = end === -1 ? open + 2 : end;
+  }
+
   const signalExprRegex = SIGNAL_EXPR_REGEX();
   let match: RegExpExecArray | null;
 
@@ -697,7 +706,7 @@ export function findBindingsInText(
   while ((match = signalExprRegex.exec(text)) !== null) {
     const pos = match.index;
     const insideComplex = complexExprPositions.some((cp) => pos >= cp.start && pos < cp.end);
-    if (insideComplex || isEscaped(text, pos)) continue;
+    if (insideComplex || !ownExpressions.has(pos)) continue;
 
     const signalName = match[1];
     // A function is an expression: the loop below follows the signals it reads

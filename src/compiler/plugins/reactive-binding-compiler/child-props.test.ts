@@ -52,6 +52,7 @@ export const App = defineComponent<Props>((${parameter}) => {
     mayBeMissing: () => false,
     reportedUncalled: () => false,
     referencesOf: () => undefined,
+    mayBeFunction: () => false,
     kindAt: (_file: string, start: number, end: number, members: readonly string[] = []) =>
       kinds[[source.slice(start, end), ...members].join('.')] ?? 'unknown',
   };

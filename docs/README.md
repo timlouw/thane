@@ -27,7 +27,7 @@ mount(Counter);
 
 ## Signals
 
-Reactive primitives — `signal()`, `computed()`, `effect()`, `batch()`, `untrack()`, `onCleanup()`.
+Reactive primitives — `signal()`, `computed()`, `linked()`, `effect()`, `batch()`, `untrack()`, `onCleanup()`.
 
 ```typescript
 const name = signal('world');
@@ -197,6 +197,15 @@ const live = computed(() => count() * 2); // follows count
 ```
 
 **→ [Reactivity Rules](reactivity-rules.md)**
+
+---
+
+## ReactiveScript's Rejected Programs
+
+What Thane does with the programs that ReactiveScript's checker refuses, about writes and async values: 75
+programs, each ported and built, and run when it builds.
+
+**→ [ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)**
 
 ---
 

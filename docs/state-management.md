@@ -172,12 +172,46 @@ export const cartTotal = computed(() =>
 
 Computeds re-evaluate lazily — only when read after a dependency changes.
 
+## State That Starts from Other State
+
+A computed cannot be written. State that starts from other state and is then changed by the user, such as the fields
+of a form that edits a loaded record, or the row that is selected in a list, is a `linked()` signal:
+
+```typescript
+import { defineComponent, linked, html, repeat } from 'thane';
+import { user, addresses } from './store.js';
+
+export const EditUser = defineComponent(() => {
+  const name = linked(() => user()?.name ?? '');
+  const chosen = linked(() => addresses()[0]?.id);
+  return html`
+    <input bind:value=${name} />
+    <ul>
+      ${repeat(
+        addresses(),
+        (address) =>
+          html`<li class:chosen=${chosen() === address.id} @click=${chosen(address.id)}>${address.street}</li>`,
+        { key: 'id' },
+      )}
+    </ul>
+  `;
+});
+```
+
+`name` is the loaded name until something is typed, and `chosen` the first address until a row is clicked. When
+`user` changes (another user, or the same one loaded again after a save), `name` is the loaded name again; when
+`addresses` changes, `chosen` is the first address again. The store is not written until the form is saved, by an
+[action](async.md#saving-a-change) that reads `name()`.
+
+Do not copy one signal into another with an effect: a linked signal is that copy, declared where the value is
+([Linked Signals](signals.md#linked-signals)).
+
 ## Who Disposes a Computed or an Effect
 
-A `computed()` or an `effect()` subscribes to the signals it reads. One created in a module, like `cartCount` above,
-lives as long as the page. One created in a component's setup (or `onMount`) belongs to the component, and is disposed
-when the component is destroyed, so a page that derives from a store leaves nothing subscribed to the store when
-the router leaves it:
+A `computed()`, a `linked()` signal or an `effect()` subscribes to the signals it reads. One created in a module, like
+`cartCount` above, lives as long as the page. One created in a component's setup (or `onMount`) belongs to the
+component, and is disposed when the component is destroyed, so a page that derives from a store leaves nothing
+subscribed to the store when the router leaves it:
 
 ```typescript
 export const CartPage = defineComponent(() => {
@@ -188,18 +222,17 @@ export const CartPage = defineComponent(() => {
 ```
 
 An effect owns what one of its runs creates in the same way: before it runs again, and when it is disposed, it runs
-the cleanup its function returned, the `onCleanup()` functions of the run, and disposes the computeds and effects the
-run created:
+the `onCleanup()` functions of the run, and disposes the computeds, linked signals and effects the run created:
 
 ```typescript
 effect(() => {
   const id = setInterval(tick, delay());
-  return () => clearInterval(id);
+  onCleanup(() => clearInterval(id));
 });
 ```
 
 Anything created elsewhere (in an event handler, or after a `setTimeout`) belongs to nothing: dispose it yourself, with
-`.dispose()` on a computed and the function `effect()` returns.
+`.dispose()` on a computed or a linked signal, and the function `effect()` returns.
 
 ## localStorage Persistence
 
@@ -256,6 +289,7 @@ Navigating between routes that import `user` sees the same signal instance. The 
 | Module-level signals in a shared file  | State shared across multiple components or routes   |
 | Nested signals (`Signal<Signal<T>[]>`) | Lists where individual items update independently   |
 | `computed()`                           | Derived values (totals, filters, formatted strings) |
+| `linked()`                             | State that starts from other state and is then written (a form's fields, a selection) |
 | An `effect()` + `localStorage`         | Persist state across page reloads                   |
 | A `ReadonlySignal` and its functions   | A store whose writes go through its own functions   |
 | An async computed                      | State that is loaded from a server ([Async Data](async.md)) |
