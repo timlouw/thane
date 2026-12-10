@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 Three sets of changes: the fixes found by porting a real Angular site (routing, forms, Firebase) to Thane; a simplification and hardening round over the whole framework (see Internal), which also narrows the public API to what apps use and changes the compiled output; and a round that makes templates terser and silent failures loud (`when()`'s narrowing form, refs, slots, `bind:`, `class:`, event modifiers, ownership, typed template values, new build errors), mounts routing through `mount()`, and makes `thane dev` keep the page's state through hot updates. Components compiled by an earlier version must be rebuilt.
 
 ### Breaking
