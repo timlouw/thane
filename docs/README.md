@@ -27,7 +27,7 @@ mount(Counter);
 
 ## Signals
 
-Reactive primitives — `signal()`, `computed()`, `effect()`, `batch()`, `untrack()`, `onCleanup()`.
+Reactive primitives — `signal()`, `computed()`, `linked()`, `effect()`, `batch()`, `untrack()`, `onCleanup()`.
 
 ```typescript
 const name = signal('world');

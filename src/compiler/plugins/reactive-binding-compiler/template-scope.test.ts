@@ -9,7 +9,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 import { transformDefineComponentSource } from './index.js';
 
 const app = (setup: string, markup: string, imports = ''): string => `
-import { defineComponent, signal, computed, html, mount } from 'thane';
+import { defineComponent, signal, computed, linked, html, mount } from 'thane';
 ${imports}
 export const App = defineComponent('x-app', ({ props }) => {
 ${setup}
@@ -68,6 +68,23 @@ describe('template calls resolved in the component scope', () => {
     expect(js).toContain('props.offset.subscribe');
     expect(js).not.toContain('shown.subscribe');
     expect(js).not.toContain('base.subscribe');
+  });
+
+  test('a linked signal is followed as a signal: bound to a field, read in text, and read by a function', async () => {
+    const js = await bindings(
+      [
+        "  const user = signal({ name: 'ada' });",
+        '  const name = linked(() => user().name);',
+        '  const shout = () => name().toUpperCase();',
+      ].join('\n'),
+      '<input bind:value=${name} /><p>${name()}</p><b>${shout()}</b>',
+    );
+    // One subscription for the field and the text, one for the function's text; what is typed writes it
+    expect(js.match(/name\.subscribe/g)).toHaveLength(2);
+    expect(js).toContain('.value = name()');
+    expect(js).toContain('name(_e.target.value)');
+    expect(js).not.toContain('shout.subscribe');
+    expect(js).not.toContain('user.subscribe');
   });
 
   test('a name a function declares for itself hides the component’s, and recursion ends', async () => {

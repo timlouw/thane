@@ -27,7 +27,7 @@ const hasMountCall = (source: string): boolean => source.includes('mount(');
 const COMPUTED_RULES = new Set(['THANE418', 'THANE420', 'THANE424', 'THANE427', 'THANE429']);
 
 /** Quick string check for files that contain computed() calls */
-const hasComputedCall = (source: string): boolean => source.includes('computed(');
+const hasComputedCall = (source: string): boolean => source.includes('computed(') || source.includes('linked(');
 
 /** Rule codes about an action itself, which apply to every file that creates one */
 const ACTION_RULES = new Set(['THANE421']);

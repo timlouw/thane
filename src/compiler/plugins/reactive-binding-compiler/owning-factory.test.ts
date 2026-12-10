@@ -1,7 +1,7 @@
 /**
- * A component whose setup may create what it owns (a computed, an effect, an onCleanup function) is registered
- * with the full factory, which disposes them when the component is destroyed. One whose setup only declares
- * signals and functions keeps the lean factory, so an app of such components bundles no ownership code.
+ * A component whose setup may create what it owns (a computed, an effect, a linked signal, an onCleanup function)
+ * is registered with the full factory, which disposes them when the component is destroyed. One whose setup only
+ * declares signals and functions keeps the lean factory, so an app of such components bundles no ownership code.
  */
 import { describe, expect, test } from 'bun:test';
 import { transformDefineComponentSource } from './index.js';
@@ -9,7 +9,7 @@ import { transformDefineComponentSource } from './index.js';
 let fileId = 0;
 
 /** The registration function a component with this setup body is compiled to */
-const factoryOf = (body: string, imports = 'signal, computed, effect, onCleanup, html'): string => {
+const factoryOf = (body: string, imports = 'signal, computed, effect, linked, onCleanup, html'): string => {
   const source = `import { defineComponent, ${imports} } from 'thane';
 import { useCart } from './cart.js';
 export const App = defineComponent(() => {
@@ -32,6 +32,12 @@ describe('the full factory, which owns what the setup creates', () => {
       '__registerComponent',
     );
     expect(factoryOf(`const count = signal(1); onCleanup(() => {}); ${TEMPLATE}`)).toBe('__registerComponent');
+  });
+
+  test('a linked signal in the setup, which follows its sources until the component is destroyed', () => {
+    expect(factoryOf(`const first = signal(1); const count = linked(() => first()); ${TEMPLATE}`)).toBe(
+      '__registerComponent',
+    );
   });
 
   test('a helper called while the setup runs, which may create them', () => {

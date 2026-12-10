@@ -118,14 +118,17 @@ export const App = defineComponent(({ props: { label } }) => {
   return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
 });`,
   ],
-  // A signal written in a computed, in each wording: a computed that has a name, and one that has none
+  // A signal written in a computed, in each wording: a computed that has a name, and one that has none; and
+  // in the function of a linked signal, with a name and without one
   [
     ErrorCode.NO_WRITE_IN_COMPUTED,
-    `import { signal, computed } from 'thane';
+    `import { signal, computed, linked } from 'thane';
 const count = signal(0);
 const ${'total'.repeat(20)} = signal(0);
 const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}) + count());
-const list = [computed(() => count(1))];`,
+const list = [computed(() => count(1))];
+const draft = linked(() => count(2));
+const drafts = [linked(() => count(3))];`,
   ],
   // An async computed a template shows, with nothing that shows its failure
   [

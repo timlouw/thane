@@ -581,6 +581,26 @@ computed by its function, and by the component whose setup created it:
 
 A production build has no such check.
 
+The function [`linked()`](signals.md#linked-signals) is given works out a value in the same way, and is held to the
+same. A write in it is reported:
+
+<!-- fails: THANE418 -->
+```typescript
+// ❌ BAD — working out the name writes `edited`
+const edited = signal(false);
+const name = linked(() => {
+  edited(false);
+  return user().name;
+});
+```
+
+```text
+`edited(false)` writes a signal inside the linked signal `name`, which only works out its value.
+```
+
+A write that a function it calls makes throws in a development build, from `linked()` when the signal is created, and
+as a reported error when one of its sources changes.
+
 ---
 
 <a id="thane419"></a>

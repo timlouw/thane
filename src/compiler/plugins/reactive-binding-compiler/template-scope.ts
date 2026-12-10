@@ -43,7 +43,7 @@ export type KindAt = (start: number, end: number, members?: readonly string[]) =
  */
 export type ComponentScope = TemplateScope & { readonly unsure: ReadonlySet<string>; followsProps(): boolean };
 
-const SIGNAL_FACTORIES = new Set(['signal', 'computed']);
+const SIGNAL_FACTORIES = new Set<string>(['signal', 'computed', FN.LINKED]);
 
 /** Through `!` and parentheses, which change nothing of what is called */
 const bare = (node: ts.Expression): ts.Expression => {

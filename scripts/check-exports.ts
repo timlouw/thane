@@ -40,6 +40,7 @@ const KEPT: Record<string, EntrySurface> = {
       'definePage',
       'effect',
       'html',
+      'linked',
       'mount',
       'onCleanup',
       'ref',

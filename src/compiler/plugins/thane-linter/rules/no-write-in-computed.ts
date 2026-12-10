@@ -17,6 +17,9 @@
  * function runs (`items().forEach((item) => seen(item.id))`). A function it makes and hands on
  * (`{ pick: () => picked(id) }`) writes when it is called, and is not reported.
  *
+ * The function `linked()` is given works out a value in the same way, and is held to the same:
+ * `linked(() => { last(count()); return count(); })` is reported.
+ *
  * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal (a
  * store's, a signal prop). A write that a function the computed calls makes is reported as it runs, by a
  * development build (signal.ts).
@@ -28,8 +31,10 @@ import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { createReporter, declaredSignal } from './lint-utils.js';
+import { FN } from '../../../utils/constants.js';
 
-const COMPUTED = 'computed';
+/** What is given a function that works out a value: a computed, and a linked signal */
+const DERIVING = new Set(['computed', FN.LINKED]);
 
 /** Through what changes nothing of a value: parentheses, `!`, `as` and `satisfies` */
 const bare = (node: ts.Expression): ts.Expression => {
@@ -44,9 +49,9 @@ const bare = (node: ts.Expression): ts.Expression => {
   return node;
 };
 
-/** The function `computed(…)` is given, when `node` is such a call */
+/** The function `computed(…)` or `linked(…)` is given, when `node` is such a call */
 const derivationOf = (node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined => {
-  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== COMPUTED) {
+  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !DERIVING.has(node.expression.text)) {
     return undefined;
   }
   const given = node.arguments[0];
@@ -65,13 +70,15 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return ts.isIdentifier(called) && declaredSignal(called) === 'signal';
   };
 
-  /** What a computed is called in a sentence: by the name it is declared under, where it has one */
+  /** What a computed or a linked signal is called in a sentence: by the name it is declared under, where it has one */
   const named = (derivation: ts.Node): string => {
-    const declaration = derivation.parent.parent;
+    const call = derivation.parent as ts.CallExpression;
+    const kind = (call.expression as ts.Identifier).text === FN.LINKED ? 'linked signal' : 'computed';
+    const declaration = call.parent;
     return (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) &&
       ts.isIdentifier(declaration.name)
-      ? `the computed \`${snippet(declaration.name.text, 32)}\``
-      : 'a computed';
+      ? `the ${kind} \`${snippet(declaration.name.text, 32)}\``
+      : `a ${kind}`;
   };
 
   const visitDerivation = (derivation: ts.ArrowFunction | ts.FunctionExpression): void => {
@@ -113,7 +120,7 @@ export const noWriteInComputed: LintRuleDefinition = {
     code: ErrorCode.NO_WRITE_IN_COMPUTED,
     name: 'no-write-in-computed',
     severity: 'error',
-    description: 'A computed works out a value: it does not write a signal.',
+    description: 'A computed works out a value, and so does the function of a linked signal: neither writes a signal.',
   },
   check,
 };

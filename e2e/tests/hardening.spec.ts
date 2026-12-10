@@ -2424,6 +2424,70 @@ test.describe('bind: and class:', () => {
   });
 });
 
+test.describe('linked()', () => {
+  test('a bound field starts from the source, keeps what is typed, and goes back when the source changes', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'linkedField');
+    const field = page.locator('.lf-name');
+    await expect(field).toHaveValue('ada');
+    await field.fill('ada l');
+    // What is typed is in the linked signal, and the source is as it was
+    await expect(page.locator('.lf-out')).toHaveText('ada / ada l');
+    // Another user is loaded: the field is that user's name
+    await setProbe(page, 'linkedField', 'user', { id: 2, name: 'grace' });
+    await expect(field).toHaveValue('grace');
+    await expect(page.locator('.lf-out')).toHaveText('grace / grace');
+    // The same user loaded again, after saving: what was typed gives way though the name is the one it was
+    await field.fill('g');
+    await expect(page.locator('.lf-out')).toHaveText('grace / g');
+    await setProbe(page, 'linkedField', 'user', { id: 2, name: 'grace' });
+    await expect(field).toHaveValue('grace');
+    // Written from code, it shows in the field
+    await setProbe(page, 'linkedForm', 'name', 'hopper');
+    await expect(field).toHaveValue('hopper');
+    await expect(page.locator('.lf-out')).toHaveText('grace / hopper');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('one that starts from a prop goes back when a signal the prop reads changes', async ({ page }) => {
+    const probe = await mountProbe(page, 'linkedField');
+    const direct = page.locator('.lf-direct .lf-nick');
+    const throughComputed = page.locator('.lf-computed .lf-nick');
+    await expect(direct).toHaveValue('ad');
+    await expect(throughComputed).toHaveValue('ad');
+    await direct.fill('addie');
+    await throughComputed.fill('addie');
+    await expect(page.locator('.lf-direct .lf-nick-out')).toHaveText('addie');
+    // Another user with the same first letters. The prop written over `user` reads a signal that changed, and its
+    // field starts again; the prop written over a computed reads one that did not, and its field keeps what was typed
+    await setProbe(page, 'linkedField', 'user', { id: 3, name: 'adele' });
+    await expect(page.locator('.lf-name')).toHaveValue('adele');
+    await expect(direct).toHaveValue('ad');
+    await expect(throughComputed).toHaveValue('addie');
+    await direct.fill('x');
+    await setProbe(page, 'linkedField', 'user', { id: 2, name: 'grace' });
+    await expect(direct).toHaveValue('gr');
+    await expect(throughComputed).toHaveValue('gr');
+    await expect(page.locator('.lf-computed .lf-nick-out')).toHaveText('gr');
+    expect(probe.pageErrors).toEqual([]);
+  });
+  test('it stops following its source when its component is destroyed', async ({ page }) => {
+    const probe = await mountProbe(page, 'linkedField');
+    const subscribers = () => page.evaluate(() => (window as any).__probe.linkedField.subscribers());
+    // The linked signal, the text that shows the user's name, the computed, and the linked signal of the child
+    // whose prop reads the user
+    expect(await subscribers()).toBe(4);
+    await setProbe(page, 'linkedField', 'open', false);
+    await expect(page.locator('.lf-name')).toHaveCount(0);
+    expect(await subscribers()).toBe(0);
+    await setProbe(page, 'linkedField', 'open', true);
+    await expect(page.locator('.lf-name')).toHaveValue('ada');
+    expect(await subscribers()).toBe(4);
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
 test.describe('row attributes that read a signal of the component', () => {
   test('a boolean attribute and a property are written as properties; a class keeps the next attribute', async ({
     page,

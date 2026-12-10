@@ -91,7 +91,7 @@ The child's props are plain values (`count: number`), and it reads them as such 
 updates the count the child shows, and its class once the count passes 5. Everything in the child that reads the
 prop follows it: a binding (`${props.count}`, `class=${props.size}`, `class:big=${props.count > 5}`), a condition
 (`when(props.count > 0, …)`), the source of a list (`repeat(props.items, …)`), a function of the component that reads
-it, and a `computed()` or an `effect()` of its setup. A prop the child hands on to a child of its own
+it, and a `computed()`, a `linked()` or an `effect()` of its setup. A prop the child hands on to a child of its own
 (`Badge({ label: props.size })`) is followed there too.
 
 The compiler passes a prop whose value reads a signal as a getter, so the child reads the value as it is now, and
@@ -104,6 +104,10 @@ A setup that reads a prop into a variable keeps the value the prop had then, as 
 (`const { count } = props`) or in its parameter (`({ props: { count } })`). A template that shows such a variable
 fails the build ([THANE417](lint-rules.md#thane417)): read the prop where it is shown (`${props.count}`), or in
 a `computed()`. A signal or a function prop is handed over as it is, so `const { onPick } = props` is fine.
+
+A value that starts from a prop and is then written, such as what is typed in a field, is a linked signal:
+`const draft = linked(() => props.name)` holds what is typed, and the prop's value again when a signal the prop
+reads changes ([Linked Signals](signals.md#linked-signals)).
 
 Props that are spread (`Card({ ...options() })`), and props that are not written out as an object
 (`Card(optionsFor(user()))`), cannot be followed one by one. When a signal they read changes, the child is given its
@@ -258,7 +262,7 @@ export const Shell = defineComponent(() => {
 });
 ```
 
-A component's `computed()`s and `effect()`s are disposed the same way (see
+A component's `computed()`s, `linked()` signals and `effect()`s are disposed the same way (see
 [Who Disposes a Computed or an Effect](state-management.md#who-disposes-a-computed-or-an-effect)). When it is destroyed,
 `onDestroy` runs first, then the `onCleanup()` functions and disposals, in the order they were made. Called anywhere else
 (in an event handler, or a store module), `onCleanup()` throws in a development build: nothing would call `fn` there.

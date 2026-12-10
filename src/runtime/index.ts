@@ -7,7 +7,7 @@
 // type stays in the module declarations, so hovers and inference still show it. Compiler helpers
 // are in ./internal.ts ('thane/runtime'), the router values in ./router-exports.ts ('thane/router').
 export type { Signal, ReadonlySignal, AsyncComputed, Action } from './types.js';
-export { signal, batch, computed, effect, untrack, onCleanup } from './signal.js';
+export { signal, batch, computed, effect, linked, untrack, onCleanup } from './signal.js';
 export { action } from './action.js';
 export { html, css, when, repeat, type Fragment } from './markers.js';
 export { ref, type Ref } from './ref.js';

@@ -33,8 +33,8 @@ export interface ComponentContext<P = {}> {
   /**
    * The props the parent passed (typed via the generic). A prop the parent wrote over a signal,
    * `Label({ text: count() > 5 ? 'big' : 'small' })`, gives the value as it is now each time it is read, and what
-   * reads it in the template (`${props.text}`), in a `computed()` or in an `effect()` follows it. A setup that
-   * reads it into a variable keeps the value it had then.
+   * reads it in the template (`${props.text}`), in a `computed()`, a `linked()` or an `effect()` follows it. A
+   * setup that reads it into a variable keeps the value it had then.
    */
   props: Readonly<P>;
 }

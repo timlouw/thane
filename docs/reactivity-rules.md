@@ -131,6 +131,65 @@ src/main.ts:7:5 - error THANE418: `last(count())` writes a signal inside the com
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
+<a id="sg-4"></a>
+
+### SG-4. State that starts from other signals and is then written is a `linked` signal
+
+`linked(fn)` holds the function's value, is written like any signal, and holds the function's value again when a
+signal the function read changes. A field that starts from loaded data is one, and so is a selection that goes back
+to the first row when its list changes. It is one signal where an effect that copies would be two that agree only
+after the effect has run.
+
+```ts
+// store.ts
+import { signal } from 'thane';
+
+export const user = signal<{ id: number; name: string } | undefined>(undefined);
+export const addresses = signal<{ id: number; street: string }[]>([]);
+
+// main.ts
+import { defineComponent, linked, html, repeat } from 'thane';
+import { user, addresses } from './store.js';
+
+export const EditUser = defineComponent(() => {
+  const name = linked(() => user()?.name ?? '');
+  const chosen = linked(() => addresses()[0]?.id);
+  return html`
+    <input bind:value=${name} />
+    <ul>
+      ${repeat(
+        addresses(),
+        (address) =>
+          html`<li class:chosen=${chosen() === address.id} @click=${chosen(address.id)}>${address.street}</li>`,
+        { key: 'id' },
+      )}
+    </ul>
+  `;
+});
+```
+
+Its function works out a value, as a computed's does (SG-3). A signal written in it:
+
+```ts
+import { defineComponent, signal, linked, html } from 'thane';
+
+export const EditUser = defineComponent(() => {
+  const user = signal({ id: 1, name: 'Ada' });
+  const edited = signal(false);
+  const name = linked(() => {
+    edited(false);
+    return user().name;
+  });
+  return html`<input bind:value=${name} @input=${edited(true)} /> ${edited() ? 'edited' : ''}`;
+});
+```
+
+```text
+src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the linked signal `name`, which only works out its value.
+  fix: Make `edited` a `computed` of its own, or write it in an `effect()`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
+```
+
 ## Templates
 
 <a id="tm-1"></a>

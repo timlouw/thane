@@ -221,6 +221,84 @@ doubled.dispose();
 
 ---
 
+## Linked Signals
+
+`linked()` creates a signal that starts from a computation and can be written. It holds what was written until a
+signal its function reads changes, and then it holds the function's value again:
+
+```typescript
+import { signal, linked } from 'thane';
+
+const user = signal({ id: 1, name: 'Ada' });
+const name = linked(() => user().name);
+
+name(); // 'Ada'
+
+name('Ada L.'); // what was typed over it
+name(); // 'Ada L.'
+
+user({ id: 2, name: 'Grace' }); // another user is loaded
+name(); // 'Grace'
+```
+
+It is a `Signal<T>`: `bind:value` and `bind:checked` take it, and so does a prop that a child writes. A form field
+that starts from loaded data is one, and so is a selection that goes back to the first item when its list changes:
+
+```typescript
+export const EditUser = defineComponent(() => {
+  const name = linked(() => user()?.name ?? '');
+  return html`<input bind:value=${name} />`;
+});
+
+// The chosen tab is the first one again when the tabs change
+const chosen = linked(() => tabs()[0]?.id);
+```
+
+It takes the place of an effect that copies one signal into another. That effect holds two values that agree only
+after it has run, and it is a write a reader has to find; a linked signal says where its value comes from in its
+declaration:
+
+```typescript
+// ❌ a signal, and an effect that writes it
+const name = signal('');
+effect(() => {
+  name(user()?.name ?? '');
+});
+
+// ✅ one signal that starts from the user
+const name = linked(() => user()?.name ?? '');
+```
+
+Linked signals:
+
+- **Start again at every change of a source.** A signal the function read that has a new value gives the linked
+  signal the function's value, also when that value is the one the function gave before. A user that is loaded
+  again after a save puts the saved name in the field, whatever was typed since. A source written with the value it
+  already has did not change, and what was written stays.
+- **Follow a prop through the signals its value reads.** For the child of `NameField({ name: user().name })`,
+  `linked(() => props.name)` starts again when `user` changes. To start again only when one part of an object
+  changes, read the part through a computed, which changes when its value does:
+  `const name = computed(() => user().name)` and `NameField({ name: name() })`.
+- **Follow what the function read last.** Like a computed, a run that reads other signals than the run before
+  follows those.
+- **Run when a source changes, read or not.** A computed waits for a read; a linked signal has to drop what was
+  written at the moment its source changes, so its function runs then. Keep the function to working out a value.
+- **Are always current.** Inside a `batch()` and while subscribers run, a read after a source was written gives the
+  function's value, and a write made after the source's write stays. Its subscribers are notified once, with the
+  final value.
+- **Write no signal** in their function, as [a computed writes none](#a-computed-writes-no-signal): a write there
+  fails the build ([THANE418](lint-rules.md#thane418)), and one made by a function it calls throws in a development
+  build.
+- **Errors.** A function that throws when the signal is created throws from `linked()`. One that throws when a
+  source changes leaves the signal with the value it held, and the error is reported once the notification is over
+  (asynchronously, via `queueMicrotask`).
+
+A linked signal created in a component's setup stops following its sources when the component is destroyed
+([Ownership](#ownership)). Anywhere else, `name.dispose()` stops it: it is a plain signal from then on, with the
+value it holds.
+
+---
+
 ## Effects
 
 `effect()` runs a side-effect function and re-runs it whenever any signal read inside changes.
@@ -284,7 +362,8 @@ added, once for each signal that changed.
 ### Cleaning Up Between Runs
 
 The effect's function may return a cleanup: it runs before the next run, and when the effect is disposed. So does an
-`onCleanup()` function the run registers, and a `computed()` or `effect()` the run creates is disposed then:
+`onCleanup()` function the run registers, and a `computed()`, `linked()` or `effect()` the run creates is disposed
+then:
 
 ```typescript
 effect(() => {
@@ -325,9 +404,10 @@ effect(() => {
 
 ## Ownership
 
-A `computed()` or an `effect()` created while a component's setup or its `onMount` runs belongs to the component:
-destroying the component disposes it, so it stops following its signals. `onCleanup(fn)` called there runs `fn` when the
-component is destroyed ([Components](components.md#oncleanup)); called in an effect's run, before the next run.
+A `computed()`, a `linked()` signal or an `effect()` created while a component's setup or its `onMount` runs belongs
+to the component: destroying the component disposes it, so it stops following its signals. `onCleanup(fn)` called
+there runs `fn` when the component is destroyed ([Components](components.md#oncleanup)); called in an effect's run,
+before the next run.
 
 ```typescript
 export const Clock = defineComponent(() => {
@@ -421,6 +501,7 @@ The same holds for a `computed` whose subscriber sets the computed's own source;
 | `signal(initial)` | Create a read/write reactive value   | `Signal<T>`                       |
 | `computed(fn)`    | Derived value, auto-tracked, lazy    | `ReadonlySignal<T> & { dispose }` |
 | `computed(async fn)` | A value that is loaded ([Async Data](async.md)) | `AsyncComputed<T>`       |
+| `linked(fn)`      | A writable signal that starts from a computation, and again when its sources change | `Signal<T> & { dispose }` |
 | `action(async fn)` | A change that is saved ([Async Data](async.md#saving-a-change)) | `Action<A>`  |
 | `effect(fn)`      | Side effect, auto-tracked, immediate | `() => void` (dispose)            |
 | `batch(fn)`       | Defer notifications until complete   | `void`                            |

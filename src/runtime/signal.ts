@@ -68,9 +68,9 @@ function _enterDrain(): void {
 /**
  * Development builds: the functions of the computeds that are working out their values now, the innermost
  * last, each with the selector of the component whose setup or `onMount` created the computed (none for a
- * store's).
+ * store's). The function of a linked signal is here too, marked as one.
  */
-const _deriving: [derivation: () => unknown, component: string | undefined][] = [];
+const _deriving: [derivation: () => unknown, component: string | undefined, linked?: 1][] = [];
 
 /**
  * Development builds: a signal is being written. While a computed works out its value that is an error, which
@@ -84,17 +84,19 @@ function _refuseInComputed(): void {
     throw new Error(
       '[thane] A signal is written while ' +
         _named(deriving) +
-        ' works out its value. A computed only reads signals: make what is written a computed of its own, ' +
-        'or write it in an effect().',
+        ' works out its value. ' +
+        (deriving[2] ? "A linked signal's function" : 'A computed') +
+        ' only reads signals: make what is written a computed of its own, or write it in an effect().',
     );
   }
 }
 
-/** Development builds: a computed as an error names it, by its function and by its component */
+/** Development builds: a computed or a linked signal as an error names it, by its function and by its component */
 function _named(deriving: (typeof _deriving)[number]): string {
   const source = String(deriving[0]).replace(/\s+/g, ' ');
   return (
-    'the computed `' +
+    (deriving[2] ? 'the linked signal' : 'the computed') +
+    ' `' +
     (source.length > 80 ? source.slice(0, 79) + '…' : source) +
     '`' +
     (deriving[1] ? ' of the component `' + deriving[1] + '`' : '')
@@ -834,3 +836,132 @@ export function untrack<T>(fn: () => T): T {
     _activeTracker = prev;
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+//  Linked
+// ─────────────────────────────────────────────────────────────
+
+/**
+ * A signal that starts from a computation: it holds the function's value, takes a write like any signal, and
+ * holds the function's value again once a signal the function read has changed. A form field that starts from
+ * loaded data is one, and so is a selection that goes back to the first item when its list changes.
+ *
+ * It is a `Signal`, so `bind:value` and a child's signal prop take it. A read is always current: inside a
+ * `batch()`, a source written before it is read has already given it the function's value, and a write made
+ * after a source changed stays. The function reads signals and writes none, as a computed's does. One created in
+ * a component's setup stops following its sources with the component; `dispose()` stops another, which is a plain
+ * signal from then on.
+ *
+ * @example
+ * const name = linked(() => user()?.name ?? ''); // the loaded name
+ * name('Ada'); // what was typed over it
+ * // when user() changes (another id, a reload after a save), name() is the loaded name again
+ */
+export const linked = <T>(derivation: () => T): Signal<T> & { dispose: () => void } => {
+  if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
+    // Development builds: a signal written while the function runs is an error, as in a computed
+    const derive = derivation;
+    const deriving: (typeof _deriving)[number] = [derive, _owner?._c, 1];
+    derivation = () => {
+      _deriving.push(deriving);
+      try {
+        return derive();
+      } finally {
+        _deriving.pop();
+      }
+    };
+  }
+
+  // Each signal the function read when it last ran: the value it had, and what stops following it
+  const sources = new Map<Signal<unknown>, [value: unknown, stop: () => void]>();
+  let reads: Set<Signal<unknown>> = new Set();
+  const tracker: Tracker = { _track: (source) => reads.add(source) };
+  let disposed = false;
+
+  /** Runs the function: its value. The signals it read are the ones followed from here on. */
+  const derive = (): T => {
+    const read = (reads = new Set());
+    const before = _activeTracker;
+    _activeTracker = tracker;
+    try {
+      const derived = derivation();
+      _activeTracker = null;
+      for (const [source, entry] of sources) {
+        if (!read.has(source)) {
+          entry[1]();
+          sources.delete(source);
+        }
+      }
+      for (const source of read) {
+        const entry = sources.get(source);
+        if (entry) entry[0] = source();
+        else if (!disposed) sources.set(source, [source(), source.subscribe(sync, true)]);
+      }
+      return derived;
+    } finally {
+      _activeTracker = before;
+    }
+  };
+
+  /** Whether a signal the function read no longer holds the value it had */
+  const stale = (): boolean => {
+    const before = _activeTracker;
+    _activeTracker = null;
+    try {
+      for (const [source, entry] of sources) if (!Object.is(source(), entry[0])) return true;
+    } catch {
+      // A source that throws now (a computed) has changed: the function's run is what reports it
+      return true;
+    } finally {
+      _activeTracker = before;
+    }
+    return false;
+  };
+
+  /** A signal's write, without the check for a write in a computed: this one is the signal's own */
+  const write = (value: T): void => {
+    if (!Object.is(fn._v, value)) {
+      fn._v = value;
+      _writes++;
+      if (_notificationDepth) _pendingSignals.add(fn as unknown as SignalInternal<unknown>);
+      else _notifySubscribers(fn);
+    }
+  };
+
+  /** A source has changed: the function's value again */
+  const sync = (): void => {
+    if (stale()) write(derive());
+  };
+
+  const fn = function linkedFunction(newValue?: T): T {
+    if (arguments.length === 0) {
+      const active = _activeTracker;
+      if (active !== null) active._track(fn as unknown as Signal<unknown>);
+      // A source may have changed without having notified yet: in a batch(), or for a subscriber that runs
+      // before this signal has heard. The read is of the function's value all the same
+      if (_notificationDepth) sync();
+      return fn._v;
+    }
+
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) _refuseInComputed();
+
+    // A write is over the function's value as it is now: a source that changed before it does not undo it
+    if (_notificationDepth && stale()) derive();
+    write(newValue!);
+    return fn._v;
+  } as SignalInternal<T> & { dispose: () => void };
+
+  fn._v = derive();
+  fn._s = [];
+  fn._nc = 0;
+  fn._nn = 0;
+  fn.subscribe = sharedSubscribe;
+  fn.dispose = () => {
+    disposed = true;
+    for (const entry of sources.values()) entry[1]();
+    sources.clear();
+  };
+  _owner?.push(fn.dispose);
+
+  return fn;
+};

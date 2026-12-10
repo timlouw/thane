@@ -1,10 +1,10 @@
 # Thane
 
 Thane is a TypeScript UI framework compiled at build time: signals for state, and `html` templates that the compiler
-turns into direct DOM updates. There is no virtual DOM and no re-render: a component's setup runs once. Write what this
-page shows, and run `thane check` after every change.
+turns into DOM updates. Nothing re-renders: a component's setup runs once. Write what this page shows, and run
+`thane check` after every change.
 
-The examples are one app, in every form the compiler accepts: one that is not here is most likely a build error.
+The examples are one app, in every form the compiler accepts: another form is most likely a build error.
 
 ```ts
 // app/todos.store.ts
@@ -64,7 +64,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
     if (draft().trim()) add(draft().trim());
     draft('');
   };
-  const empty = html`<li class="empty">Nothing here</li>`; // a fragment: a const (a module can export one), placed as ${empty}
+  const empty = html`<li class="empty">None</li>`; // a fragment: a const (a module can export one), placed as ${empty}
 
   // One return: a template, or this object. Read signals and props in the template, not into setup variables
   return {
@@ -73,7 +73,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       <form @submit.prevent=${save}>
         <input ${input} bind:value=${draft} @keydown.esc=${draft('')} />
         <button disabled=${draft().trim() === ''}>Add</button>
-        <label><input type="checkbox" bind:checked=${openOnly} /> Open only</label>
+        <label><input type="checkbox" bind:checked=${openOnly} /> Open</label>
       </form>
       <ul>
         ${repeat(
@@ -86,13 +86,13 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
           { key: 'id', empty },
         )}
       </ul>
-      ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} to go</p>`)}
-      ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" and the rest</button>`)}
+      ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} left</p>`)}
+      ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" too</button>`)}
       ${when(tip, (loaded) => html`<p class:busy=${loaded.loading()} @click=${rate(5)}>${loaded()}</p>`, {
         loading: html`<p>Loading</p>`,
-        failed: html`<button @click=${tip.reload()}>Try again</button>`,
+        failed: html`<button @click=${tip.reload()}>Retry</button>`,
       })}
-      ${when(rate.error(), html`<p>Not saved</p>`)}
+      ${when(rate.error(), html`<p>Unsaved</p>`)}
       ${props.footer}
     `,
     styles,
@@ -148,20 +148,23 @@ export default defineRoutes({
 
 ```ts
 // app/todo.page.ts
-import { computed, defineComponent, definePage, html, when } from 'thane';
+import { computed, defineComponent, definePage, html, linked, when } from 'thane';
 import { navigateBack } from 'thane/router';
 import { TodoList } from './todo-list.component.js';
 import { todos } from './todos.store.js';
 
 export const HomePage = defineComponent(
-  () => html`${TodoList({ heading: 'Todos', footer: html`<small>Click a todo to finish it</small>` })}`,
+  () => html`${TodoList({ heading: 'Todos', footer: html`<small>Click to finish</small>` })}`,
 );
 
 // route is typed from the page's pattern
 export const TodoPage = definePage('/todos/:id', ({ route }) => {
   const todo = computed(() => todos().find((todo) => String(todo.id) === route.params.id));
+  // linked: a signal that holds its function's value until written, and again when todo changes
+  const title = linked(() => todo()?.title ?? '');
   return html`
-    ${when(todo(), (found) => html`<h1 class:done=${found.done()}>${found.title}</h1>`, html`<p>No such todo</p>`)}
+    ${when(todo(), (found) => html`<h1 class:done=${found.done()}>${found.title}</h1>`, html`<p>Missing</p>`)}
+    <input bind:value=${title} />
     <button @click=${navigateBack}>Back</button>
   `;
 });
@@ -178,7 +181,7 @@ export const Shell = defineComponent(() => ({
     <nav>
       <a href="/" class:active=${isActive('/')}>Todos</a>
       <a href=${href('/todos/:id', { id: 1 })}>First</a>
-      <button @click=${navigate('/todos/:id', { id: 1, page: 2 })}>Its second page</button>
+      <button @click=${navigate('/todos/:id', { id: 1, page: 2 })}>Page 2</button>
       <small>${currentPath()}</small>
     </nav>
     <router-outlet></router-outlet>
@@ -193,7 +196,7 @@ export const Shell = defineComponent(() => ({
   `,
 }));
 
-export const NotFound = defineComponent(() => html`<p>Not found</p>`);
+export const NotFound = defineComponent(() => html`<p>404</p>`);
 ```
 
 ```ts
@@ -209,15 +212,15 @@ registerGlobalStyles(css`
   }
 `);
 markActiveLinks(); // aria-current="page" on links to the current path
-// mount(App) without a router, mount(routes) without a shell; optional: transition (animated page changes), target, props
+// mount(App) without a router, mount(routes) without a shell; optional: transition, target, props
 mount(Shell, { routes, transition: viewTransition });
 ```
 
 `mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it. A setup's argument is its
 `ComponentContext` (`props`, `root`) or `PageContext` (`route`, `root`); `root` is the host element. The other types
 are `Ref`, `AsyncComputed`, `Action`, `RoutePaths` (a route's path) and `Component`. `thane/router` also has
-`setMeta()`, for a head that depends on loaded data, and `metaName()`, `metaProperty()` and `linkTag()`, for head
-fields of the app's own.
+`setMeta()`, for a head from loaded data, and `metaName()`, `metaProperty()` and `linkTag()`, for its own head
+fields.
 
 ## `thane check`
 
@@ -254,7 +257,7 @@ files. Each code, and what to write instead:
 - THANE414 a signal without its call (`${count}`, `@click=${open}`): `${count()}`, `@click=${open(true)}`.
 - THANE415 an unknown key in the setup's object: `template`, `styles`, `onMount`, `onDestroy`.
 - THANE417 a setup variable filled from a signal or a prop (`const n = count() * 2`), shown in the template: read it there, or a `computed()`; `untrack()` when once is meant.
-- THANE418 a `computed()` that writes a signal: a `computed()` of its own, or the write in an `effect()`.
+- THANE418 a `computed()` or `linked()` that writes a signal: a `computed()` of its own, or the write in an `effect()`.
 - THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads, where it is declared.
 - THANE420 an async computed shown without its failure: a `failed` template, or a read of `tip.error()`.
 - THANE421 an action whose `error()` nothing reads: show `rate.error()`.
