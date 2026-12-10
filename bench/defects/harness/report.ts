@@ -152,9 +152,14 @@ console.log(
 
 const flaky = scores.filter((s) => s.flaky.length > 0);
 const unbuilt = scores.filter((s) => !s.built);
-const outside = scores.filter((s) => (s.session?.outside.length ?? 0) > 0);
+// `collect.ts` names a session's own saved output as that: it is no file of another's
+const OWN = 'its own saved output';
+const outside = scores.filter((s) => (s.session?.outside ?? []).some((path) => !path.startsWith(OWN)));
+const saved = scores.filter((s) => (s.session?.outside ?? []).some((path) => path.startsWith(OWN)));
+const names = (runs: Score[]): string => (runs.length === 0 ? 'none' : runs.map((s) => s.run).join(', '));
 console.log(
-  `\n${scores.length} runs. Did not build: ${unbuilt.length === 0 ? 'none' : unbuilt.map((s) => s.run).join(', ')}. ` +
+  `\n${scores.length} runs. Did not build: ${names(unbuilt)}. ` +
     `A hidden test that failed once and passed when run again: ${flaky.length === 0 ? 'none' : flaky.map((s) => `${s.run} (${s.flaky.length})`).join(', ')}. ` +
-    `Sessions that named a path outside their directory: ${outside.length === 0 ? 'none' : outside.map((s) => s.run).join(', ')}.`,
+    `Sessions that named a path outside their directory: ${names(outside)}. ` +
+    `Sessions that read their own output where the client had saved it: ${names(saved)}.`,
 );

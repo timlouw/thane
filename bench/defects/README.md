@@ -75,8 +75,10 @@ session:
 - A run is void, and made again under the same name, in two cases only: the harness failed it (a command that did
   not run, a session cut off before its reply), or its session read a file it was not given (of the harness, where
   the hidden tests and the references are, of another run, or of the repository) or wrote outside its run
-  directory. A session that named a path outside its directory and read no such file counts, and is listed. The
-  results page lists every void run with its reason. A run the agent got wrong counts.
+  directory. A session that named a path outside its directory and read no such file counts, and is listed. So
+  is a session that read its own output where the agent's client had saved it, which a client does with a
+  command that prints more than it shows. The results page lists every void run with its reason. A run the agent
+  got wrong counts.
 - A run that does not build has every hidden test of its spec as a defect.
 - Scores are what `score.ts` gives. Nothing is scored by hand.
 - The sessions of a set run in rounds of one run for each cell, so the arms meet the same hours and the same load.
