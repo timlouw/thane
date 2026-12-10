@@ -29,6 +29,11 @@ import type { CustomMetaFields, CustomMetaValues, RouteMeta, SiteMeta } from './
 import type { SearchSchema } from './router-search.js';
 
 /**
+ * False in a production build (`thane build --prod` defines it), which leaves the development checks
+ * out. Undefined everywhere else, which keeps them.
+ */
+declare const __THANE_DEV__: boolean | undefined;
+/**
  * False in a production build of an app whose routes use no head field but `title` (the build reads
  * them): the head renderer is then left out. Undefined everywhere else, which keeps it.
  */
@@ -446,6 +451,11 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
   // This is the entry point that activates routing — if defineRoutes is never called,
   // mount() won't find a router and the entire router module is tree-shaken away.
   __setRouterMount((shell, routes, options: MountOptions, target: HTMLElement): MountHandle => {
+    // An app has one router. A second mount starts none (see startRouter), and its handle would stop the first:
+    // a development build refuses it before anything is mounted
+    if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && _started) {
+      throw new Error('[thane] The router is already started: destroy the first mount before mounting routes again.');
+    }
     const routerConfig: RouterConfig = options;
     const { notFound, error, ...routeMap } = routes;
 
@@ -1130,10 +1140,8 @@ export function startRouter(
   target: HTMLElement,
   routerConfig?: RouterConfig,
 ): void {
-  if (_started) {
-    console.warn('[thane-router] Router already started — only one instance is allowed.');
-    return;
-  }
+  // The one router goes on as it is (a development build has thrown before this: see defineRoutes)
+  if (_started) return;
   _scrollConfig = normalizeScrollRestoration(routerConfig?.scrollRestoration);
   if (typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) _transition = routerConfig?.transition;
   _started = true;

@@ -152,7 +152,7 @@ describe('config files', () => {
   });
 
   test('config paths resolve against the config file; --config against the working directory', () => {
-    const cfg = { entry: './e.ts', outDir: 'out', assetsDir: '/abs/assets', html: '' };
+    const cfg = { entry: './e.ts', outDir: 'out', assetsDir: '/abs/assets', publicDir: 'static', html: '' };
     const { dir, result } = resolveWith({ 'thane.config.json': '{}', 'other.json': JSON.stringify(cfg) }, [
       '--config',
       'other.json',
@@ -161,6 +161,7 @@ describe('config files', () => {
     expect(result.entry).toBe(join(dir, 'e.ts'));
     expect(result.outDir).toBe(join(dir, 'out'));
     expect(result.assetsDir).toBe('/abs/assets');
+    expect(result.publicDir).toBe(join(dir, 'static'));
     expect(result.html).toBe('');
   });
 

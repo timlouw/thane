@@ -54,6 +54,7 @@ import { RowChildInWhen } from './probes/row-child-in-when.js';
 import { RowChildProps } from './probes/row-child-props.js';
 import { RowClosures } from './probes/row-closures.js';
 import { EventModifiers } from './probes/event-modifiers.js';
+import { RowEvents } from './probes/row-events.js';
 import { Ownership } from './probes/ownership.js';
 import { ElementRefs } from './probes/element-refs.js';
 import { Slots } from './probes/slots.js';
@@ -128,6 +129,7 @@ const probes: Record<string, Component<any>> = {
   rowChildProps: RowChildProps,
   rowClosures: RowClosures,
   eventModifiers: EventModifiers,
+  rowEvents: RowEvents,
   ownership: Ownership,
   elementRefs: ElementRefs,
   slots: Slots,

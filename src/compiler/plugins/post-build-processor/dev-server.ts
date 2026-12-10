@@ -701,6 +701,11 @@ export class DevServer {
       const error = err as Error & { code?: string };
       if (error.code === 'EADDRINUSE') {
         logger.error('dev-server', `Port ${port} is already in use.`);
+        // No terminal to ask for another port: a script or an agent started the server, and would wait for ever
+        if (!process.stdin.isTTY) {
+          logger.error('dev-server', 'Start it on a free port: --port <number>.');
+          process.exit(1);
+        }
         void promptForPort().then((newPort) => this.start(newPort));
       } else {
         throw err;

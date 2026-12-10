@@ -39,10 +39,10 @@ type error there:
 
 ```typescript
 html`<button @click=${(e: KeyboardEvent) => e.key}>Go</button>`;
-// error TS1360: Type '(e: KeyboardEvent) => string' does not satisfy the expected type 'ThaneEventListener<"click">'.
+// error TS1360: Type '(e: KeyboardEvent) => string' does not satisfy the expected type 'ThaneEventListener<"click", "button">'.
 ```
 
-Outside a list row the handler is the element's own listener, so `e.currentTarget` is typed as the element: in `<input @input=${(e) => query(e.currentTarget.value)} />` it is an `HTMLInputElement`. A handler in a `repeat()` row is delegated to the list container, so there `e.currentTarget` is the container and stays `EventTarget | null` (`e.target` is the element the event happened on), unless a modifier gives the row's element a listener of its own (`.self`, `.once`, `.passive`, `.capture`; see [Modifiers](#modifiers)). An event that lib.dom does not know, such as a custom event, is typed `any`.
+Outside a list row the handler is the element's own listener, so `e.currentTarget` is typed as the element: in `<input @input=${(e) => query(e.currentTarget.value)} />` it is an `HTMLInputElement`. A handler in a `repeat()` row is delegated to the list container, so there `e.currentTarget` is the container and stays `EventTarget | null` (`e.target` is the element the event happened on), unless the handler is a listener on the row's element itself (see [In a List Row](#in-a-list-row)). An event that lib.dom does not know, such as a custom event, is typed `any`.
 
 ### In the Editor
 
@@ -124,9 +124,27 @@ first, then `.prevent` and `.stop` run, then the handler. An unknown modifier is
 it is close to (THANE015: `@submit.prevnet` has the modifier `prevnet`, which is not an event modifier; fix: write
 `@submit.prevent`), and so is `.passive` with `.prevent`.
 
-In a list row, a handler is delegated: the list has one listener on its container for each event. `.self`, `.once`,
-`.passive` and `.capture` give each row's element a listener of its own instead, since each depends on the element
-the listener is on.
+### In a List Row
+
+A handler in a `repeat()` row runs as it would on its own element. Every handler whose element the event happened in
+runs, the innermost first and the row's own element last; a key modifier guards its own handler, so
+`@keydown.enter.prevent` leaves every other key alone; and `.stop` keeps the handlers of the elements around it,
+and of the list, from running.
+
+The list does this with one listener on its container for all its rows, for the common events that bubble: `click`
+and the other mouse, pointer, touch and drag events that bubble, the key events, `input`, `beforeinput`, `change`,
+`submit`, `reset`, `focusin`, `focusout`, `wheel`, and copy, cut and paste. A row's handler is delegated to that
+listener. It is a listener on its own element instead, one for each row, when:
+
+- it has `.stop`, `.self`, `.once`, `.passive` or `.capture`, each of which depends on the element the listener is
+  on;
+- its event is any other one. `focus`, `blur`, `mouseenter`, `mouseleave` and `scroll` do not bubble, so they never
+  reach the container, and a custom event may not;
+- it is on or inside an element whose handler of the same event is a listener of its own, so that the two run in
+  the order the event reaches them.
+
+One thing differs between the two: `e.currentTarget` is the list's container in a delegated handler, and the
+element in a listener of its own. `e.target` is the element the event happened on in both.
 
 The handler can still call the event's methods itself, for a condition the modifiers cannot express:
 

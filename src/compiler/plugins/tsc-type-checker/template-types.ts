@@ -163,8 +163,9 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
           (/^[\s/>]/.test(rest) || (rest === '' && ts.isTemplateTail(span.literal)));
         if (match && whole) {
           if (!isListenerValue(span.expression, sourceFile)) return wrap('__thaneEventCall(', ')');
-          // A row's handler is delegated to the list container, unless a modifier gives it its element's own listener
-          const ownListener = !inRow || needsOwnListener(match[2]!.split('.').slice(1));
+          // A row's handler is delegated to the list container, unless its event or a modifier gives it its
+          // element's own listener
+          const ownListener = !inRow || needsOwnListener(match[1]!, match[2]!.split('.').slice(1));
           const tag = ownListener ? openTagName(markup) : '';
           const type = tag ? `ThaneEventListener<'${match[1]!}', '${tag}'>` : `ThaneEventListener<'${match[1]!}'>`;
           return wrap('(', `) satisfies ${type}`);

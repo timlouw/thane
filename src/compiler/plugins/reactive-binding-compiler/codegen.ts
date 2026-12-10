@@ -501,9 +501,16 @@ const inRow = (rep: RepeatBlock, expr: string): string =>
 /** A single event binding that can be dispatched via container-level delegation */
 interface DelegatedEvent {
   path: number[];
+  /** The handler as statements of the listener's body */
   handlerExpr: string;
+  /** The handler as statements that cannot leave the listener: what runs when other handlers follow it */
+  handlerCall: string;
   modifiers: string[];
 }
+
+/** Whether the element at `inner` is the one at `outer` or inside it (paths from the row's element) */
+const isWithin = (outer: number[], inner: number[]): boolean =>
+  outer.length <= inner.length && outer.every((step, i) => inner[i] === step);
 
 /** Result of partitioning item events into delegatable vs non-delegatable */
 interface PartitionedEvents {
@@ -547,9 +554,30 @@ const partitionItemEvents = (
 
   if (!eventElementPaths) return { delegatedByType, nonDelegatable };
 
+  // The elements that have a listener of their own, per event: an event the list does not delegate, .self and
+  // .stop, and once, passive and capture, which are options of an element's own listener
+  const ownListenerPaths = new Map<string, number[][]>();
+  for (const evt of itemEvents) {
+    const evtPath = eventElementPaths.get(evt.elementId);
+    if (!evtPath || !needsOwnListener(evt.eventName, evt.modifiers)) continue;
+    if (!ownListenerPaths.has(evt.eventName)) ownListenerPaths.set(evt.eventName, []);
+    ownListenerPaths.get(evt.eventName)!.push(evtPath);
+  }
+
   for (const evt of itemEvents) {
     const evtPath = eventElementPaths.get(evt.elementId);
     if (!evtPath) {
+      nonDelegatable.push(evt);
+      continue;
+    }
+
+    // A handler on or inside an element that has a listener of its own for the event is a listener too: the
+    // element's listener runs as the event passes it, which is before the event reaches the list's listener,
+    // and with .stop the event never gets there
+    if (
+      needsOwnListener(evt.eventName, evt.modifiers) ||
+      (ownListenerPaths.get(evt.eventName) ?? []).some((own) => isWithin(own, evtPath))
+    ) {
       nonDelegatable.push(evt);
       continue;
     }
@@ -559,20 +587,17 @@ const partitionItemEvents = (
     if (rep.indexVar) {
       handlerExpr = replaceReferences(handlerExpr, rep.indexVar, indexVar);
     }
-    handlerExpr = inlineRowHandler(handlerExpr);
-
-    // .self compares the target with the element, and once, passive and capture are options of its own listener
-    if (needsOwnListener(evt.modifiers)) {
-      nonDelegatable.push(evt);
-      continue;
-    }
+    // An arrow function with a block body may return, which would leave the listener: where other handlers
+    // follow it, it is called
+    const blockBody = parseArrowFunction(handlerExpr)?.isBlockBody === true;
 
     if (!delegatedByType.has(evt.eventName)) {
       delegatedByType.set(evt.eventName, []);
     }
     delegatedByType.get(evt.eventName)!.push({
       path: evtPath,
-      handlerExpr,
+      handlerExpr: inlineRowHandler(handlerExpr),
+      handlerCall: blockBody ? `(${handlerExpr})(_e)` : inlineRowHandler(handlerExpr),
       modifiers: evt.modifiers,
     });
   }
@@ -584,7 +609,12 @@ const partitionItemEvents = (
  * Build delegated listener statements — one addEventListener per event type on the container.
  * Each listener walks from _e.target up to the item root, reads __d, and dispatches. `captured`
  * names, per event, the row property that holds its element (see emitRepeat): in a row whose
- * when()/whenElse() content comes and goes, an element's position is only known at creation.
+ * when() content comes and goes, an element's position is only known at creation.
+ *
+ * The handlers of one event run as listeners on their elements would while the event bubbles: every handler
+ * whose element the target is in, the innermost first and the row's own last. A key modifier skips its own
+ * handler only, and `.prevent` runs once the key has passed. (`.stop` is never here: see needsOwnListener.)
+ * A handler that no other can follow, because no later one is on its element or around it, ends the listener.
  */
 const buildDelegatedListenerStatements = (
   delegatedByType: Map<string, DelegatedEvent[]>,
@@ -611,32 +641,44 @@ const buildDelegatedListenerStatements = (
       finalBody.push(`const ${indexVar} = _row.__i;`);
     }
 
+    // Innermost first: a handler goes before the first one whose element its own is inside
+    const ordered: DelegatedEvent[] = [];
     for (const evt of events) {
-      const modParts: string[] = [];
-      if (evt.modifiers.includes('prevent')) modParts.push('_e.preventDefault()');
-      if (evt.modifiers.includes('stop')) modParts.push('_e.stopPropagation()');
-      const keyMods = keyModifiers(evt.modifiers);
-      if (keyMods.length > 0) {
-        const guard = compileKeyGuard(keyMods);
-        if (guard) modParts.push(`if (${guard}) return`);
-      }
-      const handlerBody = [...modParts, evt.handlerExpr].join('; ');
+      const around = ordered.findIndex(
+        (other) => other.path.length < evt.path.length && isWithin(other.path, evt.path),
+      );
+      if (around === -1) ordered.push(evt);
+      else ordered.splice(around, 0, evt);
+    }
 
+    ordered.forEach((evt, at) => {
+      const prevent = evt.modifiers.includes('prevent') ? ['_e.preventDefault()'] : [];
+      const keyGuard = compileKeyGuard(keyModifiers(evt.modifiers));
+      // Another handler follows this one when a later one is on its element or around it
+      const followed = ordered.slice(at + 1).some((other) => isWithin(other.path, evt.path));
+      const run = [...prevent, followed ? evt.handlerCall : evt.handlerExpr].join('; ');
+
+      let inElement: string | undefined;
       const capturedAs = captured?.get(evt);
-      if (evt.path.length === 0) {
-        finalBody.push(`${handlerBody};`);
-      } else if (capturedAs) {
-        finalBody.push(`if (_row.${capturedAs}.contains(_e.target)) { ${handlerBody}; return; }`);
-      } else {
+      if (capturedAs) {
+        inElement = `_row.${capturedAs}.contains(_e.target)`;
+      } else if (evt.path.length > 0) {
         const [cellIndex, ...rest] = evt.path;
         const cellExpr = pathToSiblingNav('_row', [cellIndex!]);
-        const guard =
+        inElement =
           rest.length === 0
             ? `_cell !== null && _cell === ${cellExpr}`
             : `_cell !== null && _cell === ${cellExpr} && ${pathToSiblingNav('_cell', rest)}?.contains(_e.target)`;
-        finalBody.push(`if (${guard}) { ${handlerBody}; return; }`);
       }
-    }
+
+      if (followed) {
+        const when = [...(inElement ? [inElement] : []), ...(keyGuard ? [`!(${keyGuard})`] : [])].join(' && ');
+        finalBody.push(when ? `if (${when}) { ${run}; }` : `${run};`);
+        return;
+      }
+      const last = [...(keyGuard ? [`if (${keyGuard}) return`] : []), run].join('; ');
+      finalBody.push(inElement ? `if (${inElement}) { ${last}; return; }` : `${last};`);
+    });
 
     statements.push(`${containerVar}.addEventListener('${eventName}', (_e) => { ${finalBody.join(' ')} });`);
   }

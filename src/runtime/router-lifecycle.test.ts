@@ -439,23 +439,6 @@ describe('router lifecycle', () => {
     expect('navigate' in g || 'navigateBack' in g || 'currentPath' in g).toBe(false);
   });
 
-  test('a second startRouter warns and changes nothing', async () => {
-    install('http://app.test/a');
-    startRouter(routes(), new FakeElement('outlet') as any);
-    await settle();
-    const warn = console.warn;
-    const warnings: string[] = [];
-    console.warn = (...args: unknown[]) => warnings.push(args.join(' '));
-    try {
-      log = [];
-      startRouter(routes(), new FakeElement('other') as any, { scrollRestoration: false });
-    } finally {
-      console.warn = warn;
-    }
-    expect(warnings).toEqual(['[thane-router] Router already started — only one instance is allowed.']);
-    expect(log).toEqual([]);
-  });
-
   test('stopRouter when not started does nothing', () => {
     install('http://app.test/a');
     stopRouter();
@@ -1030,6 +1013,33 @@ describe('mount(Shell, { routes }) and mount(Routes)', () => {
     mount(shell(false), { routes: table(), scrollRestoration: false, target: new FakeElement('body') as any });
     await settle();
     expect(log).toContain('mount A into page-outlet');
+  });
+
+  test('a second mount of routes throws and mounts nothing; the first router goes on', async () => {
+    const b = install('http://app.test/a');
+    const first = mount(shell(true), {
+      routes: table(),
+      scrollRestoration: false,
+      target: new FakeElement('body') as any,
+    });
+    await settle();
+    log = [];
+    const again = '[thane] The router is already started: destroy the first mount before mounting routes again.';
+    expect(() =>
+      mount(shell(true), { routes: table(), scrollRestoration: false, target: new FakeElement('other') as any }),
+    ).toThrow(again);
+    expect(() => mount(table(), { scrollRestoration: false, target: new FakeElement('other') as any })).toThrow(again);
+    expect(log).toEqual([]);
+    // The first router still follows the address
+    b.setUrl('/gone');
+    for (const fn of b.listeners.get('popstate') ?? []) fn({ state: null });
+    await settle();
+    expect(log).toContain('mount NF into router-outlet');
+    // Once the first mount is destroyed, routes mount again
+    first.destroy();
+    log = [];
+    mount(table(), { scrollRestoration: false, target: new FakeElement('body') as any }).destroy();
+    expect(log).toContain('addEventListener popstate');
   });
 
   test('a shell without a <router-outlet> throws, and the shell goes again', () => {

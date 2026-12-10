@@ -223,7 +223,7 @@ A load written by hand, a request started in `onMount` whose `.then()` writes a 
 
 ### Single Router Instance
 
-Only one router instance is supported. Calling `mount()` with `routes` a second time logs a warning and is ignored.
+An app has one router. Calling `mount()` with `routes` while an earlier such mount is still there throws in a development build, before anything is mounted (`[thane] The router is already started: destroy the first mount before mounting routes again.`). A production build leaves the check out, as it does the other development checks: no second router starts, and the first goes on.
 
 ### Circular Signal Dependencies
 

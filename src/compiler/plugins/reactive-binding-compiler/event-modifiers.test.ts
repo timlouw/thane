@@ -1,8 +1,10 @@
 /**
  * Event modifiers: an unknown one is a build error (THANE015) naming the one it is close to, and `.once`,
  * `.passive` and `.capture` are options of the listener. In a list row they give the row's element a listener of
- * its own, as `.self` does. `.once` with a guard (`.self`, a key) runs the handler on the first event the guard
- * lets through. The browser tests are in e2e/tests/hardening.spec.ts ("event modifiers").
+ * its own, as `.self` and `.stop` do, and as an event the list does not delegate does. `.once` with a guard
+ * (`.self`, a key) runs the handler on the first event the guard lets through. The list's one listener runs a
+ * row's handlers as the event would reach them: the innermost first, each key guarding its own handler. The browser
+ * tests are in e2e/tests/hardening.spec.ts ("event modifiers", "events in list rows").
  */
 import { describe, expect, test } from 'bun:test';
 import { transformDefineComponentSource } from './index.js';
@@ -91,9 +93,77 @@ describe('.once, .passive and .capture are options of the listener', () => {
 
   test('a row handler without them is delegated to the container, as before', () => {
     const out = compile(
-      '<ul>${repeat(items(), (i) => html`<li @click.stop=${() => go(i)}>${i.n}</li>`, { key: "id" })}</ul>',
+      '<ul>${repeat(items(), (i) => html`<li @click.prevent=${() => go(i)}>${i.n}</li>`, { key: "id" })}</ul>',
     );
     expect(out).toMatch(/_ct_b\d+\.addEventListener\('click'/);
+  });
+});
+
+describe("a row's handlers run as listeners on their elements would", () => {
+  const row = (markup: string): string =>
+    compile('<ul>${repeat(items(), (i) => html`' + markup + '`, { key: "id" })}</ul>');
+  /** The listeners a row's elements get of their own (one line of the row's factory holds them all) */
+  const own = (out: string): string[] => out.match(/addEventListener\('[\w-]+', \(_e\) => \{[^}]*\}\)/g) ?? [];
+  /** The statements of the list's one listener for an event, after it has found the row */
+  const delegated = (out: string, event: string): string => {
+    const line = out.split('\n').find((l) => new RegExp("_ct_b\\d+\\.addEventListener\\('" + event + "'").test(l));
+    if (!line) throw new Error('no delegated ' + event + ' listener');
+    return line.slice(line.indexOf('__d;') + 4, line.lastIndexOf('}')).trim();
+  };
+
+  test('.stop is a listener on the element, which stops the event before it reaches the list', () => {
+    const out = row('<li><button @click.stop=${() => go(i)}>x</button></li>');
+    expect(own(out)).toEqual(["addEventListener('click', (_e) => { _e.stopPropagation(); go(i); })"]);
+    expect(out).not.toMatch(/_ct_b\d+\.addEventListener/);
+  });
+
+  test('an event the list does not delegate is a listener on the element: it may not bubble', () => {
+    const out = row('<li><input @focus=${() => go(i)} @my-event=${go} /></li>');
+    expect(own(out)).toEqual([
+      "addEventListener('focus', (_e) => { go(i); })",
+      "addEventListener('my-event', (_e) => { go(_e); })",
+    ]);
+    expect(out).not.toMatch(/_ct_b\d+\.addEventListener/);
+  });
+
+  test('a key is checked before .prevent, and guards its own handler only', () => {
+    const out = row('<li><input @keydown.enter.prevent=${() => go(1)} @keydown.esc=${() => go(2)} /></li>');
+    expect(delegated(out, 'keydown')).toBe(
+      "if (_cell !== null && _cell === _row.firstElementChild && !(_e.key !== 'Enter')) { _e.preventDefault(); go(1); } " +
+        "if (_cell !== null && _cell === _row.firstElementChild) { if (_e.key !== 'Escape') return; go(2); return; }",
+    );
+  });
+
+  test('nested elements: the innermost handler first, the row’s own last, and none ends the listener early', () => {
+    const out = row(
+      '<li @click=${() => go(1)}><div @click=${() => go(2)}><b @click=${() => { if (i.id) return; go(3); }}>x</b></div><i @click=${() => go(4)}>y</i></li>',
+    );
+    expect(delegated(out, 'click')).toBe(
+      'if (_cell !== null && _cell === _row.firstElementChild && _cell.firstElementChild?.contains(_e.target)) { (() => { if (i.id) return; go(3); })(_e); } ' +
+        'if (_cell !== null && _cell === _row.firstElementChild) { go(2); } ' +
+        'if (_cell !== null && _cell === _row.firstElementChild.nextElementSibling) { go(4); } ' +
+        'go(1);',
+    );
+  });
+
+  test('handlers that are not nested end the listener, as before', () => {
+    const out = row('<li><a @click=${() => go(1)}>x</a><b @click=${() => go(2)}>y</b></li>');
+    expect(delegated(out, 'click')).toBe(
+      'if (_cell !== null && _cell === _row.firstElementChild) { go(1); return; } ' +
+        'if (_cell !== null && _cell === _row.firstElementChild.nextElementSibling) { go(2); return; }',
+    );
+  });
+
+  test('a handler on or inside an element with a listener of its own is a listener too', () => {
+    const out = row(
+      '<li><div @click.stop=${() => go(1)} @click=${() => go(2)}><b @click=${() => go(3)}>x</b></div></li>',
+    );
+    expect(own(out)).toEqual([
+      "addEventListener('click', (_e) => { _e.stopPropagation(); go(1); })",
+      "addEventListener('click', (_e) => { go(2); })",
+      "addEventListener('click', (_e) => { go(3); })",
+    ]);
+    expect(out).not.toMatch(/_ct_b\d+\.addEventListener/);
   });
 });
 

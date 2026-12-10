@@ -2286,6 +2286,69 @@ test.describe('event modifiers', () => {
   });
 });
 
+test.describe('events in list rows', () => {
+  const log = (page: Page) => page.evaluate(() => (window as any).__probe.rowEvents.log());
+  const clear = (page: Page) => page.evaluate(() => (window as any).__probe.rowEvents.log([]));
+
+  test('a key modifier with .prevent lets every other key through', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowEvents');
+    const input = page.locator('.re-keys input').first();
+    await input.pressSequentially('ab');
+    await expect(input).toHaveValue('ab');
+    expect(await log(page)).toEqual([]);
+    await input.press('Enter');
+    expect(await log(page)).toEqual(['enter 1']);
+    // The element's other key has its own handler
+    await input.press('Escape');
+    expect(await log(page)).toEqual(['enter 1', 'esc 1']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test("a key on the row's own element leaves the handler of an element inside it to its key", async ({ page }) => {
+    await mountProbe(page, 'rowEvents');
+    const input = page.locator('.re-root-key input').nth(1);
+    await input.press('Escape');
+    expect(await log(page)).toEqual(['inner esc 2']);
+    await input.press('Enter');
+    expect(await log(page)).toEqual(['inner esc 2', 'root enter 2']);
+  });
+
+  test('handlers of nested elements run from the inside out, then the handler of the list itself', async ({ page }) => {
+    await mountProbe(page, 'rowEvents');
+    await page.locator('.re-nested .re-inner').first().click();
+    expect(await log(page)).toEqual(['inner 1', 'outer 1', 'root 1', 'list']);
+  });
+
+  test('a handler that returns early leaves the handlers around it to run', async ({ page }) => {
+    await mountProbe(page, 'rowEvents');
+    await page.locator('.re-return button').first().click();
+    await page.locator('.re-return button').nth(1).click();
+    expect(await log(page)).toEqual(['row 1', 'button 2', 'row 2']);
+  });
+
+  test('.stop keeps the handlers of the elements around it from running, the list’s own too', async ({ page }) => {
+    await mountProbe(page, 'rowEvents');
+    await page.locator('.re-nested .re-stop').nth(1).click();
+    expect(await log(page)).toEqual(['stop 2']);
+  });
+
+  test('a handler inside an element whose handler has .stop runs first', async ({ page }) => {
+    await mountProbe(page, 'rowEvents');
+    await page.locator('.re-own-outer button').first().click();
+    expect(await log(page)).toEqual(['inner plain 1', 'outer stop 1']);
+  });
+
+  test('an event that does not bubble reaches its handler', async ({ page }) => {
+    await mountProbe(page, 'rowEvents');
+    await page.locator('.re-no-bubble input').first().focus();
+    await page.locator('.re-no-bubble input').nth(1).focus();
+    expect(await log(page)).toEqual(['focus 1', 'blur 1', 'focus 2']);
+    await clear(page);
+    await page.locator('.re-no-bubble span').nth(1).hover();
+    expect(await log(page)).toEqual(['mouseenter 2']);
+  });
+});
+
 test.describe('ownership', () => {
   const state = (page: Page) =>
     page.evaluate(() => {

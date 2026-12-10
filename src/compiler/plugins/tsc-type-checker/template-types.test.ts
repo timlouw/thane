@@ -29,15 +29,18 @@ describe('rewriteTemplates', () => {
     );
   });
 
-  test("a row's handler with a listener of its element's own (.self, .once, .passive, .capture) is typed with it", () => {
-    for (const modifier of ['self', 'once', 'passive', 'capture']) {
+  test("a row's handler with a listener of its element's own (.self, .stop, .once, .passive, .capture, or an event the list does not delegate) is typed with it", () => {
+    for (const modifier of ['self', 'stop', 'once', 'passive', 'capture']) {
       expect(
         rewritten(`<ul>\${repeat(items(), (i) => html\`<li @click.${modifier}=\${(e) => go(i, e)}>x</li>\`)}</ul>`),
       ).toContain("((e) => go(i, e)) satisfies ThaneEventListener<'click', 'li'>}");
     }
-    expect(rewritten('<ul>${repeat(items(), (i) => html`<li @click.stop=${(e) => go(i, e)}>x</li>`)}</ul>')).toContain(
-      "((e) => go(i, e)) satisfies ThaneEventListener<'click'>}",
+    expect(rewritten('<ul>${repeat(items(), (i) => html`<li @focus=${(e) => go(i, e)}>x</li>`)}</ul>')).toContain(
+      "((e) => go(i, e)) satisfies ThaneEventListener<'focus', 'li'>}",
     );
+    expect(
+      rewritten('<ul>${repeat(items(), (i) => html`<li @click.prevent=${(e) => go(i, e)}>x</li>`)}</ul>'),
+    ).toContain("((e) => go(i, e)) satisfies ThaneEventListener<'click'>}");
   });
 
   test('the element is the tag still open before the attribute, past other substitutions', () => {
