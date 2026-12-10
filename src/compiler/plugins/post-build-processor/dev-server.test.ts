@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { DevServer, resolveRequestPath } from './dev-server.js';
 
@@ -60,5 +61,28 @@ describe('the browser-error relay names locations the way requests are resolved'
 
   test('a script from another origin keeps its file name', () => {
     expect(relay('file:///C:/x/lib.js')).toEqual(['[THANE_BROWSER_ERROR] Uncaught boom', 'source lib.js:3:4', '']);
+  });
+});
+
+describe('a port that is taken', () => {
+  test('with no terminal to ask for another, the server names the flag and exits with 1', () => {
+    const taken = Bun.serve({ port: 0, fetch: () => new Response('') });
+    try {
+      const script =
+        `import { DevServer } from ${JSON.stringify(join(import.meta.dir, 'dev-server.ts'))};` +
+        `void new DevServer({ distDir: ${JSON.stringify(join(process.cwd(), 'some', 'dist'))} }).start(${taken.port});`;
+      // Piped, as a script's or an agent's input is: there is no one to type a port
+      const { status, stdout, stderr } = spawnSync(process.execPath, ['-e', script], {
+        encoding: 'utf8',
+        input: '',
+        timeout: 30_000,
+        env: { ...process.env, NO_COLOR: '1' },
+      });
+      expect(stdout + stderr).toContain(`Port ${taken.port} is already in use.`);
+      expect(stdout + stderr).toContain('Start it on a free port: --port <number>.');
+      expect(status).toBe(1);
+    } finally {
+      void taken.stop(true);
+    }
   });
 });

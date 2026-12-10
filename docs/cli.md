@@ -49,6 +49,8 @@ thane dev --host 0.0.0.0
 
 Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 21 lint rules are active. `console.*` calls are preserved.
 
+When the port is taken, `thane dev` and `thane serve` ask for another one in a terminal. Started without a terminal, by a script or an agent, they print `Port 4200 is already in use.` and `Start it on a free port: --port <number>.`, and exit with status 1.
+
 The build reruns when a source file changes, and the open pages update in place where they can:
 
 - A changed component file is swapped: each instance of its components is mounted again with the new code and styles,
