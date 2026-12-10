@@ -482,8 +482,22 @@ function parseRepeatRow(
 }
 
 /**
- * A repeat()'s options, `{ key, empty }`: the key as a function of the item (a property name becomes
- * `(_k) => _k.name`), and the empty template's markup. Anything else in the third argument is THANE010.
+ * A `repeat()` key as the function of the item it stands for: a property's name becomes `(_k) => _k.name`, and a
+ * function or a variable is as written. Undefined for anything else, which is no key.
+ */
+export const repeatKeyFunction = (value: ts.Expression, file: ts.SourceFile): string | undefined => {
+  if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+    return /^[A-Za-z_$][\w$]*$/.test(value.text)
+      ? `(_k) => _k.${value.text}`
+      : `(_k) => _k[${JSON.stringify(value.text)}]`;
+  }
+  if (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isIdentifier(value)) return value.getText(file);
+  return undefined;
+};
+
+/**
+ * A repeat()'s options, `{ key, empty }`: the key as a function of the item (see repeatKeyFunction), and the
+ * empty template's markup. Anything else in the third argument is THANE010.
  */
 function parseRepeatOptions(options: string, written: string): { trackByFn?: string; emptyTemplate?: string } {
   const fail = (problem: string, fix: string): never => {
@@ -525,18 +539,12 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
       continue;
     }
     if (name === 'key') {
-      if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-        result.trackByFn = /^[A-Za-z_$][\w$]*$/.test(value.text)
-          ? `(_k) => _k.${value.text}`
-          : `(_k) => _k[${JSON.stringify(value.text)}]`;
-      } else if (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isIdentifier(value)) {
-        result.trackByFn = value.getText(file);
-      } else {
+      result.trackByFn =
+        repeatKeyFunction(value, file) ??
         fail(
           `\`repeat()\`'s key, \`${snippet(value.getText(file))}\`, is neither a property name nor a function of the item.`,
           "Write `key: 'id'` or `key: (item) => item.id`.",
         );
-      }
     } else if (name === 'empty') {
       const markup = templateContent(value.getText(file));
       if (markup === null) {

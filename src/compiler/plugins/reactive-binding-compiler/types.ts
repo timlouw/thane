@@ -3,6 +3,7 @@
  */
 
 import type { ReactiveBindingKind, TextBindingMode } from '../../../contracts/index.js';
+import type { ListFeatures } from './list-features.js';
 
 /**
  * A child component mounted where its template calls it (`${Card({…})}`), or a fragment imported from another
@@ -53,6 +54,11 @@ export interface EmitOptions {
   html: (template: string) => string;
   /** The name a component selector is emitted under: itself, or its production short name */
   selector: (name: string) => string;
+  /**
+   * What the build's runtime keeps of the keyed reconciler: in a production build, what its read of the app's
+   * lists found (list-features.ts); undefined when the runtime keeps all of it
+   */
+  lists?: ListFeatures | undefined;
 }
 
 export interface ConditionalBlock {

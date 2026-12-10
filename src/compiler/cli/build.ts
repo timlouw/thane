@@ -29,6 +29,7 @@ import { GlobalCSSBundlerPlugin } from '../plugins/global-css-bundler/global-css
 import { MinificationPlugin } from '../plugins/minification/minification.js';
 import { PostBuildPlugin } from '../plugins/post-build-processor/post-build-processor.js';
 import { routeTablesOf } from '../plugins/router-typegen/route-head.js';
+import { listFeaturesOf, type ListFeatures } from '../plugins/reactive-binding-compiler/list-features.js';
 import { createHotState } from '../plugins/component-precompiler/hot-modules.js';
 import { buildHotUpdates } from './hot-updates.js';
 
@@ -132,6 +133,7 @@ export const prepareBuild = async (
 export const buildDefines = (
   config: BuildConfig,
   routeTables?: Awaited<ReturnType<typeof routeTablesOf>>,
+  lists?: ListFeatures,
 ): Record<string, string> => ({
   ...config.define,
   __THANE_DEV__: String(!config.isProd),
@@ -145,6 +147,10 @@ export const buildDefines = (
   __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
   // The router's wait for a view transition before it swaps two pages, left out when no module imports viewTransition
   __THANE_TRANSITIONS__: String(routeTables?.usesTransitions ?? true),
+  // The list reconciler's code that keeps each row's position, left out when no `repeat()` row has an index
+  __THANE_ROW_INDEX__: String(lists?.rowIndex ?? true),
+  // The list reconciler's code for a key function, left out when every list's key is a property's name
+  __THANE_KEY_FUNCTIONS__: String(lists?.keyFunctions ?? true),
 });
 
 export async function runBuild(config: BuildConfig): Promise<void> {
@@ -160,9 +166,13 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   // `thane dev` swaps a changed component file in the open page instead of reloading it
   if (config.serve && !config.isProd) buildContext.hot = createHotState();
 
+  // A production build reads the app's lists before it starts, and the compiler checks each list against it. One
+  // that `thane serve` rebuilds keeps the whole reconciler: a change may add a list that needs what was left out
+  if (config.isProd && !config.serve) buildContext.lists = await listFeaturesOf(config.entryPoints, projectRoot);
   const define = buildDefines(
     config,
     config.isProd ? await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath) : undefined,
+    buildContext.lists,
   );
 
   // Resolve esbuild targets: user-specified or built-in defaults

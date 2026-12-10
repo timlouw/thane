@@ -11,7 +11,9 @@
  *    that is, what an app that imports that set pays, built as production builds them (`__THANE_DEV__`
  *    false: no development checks). The router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
  *    `__THANE_LINKS__` as a production build would: false for an app whose routes set nothing but titles,
- *    have no guards or redirects, and whose templates have no plain link; true for each feature's own row;
+ *    have no guards or redirects, and whose templates have no plain link; true for each feature's own row. The
+ *    list reconciler's `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` are true, as for an app whose lists
+ *    use both, except in the row of the reconciler without them;
  *  - apps: `thane build --prod` of the apps in the snapshot set (total of the emitted .js files).
  *    example-apps/benchmark is left out: it is the same source as bench/app, built from a tarball.
  *    Minified names can differ between two checkouts of the same commit, which moves gzip by a few
@@ -65,6 +67,10 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
   'full component + styles + dc': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableComponentStyles, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableComponentStyles, __dc];`,
   'styles with keyframes': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableKeyframeScoping, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableKeyframeScoping, __dc];`,
   'when/whenElse + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
+  'keyed reconciler, keys by name, no row index': {
+    contents: `import { createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [createKeyedReconciler];`,
+    define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false' },
+  },
   'router (defineRoutes+navigate+mount)': {
     contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate } from './src/runtime/router.ts'; export const x = [mount, defineRoutes, navigate];`,
     define: {
@@ -152,7 +158,7 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
     const r = await build({
       stdin: { contents, resolveDir: repoRoot, loader: 'ts', sourcefile: 'size-entry.ts' },
       // as a production build: no development checks
-      define: { __THANE_DEV__: 'false', ...define },
+      define: { __THANE_DEV__: 'false', __THANE_ROW_INDEX__: 'true', __THANE_KEY_FUNCTIONS__: 'true', ...define },
       bundle: true,
       minify: true,
       format: 'esm',

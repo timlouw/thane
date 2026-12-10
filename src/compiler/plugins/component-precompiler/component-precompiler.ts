@@ -79,6 +79,7 @@ export const ComponentPrecompilerPlugin = (
     const compileOptions = (): CompileOptions => ({
       minify: ctx?.minify,
       selectorMap: ctx?.selectorMap,
+      lists: ctx?.lists,
       types: ctx?.types,
     });
     let scanned = false;
