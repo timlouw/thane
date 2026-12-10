@@ -14,7 +14,7 @@ const getTempEl = (): HTMLTemplateElement => {
 };
 
 /**
- * @internal — Core conditional binding (when/whenElse). The content sits between two comment
+ * @internal — Core conditional binding: one branch of a `when()`. The content sits between two comment
  * anchors, with any number of root nodes; whatever is between them when the binding starts is
  * the pre-rendered content. `initNested` receives the content's first node.
  */
@@ -59,6 +59,7 @@ const bindConditional = (
   };
 };
 
+/** @internal — A `when()` branch whose condition is one signal's value: shown while the signal is truthy. */
 export const __bindIf = (
   start: Node,
   end: Node,
@@ -67,6 +68,7 @@ export const __bindIf = (
   initNested: (first: Node) => (() => void)[],
 ): (() => void) => bindConditional(start, end, template, initNested, [signal], signal);
 
+/** @internal — A `when()` branch whose condition is an expression: `evalExpr` is read again when one of `signals` changes. */
 export const __bindIfExpr = (
   start: Node,
   end: Node,
@@ -154,6 +156,11 @@ export const __nc: (() => void)[] = [];
 //  createKeyedReconciler — keyed-only, direct-update mode
 // ─────────────────────────────────────────────────────────────
 
+/**
+ * @internal — The rows of a `repeat()`: `reconcile(items)` adds, removes, moves and updates the rows before
+ * `anchor` in `container` so that they are the items, each row found again by its key (a property's name, a
+ * function, or the index when the list has none). `createRow` makes one row, and `batch` many at once.
+ */
 export function createKeyedReconciler<T>(
   container: ParentNode & Element,
   anchor: ChildNode,
