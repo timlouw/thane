@@ -1,0 +1,92 @@
+// The reference cart in ReactiveScript. What the server last said (`cart`) is kept apart from the changes in flight
+// (`changing`, guesses laid over every answer). A change's guess lasts as long as its action, which ends when the
+// cart read after its save has arrived: until then no answer replaces the quantity the user chose.
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Change = { id: number; quantity: number }
+
+fn price(amount: number) => `R${amount.toFixed(2)}`
+// The quantity a line shows: its latest change in flight, else the server's
+fn chosen(changes: Change[], id: number, quantity: number) =>
+  changes.reduce((q, c) => c.id == id ? c.quantity : q, quantity)
+
+component Sums(props: { lines: CartLine[] }) {
+  total = props.lines.reduce((sum, l) => sum + l.price * l.quantity, 0)
+  count = props.lines.reduce((sum, l) => sum + l.quantity, 0)
+
+  <p data-testid="total">Total: {price(total)}</p>
+  <p data-testid="count">{count == 1 ? "1 item" : `${count} items`}</p>
+}
+
+export default component App() {
+  // The first load is a question, shown through its `loading` and `errored` regions. A later read is an action
+  // that writes its answer to `later`: asked with `refresh first`, a read that failed would leave the question
+  // failed, and its `errored` region would take the lines away
+  first = await fetchCart()
+  source later: CartLine[] | null := null
+  cart = later ?? first
+  source changing: Change[] = []
+  lines key id = cart.map(l => ({ ...l, quantity: chosen(changing, l.id, l.quantity) })).filter(l => l.quantity > 0)
+  source saves := 0
+  source failure := ""
+  // A retry counts up as well as asking again: `refresh` alone is quiet (the failure would stay up until the new
+  // answer), and a `loading on(…)` that reads the count shows its fallback again
+  source tries := 0
+
+  action reload() {
+    try {
+      let answer = await fetchCart()
+      later := answer
+    } catch (e) {
+      failure := `could not refresh: ${e.message}`
+    }
+  }
+
+  action change(id: number, quantity: number) {
+    // An action's own writes land when it ends: what the status shows meanwhile is written with `onFlush`
+    onFlush(() => { failure := ""; saves := n => n + 1 })
+    guess changing := cs => [...cs, { id: id, quantity: quantity }]
+    try {
+      let saved = await setQuantity(id, quantity)
+      // What the server took, which stays if the read below fails
+      later := ls => (ls ?? first).map(l => l.id == saved.id ? { ...l, quantity: saved.quantity } : l)
+    } catch (e) {
+      failure := `could not save: ${e.message}`
+      return
+    } finally {
+      onFlush(() => { saves := n => n - 1 })
+    }
+    await reload()
+  }
+
+  <main>
+    <p data-testid="status">{saves > 0 ? "saving" : failure}</p>
+    <button data-testid="refresh" onClick={() => { onFlush(() => { failure := "" }); reload() }}>refresh</button>
+    <section data-testid="cart">
+      {loading on(tries) fallback { <p>loading cart</p> } {
+        errored fallback(e) {
+          <p>cart error: {e.message}</p>
+          <button data-testid="retry-cart" onClick={() => { tries := n => n + 1; refresh first }}>retry</button>
+        } {
+          if lines.length == 0 {
+            <p>cart is empty</p>
+          } else {
+            <ul>
+              {for line in lines {
+                <li>
+                  <span data-testid="line">{line.title} x{line.quantity} {price(line.price * line.quantity)}</span>
+                  <button data-testid="more" onClick={() => { change(line.id, line.quantity + 1) }}>+</button>
+                  <button data-testid="less" onClick={() => { change(line.id, line.quantity - 1) }}>-</button>
+                </li>
+              }}
+            </ul>
+          }
+        }
+      }}
+    </section>
+    {loading on(tries) fallback { <Sums lines={[]} /> } {
+      errored fallback(e) { <Sums lines={[]} /> } { <Sums lines={lines} /> }
+    }}
+  </main>
+}

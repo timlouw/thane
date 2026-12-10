@@ -7,6 +7,7 @@ bench/.build
 bench/results
 bench/traces
 bench/css
+bench/defects/results
 README.md
 .prettierignore
 .gitignore

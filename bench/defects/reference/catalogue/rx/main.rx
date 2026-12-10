@@ -1,0 +1,86 @@
+// The reference catalogue in ReactiveScript. Each answer is an equation of what it was asked for, so a late answer
+// shows nowhere. The list, the count and the detail each sit in their own `loading` and `errored` regions, so one's
+// wait or failure never reaches another.
+import pure { fetchProducts, fetchProduct } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn found(product, id: number) => product == null ? throw NotFound(id) : product
+fn price(amount: number) => `R${amount.toFixed(2)}`
+
+// A retry, here and of the list, counts up as well as asking again: `refresh` alone is quiet (the failure would stay
+// up until the new answer), and a `loading on(…)` that reads the count shows its fallback again.
+component Detail(props: { id: number }) {
+  source tries := 0
+  product = found(await fetchProduct(props.id), props.id)
+
+  loading on(`${props.id} ${tries}`) fallback { <p>loading #{props.id}</p> } {
+    errored fallback(e) { <p>detail error: {e.message}</p> } {
+      <h2>{product.title}</h2>
+      <p>{price(product.price)}</p>
+      <p>{product.description}</p>
+    }
+  }
+  <button data-testid="retry-detail" onClick={() => { tries := n => n + 1; refresh product }}>retry</button>
+}
+
+export default component App() {
+  source category := "all"
+  source selected: number | null := null
+  source tries := 0
+  // Not `key id`: in 0.3.1 an effect on a keyed collection, as the one below is on this, does not run again when a
+  // new answer lands
+  products = await fetchProducts(category)
+  asked = `${category} ${tries}`
+
+  <main>
+    <nav>
+      {for name in ["all", "mugs", "shirts"] {
+        <button data-testid={`category-${name}`} onClick={() => { category := name }}>{name}</button>
+      }}
+    </nav>
+    <p data-testid="count">
+      {loading on(asked) fallback { {"0 products"} } {
+        errored fallback(e) { {"0 products"} } {
+          {products.length == 1 ? "1 product" : `${products.length} products`}
+        }
+      }}
+    </p>
+    <section data-testid="list">
+      {loading on(asked) fallback { <p>loading {category}</p> } {
+        errored fallback(e) {
+          <p>list error: {e.message}</p>
+          <button data-testid="retry-list" onClick={() => { tries := n => n + 1; refresh products }}>retry</button>
+        } {
+          // The selection follows the list. Declared where the rows show, this runs for each list that is shown,
+          // and not while the list loads or has failed
+          effect (products) {
+            if (selected != null && !$0.some(p => p.id == selected)) { selected := null }
+          }
+          if products.length == 0 {
+            <p>no products</p>
+          } else {
+            <ul>
+              {for p in products {
+                <li
+                  data-testid="product"
+                  aria-current={p.id == selected ? "true" : undefined}
+                  onClick={() => { selected := p.id }}
+                >
+                  {p.title} {price(p.price)}
+                </li>
+              }}
+            </ul>
+          }
+        }
+      }}
+    </section>
+    <section data-testid="detail">
+      {if selected == null {
+        <p>select a product</p>
+      } else {
+        <Detail id={selected} />
+      }}
+    </section>
+  </main>
+}
