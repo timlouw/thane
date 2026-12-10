@@ -20,9 +20,9 @@ the app moves to a later Thane, copy the package's file over the one at the root
 
 What is in it:
 
-- **One app, in every form the compiler accepts.** A store, a component, its stylesheet, routes, pages, a shell and
-  `main.ts`: seven files that between them use every export, every kind of binding, both directives and every
-  event modifier. An agent copies the form nearest to what it needs. The guide says why in its second paragraph:
+- **One app, in the forms the compiler accepts.** A store, a component, its stylesheet, routes, pages, a shell and
+  `main.ts`: seven files, and a sentence for what they have no use for, so that every export, every kind of binding,
+  both directives and every event modifier is written in the guide. An agent copies the form nearest to what it needs. The guide says why in its second paragraph:
   another form is most likely a build error.
 - **Every diagnostic code on one line**, with what was written and what to write instead.
 - **What differs from React, Solid and Lit**, a line each.
@@ -74,7 +74,7 @@ thane check
 ```
 
 It reports everything a build would (type errors, the lint rules, the template compiler's errors) and builds
-nothing. Each diagnostic says where, what is wrong and what to write instead:
+nothing. Each diagnostic says where and what is wrong, and one with a code of Thane's says what to write instead:
 
 ```text
 src/pages/cart.ts:9:20 - error THANE417: `double` was read once from `count()` in setup and will not update.
@@ -84,12 +84,14 @@ Check failed with 1 error.
 ```
 
 The agent does what the `fix:` line says and runs it again. The work is done when the last line is `Check passed.`
-and the exit status is 0. A harness or a CI step reads the same diagnostics as JSON, one object on a line for each,
+and the exit status is 0. (With warnings and no error the line is `Check passed with 1 warning.`, and the status is 0
+as well.) A harness or a CI step reads the same diagnostics as JSON, one object on a line for each,
 from [`thane check --json`](cli.md#--json).
 
 Three things keep that loop short:
 
-- **The fix is in the message.** No diagnostic sends the agent to a page to find out what to write.
+- **The fix is in the message.** No diagnostic of Thane's sends the agent to a page to find out what to write. A type
+  error is TypeScript's own message, with its `TS` code and no `fix:` line.
 - **One way to write each thing.** A second form is not another way that also works: it is an error that names
   the first.
 - **A type error fails the build.** `thane build`, `dev` and `serve` run the same check before they compile, so

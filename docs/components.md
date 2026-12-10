@@ -184,7 +184,7 @@ written in its file (a type literal, or an interface or type alias of that file)
 The setup function receives a `ComponentContext` object:
 
 ```typescript
-export const MyComponent = defineComponent<MyProps>('my-component', (ctx) => {
+export const MyComponent = defineComponent<MyProps>((ctx) => {
   ctx.root; // HTMLElement — the host element
   ctx.props; // Readonly<MyProps> — component props
 
@@ -264,8 +264,11 @@ export const Shell = defineComponent(() => {
 
 A component's `computed()`s, `linked()` signals and `effect()`s are disposed the same way (see
 [Who Disposes a Computed or an Effect](state-management.md#who-disposes-a-computed-or-an-effect)). When it is destroyed,
-`onDestroy` runs first, then the `onCleanup()` functions and disposals, in the order they were made. Called anywhere else
-(in an event handler, or a store module), `onCleanup()` throws in a development build: nothing would call `fn` there.
+`onDestroy` runs first, then the `onCleanup()` functions and disposals, in the order they were made.
+
+Inside an `effect()`, `onCleanup()` belongs to that run of the effect: `fn` is called before the next run and when the
+effect is disposed ([Cleaning Up Between Runs](signals.md#cleaning-up-between-runs)). Called anywhere else (in an event handler, or a store module),
+`onCleanup()` throws in a development build: nothing would call `fn` there.
 
 ## Mounting
 
@@ -286,6 +289,7 @@ const handle = mount(App);
 | `props`             | `Record<string, any>`                 | `{}`            | Props for the root component                                           |
 | `routes`            | the result of `defineRoutes()`        | _(none)_        | The component is the app's shell, and pages go into its `<router-outlet>` ([Routing](routing.md#mounting)) |
 | `scrollRestoration` | `boolean` \| `ScrollRestorationConfig` | enabled         | With `routes`: [Scroll Restoration](routing.md#scroll-restoration)     |
+| `transition`        | `RouteTransition`                     | _(none)_        | With `routes`: `viewTransition`, from `thane/router`, animates each change of page ([Route Transitions](routing.md#route-transitions)) |
 
 `mount(Routes)` mounts the routes alone, without a shell.
 

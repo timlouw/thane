@@ -7,7 +7,7 @@ Thane uses **Light DOM** — components render as regular DOM elements, not insi
 Return a `styles` property from your component using the `css` tagged template:
 
 ```typescript
-export const Card = defineComponent('ui-card', () => ({
+export const UiCard = defineComponent(() => ({
   template: html`<div class="card"><h1>Hello</h1></div>`,
   styles: css`
     .card {
@@ -113,7 +113,7 @@ styles: css`
 - `@layer a, b;` declares the layers' order as usual (the compiler writes it as one empty `@layer` block per name).
 - `@charset` is removed: it means nothing in a stylesheet string.
 - `@import` is removed, and the build prints a warning. Thane applies every stylesheet as a constructed stylesheet (`adoptedStyleSheets`), and browsers ignore `@import` there. Load such a stylesheet with a `<link>` in `index.html` instead.
-- `@keyframes` a component's stylesheet defines are its own: `@keyframes spin` in the `card` component becomes `card-spin`, and so does every `animation` or `animation-name` in that stylesheet that names it. Two components can each define a `spin`. An animation the stylesheet does not define, such as one from a global stylesheet, keeps its name. Global stylesheets keep their keyframe names. The scoping code (about 130 B gzipped) is bundled only when a stylesheet defines keyframes.
+- `@keyframes` a component's stylesheet defines are its own: `@keyframes spin` in the `card` component becomes `card-spin`, and so does every `animation` or `animation-name` in that stylesheet that names it. Two components can each define a `spin`. An animation the stylesheet does not define, such as one from a global stylesheet, keeps its name. Global stylesheets keep their keyframe names. The scoping code (about 135 B gzipped) is bundled only when a stylesheet defines keyframes.
 - `@font-face` is copied as written.
 - `@namespace svg url(http://www.w3.org/2000/svg);` works as usual, so `svg|rect` selects the SVG `rect` in the component. The compiler writes an empty `{}` after the statement, which the browser ignores, so the rule after it is scoped like any other.
 
@@ -124,9 +124,9 @@ Comments are removed from stylesheets at build time, in development and producti
 Import `.css` files as string exports:
 
 ```typescript
-import styles from './Card.module.css';
+import styles from './ui-card.component.css';
 
-export const Card = defineComponent('ui-card', () => ({
+export const UiCard = defineComponent(() => ({
   template: html`<div class="card">...</div>`,
   styles,
 }));
@@ -200,7 +200,7 @@ Because Thane uses Light DOM (no Shadow DOM):
 
 ## Selector Minification
 
-In production builds (`thane build --prod`), component selectors are minified to shorter class names, reducing both CSS and HTML size. `product-card` becomes something like `a-b` in the registration, in the host element the compiler creates, and in every component stylesheet that addresses `.product-card`.
+In production builds (`thane build --prod`), component selectors are minified to shorter class names, reducing both CSS and HTML size. `product-card` becomes something like `a-b` in the registration, in the host element the compiler creates, in every component stylesheet that addresses `.product-card`, and in a `<product-card>` tag of `index.html`.
 
 The renaming is decided from your sources before the build compiles anything, and it is conservative: a selector is renamed only when every appearance of its text in the project is a place the compiler writes itself. Anything else keeps the selector's name everywhere, so a rename can never leave one half of a pair behind:
 
