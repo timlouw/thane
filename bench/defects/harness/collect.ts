@@ -10,7 +10,7 @@
  * `tool-results` folder beside the transcripts and the agent reads it there. The audit names it as that.
  *
  * The copy leaves out what the harness made (packages, build, prompt, commands, tests, brief, guide) and writes
- * the run directory's path out of the run log, so a result names no machine.
+ * the run directory's path out of the run log and the reply, so a result names no machine.
  *
  * A set's results folder is named for the size of its model and the day (`large-2026-12-10`), and a session is
  * priced, and named in what is kept, by that size.
@@ -148,15 +148,22 @@ export function readSession(transcript: string, runDir: string, size: string): S
   };
 }
 
-/** The run directory's path as the run log's JSON holds it, with either slash (a backslash is two there) */
-const inLog = (dir: string): RegExp =>
+/**
+ * The run directory's path as a text holds it, with either slash and with `C:` or a POSIX shell's `/c`.
+ * `backslash` is the pattern of one backslash as the text writes it: two of them in the run log's JSON.
+ */
+const written = (dir: string, backslash: string): RegExp =>
   new RegExp(
     dir
       .split(/[\\/]+/)
-      .map((part) => part.replace(/[.*+?^${}()|[\]]/g, '\\$&'))
-      .join('(?:/|\\\\\\\\)'),
+      .map((part, index) =>
+        index === 0 && /^[a-z]:$/i.test(part) ? `(?:${part}|/${part[0]})` : part.replace(/[.*+?^${}()|[\]]/g, '\\$&'),
+      )
+      .join(`(?:/|${backslash})`),
     'gi',
   );
+const IN_LOG = '\\\\\\\\';
+const IN_REPLY = '\\\\';
 
 if (import.meta.main) {
   const [runArg, transcript, outArg] = process.argv.slice(2);
@@ -173,9 +180,9 @@ if (import.meta.main) {
   mkdirSync(kept, { recursive: true });
   cpSync(run, kept, { recursive: true, filter: (from) => from === run || !LEFT_OUT.has(basename(from)) });
   const logFile = join(kept, '.runlog');
-  if (existsSync(logFile)) writeFileSync(logFile, readFileSync(logFile, 'utf8').replace(inLog(run), '.'));
+  if (existsSync(logFile)) writeFileSync(logFile, readFileSync(logFile, 'utf8').replace(written(run, IN_LOG), '.'));
   writeFileSync(join(kept, 'session.json'), `${JSON.stringify(session, null, 2)}\n`);
-  writeFileSync(join(kept, 'reply.txt'), `${reply.trim()}\n`);
+  writeFileSync(join(kept, 'reply.txt'), `${reply.trim().replace(written(run, IN_REPLY), '.')}\n`);
   console.log(
     `${basename(run)}: ${session.model}  ${(session.ms / 60000).toFixed(1)} min  ${session.turns} turns  ` +
       `${session.toolCalls} tool calls  $${session.usd.toFixed(2)}` +
