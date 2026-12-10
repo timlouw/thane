@@ -77,7 +77,8 @@ await user.load(); // the value, for other async code
   gives an `Error` in its place, so an `error()` that is not `undefined` is a run that failed. `error()` is
   `unknown`: a template shows it through `String()`, or after a check of what it is. A failure that no binding,
   effect or computed follows through `error()`, and no `load()` waits for, is reported as an uncaught error, so
-  that none is lost.
+  that none is lost. A branch that the end of loading puts on the page follows it in time: `when(user.loading(),
+  …, …)` may show `user.error()` in its second template.
 - **In a template** it is shown by its state: `when(user, ready, { loading, failed })` is given the computed
   itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`
   until then, and `failed` while the latest run has failed

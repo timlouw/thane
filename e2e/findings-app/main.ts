@@ -22,6 +22,7 @@ import { KeyedList } from './probes/keyed-list.js';
 import { AsyncComputedProbe } from './probes/async-computed.js';
 import { WhenStates } from './probes/when-states.js';
 import { Actions } from './probes/actions.js';
+import { FailureShownLate } from './probes/failure-shown-late.js';
 
 const probes: Record<string, Component<any>> = {
   finding1: Finding1,
@@ -39,6 +40,7 @@ const probes: Record<string, Component<any>> = {
   asyncComputed: AsyncComputedProbe,
   whenStates: WhenStates,
   actions: Actions,
+  failureShownLate: FailureShownLate,
 };
 
 const win = window as any;

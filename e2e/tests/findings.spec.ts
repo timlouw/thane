@@ -243,6 +243,13 @@ test.describe('when() over an async computed', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a failure shown by the branch that the end of loading opens is not thrown as uncaught', async ({ page }) => {
+    const probe = await mountProbe(page, 'failureShownLate');
+    await expect(page.locator('.fsl-failed')).toHaveText('Error: the list is down');
+    await expect(page.locator('.fsl-loading')).toHaveCount(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a loaded null shows ready: whether it has loaded comes from the run', async ({ page }) => {
     const probe = await mountProbe(page, 'whenStates');
     await expect(page.locator('.ws-null-ready')).toHaveText('loaded null');

@@ -113,8 +113,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     if (ended.signal.aborted) return;
     state = failed ? 3 : 2;
     result = outcome;
-    // A failure that nothing is shown and nothing waits for is reported, as an error nothing catches is
-    const unseen = failed && !followed(error) && !waiters.length;
+    const awaited = waiters.length;
     if (failed) error(outcome);
     else {
       computed._l = 1;
@@ -122,7 +121,10 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     }
     loading(false);
     for (const waiter of waiters.splice(0)) waiter[failed ? 1 : 0](outcome as never);
-    if (unseen) {
+    // A failure that nothing shows and nothing waits for is reported, as an error nothing catches is. What shows
+    // it may be put on the page by the writes above (a branch that the end of loading opens), so it is looked
+    // for after them
+    if (failed && !awaited && !followed(error)) {
       queueMicrotask(() => {
         throw outcome;
       });
