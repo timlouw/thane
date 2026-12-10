@@ -1,0 +1,6 @@
+I built the catalogue in `src/App.tsx`. `./check` is clean and all 4 visible tests pass; I used 2 of the 15 runs. The list and the detail each keep their own state in a signal, and each request gets a ticket so that only the latest request's answer is ever shown. When a list loads without the selected product, the selection clears; while the list is loading or has failed, it stays.
+
+I wasn't sure about three choices:
+- **Same button clicked again:** clicking the category already chosen, or the row already selected, sends no new request. Retrying is left to `retry-list` and `retry-detail`.
+- **Retry buttons outside the panels:** both buttons sit just outside the `list` and `detail` elements, so a test checking their exact text sees only the status text.
+- **Plain signals instead of Solid's async tools:** I used signals and promises rather than Solid 2.0's async memos with `<Loading>` and `<Errored>`. That keeps the exact "loading …" and error texts under my control.

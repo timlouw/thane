@@ -1,0 +1,7 @@
+I built the stock watcher in `src/App.tsx`. `./check` is clean and all 4 visible tests pass, using 2 of the 15 runs.
+
+- **Products:** the list loads through react-query with automatic retries and refetches turned off. It shows `loading products` whenever a request is in flight, including after `retry-products`.
+- **Panel:** there is one panel component per picked product, so stock, updates and pause start fresh on every pick and nothing from the previous product shows. Its effect opens the feed only while the panel is open and not paused, and closes it on pause, close or a pick of another product.
+- **Late figures:** a figure that arrives after its feed is closed is ignored.
+
+One reading I wasn't sure of: picking the product already shown while it is paused leaves it paused. I took "changes nothing" in the brief to mean exactly that.

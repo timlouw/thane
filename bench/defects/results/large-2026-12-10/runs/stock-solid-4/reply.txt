@@ -1,0 +1,5 @@
+I built the stock watcher in `./src/App.tsx`. `./check` passes and all 4 visible tests pass, with 13 of the 15 runs left. The app loads the products when the page starts, shows a retry button if that fails, and ignores answers to older requests. The panel shows the stock, the update count and the low-stock badge, and has pause/resume and close buttons.
+
+I open and close the feed directly in the click handlers rather than through a reactive effect. That way the old feed is closed at the moment of the click. Each feed also checks it is still the current, unpaused one before showing a figure, so a figure never appears for the wrong product. The feed is also closed when the app is removed from the page.
+
+The one thing I was unsure about: picking the product already shown, while it is paused, does nothing and leaves it paused. I read "changes nothing" in the brief literally.

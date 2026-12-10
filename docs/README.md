@@ -209,12 +209,32 @@ const live = computed(() => count() * 2); // follows count
 
 ---
 
+## How Thane Compares
+
+Thane beside React 19, Solid 2.0, ReactiveScript, Svelte 5 and TSRX: what a component is written in, the same
+code in each, how much a browser downloads, which reactive mistakes each one reports and when, and what the
+others have that Thane does not.
+
+**→ [Thane Beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](comparison.md)**
+
+---
+
 ## ReactiveScript's Rejected Programs
 
 What Thane does with the programs that ReactiveScript's checker refuses, about writes and async values: 75
 programs, each ported and built, and run when it builds.
 
 **→ [ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)**
+
+---
+
+## The Defect Benchmark
+
+A coding agent builds the same three features in React 19, Solid 2.0, ReactiveScript and Thane, and hidden tests
+count the reactive-state defects in what it built: a pilot of 60 sessions on each of two models, with what the
+sessions ran into and what the pilot found in Thane.
+
+**→ [The Defect Benchmark: a Pilot](benchmarks/defects.md)**
 
 ---
 

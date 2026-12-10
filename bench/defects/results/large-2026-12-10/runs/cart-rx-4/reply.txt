@@ -1,0 +1,18 @@
+I built the cart in `./src/main.rx`. It passes the 4 visible tests, plus 7 tests of my own that covered:
+- two clicks on the same line, with answers arriving out of order;
+- a declined save, including one made while another line is saving;
+- a refresh answer arriving while a save is out;
+- a failed refresh;
+- retrying after a failed first load;
+- the reload after a save failing.
+
+I took my tests back out of `tests/visible.ts` afterwards, so the folder now holds only the original tests. 10 of the 15 check/test runs are left.
+
+How it works:
+- **The cart:** the server's cart comes from the first load (asked again by `retry-cart`, which shows `loading cart` while it waits). After that, only an accepted save's reload or the `refresh` button replace it, so a failed refresh leaves the lines as they are.
+- **Showing changes:** each line keeps the quantity the user last chose until every change on that line has finished. The line, total and count all read that one list.
+- **Status:** `saving` comes from a count of saves in the air, and failure messages are kept until the next change or refresh starts.
+
+The part I'm unsure about: I didn't use the language's built-in `guess`, which the guide recommends. With `guess`, a declined line stayed at the chosen quantity until a save on another line also finished; the guide says this is by design. That breaks the brief's rule that a declined line goes back to the server's quantity, so I track changes in flight by hand, which the guide advises against.
+
+Also, if a declined change is the newest one on a line and an earlier change on that line is still out, the line keeps showing the newest choice until the earlier one finishes. The brief doesn't cover that case.

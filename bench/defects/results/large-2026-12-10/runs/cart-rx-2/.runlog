@@ -1,0 +1,4 @@
+{"at":"2026-12-10T06:49:26.755Z","ms":13,"cmd":"check","ok":false,"out":"src/main.rx:30  PARSE  expected a declaration or markup near '{ id: l.id, title: l'"}
+{"at":"2026-12-10T06:49:31.216Z","ms":15,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T06:50:04.311Z","ms":3326,"cmd":"test","ok":false,"build":true,"passed":7,"total":11}
+{"at":"2026-12-10T06:51:56.198Z","ms":4470,"cmd":"test","ok":true,"build":true,"passed":12,"total":12}

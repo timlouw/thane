@@ -1,0 +1,87 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+import { money, itemsText } from "./format.rx"
+import { Line } from "./Line.rx"
+
+type Choice = { id: number; quantity: number }
+
+// the quantity a line shows: the user's pending choice when there is one, else the server's
+fn shownQuantity(cs: Choice[], l: CartLine): number =>
+  cs.reduce((q, c) => c.id == l.id && c.quantity >= 0 ? c.quantity : q, l.quantity)
+
+export default component App() {
+  source visit := 0
+  answer: CartLine[] = visit >= 0 ? await fetchCart() : []
+  source cart: CartLine[] = answer
+  rows key id = cart
+  source choices: Choice[] := []
+  source saves := 0
+  source failure := ""
+
+  total = cart.reduce((s, l) => s + l.price * shownQuantity(choices, l), 0)
+  count = cart.reduce((s, l) => s + shownQuantity(choices, l), 0)
+  status = pending? saves ? "saving" : failure
+
+  action save(id: number, q: number) {
+    onFlush(() => { failure := "" })
+    affects saves
+    try {
+      let saved = await setQuantity(id, q)
+      cart := cs => cs.map(l => l.id == saved.id ? { ...l, quantity: saved.quantity } : l)
+      try {
+        let fresh = await fetchCart()
+        cart := fresh
+      } catch (e) {
+        failure := `could not refresh: ${e.message}`
+      }
+    } catch (e) {
+      failure := `could not save: ${e.message}`
+    }
+  }
+
+  action reload() {
+    onFlush(() => { failure := "" })
+    try {
+      let fresh = await fetchCart()
+      cart := fresh
+    } catch (e) {
+      failure := `could not refresh: ${e.message}`
+    }
+  }
+
+  <main>
+    {loading on(visit) fallback {
+      <div data-testid="cart">loading cart</div>
+      <p data-testid="total">Total: R0.00</p>
+      <p data-testid="count">0 items</p>
+      <button data-testid="refresh" onClick={() => { failure := ""; visit := visit + 1 }}>refresh</button>
+    } {
+      {errored fallback(e) {
+        <div data-testid="cart">
+          cart error: {e.message}{" "}
+          <button data-testid="retry-cart" onClick={() => { failure := ""; visit := visit + 1 }}>retry</button>
+        </div>
+        <p data-testid="total">Total: R0.00</p>
+        <p data-testid="count">0 items</p>
+        <button data-testid="refresh" onClick={() => { failure := ""; visit := visit + 1 }}>refresh</button>
+      } {
+        <div data-testid="cart">
+          <ul>
+            {for l in rows {
+              <Line
+                line={l}
+                save={save}
+                onChoice={(id, q) => { choices := cs => [...cs.filter(c => c.id != id), { id: id, quantity: q }] }}
+              />
+            }}
+          </ul>
+          {if count == 0 { <p>cart is empty</p> }}
+        </div>
+        <p data-testid="total">Total: {money(total)}</p>
+        <p data-testid="count">{itemsText(count)}</p>
+        <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+      }}
+    }}
+    <p data-testid="status">{status}</p>
+  </main>
+}

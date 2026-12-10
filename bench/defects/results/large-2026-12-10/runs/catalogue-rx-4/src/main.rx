@@ -1,0 +1,78 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+import { Product, ProductDetail } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn found(it: ProductDetail | null, id: number): ProductDetail => it == null ? throw NotFound(id) : it
+fn money(price: number): string => `R${price.toFixed(2)}`
+fn countText(n: number): string => n == 1 ? "1 product" : `${n} products`
+
+component Detail(props: { id: number }) {
+  source tries: number := 0
+  item = found(await fetchProduct(props.id), props.id)
+  <section data-testid="detail">
+    {loading on(`${props.id}/${tries}`) fallback { <p>loading #{props.id}</p> } {
+      {errored fallback(e) { <p>detail error: {e.message}</p> } {
+        <h2>{item.title}</h2>
+        <p>{money(item.price)}</p>
+        <p>{item.description}</p>
+      }}
+    }}
+    <button data-testid="retry-detail" onClick={() => { tries := tries + 1; refresh item }}>retry</button>
+  </section>
+}
+
+component ShownRows(props: { ids: number[]; onShown: (ids: number[]) => void }) {
+  effect (props.ids) { props.onShown($0) }
+  <span hidden></span>
+}
+
+export default component App() {
+  source category: string := "all"
+  source selected: number | null := null
+  source listTries: number := 0
+  products key id = await fetchProducts(category)
+
+  action keepIn(ids: number[]) {
+    if (selected != null && !ids.includes(selected)) {
+      selected := null
+    }
+  }
+
+  <main>
+    <nav>
+      <button data-testid="category-all" aria-pressed={category == "all" ? "true" : "false"} onClick={() => { category := "all" }}>all</button>{" "}
+      <button data-testid="category-mugs" aria-pressed={category == "mugs" ? "true" : "false"} onClick={() => { category := "mugs" }}>mugs</button>{" "}
+      <button data-testid="category-shirts" aria-pressed={category == "shirts" ? "true" : "false"} onClick={() => { category := "shirts" }}>shirts</button>
+    </nav>
+    {loading on(`${category}/${listTries}`) fallback {
+      <div data-testid="list">loading {category}</div>
+      <p data-testid="count">0 products</p>
+    } {
+      {errored fallback(e) {
+        <div data-testid="list">
+          list error: {e.message}{" "}
+          <button data-testid="retry-list" onClick={() => { listTries := listTries + 1; refresh products }}>retry</button>
+        </div>
+        <p data-testid="count">0 products</p>
+      } {
+        <ShownRows ids={products.map(p => p.id)} onShown={ids => { keepIn(ids) }} />
+        <ul data-testid="list">
+          {if products.length == 0 {
+            <li>no products</li>
+          } else {
+            {for p in products {
+              <li data-testid="product" aria-current={p.id == selected ? "true" : undefined} onClick={() => { selected := p.id }}>{p.title} {money(p.price)}</li>
+            }}
+          }}
+        </ul>
+        <p data-testid="count">{countText(products.length)}</p>
+      }}
+    }}
+    {if selected == null {
+      <section data-testid="detail"><p>select a product</p></section>
+    } else {
+      <Detail id={selected} />
+    }}
+  </main>
+}

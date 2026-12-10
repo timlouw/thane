@@ -1,0 +1,16 @@
+{
+  "name": "defects-solid",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@solidjs/signals": "2.0.5",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@solidjs/web": "2.0.5",
+    "eslint": "9.39.5",
+    "eslint-plugin-solid": "0.20.1",
+    "solid-js": "2.0.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2"
+  }
+}

@@ -1,0 +1,125 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Choice = { id: number; quantity: number }
+
+// The cart as the server last gave it. Replaced only by an answer to a read.
+source lines: CartLine[] := []
+// First load: true until its first answer or failure; loadError is its failure message.
+source waiting: boolean := true
+source loadError: string := ""
+// Last failure ("could not save: ..." or "could not refresh: ..."), cleared when a change or refresh starts.
+source message: string := ""
+// Saves not yet answered.
+source saving: number := 0
+// One entry per change not yet finished (its line id), until the cart read after its save has landed.
+source busy: number[] := []
+// The latest quantity chosen for each line that still has a change in flight; it shows over the server's.
+source picked: Choice[] := []
+
+fn quantityIn(cart: CartLine[], id: number) => cart.reduce((n, l) => l.id == id ? l.quantity : n, 0)
+
+// the quantity a line shows: the latest choice for it, else the server's
+fn shownQuantity(chosen: Choice[], id: number, base: number) =>
+  chosen.reduce((n, c) => c.id == id ? c.quantity : n, base)
+
+fn withChoice(ps: Choice[], id: number, quantity: number) =>
+  [...ps.filter(p => p.id != id), { id: id, quantity: quantity }]
+
+fn without(ps: Choice[], id: number) => ps.filter(p => p.id != id)
+
+// removes the first entry for `id`
+fn removeOne(ids: number[], id: number) => ids.filter((b, i) => i != ids.indexOf(id))
+
+shownAll = lines.map(l => ({ ...l, quantity: shownQuantity(picked, l.id, l.quantity) }))
+shown = shownAll.filter(l => l.quantity > 0)
+total = shown.reduce((s, l) => s + l.price * l.quantity, 0)
+count = shown.reduce((s, l) => s + l.quantity, 0)
+status = saving > 0 ? "saving" : message
+
+action loadCart() {
+  onFlush(() => {
+    waiting := true
+    loadError := ""
+  })
+  try {
+    let c = await fetchCart()
+    lines := c
+  } catch (e) {
+    loadError := e.message
+  }
+  waiting := false
+}
+
+action refreshCart() {
+  message := ""
+  try {
+    let c = await fetchCart()
+    lines := c
+  } catch (e) {
+    message := `could not refresh: ${e.message}`
+  }
+}
+
+action change(id: number, delta: number) {
+  let next = shownQuantity(picked, id, quantityIn(lines, id)) + delta
+  onFlush(() => {
+    saving := v => v + 1
+    busy := bs => [...bs, id]
+    picked := ps => withChoice(ps, id, next)
+  })
+  message := ""
+  try {
+    await setQuantity(id, next)
+    onFlush(() => { saving := v => v - 1 })
+    try {
+      let c = await fetchCart()
+      lines := c
+    } catch (e) {
+      message := `could not refresh: ${e.message}`
+      lines := ls => ls.map(l => l.id == id ? { ...l, quantity: next } : l)
+    }
+  } catch (e) {
+    onFlush(() => { saving := v => v - 1 })
+    message := `could not save: ${e.message}`
+  }
+  // This change is finished. The line keeps its latest choice while another change to it is still in flight.
+  let others = busy.filter(b => b == id).length
+  if (others <= 1) {
+    picked := ps => without(ps, id)
+  }
+  busy := bs => removeOne(bs, id)
+}
+
+export default component App() {
+  effect () {
+    loadCart()
+  }
+
+  <main>
+    <section data-testid="cart">
+      {if waiting {
+        <p>loading cart</p>
+      } else if loadError != "" {
+        <p>cart error: {loadError}</p>
+        <button data-testid="retry-cart" onClick={() => { loadCart() }}>retry</button>
+      } else if shown.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in shown {
+            <li>
+              <span data-testid="line">{l.title} x{l.quantity} R{(l.price * l.quantity).toFixed(2)}</span>{" "}
+              <button data-testid="more" onClick={() => { change(l.id, 1) }}>more</button>{" "}
+              <button data-testid="less" onClick={() => { change(l.id, -1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </section>
+    <p data-testid="total">Total: R{total.toFixed(2)}</p>
+    <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p>
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => { refreshCart() }}>refresh</button>
+  </main>
+}

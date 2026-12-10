@@ -1,0 +1,5 @@
+I built the cart as a single Solid 2.0 component in `./src/App.tsx`; `./check` is clean and all 4 visible tests pass in `./test` (13 of 15 runs left). It keeps a plain-JS model of the server's cart plus one override per line holding the user's latest choice, and each change copies that model into a signal that drives the lines, total, count and status. A line's override goes when a cart read asked after its latest save was accepted arrives, or when that save is declined (the line then shows the server's last quantity), so earlier answers and refreshes can't overwrite the user's choice. I avoided Solid's action/optimistic APIs because their "revert when the transition settles" behaviour could break the brief's rules on answer order.
+
+Two readings of the brief I wasn't sure about:
+- **"The quantity the server last gave":** an accepted `setQuantity` answer counts as well as the last `fetchCart`, so a declined save goes back to the most recently confirmed quantity.
+- **When an error message clears:** only a click, `refresh` or `retry-cart` clears it, not the automatic re-read after a save.

@@ -1,0 +1,8 @@
+Built the product catalogue in `src/App.tsx` (default-exported `App`, Solid 2.0 with manual run tokens for list and detail requests, so only the latest answer for each can show). `./check` passes and `./test` passes the 4 visible tests; 11 of 15 runs remain. I did not write any other files.
+
+Unsure points, all judgement calls rather than things I verified against hidden tests:
+- Clicking the current category re-asks only when the list is in error. Clicking the already-selected row re-asks only when the detail is in error or not found.
+- The `retry-list` and `retry-detail` buttons sit outside the `list` and `detail` containers so those containers' text is exactly the brief's wording.
+- The initial load runs in `onSettled`, and `aria-pressed` is an extra attribute on the category buttons.
+
+Absolute path: ./src/App.tsx

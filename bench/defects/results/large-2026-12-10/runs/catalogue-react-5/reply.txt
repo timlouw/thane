@@ -1,0 +1,6 @@
+I built the catalogue in `src/App.tsx` (./src/App.tsx). It uses plain React state and effects, not react-query, so that an answer the app already holds is never shown in place of `loading …`. Every ask of the list or detail (a category change, a click on a row, either retry button) is a new request object, and only an answer to the current request is shown. A late or out-of-order answer is dropped. The selection clears when a list answer for the current request no longer contains the selected product. `./check` passed, and `./test` passed all 4 visible tests.
+
+Choices the brief did not settle:
+- **Clicking the current category or the selected row again** does nothing. It does not ask the backend again.
+- **The two retry buttons** sit just outside the `list` and `detail` elements. That keeps the text of those elements exactly as the brief words it.
+- **StrictMode** runs each effect twice in development. The app reuses the request already in flight, so each action asks the backend only once.

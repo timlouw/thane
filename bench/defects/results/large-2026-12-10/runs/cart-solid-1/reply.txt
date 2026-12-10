@@ -1,0 +1,9 @@
+I built the cart in `src/App.tsx`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+**How it works:** The app keeps the last cart the server gave and, separately, the quantity the user chose for each line they changed. Each click shows its quantity straight away, and every click calls `setQuantity`, even if an earlier save for that line is still waiting. A chosen quantity stays on screen until two things are true: all of that line's saves have answered, and a cart read that started after its latest save was accepted has arrived. So a reply that lands in between, or the moment a save is accepted, can't overwrite it. A declined save on a line's latest choice puts the line back to the server's quantity. Cart reads are numbered, so an older answer never replaces a newer one. The status shows `saving` while any save is waiting; otherwise it shows the last failure.
+
+**Where the brief was unclear, I chose:**
+1. **Clearing the failure message:** the automatic cart read after an accepted save counts as a "refresh". When it starts, it clears the failure message, and if it fails the status reads `could not refresh: …`.
+2. **What "the quantity the server last gave" means:** an accepted `setQuantity` answer counts, as well as the last cart read.
+3. **Refresh before the first load succeeds:** the refresh button then acts like `retry-cart`.
+4. **Declined saves:** a declined save of an older choice doesn't undo a newer choice that is still waiting.

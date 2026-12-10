@@ -1,0 +1,10 @@
+Built the product catalogue in Thane under catalogue-thane-5. `./check` passes and all 4 visible tests pass (`./test`). I used 3 of the 15 runs, so 12 remain.
+
+Files I added (nothing else changed):
+- `src/app/catalogue.store.ts`: the state. Two async computeds, `products` and `detail`, each return a value that records what it was asked for (category or id), so a stale answer is never shown. Errors come from the async computed's own `error()`. A module-level `effect` clears the selection once the list shows rows that do not include the selected product.
+- `src/app/app.component.ts`: exports `App`, with the three category buttons, count, list, detail and the retry buttons. The `data-testid`s and texts follow the brief.
+
+Unsure about:
+- Non-selected rows get `aria-current="false"`, not no attribute. The compiler writes attributes with `setAttribute`, so a `null` value would become the string "null". A hidden test that expects the attribute to be absent on other rows would fail.
+- `products.loading()` and `products.error()` are read as the state signals. If a stale error from a failed category can show for a moment after switching category, that would break the "only the current category" rule. The visible tests do not cover this.
+- Retry and selection-clearing edge cases (for example, a retry of the detail while another product is selected) are reasoned from the brief, not tested.

@@ -1,0 +1,5 @@
+Built the cart app in ./src/App.tsx (default-exported root component; no other files changed). `./check` passes and all 4 visible tests pass with `./test` (13 of 15 runs left).
+
+What it does: loads the cart on settle and shows loading/error/retry, lines with more/less, total, count, status and refresh as the brief specifies. Each click shows the new quantity at once and calls setQuantity. Each accepted save triggers a fresh fetchCart. A line keeps the user's chosen quantity until a cart read asked after its last accepted save arrives. Older cart reads are dropped, and late save answers cannot overwrite newer ones. A declined save reverts the line to the last quantity the server gave.
+
+Unsure about: the race cases (several quick clicks with answers out of order, a decline while another save is in flight, failed refreshes) are reasoned through but not exercised by any test. I also chose that a failed post-save refresh shows "could not refresh" and keeps the user's choice on screen, which the brief does not specify.

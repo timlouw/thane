@@ -1,0 +1,5 @@
+{"at":"2026-12-10T07:39:51.070Z","ms":817,"cmd":"check","ok":false,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in .\\src\\main.ts\nsrc/app/app.component.ts:46:30 - error TS18046: 'failure' is of type 'unknown'.\nsrc/app/app.component.ts:81:52 - error TS18046: 'failure' is of type 'unknown'.\nCheck failed with 2 errors."}
+{"at":"2026-12-10T07:40:00.553Z","ms":735,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in .\\src\\main.ts\nCheck passed."}
+{"at":"2026-12-10T07:40:02.374Z","ms":1481,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T07:40:38.987Z","ms":745,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in .\\src\\main.ts\nCheck passed."}
+{"at":"2026-12-10T07:40:40.784Z","ms":1477,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

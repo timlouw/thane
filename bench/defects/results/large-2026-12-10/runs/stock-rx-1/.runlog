@@ -1,0 +1,5 @@
+{"at":"2026-12-10T06:36:15.233Z","ms":13,"cmd":"check","ok":false,"out":"src/main.rx:26  JS_LOCAL  expected ')' near ': number) => {' — `let` declares a local only in a handler or action body: in a component or at a module's top level, state is `source x := …` and a value computed from others is an equation, `x = …`"}
+{"at":"2026-12-10T06:36:19.241Z","ms":13,"cmd":"check","ok":false,"out":"src/main.rx:27  ASSIGNMENT  expression near '= f => f != null && ' — a source is written with `:=`, as a statement in a handler or action: `x := x + 1`, or `x := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-10T06:36:26.618Z","ms":15,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T06:36:30.552Z","ms":1429,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T06:36:43.595Z","ms":2863,"cmd":"test","ok":true,"build":true,"passed":7,"total":7}

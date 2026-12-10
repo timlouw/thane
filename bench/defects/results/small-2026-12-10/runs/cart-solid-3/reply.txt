@@ -1,0 +1,8 @@
+I built the cart in `src/App.tsx` (default export, Solid 2, no other files changed). `./check` passes and all 4 visible tests pass under `./test`. I used 2 of the 15 runs.
+
+The design keeps the user's chosen quantity per line until a cart read issued after that line's last accepted save lands with no save still in the air. Reads are numbered and an older answer never overwrites a newer one. A declined save reverts the line to the last quantity the server gave for it.
+
+Things I am unsure about, since only 4 visible tests ran:
+- The brief does not say what status shows after a failed first load, so I leave it empty and show only `cart error: <message>` with a `retry-cart` button, placed outside the `cart` element.
+- On a declined save with no other save in the air, the line reverts to the last quantity the server gave, which may be older than an earlier accepted save whose read has not landed yet. I followed the brief's wording literally.
+- I did not test the race cases (out-of-order answers, several quick clicks) because the visible tests do not cover them.

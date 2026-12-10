@@ -1,0 +1,11 @@
+I built the cart in Thane, with the cart logic in `src/app/cart.store.ts` and the page in `src/app/app.component.ts`. `./check` passes. All 4 visible tests pass, and so did 4 tests I added for the harder cases. Those were two saves on one line answered newest first, a refresh landing while a save is in flight, a declined save followed by a failed reload, and retry after a failed first load ending in an empty cart. I then put `tests/visible.ts` back as it was. I used 4 of the 15 runs.
+
+**How it works:**
+- **Loading:** the cart is a `computed(async)` over `fetchCart()`, so only the newest read's answer is shown. A failed refresh leaves the lines as they were.
+- **Saving:** saves go through an `action()` that shows the new quantity at once using Thane's `optimistic()`. The framework keeps that value until the cart read after the save arrives, and removes it if the server declines.
+- **Latest choice wins:** the framework alone got one case wrong. When the newer of two saves on a line was read back first, the line jumped back to the older quantity. I fixed this so a line shows a save's quantity only while it is that line's latest choice.
+
+**Where I had to interpret the brief:**
+- If the newest save on a line is declined while an older one is still in the air, the line goes back to the server's last quantity.
+- I read "the next change or refresh starts" as the user's own clicks (`more`, `less`, `refresh`, `retry-cart`). So the automatic re-read after a save does not clear a `could not save: …` message.
+- After a failed first load, the status stays empty; the error appears only in the cart.

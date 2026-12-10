@@ -1,0 +1,8 @@
+{
+  "name": "defects-thane",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "thane": "file:./thane.tgz"
+  }
+}

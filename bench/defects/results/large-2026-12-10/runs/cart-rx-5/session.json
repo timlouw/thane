@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 548534,
+  "turns": 36,
+  "toolCalls": 39,
+  "tokens": {
+    "input": 72,
+    "cacheWrite": 115290,
+    "cacheRead": 3535182,
+    "output": 53072
+  },
+  "usd": 2.3452,
+  "outside": [
+    "its own saved output (tool-results/botcs8eh6.txt)"
+  ]
+}

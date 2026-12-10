@@ -4,9 +4,9 @@
 
 # Thane
 
-### The compile-time component framework
+### If it builds, it updates
 
-**Zero virtual DOM · Zero runtime diffing · Surgical DOM updates**
+**The compile-time component framework · Zero virtual DOM · About 1 KB for a counter**
 
 [![package version](https://img.shields.io/npm/v/thane?style=flat-square&color=cb3837&label=package)](https://www.npmjs.com/package/thane)
 [![license](https://img.shields.io/github/license/timlouw/thane?style=flat-square&color=blue)](https://github.com/timlouw/thane/blob/master/LICENSE)
@@ -16,13 +16,14 @@
 
 <br />
 
-Thane compiles your declarative components into **optimized vanilla JavaScript** at build time —<br/>
-template cloning, direct DOM navigation, and fine-grained signal subscriptions —<br/>
-so the browser does the **absolute minimum work** at runtime.
+A reactive mistake usually builds, runs, and shows a page that is right until the state changes.<br/>
+Thane's build **refuses the mistakes it can read**, each with a code and the line to write instead,<br/>
+and compiles the rest into **plain DOM code**: template cloning, direct DOM navigation<br/>
+and fine-grained signal subscriptions, so the browser does the least work it can.
 
 <br />
 
-[Quick Start](#-quick-start) · [Developer Docs](docs/README.md) · [Contributing](docs/contributing/README.md)
+[Quick Start](#-quick-start) · [Developer Docs](docs/README.md) · [How Thane Compares](docs/comparison.md) · [Thane for Agents](docs/thane-for-agents.md) · [Contributing](docs/contributing/README.md)
 
 </div>
 
@@ -32,7 +33,56 @@ so the browser does the **absolute minimum work** at runtime.
 
 <br />
 
-## ✨ What makes Thane different?
+## ✅ If it builds, it updates
+
+A value worked out once from a signal shows the right number, and never changes again. In Thane it does not
+build:
+
+<!-- fails: THANE417 -->
+```typescript
+import { defineComponent, signal, html } from 'thane';
+
+export const Counter = defineComponent(() => {
+  const count = signal(0);
+  const double = count() * 2;
+  return html`<p>${count()} doubled is ${double}</p>`;
+});
+```
+
+```text
+src/main.ts:6:42 - error THANE417: `double` was read once from `count()` in setup and will not update.
+  fix: Read `count() * 2` in the template, or make `double` a `computed`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```
+
+The same goes for a signal shown without its call, a computed that writes a signal, loaded data with nothing to
+show its failure, a save whose failure nothing reads, a signal written after an `await` outside an action, and a
+type error of any kind. `thane check` reports all of it in one run and builds nothing: it is the one command a
+person or a coding agent runs after every change.
+
+The evidence, and what each piece of it shows:
+
+- **[The rules are numbered, and run](docs/reactivity-rules.md).** 30 rules of what an app has to get right for
+  the page to follow its state, each with an example that builds and one the build refuses. The test suite builds
+  every example, so the page cannot say what the compiler does not do.
+- **[Another checker's list of mistakes](docs/benchmarks/reactivescript-scenarios.md).** ReactiveScript's
+  specification has 75 programs about writes and async values that its checker refuses. Written in Thane, the
+  build refuses 34, 17 build and are correct, 8 build and misbehave, and 16 need something Thane does not have.
+- **[A defect benchmark](docs/benchmarks/defects.md).** A coding agent that had never seen Thane built three
+  features from a guide of 1,999 words and `thane check`, on two models. In 30 sessions no hidden test failed:
+  the same as in React, which the models know well, though a Thane session wrote about twice as much to get
+  there. The suite is too easy to rank the two, and the page says so.
+- **[Thane beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](docs/comparison.md).** The same code in
+  each, what a browser downloads, which mistakes each one reports and when, and what the others have that
+  Thane does not.
+
+What the build does not promise is written down as well: the 8 programs above, and the rest of
+[Known Limitations](docs/known-limitations.md). [Thane for Agents](docs/thane-for-agents.md) is the page for
+whoever puts an agent to work on a Thane app.
+
+<br />
+
+## ✨ What the compiler does with what builds
 
 <table>
 <tr>
@@ -124,8 +174,8 @@ that prints the line to write.
 <td width="33%" valign="top">
 
 ### 🛡️ TypeScript-First
-Typed templates, handlers and refs in the editor, type-safe routing, and lint rules and build errors that catch
-silent failures.
+Plain `.ts` files: no new language and no JSX. Typed templates, handlers and refs in the editor, type-safe routing,
+and a type error stops the build.
 
 </td>
 </tr>

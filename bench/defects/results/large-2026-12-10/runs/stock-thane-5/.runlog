@@ -1,0 +1,4 @@
+{"at":"2026-12-10T06:57:41.211Z","ms":585,"cmd":"check","ok":false,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in .\\src\\main.ts\nsrc/app/app.component.ts:80:52 - error TS2339: Property 'message' does not exist on type '{}'.\nCheck failed with 1 error."}
+{"at":"2026-12-10T06:57:48.702Z","ms":799,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in .\\src\\main.ts\nCheck passed."}
+{"at":"2026-12-10T06:57:53.555Z","ms":1449,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T06:58:07.523Z","ms":2688,"cmd":"test","ok":true,"build":true,"passed":7,"total":7}

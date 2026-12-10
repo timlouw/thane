@@ -1,0 +1,69 @@
+import pure { fetchProducts } from "./api"
+import { watchStock, Product } from "./api"
+
+fn updatesText(n: number): string => n == 1 ? "1 update" : `${n} updates`
+fn stockText(s: number | null): string => s == null ? "stock: …" : s == 0 ? "stock: sold out" : `stock: ${s}`
+fn isLow(s: number | null): boolean => s != null && s >= 1 && s <= 3
+
+component Panel(props: { product: Product; onClose: () => void }) {
+  source stock: number | null := null
+  source updates: number := 0
+  source paused: boolean := false
+
+  action got(n: number) {
+    stock := n
+    updates := u => u + 1
+  }
+
+  effect (props.product.id, paused) {
+    if ($1) {
+      return
+    }
+    let stop = watchStock($0, got)
+    return () => { stop() }
+  }
+
+  <div>
+    <p>watching {props.product.title}</p>
+    <p data-testid="stock">{stockText(stock)}</p>
+    <p data-testid="updates">{updatesText(updates)}</p>
+    {if isLow(stock) {
+      <p data-testid="badge">low stock</p>
+    }}
+    <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>{" "}
+    <button data-testid="close" onClick={() => { props.onClose() }}>close</button>
+  </div>
+}
+
+export default component App() {
+  source attempt: number := 0
+  source picked: Product | null := null
+
+  products key id = attempt >= 0 ? await fetchProducts() : []
+  shown key id = picked == null ? [] : [picked]
+
+  <main>
+    <section data-testid="products">
+      {loading on(attempt) fallback { <p>loading products</p> } {
+        {errored fallback(e) {
+          <p>products error: {e.message}</p>
+          <button data-testid="retry-products" onClick={() => { attempt := attempt + 1 }}>retry</button>
+        } {
+          <ul>
+            {for p in products {
+              <li data-testid="product" onClick={() => { picked := { id: p.id, title: p.title } }}>{p.title}</li>
+            }}
+          </ul>
+        }}
+      }}
+    </section>
+    <section data-testid="panel">
+      {if picked == null {
+        <p>pick a product</p>
+      }}
+      {for p in shown {
+        <Panel product={p} onClose={() => { picked := null }} />
+      }}
+    </section>
+  </main>
+}

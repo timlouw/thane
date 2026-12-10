@@ -16,6 +16,11 @@ bench/.build
 bench/results
 bench/traces
 
+# Defect benchmark (bench/defects/README.md): the lock of the Thane arm, which names the tarball packed here,
+# and the build of a run that is scored
+bench/defects/toolchains/thane/bun.lock
+bench/defects/**/.build
+
 # Generated Thane types (thane types / check / build)
 .thane/
 

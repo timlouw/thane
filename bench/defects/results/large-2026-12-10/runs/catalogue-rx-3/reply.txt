@@ -1,0 +1,7 @@
+I built the catalogue in `./src/main.rx`. It has a category filter, a product list with its count, and a detail pane. Both data reads are equations, each wrapped in a `loading on(key)` region with an `errored` region inside it, so a stale answer never shows and each pane's failure stays in that pane. Each retry button adds one to an attempt counter that is part of the request and of the loading key, so a retry shows `loading …` again instead of leaving the old error up. An empty (`null`) product becomes a declared `NotFound` error. An effect inside the list's loaded content clears the selection when the shown rows don't contain the selected product. `./check` passes and the 4 visible tests pass.
+
+I also ran 10 tests of my own covering retries, out-of-order answers, empty and one-product lists, not-found and failed details, and the selection following the list; all passed. I wrote them into `tests/visible.ts` for that and then put the original file back. 11 of the 15 runs are left.
+
+What I was unsure about:
+- I put the `retry-list` and `retry-detail` buttons next to the `list` and `detail` elements rather than inside them, so a test that reads those elements' exact text isn't thrown off. The brief doesn't say where they go.
+- Rows that aren't selected have no `aria-current` attribute at all, rather than `aria-current="false"`.

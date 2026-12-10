@@ -1,0 +1,6 @@
+I built the cart in `src/App.tsx`, with its state logic in a small store in `src/cartStore.ts` that the component reads through `useSyncExternalStore`. `./check` passes and all 4 visible tests pass; 13 of the 15 runs are left. When you click, the store records your choice for that line and calls `setQuantity` for every click. The choice stays on screen until a cart read started after that line's last accepted save comes back, so answers that arrive in between can't change it. If your latest choice is declined, the line goes back to the last quantity the server gave. A load or refresh is asked once even under StrictMode.
+
+I had to guess three points the brief leaves open:
+- **What "the quantity the server last gave" means:** I also count the quantity in an accepted `setQuantity` answer, not only the last `fetchCart`. So if you click twice, the first save is accepted and the second is declined, the line falls back to the accepted quantity rather than the one before it.
+- **A failure message in the status:** it is cleared only by a new click or the refresh/retry buttons, not by the automatic re-read after a save.
+- **A failed re-read after a save:** it shows `could not refresh: <message>`.

@@ -1,0 +1,5 @@
+Built the stock watcher in Thane. `./check` passes and all 4 visible tests pass in `./test` (10 of 15 runs left).
+
+Files: `src/app/stock.store.ts` holds the products async computed (with reload), the picked product, pause flag, latest figure and update count, and a module-level `effect` that opens one `watchStock` feed while a product is picked and not paused, closing it on cleanup. A listener guard ignores figures after its feed was closed. `src/app/app.component.ts` exports `App` with the products status line, the retry button, the product rows, and the panel with its stock, updates, badge, pause/resume and close controls, using the `data-testid`s from the brief.
+
+Unsure, and not covered by the visible tests: retry (`loading products` during a reload, relying on the async computed's `loading()` and `error()` behaving as I read them), pause then resume (the figures should continue with a new feed), and picking another product while paused (I reset pause to false on every pick, as the brief says a picked product starts watched).

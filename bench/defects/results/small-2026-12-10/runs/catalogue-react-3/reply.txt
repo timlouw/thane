@@ -1,0 +1,5 @@
+Built the catalogue in one file, `src/App.tsx` (default-exports `App`, which creates its own QueryClient and wraps the page in QueryClientProvider, so it works without a provider in the entry). It uses @tanstack/react-query with `retry: false`, and each list or detail request carries an attempt counter that rises on every ask (category change, retry, new product), so a new request never shows cached or older data. The selection is cleared in render, once per list answer, when the selected id is not among the rows (this covers "no products" too), and it is kept while the list is loading or failed.
+
+`./check` passed and `./test` passed 4/4 visible tests. Runs used: 2 of 15, 13 left.
+
+Unsure about: the "Retry" button labels are plain text I chose; the brief does not give them. I show `retry-list` only on a list error, and `retry-detail` whenever a product is selected. Clicking the already-selected row or the already-active category does nothing. The `aria-pressed` attribute on the filter buttons is an addition the brief does not ask for. Hidden tests may check exact text of the `detail` or `list` element, which includes the button label; that is the main risk.

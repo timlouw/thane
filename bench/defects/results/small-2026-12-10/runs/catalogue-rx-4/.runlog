@@ -1,0 +1,4 @@
+{"at":"2026-12-10T07:54:20.125Z","ms":11,"cmd":"check","ok":false,"out":"src/main.rx:20  PARSE  expected '(' near '$0 != null {'"}
+{"at":"2026-12-10T07:54:24.445Z","ms":10,"cmd":"check","ok":false,"out":"src/main.rx:62  PARSE  expression near '<p>select a product<'"}
+{"at":"2026-12-10T07:54:30.540Z","ms":13,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:54:33.847Z","ms":963,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

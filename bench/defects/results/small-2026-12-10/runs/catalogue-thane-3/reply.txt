@@ -1,0 +1,7 @@
+Built the product catalogue in Thane. `./check` passes and `./test` passes all 4 visible tests (13 of 15 runs left, no test files or src/main.ts changed).
+
+Files written, all inside the project directory:
+- `src/app/app.component.ts`: exports `App`, the template with the three filter buttons, the list (loading, failure with `retry-list`, `no products`, rows with `aria-current`), the count and the detail (message, product, `retry-detail`).
+- `src/app/catalogue.store.ts`: the category and selection signals, the `products` and `detail` async computeds, the derived view signals, and a module-level effect that clears the selection when a loaded list does not contain it. Each answer carries the category or product id it was asked for, and is ignored if it no longer matches the current one, so a late answer never shows.
+
+Unsure about, since the visible tests do not reach these: the hidden tests' race and retry cases, which I reasoned through but did not run; and `aria-current=${… ? 'true' : null}`, which I assumed removes the attribute on other rows (the brief only forbids `"true"` there, so this should be fine either way). The app relies on Thane's async computed discarding superseded runs, with my id/category guards as a second layer.

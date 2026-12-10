@@ -35,7 +35,14 @@ const waitFor = async (what: string, condition: () => boolean, timeoutMs = 3000)
   }
 };
 
-const read = (file: string): string | null => (existsSync(file) ? readFileSync(file, 'utf8') : null);
+/** A file's text, or null while it is not there or the copy still holds it (Windows refuses to open it: EBUSY) */
+const read = (file: string): string | null => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+};
 
 describe('recursivelyCopyAssetsIntoDist', () => {
   test('copies files and nested folders', async () => {

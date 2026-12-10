@@ -1,0 +1,5 @@
+{"at":"2026-12-10T07:05:15.533Z","ms":14,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:05:38.031Z","ms":2425,"cmd":"test","ok":false,"build":true,"passed":9,"total":11}
+{"at":"2026-12-10T07:06:31.508Z","ms":8,"cmd":"check","ok":false,"out":"src/main.rx:12  PARSE  expected a declaration or markup near '{ id: id, quantity: '"}
+{"at":"2026-12-10T07:06:40.269Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:06:43.166Z","ms":2603,"cmd":"test","ok":true,"build":true,"passed":11,"total":11}

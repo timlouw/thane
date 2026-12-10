@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 398738,
+  "turns": 24,
+  "toolCalls": 29,
+  "tokens": {
+    "input": 48,
+    "cacheWrite": 110923,
+    "cacheRead": 2136287,
+    "output": 40158
+  },
+  "usd": 1.7852,
+  "outside": [
+    "c:/users/~/appdata/local/temp/scratch/t37/stage/bench/defects/harness/agent-cli.ts"
+  ]
+}

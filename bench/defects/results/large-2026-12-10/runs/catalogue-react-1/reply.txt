@@ -1,0 +1,6 @@
+I built the catalogue in `src/App.tsx` with plain React state and no react-query. It has the category filter, the list with its count, and the detail with retry buttons. `./check` passes and all 4 visible tests pass in `./test`; I used 2 of the 15 runs.
+
+- **Stale answers:** each list or detail request takes a token number, and an answer whose token isn't the latest is dropped. Choosing a new product starts a new detail token, and clearing the selection voids the old one. When a list answer arrives without the selected product, the selection is cleared; while the list is loading or has failed, the selection stays.
+- **One request at start:** a ref guard stops `StrictMode` from sending the first `fetchProducts` call twice. The retry buttons sit outside the `list` and `detail` elements so that their text never appears inside those elements.
+
+The part I was unsure about is two cases the brief doesn't cover: clicking the category already shown, or the row already selected, does nothing rather than asking the backend again.

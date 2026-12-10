@@ -1,0 +1,6 @@
+I built the stock watcher in `src/App.tsx`. `./check` is clean and all 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Product list:** fetched once when the page has settled. It shows "loading products", then the rows, or "products error: <message>" with a `retry-products` button that asks again. A request counter ignores any answer that is no longer the latest.
+- **Feed:** opened and closed directly in the click handlers for pick, close and pause/resume, and closed when the app unmounts, so at most one feed is ever open. Each feed's listener checks a token and the picked product's id, so a figure from an old feed is never shown. The stock, update count, badge and button labels are signals.
+
+The one thing I was unsure about: I chose this direct approach for the feed instead of an effect, and kept the picked and paused state in plain variables as well as signals. I did it because Solid 2 shows a write only after the next flush, and I didn't want the logic to depend on that timing. The hidden tests may still probe cases I haven't seen.

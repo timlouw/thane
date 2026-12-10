@@ -1,0 +1,3 @@
+{"at":"2026-12-10T07:46:37.659Z","ms":1180,"cmd":"check","ok":false,"out":"src/App.tsx(2,46): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled."}
+{"at":"2026-12-10T07:46:43.076Z","ms":1168,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:46:46.215Z","ms":1203,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

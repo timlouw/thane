@@ -1,0 +1,7 @@
+{"at":"2026-12-10T07:40:25.922Z","ms":11,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:40:28.878Z","ms":906,"cmd":"test","ok":false,"build":true,"passed":1,"total":4}
+{"at":"2026-12-10T07:40:32.542Z","ms":12,"cmd":"check","ok":false,"out":"src/main.rx:78  LOADING_ON_OUTSIDE_HOLD  `lines` is read here, outside the `loading on(reloads)` region that waits on it: when `reloads` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest lines` here\nsrc/main.rx:79  LOADING_ON_OUTSIDE_HOLD  `lines` is read here, outside the `loading on(reloads)` region that waits on it: when `reloads` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest lines` here"}
+{"at":"2026-12-10T07:40:33.081Z","ms":163,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-10T07:40:46.590Z","ms":1114,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-10T07:41:03.643Z","ms":1220,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-10T07:41:29.698Z","ms":1085,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

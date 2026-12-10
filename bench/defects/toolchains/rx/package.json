@@ -1,0 +1,14 @@
+{
+  "name": "defects-rx",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@reactivescript/compiler": "0.3.1",
+    "@reactivescript/runtime": "0.3.1",
+    "@solidjs/signals": "2.0.5",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@solidjs/web": "2.0.5",
+    "solid-js": "2.0.5",
+    "vite": "8.4.2"
+  }
+}

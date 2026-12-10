@@ -1,0 +1,5 @@
+I built the stock watcher in `src/App.tsx` (default-exported `App`), and did not touch `src/api.js`, `src/flights.js` or the tests. `./check` passes and `./test` passes all 4 visible tests; I used 2 of the 15 runs.
+
+How it works: the product list is a plain signal state (loading / ok / error), loaded in `onSettled`, with a counter so only the latest request's answer is applied. The feed is one `createEffect` whose compute reads a memo of the watched product id (the picked product, or null while closed or paused), so the old feed is closed by the effect's cleanup and the new one opens. The listener ignores figures once its feed is closed or the product is no longer picked. Picking resets stock, updates and pause; picking the same product again returns early.
+
+Unsure about: I gave the close button `data-testid="close"` and the retry button text "retry", since the brief names neither. The panel shows the same stock and updates while paused, and the paused state's exact wording is only what the brief specifies (`pause`/`resume`). I did not test the hidden cases beyond reasoning through the brief.

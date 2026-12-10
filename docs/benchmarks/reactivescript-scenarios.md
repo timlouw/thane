@@ -17,7 +17,7 @@ Thane does with it:
 
 The scenarios are those of commit
 [`bbe2a18`](https://github.com/solidjs/reactivescript/tree/bbe2a189aff1a36589d45a4d5b49c00e25757e6a/scenarios)
-(2026-11-25). ReactiveScript is at 0.1 and its scenarios change often, so the counts are for that commit.
+(2026-11-25). ReactiveScript is at 0.3 and its scenarios change often, so the counts are for that commit.
 
 ## The Result
 

@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 121781,
+  "turns": 10,
+  "toolCalls": 10,
+  "tokens": {
+    "input": 20,
+    "cacheWrite": 52775,
+    "cacheRead": 490353,
+    "output": 12360
+  },
+  "usd": 0.6092,
+  "outside": [
+    "its own saved output (tool-results/bsxhqx547.txt)"
+  ]
+}

@@ -1,0 +1,6 @@
+I built the cart in React 19. The logic lives in a small store, `src/cartStore.ts`, which `src/App.tsx` reads through `useSyncExternalStore`; the first load is guarded so StrictMode does not fetch the cart twice. A click shows the new quantity at once and saves it. The line keeps the user's latest choice until every save for it has answered and a cart read started after the last accepted save has come back. Cart reads that started earlier, or arrive out of order, cannot overwrite it. A declined save puts the line back to what the server last gave. `./check` passes and all 4 visible tests pass (2 of my 15 runs used).
+
+The brief left some points open, and these are my readings:
+- **Status messages:** only a click or the refresh/retry buttons clear a "could not save" or "could not refresh" message. The automatic cart read after an accepted save does not clear it, but if that read fails it does show "could not refresh".
+- **Declined save after an earlier accepted one:** the line goes back to the quantity the accepted save returned, not the last cart read.
+- **Failed first load or retry:** shows only `cart error: <message>`; the status stays empty.

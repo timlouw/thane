@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 155937,
+  "turns": 13,
+  "toolCalls": 15,
+  "tokens": {
+    "input": 26,
+    "cacheWrite": 58231,
+    "cacheRead": 738435,
+    "output": 15203
+  },
+  "usd": 0.743,
+  "outside": [
+    "its own saved output (tool-results/bcuj2b7so.txt)"
+  ]
+}

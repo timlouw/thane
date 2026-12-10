@@ -1,0 +1,7 @@
+I built the catalogue in Thane. The state lives in `src/app/catalogue.store.ts`, which uses one async computed for the list (keyed by category) and one for the detail (keyed by the selected id), so an older answer is dropped when a newer request starts. An effect clears the selection once a successful list no longer contains the selected product. The page is in `src/app/app.component.ts`: it shows the loading, error, empty and loaded states, the retry buttons and `aria-current` exactly as the brief words them. `./check` passes and all 4 visible tests pass. Nine more scenarios I added for a while also passed: out-of-order answers, both retries, `null` and failing details, the selection following the list, singular and empty counts, and errors in one panel not changing the other. I then put the test file back as it was.
+
+Some things I was unsure about:
+- Rows that aren't selected have `aria-current="false"` rather than no attribute. A Thane attribute binding can't remove an attribute, and the brief only rules out a second `"true"`.
+- When the list or detail reloads, it shows its loading text instead of the old data. That's the brief's behaviour, but Thane's built-in async view keeps the old value during a reload, so I wrote the conditions out by hand.
+- The list's error has to be read all the time, or Thane reports a failed request as an uncaught error. My first version broke this way.
+- Clicking the row that is already selected doesn't fetch it again; `retry-detail` is the way to do that.

@@ -1,0 +1,14 @@
+{
+  "model": "large",
+  "ms": 35829,
+  "turns": 6,
+  "toolCalls": 6,
+  "tokens": {
+    "input": 12,
+    "cacheWrite": 23678,
+    "cacheRead": 206186,
+    "output": 3234
+  },
+  "usd": 0.2244,
+  "outside": []
+}

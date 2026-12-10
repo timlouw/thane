@@ -1,0 +1,6 @@
+I built the cart in `./src/main.rx`. All 4 visible tests pass. Twelve tests of my own for the rest of the brief also passed; I removed them afterwards and put `tests/visible.ts` back as it was. They covered two clicks whose saves answer in reverse order, a declined save while another line is saving, a refresh failing twice, retrying a failed first load, a refresh answer landing during a save, a refetch failing after a save, and the status clearing as soon as the save answers. Each click shows its new quantity at once from a list of pending changes laid over the server's cart. A declined change is dropped straight away, and a failed refresh keeps the last cart that loaded; `status` is worked out from a few small counters.
+
+Three things I was unsure about:
+- **Status timing:** a one-line `await until(() => true)` after the save answers makes `saving` clear when `setQuantity` answers rather than when the following cart read lands. It works, but it is a workaround and not a pattern from the guide.
+- **Accepted save, then a failed cart read:** the line keeps the quantity the server accepted rather than going back to the older loaded value.
+- **Status after a failed first load:** it stays empty, and only the `cart error` message shows.

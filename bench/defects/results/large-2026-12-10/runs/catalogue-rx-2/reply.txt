@@ -1,0 +1,7 @@
+I built the catalogue in `./src/main.rx`. `./check` passes, the 4 visible tests pass, and 6 more tests I wrote for the brief's harder cases passed in one run: list and detail retry, "1 product" and "no products", answers arriving in the wrong order, a `null` product, the selection being cleared by a new list, and failures staying in their own pane. Afterwards I put `tests/visible.ts` back exactly as it was, so those extra tests are no longer there to run.
+
+- **How it works:** the list and the detail are each an `await` in an equation. Each sits under a `loading on(key)` region with an `errored` boundary inside it. The key is the category or product id plus a retry counter, so a retry shows `loading …` again instead of leaving the old error up.
+- **Count and selection:** small components inside the list's loading, error and rows views report what the list shows to the page. That sets the count (0 while loading or failed) and clears the selection only when real rows arrive without the selected product.
+- **What I'm unsure about:** the retry counters. The async guide says not to track requests yourself, but its own `visit >= 0 ? await …` pattern endorses a counter that the request reads. Retrying with `refresh` would keep the error on screen while the retry runs, which the brief doesn't allow.
+
+I used 3 of the 15 check/test runs.

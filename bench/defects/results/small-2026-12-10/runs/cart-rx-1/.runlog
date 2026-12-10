@@ -1,0 +1,6 @@
+{"at":"2026-12-10T07:35:11.192Z","ms":7,"cmd":"check","ok":false,"out":"src/main.rx:26  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-10T07:35:16.934Z","ms":8,"cmd":"check","ok":false,"out":"./src/main.rx: not compiled: pre base: no companion memo"}
+{"at":"2026-12-10T07:35:24.169Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:35:27.494Z","ms":1010,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-10T07:35:33.067Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:35:34.396Z","ms":1056,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

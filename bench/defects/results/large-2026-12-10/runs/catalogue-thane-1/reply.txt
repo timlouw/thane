@@ -1,0 +1,6 @@
+I built the catalogue in two files: `src/app/catalogue.store.ts` holds the state and `src/app/app.component.ts` holds the page. The list and the detail each load through an async `computed`, which drops any answer that a newer request has overtaken; the two retry buttons call `reload()`, and an `effect` clears the selection when a loaded list no longer contains the selected product. `./check` passes. The 4 visible tests pass, and so did 4 tests of my own (late answers for an old category or product, retries, empty and one-product lists, "not found", detail failures, and the selection following the list); I took those back out afterwards, so `tests/` is as it was given.
+
+Things I was unsure about:
+- **A failure nothing is watching.** When I checked "loading" before "failed", the list's failure counted as an uncaught error. I fixed it by having the page check for a failure first.
+- **`aria-current` on rows that aren't selected.** They get `aria-current="false"` because I couldn't confirm that binding `null` removes the attribute. The brief only requires that no other row has `"true"`, so this should be fine.
+- **Clicking the row that is already selected.** That does not fetch the detail again; only `retry-detail` does.

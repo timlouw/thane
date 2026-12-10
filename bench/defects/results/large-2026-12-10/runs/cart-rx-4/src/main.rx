@@ -1,0 +1,96 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+// a line's changes in flight: the latest quantity chosen, and how many of its changes are still out
+type Pending = { id: number; quantity: number; out: number }
+
+fn money(n: number): string => "R" + n.toFixed(2)
+fn itemsLabel(n: number): string => n == 1 ? "1 item" : `${n} items`
+fn chosen(ps: Pending[], id: number, q: number): number => ps.reduce((n, p) => p.id == id ? p.quantity : n, q)
+fn bump(p: Pending, q: number): Pending => ({ id: p.id, quantity: q, out: p.out + 1 })
+fn drop(p: Pending): Pending => ({ id: p.id, quantity: p.quantity, out: p.out - 1 })
+fn choose(ps: Pending[], id: number, q: number): Pending[] => ps.some(p => p.id == id) ? ps.map(p => (p.id == id ? bump(p, q) : p)) : [...ps, ({ id: id, quantity: q, out: 1 })]
+fn settle(ps: Pending[], id: number): Pending[] => ps.map(p => (p.id == id ? drop(p) : p)).filter(p => p.out > 0)
+
+export default component App() {
+  source attempt := 0                                          // moved by retry: asks the first load again
+  source server: CartLine[] = attempt >= 0 ? await fetchCart() : []   // the server's cart, written by reloads
+  source pending: Pending[] := []                              // changes in flight, laid over the cart
+  source saves := 0                                            // saves in the air
+  source lastError := ""
+
+  lines key id = server.map(l => ({ ...l, quantity: chosen(pending, l.id, l.quantity) })).filter(l => l.quantity > 0)
+  total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+  count = lines.reduce((s, l) => s + l.quantity, 0)
+  status = saves > 0 ? "saving" : lastError
+
+  action change(id: number, quantity: number) {
+    onFlush(() => { pending := ps => choose(ps, id, quantity); saves := n => n + 1; lastError := "" })
+    try {
+      await setQuantity(id, quantity)
+    } catch (e) {
+      onFlush(() => { pending := ps => settle(ps, id); saves := n => n - 1; lastError := `could not save: ${e.message}` })
+      return
+    }
+    onFlush(() => { saves := n => n - 1 })
+    try {
+      let fresh = await fetchCart()
+      onFlush(() => { server := fresh; pending := ps => settle(ps, id) })
+    } catch (e) {
+      onFlush(() => { pending := ps => settle(ps, id); lastError := `could not refresh: ${e.message}` })
+    }
+  }
+
+  action reload() {
+    onFlush(() => { lastError := "" })
+    try {
+      let fresh = await fetchCart()
+      onFlush(() => { server := fresh })
+    } catch (e) {
+      onFlush(() => { lastError := `could not refresh: ${e.message}` })
+    }
+  }
+
+  <main>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+    <p data-testid="status">{status}</p>
+    {loading on(attempt) fallback {
+      <div>
+        <div data-testid="cart">loading cart</div>
+        <p data-testid="total">Total: R0.00</p>
+        <p data-testid="count">0 items</p>
+      </div>
+    } {
+      {errored fallback(e) {
+        <div>
+          <div data-testid="cart">
+            cart error: {e.message}{" "}
+            <button data-testid="retry-cart" onClick={() => { onFlush(() => { lastError := "" }); attempt := attempt + 1 }}>retry</button>
+          </div>
+          <p data-testid="total">Total: R0.00</p>
+          <p data-testid="count">0 items</p>
+        </div>
+      } {
+        <div>
+          <div data-testid="cart">
+            {if lines.length == 0 {
+              <p>cart is empty</p>
+            } else {
+              <ul>
+                {for l in lines {
+                  <li>
+                    <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>{" "}
+                    <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>{" "}
+                    <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+                  </li>
+                }}
+              </ul>
+            }}
+          </div>
+          <p data-testid="total">Total: {money(total)}</p>
+          <p data-testid="count">{itemsLabel(count)}</p>
+        </div>
+      }}
+    }}
+  </main>
+}

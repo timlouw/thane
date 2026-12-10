@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 99837,
+  "turns": 11,
+  "toolCalls": 14,
+  "tokens": {
+    "input": 22,
+    "cacheWrite": 58844,
+    "cacheRead": 588285,
+    "output": 19176
+  },
+  "usd": 0.0228,
+  "outside": [
+    "its own saved output (tool-results/bt0flle79.txt)"
+  ]
+}

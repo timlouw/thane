@@ -1,0 +1,6 @@
+I built the cart in `./src/App.tsx`, and both `./check` and all 4 visible tests pass (13 runs left). The cart state lives in plain variables that only the click handlers and server answers change, and every change is pushed to the screen as one new view through a Solid signal. Each line keeps a list of its unconfirmed changes: a change stays on screen until a cart read started after its save was accepted arrives, and that read also clears the line's earlier changes. A declined save removes only its own change, and an older cart answer that arrives after a newer one is ignored.
+
+Where the brief was ambiguous, I made these choices:
+- **Declined save while another is unconfirmed:** the line falls back to that other change if one on the same line is still in the air or waiting for its cart read. Otherwise it goes back to the server's last quantity.
+- **Clearing a failure message:** only the user's own actions clear it (a quantity change, `refresh` or `retry-cart`). The cart read that follows an accepted save does not.
+- **Failed first load:** it shows only in the cart (`cart error: …`); the status stays empty.

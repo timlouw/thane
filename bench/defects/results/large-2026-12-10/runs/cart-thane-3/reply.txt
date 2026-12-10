@@ -1,0 +1,7 @@
+I built the cart in one component, `src/app/app.component.ts`. `./check` passes, and so do the 4 visible tests plus 5 edge-case tests I wrote: declined saves, saves answered out of order, a refresh answer arriving after a click, a failed refresh, retry, the empty cart and `1 item`. I added those tests to `tests/visible.ts` only for the run and then put the file back to its original.
+
+The cart is a Thane `computed(async …)` over `fetchCart()`, and each click runs an `action` that shows the new quantity at once and then calls `setQuantity`. When a save is accepted the cart is read again, and the chosen quantity stays on screen until that new read arrives. A per-line counter of changes makes sure only the latest change on a line counts, so the line always shows the user's last choice.
+
+There are two spots where the brief was unclear and I had to choose:
+- **Failed first load:** the status stays empty. Only the cart shows `cart error: …`.
+- **A failed save next to an accepted one:** if one save is declined and another is accepted, `could not save: …` stays in the status. The cart read that follows the accepted save does not count as "a refresh starting", so it doesn't clear the message.

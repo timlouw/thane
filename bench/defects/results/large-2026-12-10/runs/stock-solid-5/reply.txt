@@ -1,0 +1,9 @@
+I built the stock watcher in `src/App.tsx`. `./check` reports no errors and all 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Products:** loading, error and retry are held in one signal. A request number stops an older answer from replacing a newer one.
+- **Feed:** event handlers open and close the feed directly instead of a reactive effect doing it. There is never more than one feed, and it closes as soon as you pick another product, close the panel or pause. It also closes when the app is unmounted.
+- **Wrong-product figures:** each feed's listener checks that it is still the current feed for the picked product before it writes anything. So a figure that arrives late is never shown for another product.
+
+What I was unsure about:
+- I chose handlers over a `createEffect` for the feed on purpose, so the old feed closes before the next update is applied and not on the following microtask.
+- Picking the product already in the panel while it is paused leaves it paused, because the brief says that click "changes nothing".

@@ -1,0 +1,16 @@
+{
+  "model": "large",
+  "ms": 139412,
+  "turns": 9,
+  "toolCalls": 12,
+  "tokens": {
+    "input": 18,
+    "cacheWrite": 54941,
+    "cacheRead": 445842,
+    "output": 13866
+  },
+  "usd": 0.6413,
+  "outside": [
+    "its own saved output (tool-results/b2do8e16t.txt)"
+  ]
+}

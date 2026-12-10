@@ -1,0 +1,73 @@
+import pure { fetchProducts } from "./api"
+import { watchStock } from "./api"
+import { Product } from "./api"
+
+fn isLow(stock: number): boolean => stock >= 1 && stock <= 3
+
+export default component App() {
+  source attempt := 0
+  products = attempt < 0 ? [] : await fetchProducts()
+
+  source picked: Product | null := null
+  source paused := false
+  source feed: { id: number; stock: number; updates: number } := { id: -1, stock: 0, updates: 0 }
+
+  watchId = picked == null || paused ? null : picked.id
+  low = feed.updates > 0 && isLow(feed.stock)
+
+  action pick(p: Product) {
+    if (picked == null || picked.id != p.id) {
+      picked := p
+      paused := false
+      feed := { id: p.id, stock: 0, updates: 0 }
+    }
+  }
+
+  action recordFigure(id: number, n: number) {
+    if (watchId == id) {
+      feed := f => ({ id: f.id, stock: n, updates: f.updates + 1 })
+    }
+  }
+
+  effect (watchId) {
+    const id = $0
+    const close = id == null ? () => {} : watchStock(id, (n) => { recordFigure(id, n) })
+    return () => { close() }
+  }
+
+  <main>
+    <section data-testid="products-section">
+      {loading on(attempt) fallback { <p data-testid="products">loading products</p> } {
+        {errored fallback(e) {
+          <div>
+            <p data-testid="products">products error: {e.message}</p>
+            <button data-testid="retry-products" onClick={() => { attempt := a => a + 1 }}>retry</button>
+          </div>
+        } {
+          <ul>
+            {for p in products {
+              <li data-testid="product" onClick={() => { pick(p) }}>{p.title}</li>
+            }}
+          </ul>
+        }}
+      }}
+    </section>
+
+    <section data-testid="panel">
+      {if picked == null {
+        <p>pick a product</p>
+      } else {
+        <div>
+          <h2>watching {picked.title}</h2>
+          <p data-testid="stock">{feed.updates == 0 ? "stock: …" : feed.stock == 0 ? "stock: sold out" : `stock: ${feed.stock}`}</p>
+          <p data-testid="updates">{feed.updates == 1 ? "1 update" : `${feed.updates} updates`}</p>
+          {if low {
+            <span data-testid="badge">low stock</span>
+          }}
+          <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+          <button data-testid="close" onClick={() => { picked := null }}>close</button>
+        </div>
+      }}
+    </section>
+  </main>
+}

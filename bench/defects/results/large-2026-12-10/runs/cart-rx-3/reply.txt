@@ -1,0 +1,13 @@
+I built the cart in ReactiveScript; it passes all 4 visible tests. I also ran 8 tests of my own covering the brief's harder cases, and all passed: a refresh landing during a save, a declined save, two clicks answered in reverse order, a decline on one line while another line saves, a failed refresh, retry-cart, a line going down to 0, and a refetch that fails after an accepted save. I added those 8 to `tests/visible.ts` only while checking and put the file back to its original afterwards.
+
+**How it works:**
+- **`src/main.rx`:** loads the cart with `loading cart` and `cart error` plus `retry-cart`. Refresh and the reread after each save go through actions that catch their own failures, so a failed refresh leaves the lines as they were and the status reads `could not refresh: …`.
+- **`src/Line.rx`:** each line keeps its own pending choices, so a declined save on one line reverts at once even while another line is still saving. I made this change because my first version kept all lines' choices in one list, and there a declined line stayed wrong until every other save had finished.
+- **`src/format.rx`:** formats prices and the item count.
+
+**Things I was unsure about:**
+- **When `saving` clears:** the status reads `saving` until the cart reread after the save arrives, not just until `setQuantity` answers.
+- **Total and count lag by one update:** each line reports its pending quantity up to the page through an effect. A test that reads the total in the very same frame as the click could see the old value; the tests wait for the page to settle, so they don't.
+- **Answer order:** if two cart reads come back out of order with different contents, the last one to arrive is shown. The test backend answers every pending read at once with the same value, so I couldn't test this.
+
+8 of the 15 `./check` / `./test` runs are left.

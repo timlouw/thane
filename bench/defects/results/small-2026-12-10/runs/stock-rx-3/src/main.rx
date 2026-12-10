@@ -1,0 +1,80 @@
+import pure { fetchProducts } from "./api"
+import { watchStock } from "./api"
+import { Product } from "./api"
+
+export default component App() {
+  source attempt: number := 0
+  products = attempt < 0 ? [] : await fetchProducts()
+
+  source picked: Product | null := null
+  source paused: boolean := false
+  source figure: { id: number; stock: number } | null := null
+  source updates: number := 0
+
+  current = figure != null && picked != null && figure.id == picked.id ? figure.stock : null
+  pickedTitle = picked == null ? "" : picked.title
+  stockText = current == null ? "stock: …" : current == 0 ? "stock: sold out" : `stock: ${current}`
+  updateText = updates == 1 ? "1 update" : `${updates} updates`
+  low = current != null && current >= 1 && current <= 3
+  feedOf = picked != null && !paused ? picked.id : null
+
+  action pick(p: Product) {
+    if (picked == null || picked.id != p.id) {
+      picked := p
+      paused := false
+      figure := null
+      updates := 0
+    }
+  }
+
+  action closePanel() {
+    picked := null
+    paused := false
+    figure := null
+    updates := 0
+  }
+
+  action receive(id: number, n: number) {
+    if (picked != null && picked.id == id) {
+      figure := { id: id, stock: n }
+      updates := v => v + 1
+    }
+  }
+
+  effect (feedOf) {
+    let id = $0
+    let stop = id == null ? () => {} : watchStock(id, n => { receive(id, n) })
+    return () => { stop() }
+  }
+
+  <main>
+    <section data-testid="products">
+      {loading on(attempt) fallback { <p>loading products</p> } {
+        {errored fallback(e) {
+          <p>products error: {e.message}</p>
+          <button data-testid="retry-products" onClick={() => { attempt := v => v + 1 }}>retry</button>
+        } {
+          <ul>
+            {for p in products {
+              <li><button data-testid="product" onClick={() => { pick(p) }}>{p.title}</button></li>
+            }}
+          </ul>
+        }}
+      }}
+    </section>
+    <section data-testid="panel">
+      {if picked == null {
+        <p>pick a product</p>
+      } else {
+        <div>
+          <h2>watching {pickedTitle}</h2>
+          <p data-testid="stock">{stockText}</p>
+          <p data-testid="updates">{updateText}</p>
+          {if low { <span data-testid="badge">low stock</span> }}
+          <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+          <button data-testid="close" onClick={() => { closePanel() }}>close</button>
+        </div>
+      }}
+    </section>
+  </main>
+}

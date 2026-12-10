@@ -1,0 +1,16 @@
+{
+  "model": "small",
+  "ms": 81344,
+  "turns": 11,
+  "toolCalls": 11,
+  "tokens": {
+    "input": 22,
+    "cacheWrite": 52037,
+    "cacheRead": 568597,
+    "output": 14896
+  },
+  "usd": 0.0196,
+  "outside": [
+    "its own saved output (tool-results/bxvibs63s.txt)"
+  ]
+}

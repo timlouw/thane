@@ -1,0 +1,5 @@
+{"at":"2026-12-10T07:45:44.000Z","ms":10,"cmd":"check","ok":false,"out":"src/main.rx:46  JS_LOCAL  expected ')' near ': number) => { recei' — `let` declares a local only in a handler or action body: in a component or at a module's top level, state is `source x := …` and a value computed from others is an equation, `x = …`"}
+{"at":"2026-12-10T07:45:48.404Z","ms":10,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-10T07:45:51.821Z","ms":1273,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T07:46:03.534Z","ms":1845,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-10T07:46:06.210Z","ms":10,"cmd":"check","ok":true,"out":"ok"}

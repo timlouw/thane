@@ -1,0 +1,10 @@
+Built the product catalogue in Thane. `./check` passes and all 4 visible tests pass in `./test`. 2 of 15 runs used, 12 left.
+
+Files written (only these, under `src/app/`):
+- `src/app/catalogue.store.ts`: signals for the category and the selected id; the list as an async computed whose answer carries its category; the detail as an async computed keyed by the selected id; plain computeds for the list rows, count, loading/error text, detail text and shown product; an effect that clears the selection once the current category's rows arrive without it.
+- `src/app/app.component.ts`: exports `App`, with the category buttons, count, list, detail and both retry buttons, placed as the brief's test ids require.
+
+Unsure about:
+- `aria-current` is bound to `'true'` or `'false'`, not removed from unselected rows. The compiler's attribute binding calls `setAttribute`, so a null value would write the string "null". The brief's literal wording allows this, but a test that expects the attribute to be absent on other rows would fail.
+- Retry buttons sit beside their containers, not inside them, so `list` and `detail` text contain only the status text.
+- Only the four visible tests were run; edge cases (stale answers after a category change, selection clearing, `null` detail, retry after failure) are reasoned from the code, not tested.

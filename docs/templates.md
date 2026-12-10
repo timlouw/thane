@@ -170,6 +170,10 @@ properties, so their values keep their JavaScript meaning: `value`, `checked`, `
 name means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are
 written `src`, `value` and `disabled`.
 
+A binding writes its attribute and never takes it away: `null`, `undefined` and `false` are written as
+those words, so `title=${note() ?? null}` gives `title="null"`
+([Known Limitations](known-limitations.md#an-attribute-binding-never-removes-its-attribute)).
+
 ### Class Toggles
 
 `class:name=${condition}` adds the class while the condition is truthy and removes it while it is not, next to the
@@ -289,7 +293,7 @@ The type check that `thane build`, `thane dev` and `thane check` run (and the ed
 | Position | Takes |
 |:---------|:------|
 | Content, `<p>${value}</p>` | text, a number, `true` or `false`, nothing (`null`, `undefined`), or a template: an `html` template, a fragment, a child component call or a directive |
-| In a tag, `<p class=${value}>` | text, a number, `true` or `false`, or nothing |
+| In a tag, `<p class=${value}>` | text, a number, `true` or `false`; `null` and `undefined` pass, and an attribute gets them as words |
 | An event attribute, `@click=${…}` | a handler for that event, or an expression that runs on it (see [Event Handling](event-handling.md)) |
 
 So an object, which would show as `[object Object]`, a promise, and a signal without its call are type errors where

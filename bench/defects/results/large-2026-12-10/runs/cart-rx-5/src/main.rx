@@ -1,0 +1,92 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Change = { id: number; quantity: number; key: number }
+type Accepted = { id: number; quantity: number; key: number; gen: number }
+type Res = { lines: CartLine[] | null; error: string; waiting: boolean }
+
+fn qtyOf(cs: Change[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+fn overlay(ls: CartLine[] | null, cs: Change[]): CartLine[] =>
+  (ls == null ? [] : ls).map(l => ({ ...l, quantity: qtyOf(cs, l.id, l.quantity) })).filter(l => l.quantity > 0)
+
+fn answer(ls: CartLine[] | null): Res => ls == null ? ({ lines: null, error: "", waiting: true }) : ({ lines: ls, error: "", waiting: false })
+fn failed(m: string): Res => ({ lines: null, error: m, waiting: false })
+fn money(n: number): string => `R${n.toFixed(2)}`
+fn sumPrice(ls: CartLine[]): number => ls.reduce((s, l) => s + l.price * l.quantity, 0)
+fn sumQty(ls: CartLine[]): number => ls.reduce((s, l) => s + l.quantity, 0)
+
+export default component App() {
+  source attempt := 0
+  fetched = attempt < 0 ? null : await fetchCart() -> null
+  res = answer(fetched) catch (e) => failed(e.message)
+  loaded: CartLine[] | null = res.lines != null ? res.lines : (pre loaded -> null)
+
+  source changes: Change[] = []
+  source accepted: Accepted[] := []
+  source nextKey := 0
+  source dropped: number[] := []
+  loads: number = res.lines != null ? (pre loads -> 0) + 1 : (pre loads -> 0)
+  source saving := 0
+  source saveError := ""
+  failures: number = res.error != "" ? (pre failures -> 0) + 1 : (pre failures -> 0)
+  source dismissed := 0
+
+  lines key id = overlay(loaded, [...accepted.filter(a => a.gen == loads), ...changes.filter(c => !dropped.includes(c.key))])
+  total = sumPrice(lines)
+  count = sumQty(lines)
+  refreshError = loaded != null && res.error != "" && failures > dismissed ? `could not refresh: ${res.error}` : ""
+  status = saving > 0 ? "saving" : refreshError != "" ? refreshError : saveError
+
+  action change(id: number, quantity: number) {
+    let f = failures
+    let k = nextKey
+    onFlush(() => { saveError := ""; dismissed := f; saving := n => n + 1; nextKey := n => n + 1 })
+    try {
+      guess changes := cs => [...cs, { id: id, quantity: quantity, key: k }]
+      let r = await setQuantity(id, quantity)
+      let g = loads
+      accepted := as => [...as.filter(a => a.gen == g), { id: r.id, quantity: r.quantity, key: k, gen: g }]
+      onFlush(() => { saving := n => n - 1 })
+      await until(() => true)   // a new run: the onFlush above lands now, not with the refresh below
+      refresh fetched
+    } catch (e) {
+      let m = e.message
+      onFlush(() => { saving := n => n - 1; saveError := `could not save: ${m}`; dropped := ds => [...ds, k] })
+    }
+  }
+
+  action reload() {
+    let f = failures
+    onFlush(() => { saveError := ""; dismissed := f })
+    refresh fetched
+  }
+
+  <main>
+    <div data-testid="cart">
+      {if loaded != null {
+        {if lines.length == 0 {
+          <p>cart is empty</p>
+        } else {
+          <ul>
+            {for l in lines {
+              <li>
+                <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>{" "}
+                <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>{" "}
+                <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+              </li>
+            }}
+          </ul>
+        }}
+      } else if res.waiting || (pending? fetched) {
+        <p>loading cart</p>
+      } else {
+        <p>cart error: {res.error}</p>
+        <button data-testid="retry-cart" onClick={() => { attempt := attempt + 1 }}>retry</button>
+      }}
+    </div>
+    <p data-testid="total">Total: {money(total)}</p>
+    <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p>
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+  </main>
+}

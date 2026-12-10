@@ -1,0 +1,5 @@
+Built the cart in Thane. `./check` passes and `./test` passes all 4 visible tests (9 of 15 runs left at the end).
+
+Files: `src/app/app.component.ts` exports `App` (the template with the `cart`, `loading cart`, `cart error` with `retry-cart`, `line`/`more`/`less`, `cart is empty`, `total`, `count`, `status` and `refresh` testids). `src/app/cart.store.ts` holds the state and logic. Each user change keeps its own choice and sends `setQuantity`; accepted saves trigger a `fetchCart`; reads asked before a newer applied read are dropped; a choice is cleared only by a read asked after its line's saves all answered. Declined saves restore the server's last quantity. Reads and saves are `action()`s, and failures are shown from their `error()` via `effect()`, because the compiler rejects signal writes in `.then()`.
+
+Unsure: I did not write extra tests, so the hidden race and stale cases are only reasoned through. Two judgement calls: a failed read after a save leaves the user's choice on screen until the next read, which is the brief's literal wording; and when a read is stale I ignore it rather than showing it.

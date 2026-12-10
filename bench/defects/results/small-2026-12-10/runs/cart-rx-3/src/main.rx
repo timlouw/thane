@@ -1,0 +1,97 @@
+import pure { fetchCart } from "./api"
+import { CartLine, setQuantity } from "./api"
+
+type Choice = { id: number; quantity: number }
+
+fn money(n: number): string => "R" + n.toFixed(2)
+
+// the latest quantity the user chose for a line, or the answer's quantity when none is in the air
+fn qtyOf(cs: Choice[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+
+export default component App() {
+  // the server's truth: asked when the page opens, asked again by `refresh server`
+  server = await fetchCart()
+  // the last answer the page got, kept for a failed refresh (written from the effect below)
+  source kept: CartLine[] := []
+  source answered := false
+  // bumped by a retry, so the loading fallback shows again
+  source attempt := 0
+  // the quantities the user chose that have not yet been confirmed by a cart read
+  source choices: Choice[] = []
+  // the last save that was declined, until the next change or refresh starts
+  source saveFailure := ""
+  // how many saves are in the air (a save ends when the server answers it, not when its cart read lands)
+  source inAir := 0
+
+  effect (server catch (e) => null) {
+    if ($0 != null) {
+      kept := $0
+      answered := true
+    }
+  }
+
+  // what the cart shows: the answer, or the last one kept when a refresh fails; the choices lie over it
+  served = answered ? (server catch (e) => kept) : server
+  lines key id = served.map(l => ({ ...l, quantity: qtyOf(choices, l.id, l.quantity) })).filter(l => l.quantity > 0)
+  totalLines = (answered ? lines : []) catch (e) => []
+  total = "Total: " + money(totalLines.reduce((t, l) => t + l.price * l.quantity, 0))
+  itemCount = totalLines.reduce((t, l) => t + l.quantity, 0)
+  count = `${itemCount} ${itemCount == 1 ? "item" : "items"}`
+
+  refreshNote = answered && !(pending? server) ? ((server.length >= 0 ? "" : "") catch (e) => "could not refresh: " + e.message) : ""
+  statusText = inAir > 0 ? "saving" : saveFailure != "" ? "could not save: " + saveFailure : refreshNote
+
+  action change(id: number, quantity: number) {
+    onFlush(() => { saveFailure := "" })
+    onFlush(() => { inAir := n => n + 1 })
+    guess choices := cs => [...cs, { id: id, quantity: quantity }]
+    affects choices
+    try {
+      await setQuantity(id, quantity)
+      onFlush(() => { inAir := n => n - 1 })
+      refresh server
+    } catch (e) {
+      onFlush(() => { inAir := n => n - 1 })
+      saveFailure := e.message
+    }
+  }
+
+  action retryCart() {
+    attempt := attempt + 1
+    refresh server
+  }
+
+  action reload() {
+    onFlush(() => { saveFailure := "" })
+    refresh server
+  }
+
+  <main>
+    <section data-testid="cart">
+      {loading on(attempt) fallback { <p>loading cart</p> } {
+        errored fallback(e) {
+          <p>cart error: {e.message}</p>
+          <button data-testid="retry-cart" onClick={() => { retryCart() }}>retry</button>
+        } {
+          if lines.length == 0 {
+            <p>cart is empty</p>
+          } else {
+            <ul>
+              {for l in lines {
+                <li>
+                  <span data-testid="line">{`${l.title} x${l.quantity} ${money(l.price * l.quantity)}`}</span>
+                  <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+                  <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+                </li>
+              }}
+            </ul>
+          }
+        }
+      }}
+    </section>
+    <p data-testid="total">{total}</p>
+    <p data-testid="count">{count}</p>
+    <p data-testid="status">{statusText}</p>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+  </main>
+}
