@@ -525,6 +525,69 @@ describe('computed in each situation', () => {
     ]);
   });
 
+  test('changed while nothing followed it, then read and followed: a change back to its first value is notified', () => {
+    const count = signal(0);
+    const positive = computed(() => count() > 0);
+    count(1);
+    // What a binding does when its branch is put on the page: it reads, then follows
+    const seen = [positive()];
+    positive.subscribe((value) => seen.push(value), true);
+
+    count(0);
+
+    expect(seen).toEqual([true, false]);
+  });
+
+  test('changed while nothing followed it, then followed and read: a change back to its first value is notified', () => {
+    const open = signal(false);
+    const busy = signal(false);
+    const waiting = computed(() => open() && busy());
+    busy(true);
+    open(true);
+    // What a when() does when its branch is put on the page: it follows, then reads
+    const seen: boolean[] = [];
+    waiting.subscribe((value) => seen.push(value), true);
+    seen.push(waiting());
+
+    busy(false);
+
+    expect(seen).toEqual([true, false]);
+  });
+
+  test('changed after its followers left, then read and followed: a change back to what they were given is notified', () => {
+    const size = signal(1);
+    const big = computed(() => size() > 5);
+    const before: boolean[] = [];
+    const leave = big.subscribe((value) => before.push(value), true);
+    size(9);
+    size(1);
+    leave();
+    size(9);
+    const seen = [big()];
+    big.subscribe((value) => seen.push(value), true);
+
+    size(1);
+
+    expect(before).toEqual([true, false]);
+    expect(seen).toEqual([true, false]);
+  });
+
+  test('a second follower does not move what the first is measured against', () => {
+    const log: string[] = [];
+    const a = signal(1);
+    const double = computed(() => a() * 2);
+    double.subscribe((value) => log.push(`first:${value}`), true);
+    a.subscribe(() => {
+      // Inside a's notification the read is fresh, and the first follower has not been told yet
+      log.push(`read:${double()}`);
+      double.subscribe((value) => log.push(`second:${value}`), true);
+    }, true);
+
+    a(2);
+
+    expect(log).toEqual(['read:4', 'first:4', 'second:4']);
+  });
+
   test('diamond of computeds: the join notifies once; a downstream read inside the source notification is fresh', () => {
     const log: string[] = [];
     const a = signal(1);
