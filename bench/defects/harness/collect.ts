@@ -5,7 +5,9 @@
  * line of the model's has the message's `usage` (tokens by billing class) and its tool calls. From those come the
  * tokens, the cost at list prices, the tool calls, and the audit: every absolute path a tool call named outside
  * the run directory, and every tool that is not a file, search or shell tool. The prompt forbids both, and
- * nothing but the prompt stops them, so a run with either is looked at by hand before it counts.
+ * nothing but the prompt stops them, so a run with either is looked at by hand before it counts. One path outside
+ * is the session's own: when a command prints more than the client shows, the client saves the output in a
+ * `tool-results` folder beside the transcripts and the agent reads it there. The audit names it as that.
  *
  * The copy leaves out what the harness made (packages, build, prompt, commands, tests, brief, guide) and writes
  * the run directory's path out of the run log, so a result names no machine.
@@ -71,6 +73,13 @@ export function readSession(transcript: string, runDir: string, size: string): S
     .map((line) => JSON.parse(line) as Line);
   const home = plain(resolve(runDir));
   const inside = (path: string): boolean => plain(path) === home || plain(path).startsWith(`${home}/`);
+  // Where the client saves a command's output that was too long to show: the session's own, and no file of the machine's
+  const saved = `${plain(resolve(dirname(transcript), '..', 'tool-results'))}/`;
+  /** A path outside as the results name it: without the machine's user */
+  const named = (path: string): string =>
+    path.startsWith(saved)
+      ? `its own saved output (tool-results/${path.slice(saved.length)})`
+      : path.replace(/^([a-z]:\/users\/)[^/]+/, '$1~');
   const price = PRICES[size];
   if (!price) throw new Error(`No price for a model of size ${size}: a results folder is <large|mid|small>-<day>`);
   const tokens = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
@@ -96,18 +105,18 @@ export function readSession(transcript: string, runDir: string, size: string): S
         reply = input['message'];
         handedBack = true;
       }
-      const named: string[] = [];
+      const paths: string[] = [];
       for (const key of ['file_path', 'path'] as const) {
         const value = input[key];
-        if (typeof value === 'string') named.push(value);
+        if (typeof value === 'string') paths.push(value);
       }
       const command = input['command'];
-      if (typeof command === 'string') named.push(...(command.match(ABSOLUTE) ?? []));
+      if (typeof command === 'string') paths.push(...(command.match(ABSOLUTE) ?? []));
       // A search with no path is a search of the session's own directory, which is not the run's
       if ((block.name === 'Glob' || block.name === 'Grep') && typeof input['path'] !== 'string') {
         outside.add(`${block.name} without a path`);
       }
-      for (const path of named) if (!inside(path)) outside.add(plain(path));
+      for (const path of paths) if (!inside(path)) outside.add(named(plain(path)));
     }
     // A message is written a line a block, each with the whole message's usage
     if (!message.id || messages.has(message.id) || !message.usage) continue;
