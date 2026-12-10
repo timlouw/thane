@@ -70,7 +70,7 @@ Define components with `defineComponent()`, receive typed props, pass templates 
 `onCleanup()`, and mount to the DOM.
 
 ```typescript
-export const Greeter = defineComponent<{ name: string }>('app-greeter', ({ props }) => ({
+export const Greeter = defineComponent<{ name: string }>(({ props }) => ({
   template: html`<h1>Hello, ${props.name}!</h1>`,
   onMount: () => console.log('Mounted'),
   onDestroy: () => console.log('Destroyed'),
@@ -118,7 +118,7 @@ Conditional rendering and list rendering — `when()`, with an else branch, a na
 ```typescript
 template: html`
   ${when(isVisible(), html`<div>Shown conditionally</div>`)}
-  ${repeat(items(), (item) => html`<li>${item()}</li>`, { key: (item) => item().id, empty: html`<li>No items</li>` })}
+  ${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id', empty: html`<li>No items</li>` })}
 `
 ```
 
@@ -145,7 +145,7 @@ const Routes = defineRoutes({
 
 ## Styling
 
-Scoped CSS via CSS Nesting + `adoptedStyleSheets`, global styles, and CSS file imports.
+Scoped CSS (each selector prefixed with the component's class), global styles, and CSS file imports.
 
 ```typescript
 return {
@@ -249,7 +249,7 @@ before they reach the browser.
 
 ## API Reference
 
-Complete API surface — all exports from `thane` and `thane/router`, global template functions, and types. (`thane/runtime` is the compiler's own entry: never import it.)
+Complete API surface — all exports from `thane` and `thane/router`, the template markers, and types. (`thane/runtime` is the compiler's own entry: never import it.)
 
 **→ [API Reference](api-reference.md)**
 
@@ -270,3 +270,12 @@ Compiler constraints, runtime constraints, browser requirements, and features no
 A full walkthrough of the `example-apps/store/thane/` SPA — routing, state management, data fetching, cart, and component composition.
 
 **→ [E-Commerce App Walkthrough](examples/e-commerce-app.md)**
+
+---
+
+## Contributing
+
+Working on Thane itself: setting the repository up, its tests, how the compiler and the runtime are laid out, and the
+contract between the two.
+
+**→ [Contributing](contributing/README.md)** · [Setup](contributing/setup.md) · [Testing](contributing/testing.md) · [Architecture](contributing/architecture.md) · [Contracts](contributing/contracts.md)

@@ -47,9 +47,10 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
   names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)), and every other type
   error fails the build too ([`thane build`](cli.md#thane-build)).
 - Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
-  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and a write that a
+  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)). A write that a
   function the computed calls makes is an error in a development build
-  ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)).
+  ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)), and is still made in a production
+  build: it is the last of the open mistakes below.
 
 ### Mistakes the Build Does Not Report
 
@@ -71,6 +72,9 @@ right and is marked as an expected failure:
 - Two computeds that read each other, with their types written (the type check refuses them without), throw
   `ReferenceError: Cannot access 'b' before initialization` when the component is mounted. The message is
   JavaScript's, and does not say that the two read each other.
+- A computed that calls a function which writes a signal builds. [THANE418](lint-rules.md#thane418) reads the
+  computed's own function, and not the functions it calls. A development build throws when the computed runs, with
+  a message that names the computed; a production build makes the write.
 
 ## Compiler Constraints
 
@@ -109,11 +113,11 @@ it, or reload the page. A change that reaches the entry reloads the page ([CLI](
 
 - Components must be declared with `const` (THANE408)
 - `html` and `css` tagged templates must be assigned to `const` (THANE403)
-- Components must use named exports, never default exports (THANE400)
+- A component is exported where it is declared, `export const Name = defineComponent(…)`: `export default defineComponent(…)` has no name to derive a selector from (THANE400)
 
 ### No Conditional Template Variables
 
-A template variable is one template: `const body = ok ? html`…` : html`…`` is a build error (THANE405). Choose in
+A template variable is one template: `const body = ok ? html`…` : html`…`` is reported (THANE405, a warning by default). Choose in
 the template instead, with `when()`: `${when(ok, html`…`, html`…`)}`.
 
 ### User IDs
@@ -131,7 +135,7 @@ Inside the row, anything a component template can hold works, at any depth: bind
 
 ### Empty Templates Are Static
 
-The empty template of a `repeat()`, its third argument, is inserted as written, as one element: it holds no bindings or event handlers. An empty template with a `${…}`, more than one root, or text outside an element is a build error (THANE011). For an empty state that changes, put a `when()` next to the list.
+The empty template of a `repeat()`, its `empty` option, is inserted as written, as one element: it holds no bindings or event handlers. An empty template with a `${…}`, more than one root, or text outside an element is a build error (THANE011). For an empty state that changes, put a `when()` next to the list.
 
 ### Whitespace Between Elements
 
@@ -160,15 +164,17 @@ Thane uses Light DOM exclusively — no Shadow DOM. This means:
 - Standard CSS specificity rules apply across component boundaries
 - Style isolation depends on auto-scoped CSS class selectors, not shadow boundaries
 
-### CSS Nesting Required
+### Minimum Browser Versions
 
-Scoped styles depend on native CSS Nesting (the `&` selector). This sets the minimum browser versions:
+Thane builds for these browsers, the first with native CSS Nesting, which a component's stylesheet may use for a
+rule inside a rule (the `&` selector):
 
 | Chrome | Firefox | Safari | Edge |
 | :----: | :-----: | :----: | :--: |
 |  120+  |  117+   | 17.2+  | 120+ |
 
-Older browsers will not render scoped styles correctly.
+Scoping itself does not need nesting: each selector is prefixed with the component's class. In an older browser the
+nested rules of a stylesheet do not apply. `--target` builds for other browsers ([CLI](cli.md#cli-options)).
 
 ### Modern Browsers Only
 
@@ -178,7 +184,7 @@ Thane targets modern browsers and uses APIs without polyfills:
 - `CSSStyleSheet.replaceSync()` for style injection
 - `queueMicrotask` for async error surfacing
 - `HTMLTemplateElement` for template cloning
-- CSS Nesting for scoped styles
+- CSS Nesting, for a stylesheet that nests its rules
 
 ### No Async Component Setup
 
@@ -268,9 +274,9 @@ Production builds strip `debugger` statements by default. Override with `--no-dr
 
 Source maps are **disabled** in production builds by default. Enable with `--sourcemap`.
 
-## Dev Server Requirement
+## Bun Required
 
-The `thane dev` command requires the **Bun** runtime. Running it with Node.js produces an error:
+Every `thane` command requires the **Bun** runtime. Running one with Node.js produces an error:
 
 ```
 Error: Thane CLI requires the Bun runtime.
@@ -282,7 +288,7 @@ Install Bun from [bun.sh](https://bun.sh).
 
 ### No Root-Level Parameters
 
-Route patterns starting with `/:param` are rejected at runtime. Every route must begin with a static segment:
+A route pattern that starts with `/:param` is refused: the type of `defineRoutes()` does not accept it, so the build fails, and `defineRoutes()` throws when it runs. Every route must begin with a static segment:
 
 ```typescript
 // ❌ Rejected

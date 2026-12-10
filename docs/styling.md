@@ -1,6 +1,6 @@
 # Styling
 
-Thane uses **Light DOM** — components render as regular DOM elements, not inside Shadow DOM. Styles are scoped automatically via CSS Nesting and `adoptedStyleSheets`.
+Thane uses **Light DOM** — components render as regular DOM elements, not inside Shadow DOM. Styles are scoped automatically: each selector is prefixed with the component's class, and the stylesheet is added to the page through `adoptedStyleSheets`.
 
 ## Scoped Styles
 
@@ -83,7 +83,7 @@ The compiler rewrites it to `.dark & .title`, which is scoped to `.dark .ui-card
 
 ## CSS Nesting
 
-Thane relies on native CSS Nesting (the `&` selector). This requires modern browsers:
+A stylesheet may nest its rules, with native CSS Nesting (the `&` selector). Scoping does not need it: a rule inside a rule is left as written, for the browser. The browsers Thane builds for have it:
 
 | Chrome | Firefox | Safari | Edge |
 | :----: | :-----: | :----: | :--: |
