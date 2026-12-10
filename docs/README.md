@@ -209,6 +209,16 @@ const live = computed(() => count() * 2); // follows count
 
 ---
 
+## How Thane Compares
+
+Thane beside React 19, Solid 2.0, ReactiveScript, Svelte 5 and TSRX: what a component is written in, the same
+code in each, how much a browser downloads, which reactive mistakes each one reports and when, and what the
+others have that Thane does not.
+
+**→ [Thane Beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](comparison.md)**
+
+---
+
 ## ReactiveScript's Rejected Programs
 
 What Thane does with the programs that ReactiveScript's checker refuses, about writes and async values: 75
