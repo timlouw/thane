@@ -58,6 +58,22 @@ the file its first line names. `src/compiler/testing/agents-guide.test.ts` build
 A change that adds or changes a form changes both pages in the same commit. `thane init` copies the guide into a
 new project, and `bun run check:exports` finds both files in the packed tarball.
 
+### ReactiveScript's Rejected Programs
+
+`docs/benchmarks/reactivescript-scenarios.md` says what Thane does with each program that ReactiveScript's checker
+refuses. Its fixtures are the files of `src/compiler/testing/reactivescript-scenarios/`, one for each scenario, and
+a section there is one program:
+
+- one that the build refuses holds the port and what the build prints for it;
+- one that builds names its port, a file of `e2e/scenarios-app/ports/`, which `e2e/tests/scenarios.spec.ts` runs.
+  The test of a port that misbehaves asserts what would be right and is marked `test.fail()`;
+- one that Thane has nothing to write with says what is missing.
+
+`src/compiler/testing/reactivescript-scenarios.test.ts` builds every port, and fails when the build prints
+something else, when a port has no test or the wrong mark, or when the page's table and counts are not those of
+the fixtures. A change that makes the build refuse a port moves it: its file leaves the app, its test leaves the
+spec, and its section gets the port and the output.
+
 ### The Shape of a Diagnostic
 
 `src/compiler/testing/diagnostic-shape.test.ts` holds a fixture for every place the compiler reports from, and
@@ -85,7 +101,7 @@ bun run e2e:test:headed
 bun run e2e:ui
 ```
 
-E2E tests live in `e2e/tests/` and cover rendering, directives, routing, route heads, component lifecycle, the hardening probes (one per fixed defect), the dev server's error relay and hot updates, and the cart example app. The hot update and error relay tests run in Chromium only.
+E2E tests live in `e2e/tests/` and cover rendering, directives, routing, route heads, component lifecycle, the hardening probes (one per fixed defect), the ports of ReactiveScript's rejected programs that build, the dev server's error relay and hot updates, and the cart example app. The hot update and error relay tests run in Chromium only.
 
 ## Performance Benchmarks
 

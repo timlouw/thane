@@ -10,8 +10,8 @@ const headedMode = process.env.PW_E2E_HEADED === '1';
 const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 // Every e2e port derives from E2E_PORT_BASE (default 4173), so that several runs can share a machine:
-// contract base+0, router base+1, cart base+2, hardening base+3, meta base+4, findings base+5, their
-// production builds base+10 to base+15, and the browser-error and hot-update dev servers base+145 and base+146
+// contract base+0, router base+1, cart base+2, hardening base+3, meta base+4, findings base+5, scenarios base+6,
+// their production builds base+10 to base+16, and the browser-error and hot-update dev servers base+145 and base+146
 // (server.ts and the two specs read the same variable).
 const portBase = process.env.E2E_PORT_BASE ? Number(process.env.E2E_PORT_BASE) : 4173;
 if (!Number.isInteger(portBase) || portBase < 1024 || portBase + 145 > 65535) {
@@ -32,9 +32,10 @@ const apps = [
   { name: 'hardening', args: '--entry ./e2e/hardening-app/main.ts --html ./e2e/hardening-app/index.html' },
   { name: 'meta', args: '--entry ./e2e/meta-app/main.ts --html ./e2e/meta-app/index.html' },
   { name: 'findings', args: '--entry ./e2e/findings-app/main.ts --html ./e2e/findings-app/index.html' },
+  { name: 'scenarios', args: '--entry ./e2e/scenarios-app/main.ts --html ./e2e/scenarios-app/index.html' },
 ];
 // The suites with a spec and an app of their own, in port order after the contract app
-const suites = ['router', 'cart', 'hardening', 'meta', 'findings'] as const;
+const suites = ['router', 'cart', 'hardening', 'meta', 'findings', 'scenarios'] as const;
 // The contract projects run every spec that is not another project's
 const otherSpecs = [...suites.map((suite) => `${suite}.spec.ts`), 'browser-error.spec.ts', 'hot-update.spec.ts'];
 const browsers = [

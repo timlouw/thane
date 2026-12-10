@@ -200,6 +200,15 @@ const live = computed(() => count() * 2); // follows count
 
 ---
 
+## ReactiveScript's Rejected Programs
+
+What Thane does with the programs that ReactiveScript's checker refuses, about writes and async values: 75
+programs, each ported and built, and run when it builds.
+
+**→ [ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)**
+
+---
+
 ## Lint Rules
 
 The lint rules (THANE400–THANE429) and the compiler's build errors (THANE006–THANE018) that catch silent failures
