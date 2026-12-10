@@ -227,8 +227,8 @@ html`
 `;
 ```
 
-The first form writes `style.cssText`. The second binds each declaration on its own at
-component level; inside `repeat()` rows the whole style is one binding. Static text next to an
+The first form writes `style.cssText`. The second binds each declaration on its own; in a
+`repeat()` row, a style with a declaration that reads the row's item is one binding, the whole `style`. Static text next to an
 expression belongs to the value: `width: ${width()}px` writes `40px`, and
 `margin: ${y()}px ${x()}px` is one binding that reads both signals.
 
@@ -296,8 +296,12 @@ The type check that `thane build`, `thane dev` and `thane check` run (and the ed
 | In a tag, `<p class=${value}>` | text, a number, `true` or `false`; `null` and `undefined` pass, and an attribute gets them as words |
 | An event attribute, `@click=${…}` | a handler for that event, or an expression that runs on it (see [Event Handling](event-handling.md)) |
 
-So an object, which would show as `[object Object]`, a promise, and a signal without its call are type errors where
-they are written:
+`true` and `false` in content show as those words: only `null` and `undefined` show nothing. So
+`${done() && 'Done'}` shows `false` while `done()` is false; write `${done() ? 'Done' : ''}`.
+
+An object, which would show as `[object Object]`, and a promise are type errors where they are written. A signal
+without its call, `${count}` or `when(open, …)`, is a build error of its own, whose fix is the call
+([THANE414](lint-rules.md#thane414)).
 
 ```typescript
 html`<p>${user()}</p>`;
@@ -354,7 +358,7 @@ takes its props, `Card({ title })`. The compiler manages the child's lifecycle a
 ### Fragments
 
 An `html` template can be a fragment of another: a `const` of the component or the module, used as `${name}`
-wherever markup goes, as a `when()` branch, or as a `repeat()` empty template. An `html` template can also
+wherever markup goes, as a `when()` branch or state, or as a `repeat()` empty template. An `html` template can also
 be written as a whole `${…}`. The compiler inlines each fragment where it is used, so a fragment costs nothing
 at run time, and it can be used any number of times:
 
@@ -362,11 +366,13 @@ at run time, and it can be used any number of times:
 const spinner = html`<span class="spinner"></span>`;
 
 export const Orders = defineComponent(() => {
-  const loading = signal(true);
   const empty = html`<li>No orders</li>`;
+  const failed = html`<p>The orders did not load.</p>`;
   return html`
-    ${when(loading(), spinner, html`<p>Ready</p>`)}
-    <ul>${repeat(orders(), (o) => html`<li>${o.name}</li>`, { empty })}</ul>
+    ${when(orders, (list) => html`<ul>${repeat(list(), (o) => html`<li>${o.name}</li>`, { empty })}</ul>`, {
+      loading: spinner,
+      failed,
+    })}
   `;
 });
 ```
@@ -433,7 +439,7 @@ export const Badge = html`<b class=${theme()}>New</b>`;
 // orders.ts
 import { Spinner, Badge } from './pieces.js';
 
-html`<h2>Orders ${Badge}</h2>${when(loading(), Spinner, html`<ul>…</ul>`)}`;
+html`<h2>Orders ${Badge}</h2>${when(orders, html`<ul>…</ul>`, { loading: Spinner, failed: html`<p>Not loaded</p>` })}`;
 ```
 
 A fragment without `${…}` (`Spinner`) is written out where it is used, like a fragment of the same file. One
@@ -459,9 +465,17 @@ let tpl = html`<div>...</div>`;
 const tpl = html`<div>...</div>`;
 ```
 
+### Markup the Browser Rebuilds
+
+The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, anything but options in a `<select>`, and a template that ends inside a tag, a quoted value or a comment.
+
+### Names That Start With `_`
+
+The binding code the compiler writes declares variables of its own, and each of their names starts with `_` (`_subs`, `_b3`). A template that reads a variable of yours under one of those names is a build error ([THANE012](lint-rules.md#thane012)): rename the variable.
+
 ### Expression Order
 
-Expression order in the template is preserved. The compiler generates bindings in the same order expressions appear in the source.
+The `${…}` of a template are not first evaluated in the order they are written. The compiler binds the values that are one signal's call first, then the other expressions, then the conditionals, the lists, the event handlers and the child components. An expression should not rely on another having run before it.
 
 ---
 
