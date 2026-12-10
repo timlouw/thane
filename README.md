@@ -108,7 +108,7 @@ export const Counter = defineComponent(() => {
 
 ```javascript
 // Static template (parsed once, cloned per instance), first value included
-const __tpl = __T(`<button>Clicks: <!---->0<!----></button>`);
+const __tpl = __T(`<button> Clicks: <!---->0<!----></button>`);
 
 // _ns: the clone's elements, in document order
 __b: (_ctx, _ns) => {
@@ -125,7 +125,7 @@ __b: (_ctx, _ns) => {
 </tr>
 </table>
 
-> **No virtual DOM.** No runtime template compiler. No reconciliation algorithm.<br/>
+> **No virtual DOM.** No runtime template compiler. No tree to diff: only a keyed list compares anything, its keys.<br/>
 > The compiler traces every binding at build time and generates the exact DOM operations needed — nothing more.
 
 <br />
@@ -137,7 +137,7 @@ __b: (_ctx, _ns) => {
 <td width="33%" valign="top">
 
 ### 🔬 Compile-Time Optimized
-HTML templates become static `<template>` elements with direct DOM path navigation. Zero runtime parsing.
+HTML templates become static `<template>` elements with direct DOM path navigation. The browser parses each once, and Thane parses nothing at runtime.
 
 </td>
 <td width="33%" valign="top">
@@ -160,7 +160,7 @@ with a keyed list, a computed and a conditional under 4 KB.
 <td width="33%" valign="top">
 
 ### 🌐 Light DOM
-No Shadow DOM. Components render as regular DOM elements with auto-scoped CSS via CSS Nesting.
+No Shadow DOM. Components render as regular DOM elements, and each component's CSS is scoped to it by its class.
 
 </td>
 <td width="33%" valign="top">
@@ -206,7 +206,7 @@ export const MyCounter = defineComponent(() => {
 mount(MyCounter);
 ```
 
-The compiler auto-derives the selector from the export name (`MyCounter` → `my-counter`), compiles the template to optimized DOM operations, and scopes CSS — all at build time.
+The compiler derives the selector from the export name (`MyCounter` → `my-counter`) and compiles the template to DOM operations at build time. A component's CSS is scoped to it when the component is first used.
 
 **→ [Full Getting Started Guide](docs/getting-started.md)**
 

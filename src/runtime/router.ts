@@ -64,7 +64,7 @@ declare const __THANE_TRANSITIONS__: boolean | undefined;
 // ─────────────────────────────────────────────────────────────
 
 /**
- * The hidden files that `thane build`, `dev`, `serve` and `types` generate in
+ * The hidden files that `thane build`, `dev`, `serve`, `check` and `types` generate in
  * `.thane/types` add one entry per route table to `RouteTables`, keyed by the table's file:
  * its paths, its custom head fields, and each route's search values.
  * That makes `navigate()`, `RoutePaths`, `setMeta()`, a page's pattern and its `route.search` type-safe. Two
@@ -142,7 +142,10 @@ export type PagePattern = [RegisteredRoutePatterns] extends [never]
 /** A path, and the same path with a query or a hash */
 type WithQuery<T extends string> = T | `${T}?${string}` | `${T}#${string}`;
 
-/** Resolves to the navigable path union when Register is augmented, else `string`. */
+/**
+ * Every path the app can navigate to, also with a query or a hash, when its route types are generated
+ * (`.thane/types`); `string` until then.
+ */
 export type RoutePaths = [RegisteredRoutePatterns] extends [never]
   ? string
   : WithQuery<RouteToPath<RegisteredRoutePatterns>>;
@@ -176,7 +179,7 @@ export type RouteParamValues<P extends string> = {
   readonly [K in ExtractRouteParams<P>]: string | number;
 } & RouteSearchInput<P>;
 
-/** Resolves to the route param name union when Register is augmented, else `string`. */
+/** The name of every parameter of the app's routes, when its route types are generated; `string` until then. */
 export type RouteParamNames = [ExplicitRegisterRouteParamNames] extends [never]
   ? [RegisteredRoutePatterns] extends [never]
     ? string
@@ -412,12 +415,11 @@ type CheckRoute<R, C extends CustomMetaFields> = R extends { meta: infer M }
   : unknown;
 
 /**
- * Define the application's route map with type-safe keys.
+ * Define the application's routes: route patterns mapped to routes, plus a mandatory `notFound` route.
  *
- * Includes route patterns mapped to `Route` objects plus a mandatory `notFound`
- * fallback route.  This is an identity function at runtime — its purpose is to
- * preserve literal string keys so that `navigate()` gets
- * full autocomplete and compile-time checking via the Register pattern.
+ * The patterns are checked as they are written, and the route types that `thane` generates from this call
+ * (`.thane/types`) give `navigate()` its paths. At run time it keeps the site's head and the custom head
+ * fields, and gives `mount()` the router: an app that never calls it bundles no router.
  *
  * The second argument gives the site's head (its URL, a title template, and defaults for every
  * field) and the app's own head fields, which routes and `setMeta()` then accept, typed.
@@ -1046,7 +1048,7 @@ export const href = fillParams as <P extends RoutePatternWithParams>(
  * Navigate to the given path using HTML5 History pushState: `navigate('/about')`, or a pattern and its
  * parameters, `navigate('/users/:id', { id: 7 })` (see `href()`).
  *
- * Type-safe when the Register interface is augmented with `routes`.
+ * The paths and the patterns are those of the app's routes, once its route types are generated.
  */
 export function navigate(path: RoutePaths): void;
 export function navigate<P extends RoutePatternWithParams>(pattern: P, params: RouteParamValues<P>): void;

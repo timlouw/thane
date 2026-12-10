@@ -12,9 +12,17 @@ actions) are also the failing examples of the numbered [Reactivity Rules](reacti
 form that builds.
 
 A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
-`"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)).
+`"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)). What the compiler itself reports is
+always an error: the [template errors](#template-errors), and THANE404 for a ternary, an `&&` or a `.map()` of
+templates.
 
 The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
+
+A rule runs on the files that hold what it is about. The rules about a `computed()`, an `effect()`, an `action()`, a
+`mount()` or a promise run on every file that has one, a store module included. The other rules (THANE400, 403, 404,
+405, 408, 409, 412, 413, 415, 417, and THANE414 for an event handler) are about components, and run on the files
+that define one with `defineComponent()` or `definePage()`: a module that holds only fragments or helper functions
+is not read by them. The compiler and the type check read every file.
 
 ## How a Diagnostic Reads
 
@@ -310,6 +318,10 @@ mount(Other, { target: el });
 mount(App, { target: document.getElementById('app')! });
 mount(Nav, { target: document.getElementById('nav')! });
 ```
+
+The calls of one function, or of the module itself, are compared with each other, by the target as it is written.
+A call whose options are not written in it (`mount(App, options)`) has a target the rule cannot read, and is not
+compared.
 
 ---
 
@@ -903,6 +915,7 @@ The signal is one the file declares with `signal()`, a store's, or a signal prop
 Not reported:
 
 - a write in the function given to `action()`, or in a function written inside that one;
+- a write in the function given to `computed()`, which is [THANE418](#thane418);
 - a write before the first `await` of a function (`loading(true)` above);
 - what a function written inside an `async` function does when it is called, such as the handler of a connection.
   Values that keep arriving are a signal's, written when the connection says so:
@@ -1113,9 +1126,9 @@ otherwise.
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
-| THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
+| THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
-| THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
+| THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own (a page's selector is always the one derived from its name: rename it) |
 | THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |

@@ -6,8 +6,8 @@ that builds, and an example the build refuses, with what the build prints for it
 **Every example on this page is run.** An example is a whole file, or the files it names: a line `// store.ts`
 starts the file `src/store.ts`, and the rest is `src/main.ts`. The test suite builds each one as a project of its own
 (`src/compiler/testing/reactivity-rules.test.ts`, part of `bun run test`). An example with output under it has to
-make `thane build` and [`thane check`](cli.md#thane-check) print exactly that output, and any other example has to
-pass the check with nothing reported. So this page cannot say what the compiler does not do.
+make [`thane check`](cli.md#thane-check) print exactly that output, which is what a build is refused for, and any
+other example has to pass the check with nothing reported. So this page cannot say what the compiler does not do.
 
 The rules are about what changes on a page: signals, the bindings that follow them, props, conditionals, lists,
 data that is loaded and changes that are saved.

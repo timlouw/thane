@@ -225,8 +225,8 @@ fields.
 ## `thane check`
 
 `thane check` (`bun run check` in an app `thane init` made) prints everything a build would, type errors included,
-and builds nothing. Work is done when it ends with `Check passed.` Each diagnostic is
-`file:line:col - error CODE: what is wrong` with a `fix:` line under it: do what it says. `thane dev` serves
+and builds nothing. Work is done when it ends with `Check passed.` A diagnostic is
+`file:line:col - error CODE: what is wrong`, a THANE code with a `fix:` line: do what it says. `thane dev` serves
 the app, `thane build --prod` builds it, and `thane generate component ui/user-card` writes a component's two
 files. Each code and its fix:
 

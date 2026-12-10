@@ -16,8 +16,8 @@ html`${when(user(), (u) => html`<p>${u.name}</p>`)}`;
 html`${when(profile, (p) => html`<p>${p().name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
 ```
 
-Hidden content is not in the DOM: its nodes are removed and its bindings disposed. Showing it again clones
-it back and binds it to the current signal values.
+Hidden content is not in the DOM: its nodes are removed and its bindings disposed. Showing it again creates
+its nodes anew, from the branch's markup, and binds them to the current signal values.
 
 ## Showing and Hiding
 
@@ -34,7 +34,7 @@ export const Toggle = defineComponent(() => {
 ```
 
 While `show()` is `false`, the `<p>` is not in the DOM; two empty comments mark where it goes. When `show()`
-becomes `true`, it is cloned back between them.
+becomes `true`, a new `<p>` is created between them.
 
 ## Two Branches
 
@@ -110,7 +110,7 @@ Its bindings subscribe to the signal when the branch shows, so they never subscr
 as `found?.()` in a binding instead, it is a build error (THANE018): that binding would subscribe as the component
 mounts. A prop that may not be passed is shown the same way, `when(props.label, (label) => html`…`)`, and
 `props.label?.()` in a binding is the same error. A signal that is always there is still not a condition:
-`when(open, …)` is a type error; `when(open(), …)` is meant.
+`when(open, …)` is a build error (THANE414); `when(open(), …)` is meant.
 
 The function takes one parameter, a name, and its body is an `html` template (``(u) => html`…` ``); anything
 else is a build error (THANE014). In a `repeat()` row the condition can read the row's item:
@@ -155,7 +155,8 @@ One of the three shows at a time:
   `''` shows the second argument with that value, and not `loading`.
 - **What loaded stays on screen through a reload.** While the computed loads again, the same elements show the
   value they have until the next one is in. `loading()` is `true` meanwhile, which is how the example dims the
-  heading. A first load that fails has no value: a reload after it shows `loading`.
+  heading. After a failure, a reload shows what loaded before again while it runs. A first load that fails has no
+  value: a reload after it shows `loading`.
 - **A function as the second argument receives the computed with its value loaded.** In it `u()` is a `User`,
   where `user()` is a `User | undefined` anywhere else; `u.loading()`, `u.error()` and `u.reload()` are the
   computed's own. Like the narrowing function, it is not called at run time: the compiler reads its body as the
@@ -183,12 +184,12 @@ A condition is any expression; it is read for its truthiness, as in JavaScript:
 html`
   ${when(count() > 0, html`<div>Count is positive</div>`)}
   ${when(items().length === 0, html`<div>No items</div>`)}
-  ${when(!isLoading() && error() === null, html`<p>Content loaded</p>`)}
+  ${when(!editing() && draft() !== '', html`<p>Unsaved changes</p>`)}
 `;
 ```
 
 Pass the value, not the signal: `when(open(), …)`. A signal is a function, which is always truthy and never
-changes, so `when(open, …)` is a type error. The one signal `when()` is given itself is an
+changes, so `when(open, …)` is a build error ([THANE414](../lint-rules.md#thane414)). The one signal `when()` is given itself is an
 [async computed](#an-async-computed).
 
 ## How It Works
@@ -198,7 +199,7 @@ changes, so `when(open, …)` is a type error. The one signal `when()` is given 
    async computed's.
 2. At **runtime**, the binding code subscribes to the signals the condition reads.
 3. When the condition changes, the content of the branch that hides is removed and its subscriptions disposed;
-   the branch that shows is cloned between its anchors and bound.
+   the branch that shows is created between its anchors, from its markup, and bound.
 
 The compiler pre-renders the branch the signals' initial values select into the static template. When the
 condition cannot be evaluated at build time (it reads a plain local variable, not a signal), nothing is

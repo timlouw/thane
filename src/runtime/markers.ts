@@ -65,7 +65,7 @@ export function html(_strings: TemplateStringsArray, ..._values: any[]): Fragmen
   return compiledAway('html``');
 }
 
-/** A CSS template: a component's scoped styles. */
+/** A CSS template: a component's scoped styles, or a stylesheet for `registerGlobalStyles()`. */
 export function css(_strings: TemplateStringsArray, ..._values: any[]): string {
   return compiledAway('css``');
 }

@@ -20,7 +20,7 @@ bun install
 bun run build
 ```
 
-This compiles the compiler and runtime into `dist/`.
+This compiles the compiler and runtime into `dist/`, with the contracts they share, and bundles the editor plugin into `dist/ts-plugin/index.cjs`.
 
 ## Example Apps
 
@@ -37,10 +37,12 @@ The store app resolves `thane` from `dist/`, so run `bun run build` in the repos
 
 ## Dev Server
 
-The dev server requires the **Bun** runtime — Node.js is not supported for this command:
+The CLI runs under **Bun**, not under Node.js. An app starts its dev server with `thane dev`, which is `bun run start` in
+the store example. From the repository root the built CLI is a file. Give it an output folder: the default, `./dist`,
+is where the CLI itself is built, and a build empties its output folder (`.tmp-*` folders are ignored by git):
 
 ```bash
-bun thane dev
+bun dist/compiler/cli/thane.js dev --entry ./e2e/cart-app/main.ts --html ./e2e/cart-app/index.html --out ./.tmp-cart
 ```
 
 Default port is `4200`. Use `--port` to override.

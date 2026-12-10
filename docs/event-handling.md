@@ -21,6 +21,10 @@ Nothing reads the value of such an expression, so one whose value is a function 
 called, and so would `@click=${open() ? close : show}`. Pass the handler itself, or call it in one:
 `@click=${(e) => (open() ? close : show)(e)}`.
 
+A signal as the reference is a build error ([THANE414](lint-rules.md#thane414)): `@input=${query}` would call the
+signal with the event, and set it to the event. Write a handler, `@input=${(e) => query(e.currentTarget.value)}`, or
+the call the event runs, `@click=${open(true)}`.
+
 ## Inline Handlers
 
 Use inline arrow functions directly, or the call itself, which runs on the event:
@@ -62,13 +66,11 @@ The plugin keeps a second language service over the sources with the template va
 for a file with templates (its errors) and for a position inside a `${…}` (hovers, completions, signature help);
 everything else is the editor's own. Without the plugin an untyped parameter is `any` in the editor, and the
 build's type check still reports a wrong one. For a field's value, `bind:value` needs no handler at all
-([Two-Way Bindings](templates.md#two-way-bindings)). A handler can also be typed explicitly:
+([Two-Way Bindings](templates.md#two-way-bindings)). A handler that is declared outside the template names its
+event's type itself, with the element as the `currentTarget`:
 
 ```typescript
-const handleInput = (event: Event) => {
-  const target = event.target as HTMLInputElement;
-  query(target.value);
-};
+const handleInput = (event: Event & { currentTarget: HTMLInputElement }) => query(event.currentTarget.value);
 
 html`<input @input=${handleInput} />`;
 ```
@@ -168,12 +170,6 @@ html`<button @click=${navigate('/')}>Home</button>`;
 
 // a table row that opens its user
 html`<tr @click=${navigate('/users/:id', { id: user.id })}><td>${user.name}</td></tr>`;
-```
-
-On a link with an `href`, add `.prevent` so the browser does not follow it as well:
-
-```typescript
-html`<a href="/" @click.prevent=${navigate('/')}>Home</a>`;
 ```
 
 ← [Back to Docs](README.md)

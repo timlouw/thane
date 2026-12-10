@@ -19,14 +19,18 @@ const Routes = defineRoutes({
 export default Routes;
 ```
 
-Each route consists of:
+A route that shows a page consists of:
 
 | Property    | Type                                            | Description                                                                  |
 | :---------- | :---------------------------------------------- | :--------------------------------------------------------------------------- |
 | `component` | a page or a component, or a function that loads one | The route's page ([Pages](#pages), [Code Splitting](#code-splitting))    |
 | `meta`      | fields \| `(route) => fields` _(optional)_      | The document head while the route is active: see [Route Heads](#route-heads) |
+| `search`    | a parser for each query parameter _(optional)_  | What the page reads on `route.search`: see [Search Parameters](#search-parameters) |
+| `canEnter`  | `(route) => true`, `false` or a path _(optional)_ | Whether the page may be entered: see [Redirects and Guards](#redirects-and-guards) |
 
-The `notFound` route is **required** — it renders when no other route matches. An `error` route is optional: it renders when a page cannot be shown (see [The Error Route](#the-error-route)). Route patterns starting with `/:param` (root-level parameters) are rejected at runtime.
+A route that sends its path elsewhere has `redirectTo` alone ([Redirects and Guards](#redirects-and-guards)).
+
+The `notFound` route is **required** — it renders when no other route matches. An `error` route is optional: it renders when a page cannot be shown (see [The Error Route](#the-error-route)). Route patterns starting with `/:param` (root-level parameters) are refused, by the types and when `defineRoutes()` runs.
 
 ## Mounting
 
@@ -126,7 +130,7 @@ html`<button @click=${navigate('/')}>Home</button>`;
 html`<tr @click=${navigate('/users/:id', { id: user.id })}><td>${user.name}</td></tr>`;
 ```
 
-`navigate()` is **type-safe** when you register your routes (see [Type-Safe Routes](#type-safe-routes) below).
+`navigate()` is **type-safe**: the paths it takes are generated from your routes (see [Type-Safe Routes](#type-safe-routes) below).
 
 ### `navigate(pattern, params)` and `href()`
 
@@ -142,8 +146,9 @@ html`<a href=${href('/users/:id', { id: user.id })}>${user.name}</a>`; // a link
 ```
 
 `href(pattern, params)` gives the path (`/users/7`) as a value: for an `href` attribute, or to keep in a
-`RoutePaths` variable. Both are typed from the routes: the pattern must be one of them, with parameters,
-and `params` must give each of its parameters a string or a number and nothing else.
+`RoutePaths` variable. Both are typed from the routes: the pattern must be one of them that has parameters or a
+`search` schema, and `params` must give each of its parameters a string or a number, with any of the values its
+schema declares ([Search Parameters](#search-parameters)), and nothing else.
 
 ### `navigateBack()`
 
@@ -322,8 +327,8 @@ href('/products', { page: 2, sale: true }); // '/products?page=2&sale='
 navigate('/users/:id', { id: user.id, tab: 'posts' }); // if /users/:id declares tab
 ```
 
-A flag that is on is written as its bare name, and one that is off, or a value that is `undefined`, is left
-out. A value the schema does not declare is a type error. A production build leaves the parsing and the writing
+A flag that is on is written as its name with no value (`sale=`), and one that is off, or a value that is
+`undefined`, is left out. A value the schema does not declare is a type error. A production build leaves the parsing and the writing
 out when no route has a `search` schema.
 
 ## Route Context
@@ -632,7 +637,7 @@ An app that does not import `viewTransition` has none of this in its production 
 
 ## Type-Safe Routes
 
-Thane generates type definitions for your routes automatically. After running `thane dev`, `thane build`, or `thane types`, the `.thane/types/router/` directory contains generated `.d.ts` files that:
+Thane generates type definitions for your routes automatically. After running `thane dev`, `thane build`, `thane serve`, `thane check` or `thane types`, the `.thane/types/router/` directory contains generated `.d.ts` files that:
 
 1. Make `navigate()` autocomplete valid paths
 2. Reject invalid paths at compile time
@@ -641,7 +646,7 @@ Thane generates type definitions for your routes automatically. After running `t
 
 A page's `route.params` needs no generated file: it is typed from the pattern `definePage()` is given.
 
-The types are generated at the start of every build, and by `thane types`, from your `defineRoutes()` call. A project with several route tables, such as two apps that share one `tsconfig.json`, gets one entry per table, keyed by its file: `navigate()` accepts the paths of all of them. A `tsconfig.json` that extends `thane/tsconfig.json` includes `.thane/types`, so your editor sees them (see [Getting Started](getting-started.md#installation)).
+The types are generated at the start of every build and every `thane check`, and by `thane types`, from your `defineRoutes()` call. A project with several route tables, such as two apps that share one `tsconfig.json`, gets one entry per table, keyed by its file: `navigate()` accepts the paths of all of them. A `tsconfig.json` that extends `thane/tsconfig.json` includes `.thane/types`, so your editor sees them (see [Getting Started](getting-started.md#installation)).
 
 To type a variable or prop that holds a navigation target, use `RoutePaths`:
 

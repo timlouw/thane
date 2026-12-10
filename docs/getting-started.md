@@ -31,8 +31,9 @@ Extend Thane's TypeScript configuration in your `tsconfig.json`:
 { "extends": "thane/tsconfig.json" }
 ```
 
-It holds the strict options, the editor plugin, and the folders a project's code is in: `src`, and `.thane/types`, where every
-`thane` command writes hidden type files (the route types that make `navigate()` and a page's route type-safe). The
+It holds the strict options, the editor plugin, and the folders a project's code is in: `src`, and `.thane/types`, where
+`thane dev`, `build`, `serve`, `check` and `types` write hidden type files (the route types that make `navigate()` and a
+page's route type-safe). The
 editor plugin gives the editor the template types the build checks: each handler's event, and the values a template
 takes (see [Event Handling](event-handling.md#in-the-editor)). The types of `.css` imports come with `thane` itself.
 Your own options go next to `extends`, and override its.
@@ -43,6 +44,7 @@ A project `thane init` creates looks like this:
 
 ```
 my-app/
+  .gitignore
   AGENTS.md
   index.html
   package.json
@@ -70,7 +72,7 @@ The page that loads the app. The build writes it to `dist/` with a `<script>` fo
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My App</title>
+    <title>my-app</title>
   </head>
   <body></body>
 </html>

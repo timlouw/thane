@@ -1,4 +1,4 @@
-/** 'thane/router': the router functions an app calls, and the types of route heads. */
+/** 'thane/router': the router functions an app calls, and the types of route heads and search schemas. */
 export {
   currentPath,
   defineRoutes,

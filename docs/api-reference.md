@@ -13,6 +13,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | `thane/runtime/dom` | Node's `cloneNode` and `insertBefore`, for compiled lists. Only compiled code imports it |
 | `thane/runtime/hot` | The helpers that only a `thane dev` build's compiled code calls. No built app imports it |
 | `thane/ts-plugin` | The TypeScript plugin for the editor ([Event Handling](event-handling.md#in-the-editor)) |
+| `thane/tsconfig.json` | The compiler options an app's `tsconfig.json` extends (`"extends": "thane/tsconfig.json"`) |
 
 ### `thane` (main entry)
 
@@ -180,7 +181,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 
 | Export                 | Signature                                                          | Description                               |
 | :--------------------- | :----------------------------------------------------------------- | :---------------------------------------- |
-| `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType | Fragment) => Component<P>`                   |\| Fragment) => Component<P>`                   | Define a component: its setup returns its object, or its template alone |
+| `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component: its setup returns its object, or its template alone |
 | `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component with explicit selector |
 | `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
 | `mount`                | `(component, options?: MountOptions) => MountHandle`, `(routes, options?) => MountHandle` | Mount a component (with `routes`, the app's shell), or the routes alone |
@@ -223,7 +224,7 @@ may be missing is a condition, a `Signal | undefined` among them, and the narrow
 | `metaProperty` | `(property: string) => CustomMetaField<string>`         | A custom head field for `<meta property="…">`                            |
 | `linkTag`      | `(rel: string, attributes?: Record<string, string>) => CustomMetaField<string>` | A custom head field for `<link rel="…" href="…">`       |
 
-Its types: `RouteMeta` (the built-in head fields), `SiteMeta` (those and `siteUrl`, `titleTemplate`), `RouteImage`,
+Its types: `RouteMeta` (the built-in head fields), `SiteMeta` (those and `siteUrl`, `titleTemplate`, `trailingSlash`), `RouteImage`,
 `HeadTag`, `CustomMetaField`, `AppRouteMeta` (the built-in fields and the app's own, as `setMeta()` takes them),
 `SearchParser<T>` (a query parameter's parser: the raw value, `undefined` when the URL has none, to the value a
 page reads) and `SearchSchema` (a route's `search`: each parameter's name with its parser).
@@ -259,6 +260,7 @@ import type {
   AsyncComputed,
   Action,
   ComponentContext,
+  PageContext,
   Component,
   Fragment,
   MountHandle,
@@ -314,8 +316,11 @@ interface PageContext<Pattern extends string = string> {
 // Called without props when they are all optional: Nav()
 type Component<P> = {} extends P ? (props?: P) => Fragment : (props: P) => Fragment;
 
-// An html template, a child component call or a directive: it has no members
-interface Fragment {}
+// An html template, a child component call or a directive. It has nothing to read or call: its one member is a
+// brand of the type, so that an object written by hand is not taken for one
+interface Fragment {
+  readonly [fragmentBrand]: true;
+}
 
 interface MountHandle {
   root: HTMLElement; // Host element
@@ -325,11 +330,12 @@ interface MountHandle {
 
 ### `RoutePaths`
 
-The paths `navigate()` accepts. Before Thane has generated the route types (any `thane` command does), it is `string`. After that it is the union of the app's route patterns, with each `:param` segment written as `${string}`:
+The paths `navigate()` accepts. Before Thane has generated the route types (`thane dev`, `build`, `serve`, `check` and `types` do), it is `string`. After that it is the union of the app's route patterns, with each `:param` segment written as `${string}`, and each of those paths with a query or a hash after it:
 
 ```typescript
 // Routes '/', '/about' and '/users/:id'
-type RoutePaths = '/' | '/about' | `/users/${string}`;
+type Path = '/' | '/about' | `/users/${string}`;
+type RoutePaths = Path | `${Path}?${string}` | `${Path}#${string}`; // '/about?tab=team', '/users/7#posts'
 ```
 
 ---
@@ -383,7 +389,7 @@ interface RedirectRoute {
 type Route = PageRoute | RedirectRoute;
 
 interface RouterOptions {
-  meta?: SiteMeta; // siteUrl, titleTemplate, and the default of every head field
+  meta?: SiteMeta; // siteUrl, titleTemplate, trailingSlash, and the default of every head field
   customMeta?: Record<string, CustomMetaField>; // The app's own head fields
 }
 

@@ -35,6 +35,7 @@
 ```
 example-apps/store/thane/src/
 ├── app.ts                          # The shell: navbar and router outlet
+├── App.module.css                  # The shell's styles
 ├── main.ts                         # Entry point: mount()
 ├── routes.ts                       # Route table
 ├── models/
@@ -46,6 +47,7 @@ example-apps/store/thane/src/
 ├── utils/
 │   ├── endpoints.ts                # API calls
 │   └── http.ts                     # A thin fetch wrapper
+├── assets/                         # The global stylesheet, the icons and the images
 ├── components/
 │   ├── Loader/Loader.ts            # Spinner and text
 │   ├── Navbar/Navbar.ts            # Top bar with the active link marked
@@ -357,7 +359,7 @@ export const Navbar = defineComponent(() => ({
 | `<a href>` | A link to a route: the router navigates in the app on a plain click |
 | `class:active=${isActive('/')}` | `isActive()` from `thane/router` follows the current path; `class:active` adds the class while it is true |
 | `when()` | The cart's counter is on the page only while the cart holds something |
-| An imported signal | `cartCount` comes from `global-state.ts`; the counter updates with every product's count |
+| An imported computed | `cartCount` comes from `global-state.ts`; the counter updates with every product's count |
 
 ### Loader
 
@@ -640,11 +642,10 @@ The `notFound` route's page, for every path no route matches. `navigate('/')` ta
 | `repeat()` with `empty` | `ProductGrid` |
 | `navigate()` | `ProductCard`, `NotFound` |
 | `route.params` | `ProductDetails`: `:productID` |
-
 | `mount(App, { routes })` | `main.ts` |
 | `defineRoutes()` | `routes.ts`: three routes and `notFound` |
 | localStorage persistence | `global-state.ts`: `loadState`, and the effect that saves |
-| Module-level signals | `global-state.ts`: shared by the components and pages |
+| A store module | `global-state.ts`: the catalogue, the cart's count and what changes the cart, imported by the components and pages |
 
 ---
 

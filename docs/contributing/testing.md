@@ -1,5 +1,15 @@
 # Testing
 
+## Everything
+
+```bash
+bun run verify
+```
+
+What a change has to pass, in this order: the format check, the build, the benchmark example built from the packed
+package, `thane check` on every app of the repository, the unit tests and the end-to-end tests. The sections below
+are its parts.
+
 ## Unit Tests
 
 Run all unit tests under `src/` using Bun's built-in test runner:
@@ -99,9 +109,12 @@ bun run e2e:test:headed
 
 # Run with Playwright UI
 bun run e2e:ui
+
+# The same, with a trace of every test
+bun run e2e:ui:trace
 ```
 
-E2E tests live in `e2e/tests/` and cover rendering, directives, routing, route heads, component lifecycle, the hardening probes (one per fixed defect), the ports of ReactiveScript's rejected programs that build, the dev server's error relay and hot updates, and the cart example app. The hot update and error relay tests run in Chromium only.
+E2E tests live in `e2e/tests/` and cover rendering, directives, routing, route heads, component lifecycle, the hardening probes (one per fixed defect), the findings probes (one per reactivity finding; an open one is an expected failure), the ports of ReactiveScript's rejected programs that build, the dev server's error relay and hot updates, and the cart example app. Each app is built twice, for development and with `--prod`: the development builds run in the three browsers, the production builds in Chromium. The hot update and error relay tests run in Chromium only.
 
 ## Performance Benchmarks
 
@@ -152,6 +165,12 @@ tables up to date.
 ## Package, Size and Output Checks
 
 ```bash
+# thane check on every app of the repository: the e2e apps, the benchmark harness, the benchmark example, the store example
+bun run test:apps
+
+# thane types in each of those folders: the hidden type files an editor reads
+bun run types:apps
+
 # The package entries export exactly the documented names (packs and installs the package)
 bun run check:exports
 
@@ -162,6 +181,9 @@ bun run size
 bun run snapshot:output --out .tmp-snap-before
 bun run snapshot:output --out .tmp-snap-after
 bun run snapshot:compare .tmp-snap-before .tmp-snap-after
+
+# For a change to the runtime: the statements that differ between the two sets, minified names aside
+bun run snapshot:statements .tmp-snap-before .tmp-snap-after
 ```
 
 A refactor that should not change the compiled output is checked with two snapshots, one before and one after. Run `bun run test:benchmark` once in a fresh checkout first: the snapshot set includes the benchmark example, which builds from its installed package. `.tmp-*` folders are ignored by git.

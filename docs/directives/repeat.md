@@ -52,7 +52,7 @@ ${repeat(products(), (product) => html`<div class="card">${product().title}</div
 
 When the array changes:
 
-- **Same key, same position:** No DOM change.
+- **Same key, same position:** The row stays. The same item changes nothing; another object under the key is written into the row's bindings.
 - **Same key, different position:** DOM node is moved (not re-created).
 - **New key:** New DOM node is created and inserted.
 - **Missing key:** DOM node is removed and its bindings are disposed.
@@ -103,8 +103,8 @@ html`
 To update a single product:
 
 ```typescript
-const target = products().find(p => p().id === 1);
-target({ ...target(), price: 30 }); // only this item's DOM updates
+const target = products().find((p) => p().id === 1);
+if (target) target({ ...target(), price: 30 }); // only this item's DOM updates
 ```
 
 A row follows the item it calls: a binding of the row that calls the item (`product().title` in text, in an
@@ -230,7 +230,7 @@ The reconciler includes several fast paths for common operations:
 | Items appended | Only the new rows are created |
 | Single item removed | Detected by key scan — only the removed item's DOM node is torn down |
 | Same keys, different order | Two-element swap or general reorder — DOM nodes are moved, not recreated |
-| All keys replaced | Full clear + bulk create — avoids per-item diff overhead |
+| A list of the same length whose first and last keys are both new | Taken as a new list: full clear + bulk create, without a per-item diff. A row whose key is in both is created again |
 
 ## Full Example — Product Grid
 

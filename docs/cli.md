@@ -194,7 +194,7 @@ thane types
 | Flag                                             | Type            | Default                       | Description                                                   |
 | :----------------------------------------------- | :-------------- | :---------------------------- | :------------------------------------------------------------ |
 | `--prod`, `-p`                                   | boolean         | `false`                       | Production mode                                               |
-| `--gzip`                                         | boolean         | `false`                       | Enable gzip/brotli compression                                |
+| `--gzip`                                         | boolean         | `false`                       | Write a gzip (`.gz`) and a brotli (`.br`) file beside each output file, in any build |
 | `--entry <path>`                                 | string          | `./src/main.ts`               | Entry point file                                              |
 | `--out <dir>`                                    | string          | `./dist`                      | Output directory                                              |
 | `--assets <dir>`                                 | string          | `./src/assets`                | Static assets directory copied into the output                |
@@ -210,8 +210,8 @@ thane types
 | `--env-prefix <prefix>`                          | string          | `THANE_`                      | Env var prefix for automatic define injection                 |
 | `--splitting` / `--no-splitting`                 | boolean         | `true`                        | Enable code splitting                                         |
 | `--hash-file-names` / `--no-hash-file-names`     | boolean         | `true`                        | Content hashes in output filenames                            |
-| `--drop-console` / `--no-drop-console`           | boolean         | `true` (prod) / `false` (dev) | Strip `console.*` calls                                       |
-| `--drop-debugger` / `--no-drop-debugger`         | boolean         | `true` (prod) / `false` (dev) | Strip `debugger` statements                                   |
+| `--drop-console` / `--no-drop-console`           | boolean         | `true`                        | Strip `console.*` calls from a production build. A development build keeps them, with or without the flag |
+| `--drop-debugger` / `--no-drop-debugger`         | boolean         | `true`                        | Strip `debugger` statements from a production build. A development build keeps them, with or without the flag |
 | `--base <path>`                                  | string          | `/`                           | Public base path for deployed assets                          |
 | `--strict-type-check` / `--no-strict-type-check` | boolean         | `true`                        | Fail the build on a TypeScript type error                     |
 | `--json`                                         | boolean         | `false`                       | `check`: one JSON object on a line for each diagnostic        |
@@ -278,8 +278,10 @@ A key that is not in the table below prints a warning and is ignored, with the k
 
 ### Lint Severities
 
-`lint` sets how each [lint rule](lint-rules.md), compiler warning and [THANE419](lint-rules.md#thane419) is reported, by its code: `"off"` leaves it
-out, `"warning"` shows it without stopping the build, and `"error"` stops the build. [`thane check`](#thane-check)
+`lint` sets how each [lint rule](lint-rules.md) and [THANE419](lint-rules.md#thane419) is reported, by its code: `"off"` leaves it
+out, `"warning"` shows it without stopping the build, and `"error"` stops the build. What the compiler itself
+reports is always an error: the template codes THANE006 to THANE018, and THANE404 for a ternary, an `&&` or a
+`.map()` of templates. [`thane check`](#thane-check)
 reads it as a build does: a warning does not fail the check, and an error does.
 
 ```jsonc

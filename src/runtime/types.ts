@@ -1,3 +1,4 @@
+/** A signal that is only read, as a `computed()` is: call it for its value, and `subscribe()` to follow it. */
 export type ReadonlySignal<T> = {
   (): T;
   subscribe: (callback: (value: T) => void, skipInitial?: boolean) => () => void;

@@ -47,7 +47,7 @@ export const Profile = defineComponent(() => {
 });
 ```
 
-- **`user()`** is the last value that loaded, and `undefined` until the first run has ended: its type is
+- **`user()`** is the last value that loaded, and `undefined` until a run has given one: its type is
   `User | undefined`. The value is kept while a later run is in flight, and when one fails.
 - **`user.loading()`** is `true` from the start of a run to its end, and **`user.error()`** is what the latest run
   threw. A new run clears the error.

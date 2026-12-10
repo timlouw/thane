@@ -18,20 +18,22 @@ Source (.ts, .css)
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources
-  └─ 6. Post-Build         → assets, index.html with the entry script, gzip/brotli, size report, dev server
+  └─ 6. Post-Build         → public folder, assets, index.html with the entry script, each parameterless route's page (prod), gzip/brotli, size report, dev server
   │
   ▼
 Output (dist/)
 ```
 
-- **Type Checker.** At the start of every build it generates the hidden type files in `.thane/types` (the `.css` declarations and the route types) and then type-checks the project with its own `tsconfig.json`, with each template value typed for its position: a handler for its event, content and attribute values, refs and `bind:` signals ([Templates](templates.md#what-a--takes)). esbuild waits for it. A type error fails the build, unless `--no-strict-type-check` makes type errors warnings; a computed called with an argument is a build error of its own ([THANE419](lint-rules.md#thane419)), reported in place of the type error. A project without a `tsconfig.json` ([THANE200](lint-rules.md#thane200)) and a source the check did not read ([THANE203](lint-rules.md#thane203)) stop the build either way. Its parse of each source is the one the rest of the build reads, and under `thane dev` every parse of a file that has not changed is kept for the next rebuild. Its program stays until the build ends: the linter and the component compiler ask it what a called name is (a signal, a `computed`, a function), for the build's hot updates too.
-- **Thane Linter.** Runs the lint rules on each `.ts` file that defines a component or calls `mount()`, and the rules about computeds, actions and promises on every file that has one: a store is checked like a component. The rules that ask where something is used (THANE420, THANE421) read the uses of every file from the type check. An error stops that file; warnings are printed.
+- **Type Checker.** At the start of every build it generates the hidden type files in `.thane/types` (the `.css` declarations and the route types) and then type-checks the project with its own `tsconfig.json`, with each template value typed for its position: a handler for its event, content and attribute values, refs and `bind:` signals ([Templates](templates.md#what-a--takes)). esbuild waits for it. A type error fails the build, unless `--no-strict-type-check` makes type errors warnings; a computed called with an argument is a build error of its own ([THANE419](lint-rules.md#thane419)), reported in place of the type error, and so is a signal put where its value was meant, `${count}` or `when(open, …)` ([THANE414](lint-rules.md#thane414)). A project without a `tsconfig.json` ([THANE200](lint-rules.md#thane200)) and a source the check did not read ([THANE203](lint-rules.md#thane203)) stop the build either way. Its parse of each source is the one the rest of the build reads, and under `thane dev` every parse of a file that has not changed is kept for the next rebuild. Its program stays until the build ends: the linter and the component compiler ask it what a called name is (a signal, a `computed`, a function), for the build's hot updates too.
+- **Thane Linter.** Runs the lint rules on each `.ts` file that defines a component or calls `mount()`, and the rules about computeds, effects, actions and promises on every file that has one: a store is checked like a component. The rules that ask where something is used (THANE420, THANE421) read the uses of every file from the type check. An error stops that file; warnings are printed.
 - **Component Compiler** (log tag `component-compiler`). For each `.ts` file that holds an `html` template it replaces child component calls with anchors, compiles the component (see [Template Compilation](#template-compilation)), compiles its `css` templates and removes the `html` tags. A module that holds only `css` templates has them compiled too. In a file without templates that calls `mount(App)` once (usually the entry file), with a component it can name and no routes, it rewrites the call to a direct mount that leaves the router out of the bundle. A component it cannot compile fails the build with the error, once. In any file, a store module among them, it compiles each async computed, `computed(async (signal) => …)`, so that the run is followed across each `await` ([Async Computeds](api-reference.md#async-computeds)). And the function of each action that shows an optimistic value: `user.optimistic(next)` in the function given to `action()` becomes `_o(user, next)`, and the function starts with `const _o = __opt();`, which is the optimistic values of that call of the action ([Actions](api-reference.md#actions)). An `optimistic()` written anywhere else is a build error ([THANE425](lint-rules.md#thane425)).
 - **Global CSS Bundler.** Loads every imported `.css` file, applies the same stylesheet transforms as `css` templates, and exports the result as a string.
 - **Minification.** In production builds, decides before anything is compiled which component selectors can be shortened (see [Selector minification](#selector-minification)).
-- **Post-Build.** At the start it empties the output directory (unless `--no-empty-out-dir`). At the end it copies the assets, writes `index.html` with a `<script>` for each entry, compresses the output with `--gzip`, prints the size report and starts the server for `dev` and `serve`.
+- **Post-Build.** At the start it empties the output directory (unless `--no-empty-out-dir`). At the end it copies the public folder and the assets, writes `index.html` with a `<script>` for each entry and, in a production build, the own `index.html` of every route without parameters, with the route's head ([How the head is written](routing.md#how-the-head-is-written)), compresses the output with `--gzip`, prints the size report and starts the server for `dev` and `serve`.
 
 esbuild itself compiles the TypeScript, bundles, tree-shakes and, in production builds, minifies the JavaScript.
+
+[`thane check`](cli.md#thane-check) runs the first four plugins over the same files and writes nothing: it collects what they report, and a file with an error does not end it.
 
 ## Template Compilation
 
@@ -110,7 +112,7 @@ The compiler emits one of two registration functions depending on what the compo
 
 | Function                  | When emitted                                    |
 | :------------------------ | :---------------------------------------------- |
-| `__registerComponent`     | Component has styles or lifecycle hooks, or its setup may create what the component owns: a `computed()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
+| `__registerComponent`     | Component has styles or lifecycle hooks, or its setup may create what the component owns: a `computed()`, a `linked()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
 | `__registerComponentLean` | None of those — minimal overhead                |
 
 The lean variant (`__registerComponentLean`) leaves out the style subsystem and the ownership code when no component of the app needs them. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile. A page's `definePage('/users/:id', setup)` is compiled into the same registrations: the pattern is for the types alone, and the selector derived from the page's name is written in its place, so a page costs what a component of its name and setup costs.
@@ -159,10 +161,10 @@ The **Global CSS Bundler** plugin transforms `.css` file imports into string exp
 
 ```typescript
 // Input
-import styles from './Card.module.css';
+import styles from './card.component.css';
 
 // Output
-const styles = '/* contents of Card.module.css */';
+const styles = '/* contents of card.component.css */';
 ```
 
 ## Production Minification
@@ -189,7 +191,7 @@ The **Post-Build** plugin writes your `index.html` into the output directory wit
 
 ## Route Type Generation
 
-At the start of every build, and with `thane types`:
+At the start of every build and every `thane check`, and with `thane types`:
 
 1. Scans the project for `defineRoutes()` calls to extract route patterns and each route's `search` schema
 2. Generates `.d.ts` files in `.thane/types/router/`
@@ -197,7 +199,7 @@ At the start of every build, and with `thane types`:
    routes, and type a page's `route.search`. A page's `route.params` comes from its own pattern, with no generated
    file
 
-Run `thane types` to regenerate types manually, or they update automatically during `thane dev` and `thane build`.
+Run `thane types` to regenerate types manually, or they update automatically during `thane dev`, `thane build`, `thane serve` and `thane check`.
 
 ## Tree-Shaking
 

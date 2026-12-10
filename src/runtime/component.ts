@@ -270,12 +270,14 @@ export const scopeKeyframes = (cssText: string, scope: string): string => {
     : cssText;
 };
 
-/**
- * Register global styles (deduped by CSS text).
- *
- * Tree-shakable: if no component imports this, esbuild strips it.
- */
+/** The texts `registerGlobalStyles()` has added: each is added once */
 const _globalRegistered = new Set<string>();
+
+/**
+ * Adds stylesheets that apply to the whole page. A text is added once, however often it is registered.
+ *
+ * Tree-shakable: if no module imports this, esbuild strips it.
+ */
 export function registerGlobalStyles(...styles: string[]): void {
   for (const cssText of styles) {
     if (!_globalRegistered.has(cssText)) {
@@ -291,7 +293,8 @@ export function registerGlobalStyles(...styles: string[]): void {
 let _onStyles: ((selector: string, cssText: string) => void) | null = null;
 
 /**
- * Enable component-scoped styles via CSS nesting + adoptedStyleSheets.
+ * Enable component-scoped styles: each top-level selector gets the component's class before it, and the
+ * sheet is adopted (`adoptedStyleSheets`).
  * Compiler injects this call in component files that use `styles`.
  * @internal
  */
@@ -377,16 +380,15 @@ export function definePage(): never {
 }
 
 /**
- * Compiler-optimized component registration (consolidated).
+ * A component's registration, with everything a component can have.
  *
- * The compiler emits `__registerComponent` in place of `defineComponent`.
- * This is the sole registration function — it handles all components:
+ * The compiler emits `__registerComponent` in place of `defineComponent` or `definePage` for a component
+ * with styles or lifecycle hooks, or whose setup may create what the component owns (a computed, a linked
+ * signal, an effect, an `onCleanup()` function). Any other component gets `__registerComponentLean`.
  * - Styles registration (guarded, zero-cost when no styles)
  * - Lifecycle hooks (guarded, zero-cost when absent)
+ * - Ownership: what the setup and `onMount` create is disposed with the instance
  * - Pre-compiled templates (always provided by the compiler)
- *
- * When no module imports `defineComponent`, esbuild tree-shakes it along
- * with the selector-type branching and error handling.
  *
  * @internal — emitted by the compiler; not part of the public API.
  */
@@ -448,13 +450,12 @@ export function __registerComponent(
 }
 
 /**
- * Lean component registration — no styles, no lifecycle hooks.
+ * Lean component registration — no styles, no lifecycle hooks, nothing owned.
  *
- * The compiler emits this variant when `stripDeadPropertiesAndDetectFeatures`
- * confirms the component has no `styles` property and no non-empty lifecycle
- * hooks.  Because the lean function never references `_onStyles`, esbuild
- * can tree-shake the entire styles subsystem when no component in the app
- * uses it.
+ * The compiler emits this variant for a component that has no `styles` property and no lifecycle hooks,
+ * and whose setup creates nothing the component would dispose. Because the lean function never references
+ * `_onStyles` or the ownership code, esbuild can tree-shake the styles subsystem and the ownership code
+ * when no component in the app uses them.
  *
  * @internal — emitted by the compiler; not part of the public API.
  */
@@ -598,8 +599,7 @@ export interface MountHandle {
  * Internal mount — attaches a single component to a target element.
  *
  * This is the low-level mount used by the public `mount()` and the router.
- * It only accepts a component or a page (what defineComponent and definePage return),
- * so the HTML-string regex path is never included.
+ * It only accepts a component or a page (what defineComponent and definePage return).
  *
  * @internal — use the public `mount()` from the runtime barrel instead.
  * @param component - What defineComponent returned, or (from the router) definePage
@@ -613,8 +613,7 @@ export function mountComponent(
   props?: Record<string, any>,
   extras?: { route?: UntypedRouteContext | undefined },
 ): MountHandle {
-  // Both registration paths (defineComponent, __registerComponent)
-  // store the factory as __f on the ref.
+  // Both registrations (__registerComponent, __registerComponentLean) store the factory as __f on the ref.
   const factory:
     | ((t: HTMLElement, p?: Record<string, any>, e?: { route?: UntypedRouteContext | undefined }) => ComponentInstance)
     | undefined = (component as unknown as ComponentRef | undefined)?.__f;

@@ -351,7 +351,10 @@ last('Lovelace'); // two writes without a batch: logs "Ada Smith", then "Ada Lov
   batch that notifies it, or a computed over a signal it also reads, asks for a run that has nothing new to read,
   and that run is left out.
 - A write the effect makes is notified when its run has ended, like a write inside a subscriber.
-- Effects run in the order they were created.
+- Effects that read the same signals run in the order they were created. The order of two effects is not otherwise
+  something to build on: a signal notifies its effects in the order they last subscribed to it, and an effect
+  subscribes again each time it runs, so one that has run alone since then comes after the others. An effect that
+  needs what another works out reads a `computed()`, or a signal the other writes.
 - In a `batch()` the signals are notified one after the other, and the effect runs after the first of them that it
   reads. It reads every value the batch wrote. What the subscribers of the signals notified after that one write (a
   text in the page bound to `last`, above) is written after the effect has run.
@@ -501,7 +504,7 @@ display(); // still 'Count: 5' — label wasn't tracked
 When subscribers keep setting each other's signals, each round of the cascade runs one level deeper on the call stack. In a development build (`thane dev`, `thane build` without `--prod`), a cycle that has not settled after 500 rounds stops with an error that says so, and later writes notify as usual:
 
 ```
-Error: [thane] Signals keep setting each other: a subscriber's write triggers itself again, 500 cascades deep.
+Error: [thane] Signals keep setting each other: a subscriber's write triggers itself again, 500 cascades deep. Look for two signals (or a computed and its source) whose subscribers set each other.
 ```
 
 The same holds for a `computed` whose subscriber sets the computed's own source; that error is reported the way any subscriber's error is, asynchronously. A production build has no check, which would cost every app bytes: there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and the runtime's bookkeeping can be left broken, so that later writes are never notified. Treat a cycle as a bug to fix, not an error to catch. A cascade that settles, such as two signals that set each other until a limit is reached, runs to the end.
