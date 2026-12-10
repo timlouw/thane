@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 20 compile-time lint rules (THANE400–THANE418, THANE420–THANE424, THANE427 and THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 21 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -60,6 +60,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE423 | [async-write-outside-action](#thane423)      | Error    |
 | THANE424 | [fetch-without-signal](#thane424)            | Warning  |
 | THANE427 | [plain-read-in-async-computed](#thane427)    | Error    |
+| THANE428 | [no-returned-cleanup](#thane428)             | Error    |
 | THANE429 | [async-computed-by-name](#thane429)          | Warning  |
 
 ---
@@ -1006,6 +1007,55 @@ It reports a call without arguments of an async computed in the function of anot
 inside that one, in every file of the build. The async computed that is read is one the file declares,
 `const user = computed(async …)`, or one known by its type: a store's, or a prop's. Its `loading()` and its
 `error()` are read as they are, and are not reported.
+
+---
+
+<a id="thane428"></a>
+
+## THANE428 — no-returned-cleanup
+
+**Severity:** Error
+
+An effect cleans up after a run with `onCleanup()`, called in the run ([SG-5](reactivity-rules.md#sg-5)). What its
+function returns is not used. A cleanup that is returned, as React's `useEffect` and Svelte's `$effect` have it, is
+never called: the timer keeps running, the listener stays, and each run of the effect adds another.
+
+<!-- fails: THANE428 -->
+```typescript
+// ❌ BAD — the function that is returned is never called
+effect(() => {
+  const id = setInterval(tick, delay());
+  return () => clearInterval(id);
+});
+```
+
+```typescript
+// ✅ GOOD — registered in the run: it runs before the next run, and when the effect is disposed
+effect(() => {
+  const id = setInterval(tick, delay());
+  onCleanup(() => clearInterval(id));
+});
+```
+
+```text
+src/stores/clock.ts:8:10 - error THANE428: `() => clearInterval(id)` is returned from an effect's function, and nothing calls what an effect returns.
+  fix: Register it in the run instead: `onCleanup(() => clearInterval(id))`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
+```
+
+It reports a function written where the function `effect()` is given returns: in a `return`, as the body of an
+arrow function (`effect(() => () => stop())`), or as a branch of a condition there, in every file of the build.
+With the build's type check it also reports what is a function by its type:
+
+- a call, a name or a member that is returned, `effect(() => source.subscribe(update))` or `return stop`. For a
+  call that is an arrow function's body the fix says both ways out: `onCleanup(source.subscribe(update))`, or a body
+  in braces when the function it gives is no cleanup;
+- a function given to `effect()` by name that returns one, `effect(start)`: call it in the effect,
+  `effect(() => onCleanup(start()))`.
+
+Not reported: an arrow function's body that is an assignment or a write of a signal
+(`effect(() => (handler = pick(mode())))`), which is written for the write, and a value whose type the build
+cannot read (`any`).
 
 ---
 

@@ -1,7 +1,7 @@
 /**
  * Ownership: a `computed()`, an `effect()` and an `onCleanup()` function created while a component's setup or
  * onMount runs, or while an effect runs, are disposed when that ends: the component when it is destroyed, the
- * effect before its next run and when it is disposed. An effect's function may return its cleanup. Here a setup
+ * effect before its next run and when it is disposed. What an effect's function returns is not used. Here a setup
  * is run by hand (`__owning`), as the component factory runs it; component-factory.test.ts shows the factory,
  * and e2e/tests/hardening.spec.ts ("ownership") the browser.
  */
@@ -85,13 +85,13 @@ describe('a setup owns the computeds and effects it creates', () => {
 });
 
 describe("an effect's run owns what it creates", () => {
-  test('the cleanup the function returns runs before the next run and when the effect is disposed', () => {
+  test('an onCleanup function of a run runs before the next run and when the effect is disposed, once', () => {
     const delay = signal(100);
     const log: string[] = [];
     const stop = effect(() => {
       const ms = delay();
       log.push(`start ${ms}`);
-      return () => log.push(`stop ${ms}`);
+      onCleanup(() => log.push(`stop ${ms}`));
     });
     delay(200);
     expect(log).toEqual(['start 100', 'stop 100', 'start 200']);
@@ -99,6 +99,33 @@ describe("an effect's run owns what it creates", () => {
     expect(log).toEqual(['start 100', 'stop 100', 'start 200', 'stop 200']);
     stop();
     expect(log).toHaveLength(4);
+  });
+
+  test('what the function returns is not used: a function it returns is never called', () => {
+    const delay = signal(100);
+    const log: string[] = [];
+    // The type of an effect's function is `() => void`, which a function that returns one still fits
+    const stop = effect(() => {
+      const ms = delay();
+      return () => log.push(`stop ${ms}`);
+    });
+    delay(200);
+    stop();
+    expect(log).toEqual([]);
+  });
+
+  test('several onCleanup functions of a run are run in the order they were registered', () => {
+    const n = signal(0);
+    const log: string[] = [];
+    const stop = effect(() => {
+      const value = n();
+      onCleanup(() => log.push(`first ${value}`));
+      onCleanup(() => log.push(`second ${value}`));
+    });
+    n(1);
+    expect(log).toEqual(['first 0', 'second 0']);
+    stop();
+    expect(log).toEqual(['first 0', 'second 0', 'first 1', 'second 1']);
   });
 
   test('onCleanup in a run runs before the next run', () => {
@@ -138,7 +165,7 @@ describe("an effect's run owns what it creates", () => {
   test("an effect created in a setup is the setup's: disposing the owner disposes it and runs its cleanup", () => {
     const log: string[] = [];
     const owned = asSetup(() => {
-      effect(() => () => log.push('effect cleanup'));
+      effect(() => onCleanup(() => log.push('effect cleanup')));
     });
     destroy(owned);
     expect(log).toEqual(['effect cleanup']);
@@ -201,10 +228,10 @@ describe('the owner after an error', () => {
       if (n() === 0) return;
       onCleanup(() => log.push('cleanup'));
       stop();
-      return () => log.push('returned cleanup');
+      onCleanup(() => log.push('cleanup registered after the dispose'));
     });
     n(1);
-    expect(log).toEqual(['cleanup', 'returned cleanup']);
+    expect(log).toEqual(['cleanup', 'cleanup registered after the dispose']);
     n(2);
     expect(log).toHaveLength(2);
     expect(subscribers(n)).toBe(0);

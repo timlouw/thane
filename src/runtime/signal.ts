@@ -703,9 +703,9 @@ function _flushWaiting(): void {
 
 /**
  * Auto-tracked side effect that re-runs when any read signal changes.
- * Returns a dispose function. The function may return a cleanup, which runs before the next run and when the
- * effect is disposed, as do the `onCleanup()` functions, computeds and effects of the run. An effect created in a
- * component's setup is disposed with the component.
+ * Returns a dispose function. What a run creates goes before the next run and when the effect is disposed: its
+ * `onCleanup()` functions are run, and its computeds, linked signals and effects are disposed. What the function
+ * returns is not used. An effect created in a component's setup is disposed with the component.
  *
  * A run after the first waits until the write that caused it has notified its subscribers, so the effect reads
  * what they wrote, and a `batch()` that changes several of the signals it reads runs it once.
@@ -718,13 +718,13 @@ function _flushWaiting(): void {
  *
  * effect(() => {
  *   const id = setInterval(tick, delay());
- *   return () => clearInterval(id);
+ *   onCleanup(() => clearInterval(id));
  * });
  */
-export function effect(fn: () => void | (() => void)): () => void {
+export function effect(fn: () => void): () => void {
   _computedFlushHook = _flushWaiting;
   // What the current run made, run before the next run and on dispose: first what the run created (its
-  // cleanup, its onCleanup() functions, its computeds' and effects' disposes), then its dependencies' unsubscribes
+  // onCleanup() functions, its computeds' and effects' disposes), then its dependencies' unsubscribes
   const unsubs: Owner = [];
   if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) unsubs._c = _owner?._c;
   let disposed = false;
@@ -754,8 +754,7 @@ export function effect(fn: () => void | (() => void)): () => void {
     const prev = _activeTracker;
     _activeTracker = tracker;
     try {
-      const cleanup = __owning(unsubs, fn);
-      if (typeof cleanup === 'function') unsubs.push(cleanup);
+      __owning(unsubs, fn);
     } catch (err) {
       // Surface error without killing the effect — re-subscription below
       // keeps it alive for recovery on next dependency change

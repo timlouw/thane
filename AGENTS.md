@@ -64,7 +64,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
     if (draft().trim()) add(draft().trim());
     draft('');
   };
-  const empty = html`<li class="empty">None</li>`; // a fragment: a const (a module can export one), placed as ${empty}
+  const empty = html`<li class="empty">None</li>`; // a fragment: a const (exportable), placed as ${empty}
 
   // One return: a template, or this object. Read signals and props in the template, not into setup variables
   return {
@@ -97,7 +97,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
     `,
     styles,
     onMount: () => {
-      const focus = () => input.el.focus(); // a ref's element is there from onMount on
+      const focus = () => input.el.focus(); // a ref's element exists from onMount
       focus();
       window.addEventListener('focus', focus);
       onCleanup(() => window.removeEventListener('focus', focus)); // runs on destroy, as the object's onDestroy does
@@ -136,7 +136,7 @@ import { todos } from './todos.store.js';
 export default defineRoutes({
   '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
   '/todos/:id': {
-    component: () => import('./todo.page.js').then((m) => m.TodoPage), // lazy
+    component: () => import('./todo.page.js').then((m) => m.TodoPage),
     meta: (route) => ({ title: `Todo ${route.params.id}` }),
     search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchString, searchFlag, searchOneOf
     canEnter: () => todos().length > 0 || '/', // true, false, or the path to go to instead
@@ -226,9 +226,9 @@ fields.
 
 `thane check` (`bun run check` in an app `thane init` made) prints everything a build would, type errors included,
 and builds nothing. Work is done when it ends with `Check passed.` Each diagnostic is
-`file:line:col - error CODE: what is wrong` with a `fix:` line under it: do what the fix says. `thane dev` serves
+`file:line:col - error CODE: what is wrong` with a `fix:` line under it: do what it says. `thane dev` serves
 the app, `thane build --prod` builds it, and `thane generate component ui/user-card` writes a component's two
-files. Each code, and what to write instead:
+files. Each code and its fix:
 
 - THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
@@ -267,6 +267,7 @@ files. Each code, and what to write instead:
 - THANE425 `tip.optimistic()` outside an action: in the function given to `action()`.
 - THANE426 `for await`, a generator or `await using` in an async computed: values that keep arriving are a `signal()` an `effect()` writes.
 - THANE427 `tip()` in another async computed: `await tip.load()`.
+- THANE428 a cleanup returned from an `effect()`: `onCleanup(fn)` in it.
 - THANE429 an async function given to `computed()` by name: its body in the call, `computed(async (signal) => …)`.
 
 A `TS1360` that names `ThaneContent`, `ThaneAttribute` or `ThaneEventListener` is a `${…}` that holds what its

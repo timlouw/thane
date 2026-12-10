@@ -222,13 +222,12 @@ export const CartPage = defineComponent(() => {
 ```
 
 An effect owns what one of its runs creates in the same way: before it runs again, and when it is disposed, it runs
-the cleanup its function returned, the `onCleanup()` functions of the run, and disposes the computeds, linked signals
-and effects the run created:
+the `onCleanup()` functions of the run, and disposes the computeds, linked signals and effects the run created:
 
 ```typescript
 effect(() => {
   const id = setInterval(tick, delay());
-  return () => clearInterval(id);
+  onCleanup(() => clearInterval(id));
 });
 ```
 

@@ -29,6 +29,12 @@ const COMPUTED_RULES = new Set(['THANE418', 'THANE420', 'THANE424', 'THANE427', 
 /** Quick string check for files that contain computed() calls */
 const hasComputedCall = (source: string): boolean => source.includes('computed(') || source.includes('linked(');
 
+/** Rule codes about an effect itself, which apply to every file that creates one */
+const EFFECT_RULES = new Set(['THANE428']);
+
+/** Quick string check for files that contain effect() calls */
+const hasEffectCall = (source: string): boolean => source.includes('effect(');
+
 /** Rule codes about an action itself, which apply to every file that creates one */
 const ACTION_RULES = new Set(['THANE421']);
 
@@ -92,30 +98,33 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
         const isComponent = extendsComponentQuick(source.source);
         const isEntryPoint = hasMountCall(source.source);
         const hasComputed = hasComputedCall(source.source);
+        const hasEffect = hasEffectCall(source.source);
         const hasAction = hasActionCall(source.source);
         const waits = waitsForPromise(source.source);
 
         // Skip files that hold nothing a rule is about
-        if (!isComponent && !isEntryPoint && !hasComputed && !hasAction && !waits) return undefined;
+        if (!isComponent && !isEntryPoint && !hasComputed && !hasEffect && !hasAction && !waits) return undefined;
 
         const diagnostics: Diagnostic[] = [];
 
         for (const rule of rules) {
           if (severities[rule.meta.code] === 'off') continue;
 
-          // An entry-point rule runs on entry files, a rule about computeds or actions on files that create
-          // one, a rule about a settled promise on files that wait for one, and every other rule on component
-          // files
+          // An entry-point rule runs on entry files, a rule about computeds, effects or actions on files that
+          // create one, a rule about a settled promise on files that wait for one, and every other rule on
+          // component files
           const code = rule.meta.code;
           const applies = ENTRY_POINT_RULES.has(code)
             ? isEntryPoint
             : COMPUTED_RULES.has(code)
               ? hasComputed
-              : ACTION_RULES.has(code)
-                ? hasAction
-                : SETTLED_RULES.has(code)
-                  ? waits
-                  : isComponent;
+              : EFFECT_RULES.has(code)
+                ? hasEffect
+                : ACTION_RULES.has(code)
+                  ? hasAction
+                  : SETTLED_RULES.has(code)
+                    ? waits
+                    : isComponent;
           if (!applies) continue;
 
           for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {

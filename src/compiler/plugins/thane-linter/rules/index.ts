@@ -33,6 +33,7 @@ import { asyncWriteOutsideAction } from './async-write-outside-action.js';
 import { fetchWithoutSignal } from './fetch-without-signal.js';
 import { plainReadInAsyncComputed } from './plain-read-in-async-computed.js';
 import { asyncComputedByName } from './async-computed-by-name.js';
+import { noReturnedCleanup } from './no-returned-cleanup.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -55,6 +56,7 @@ export { asyncWriteOutsideAction } from './async-write-outside-action.js';
 export { fetchWithoutSignal } from './fetch-without-signal.js';
 export { plainReadInAsyncComputed } from './plain-read-in-async-computed.js';
 export { asyncComputedByName } from './async-computed-by-name.js';
+export { noReturnedCleanup } from './no-returned-cleanup.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -81,4 +83,5 @@ export const allRules: readonly LintRuleDefinition[] = [
   fetchWithoutSignal,
   plainReadInAsyncComputed,
   asyncComputedByName,
+  noReturnedCleanup,
 ];

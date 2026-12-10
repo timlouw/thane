@@ -190,6 +190,69 @@ src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the lin
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
+<a id="sg-5"></a>
+
+### SG-5. An effect cleans up with `onCleanup()`, and what its function returns is not used
+
+A run that starts something (a timer, a listener, a connection) says how to stop it with `onCleanup()`, where it
+starts it. The function runs before the effect's next run, and when the effect is disposed, which for an effect of
+a setup is when the component is destroyed.
+
+```ts
+import { defineComponent, effect, onCleanup, signal, html } from 'thane';
+
+export const Clock = defineComponent(() => {
+  const delay = signal(1000);
+  const ticks = signal(0);
+  effect(() => {
+    const id = setInterval(() => ticks(ticks() + 1), delay());
+    onCleanup(() => clearInterval(id));
+  });
+  return html`<p>${ticks()}</p>`;
+});
+```
+
+The cleanup returned, as React's `useEffect` and Svelte's `$effect` take it:
+
+```ts
+import { defineComponent, effect, signal, html } from 'thane';
+
+export const Clock = defineComponent(() => {
+  const delay = signal(1000);
+  const ticks = signal(0);
+  effect(() => {
+    const id = setInterval(() => ticks(ticks() + 1), delay());
+    return () => clearInterval(id);
+  });
+  return html`<p>${ticks()}</p>`;
+});
+```
+
+```text
+src/main.ts:8:12 - error THANE428: `() => clearInterval(id)` is returned from an effect's function, and nothing calls what an effect returns.
+  fix: Register it in the run instead: `onCleanup(() => clearInterval(id))`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
+```
+
+A function that is returned without being written there, which the build knows by its type:
+
+```ts
+import { defineComponent, effect, signal, html } from 'thane';
+
+export const Clock = defineComponent(() => {
+  const delay = signal(1000);
+  const seen = signal(0);
+  effect(() => delay.subscribe((ms) => seen(ms)));
+  return html`<p>${seen()}</p>`;
+});
+```
+
+```text
+src/main.ts:6:16 - error THANE428: `delay.subscribe((ms) => seen(ms))` is returned from an effect's function, and nothing calls what an effect returns.
+  fix: Register it in the run instead, `onCleanup(delay.subscribe((ms) => seen(ms)))`, or give the function a body in braces if it is no cleanup.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
+```
+
 ## Templates
 
 <a id="tm-1"></a>

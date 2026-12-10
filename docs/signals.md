@@ -361,14 +361,28 @@ added, once for each signal that changed.
 
 ### Cleaning Up Between Runs
 
-The effect's function may return a cleanup: it runs before the next run, and when the effect is disposed. So does an
-`onCleanup()` function the run registers, and a `computed()`, `linked()` or `effect()` the run creates is disposed
-then:
+A run cleans up after itself with `onCleanup()`: the function it registers runs before the next run, and when the
+effect is disposed. A `computed()`, `linked()` or `effect()` the run creates is disposed then too:
 
 ```typescript
 effect(() => {
   const id = setInterval(tick, delay());
-  return () => clearInterval(id); // a new delay() starts a new interval, and the old one stops
+  onCleanup(() => clearInterval(id)); // a new delay() starts a new interval, and the old one stops
+});
+```
+
+`onCleanup()` is called where the thing to clean up is made, as often as there are things, and by a function the
+run calls as well as by the run itself. The functions of one run are run in the order they were registered.
+
+What the effect's function returns is not used, so a cleanup that is returned, as React's `useEffect` and Svelte's
+`$effect` have it, would never be called. It fails the build ([THANE428](lint-rules.md#thane428)):
+
+<!-- fails: THANE428 -->
+```typescript
+// ❌ the function that is returned is never called: the intervals pile up
+effect(() => {
+  const id = setInterval(tick, delay());
+  return () => clearInterval(id);
 });
 ```
 
@@ -503,7 +517,7 @@ The same holds for a `computed` whose subscriber sets the computed's own source;
 | `computed(async fn)` | A value that is loaded ([Async Data](async.md)) | `AsyncComputed<T>`       |
 | `linked(fn)`      | A writable signal that starts from a computation, and again when its sources change | `Signal<T> & { dispose }` |
 | `action(async fn)` | A change that is saved ([Async Data](async.md#saving-a-change)) | `Action<A>`  |
-| `effect(fn)`      | Side effect, auto-tracked, immediate | `() => void` (dispose)            |
+| `effect(fn)`      | Side effect, auto-tracked, immediate; cleans up with `onCleanup()` | `() => void` (dispose) |
 | `batch(fn)`       | Defer notifications until complete   | `void`                            |
 | `untrack(fn)`     | Read signals without tracking        | `T` (return value of fn)          |
 | `onCleanup(fn)`   | Run `fn` when the component or the effect run that calls it ends | `void`                |
