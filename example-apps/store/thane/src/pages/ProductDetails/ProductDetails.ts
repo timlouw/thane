@@ -1,4 +1,4 @@
-import { defineComponent, html, when } from 'thane';
+import { defineComponent, definePage, html, when } from 'thane';
 import styles from './ProductDetails.module.css';
 import { Loader } from '../../components/Loader/Loader.js';
 import { addToCart, catalogue, products } from '../../state/global-state.js';
@@ -34,10 +34,10 @@ const ProductDetails = defineComponent<{ productID: string }>(({ props }) => {
   `;
 });
 
-// The selector names the page's route, which types route.params
-export const ProductDetailsPage = defineComponent('product-details-page', ({ route }) => ({
+// The page of its route: the pattern types route.params
+export const ProductDetailsPage = definePage('/product-details/:productID', ({ route }) => ({
   template: html`
-    ${when(catalogue, ProductDetails({ productID: route!.params.productID }), {
+    ${when(catalogue, ProductDetails({ productID: route.params.productID }), {
       loading: Loader({ text: 'Loading Product...' }),
       failed: html`<p>The product could not be loaded.</p>`,
     })}

@@ -143,6 +143,8 @@ export const buildDefines = (
   __THANE_LINKS__: String(routeTables?.usesLinks ?? true),
   // Typed search values (route.search, and search values in href() and navigate()), left out without a schema
   __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
+  // The router's wait for a view transition before it swaps two pages, left out when no module imports viewTransition
+  __THANE_TRANSITIONS__: String(routeTables?.usesTransitions ?? true),
 });
 
 export async function runBuild(config: BuildConfig): Promise<void> {

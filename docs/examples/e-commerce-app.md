@@ -573,10 +573,10 @@ const ProductDetails = defineComponent<{ productID: string }>(({ props }) => {
   `;
 });
 
-// The selector names the page's route, which types route.params
-export const ProductDetailsPage = defineComponent('product-details-page', ({ route }) => ({
+// The page of its route: the pattern types route.params
+export const ProductDetailsPage = definePage('/product-details/:productID', ({ route }) => ({
   template: html`
-    ${when(catalogue, ProductDetails({ productID: route!.params.productID }), {
+    ${when(catalogue, ProductDetails({ productID: route.params.productID }), {
       loading: Loader({ text: 'Loading Product...' }),
       failed: html`<p>The product could not be loaded.</p>`,
     })}
@@ -585,8 +585,8 @@ export const ProductDetailsPage = defineComponent('product-details-page', ({ rou
 }));
 ```
 
-- **`route.params.productID`**: the `:productID` segment of the URL, a string. The route's types come from the route
-  table; the page's explicit selector is how they find it.
+- **`route.params.productID`**: the `:productID` segment of the URL, a string. `definePage()` is given the route's
+  pattern, and types the page's `route` from it; the route table takes the page at that pattern.
 - **The page waits for the catalogue**: `when(catalogue, ProductDetails({ … }), { loading, failed })` creates the
   component once the catalogue has loaded. A visitor who opens a product's link first sees the loader, and then
   the product.
@@ -625,7 +625,7 @@ The `notFound` route's page, for every path no route matches. `navigate('/')` ta
 | `computed()` | `global-state.ts`: `products`, `cartCount`; `Cart.ts`: `cartProducts`, `totalPrice` |
 | `effect()` | `global-state.ts`: saving |
 | `defineComponent()` with props | `Loader`, `ProductCard`, `ProductGrid`, `ProductDetails` |
-| `defineComponent()` with an explicit selector and `route` | `ProductDetails` |
+| `definePage()` and its `route` | `ProductDetails` |
 | CSS modules as `styles` | Every component |
 | `<a href>` router links | `Navbar`, `Cart` |
 | `class:name=${…}` | `Navbar` (`active`), `ProductCard` and `ProductDetails` (`added`) |

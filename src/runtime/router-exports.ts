@@ -8,6 +8,7 @@ export {
   navigate,
   navigateBack,
   setMeta,
+  viewTransition,
 } from './router.js';
 export type { AppRouteMeta } from './router.js';
 export { linkTag, metaName, metaProperty } from './router-head.js';

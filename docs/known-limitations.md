@@ -62,7 +62,7 @@ value (THANE404). So it is in a ternary, after `&&` and in a `.map()`: a conditi
 
 ### Unique Selectors
 
-A component's selector is the class of its host element, which scopes its styles and names it for hot updates, so the selectors of an app's components differ: two components with one selector (two explicit selectors alike, or two components declared under one name in different files, each with the selector derived from it) fail the build (THANE013). Give one of them another name or a selector of its own. A private component counts too: two files that each declare a `Row` of their own need one of them renamed. A child component call, `${Card({ … })}`, is resolved through the file's own declarations and imports, so two components with one name in different files are never confused for each other.
+A component's selector is the class of its host element, which scopes its styles and names it for hot updates, so the selectors of an app's components differ: two components with one selector (two explicit selectors alike, or two components declared under one name in different files, each with the selector derived from it) fail the build (THANE013). Give one of them another name or a selector of its own (a page, whose first argument is its route's pattern, another name). A private component counts too: two files that each declare a `Row` of their own need one of them renamed. A child component call, `${Card({ … })}`, is resolved through the file's own declarations and imports, so two components with one name in different files are never confused for each other.
 
 
 ### One Return Object per Setup
@@ -219,7 +219,6 @@ These features are **not currently supported**:
 | Context / Provide / Inject        | Not available — use module-level signals for shared state   |
 | Async component setup             | Not supported — load data with an async computed            |
 | Multiple router instances         | Not supported — single-instance only                        |
-| Animated route transitions        | Not built-in                                                |
 
 ## Production Build Behavior
 
@@ -261,9 +260,12 @@ Route patterns starting with `/:param` are rejected at runtime. Every route must
 
 ### Route Type Generation
 
-Type-safe routing requires running `thane dev`, `thane build`, or `thane types` at least once to generate the `.thane/types/router/` type definitions. Until then, `route.params` is typed as `Record<string, string>` and `navigate()` accepts any string.
+Type-safe routing requires running `thane dev`, `thane build`, or `thane types` at least once to generate the `.thane/types/router/` type definitions. Until then, `navigate()` accepts any string, `definePage()` accepts any pattern, and a page's `route.search` has no values. A page's `route.params` is typed from its pattern either way.
 
-A page's `route.params` are typed through its explicit selector, which the route types map to the page's route: a
-page whose selector is derived from its name reads them as `Record<string, string>`.
+### One Page, One Route
+
+A page defined with `definePage()` is mounted at its own pattern, because its `route` is typed from it. Two routes
+that show the same thing each have a page, and both pages call one component, which is given what it needs of the
+route as props. A component that reads no route (`defineComponent()`) goes into any number of routes.
 
 ← [Back to Docs](README.md)

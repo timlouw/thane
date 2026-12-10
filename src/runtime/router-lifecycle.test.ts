@@ -17,7 +17,15 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { __registerComponentLean, mount } from './component.js';
-import { defineRoutes, navigate, navigateBack, startRouter, stopRouter, currentPath } from './router.js';
+import {
+  defineRoutes,
+  navigate,
+  navigateBack,
+  startRouter,
+  stopRouter,
+  currentPath,
+  viewTransition,
+} from './router.js';
 import type { Route, RoutesMap } from './router.js';
 import { searchFlag, searchNumber, searchOneOf, searchString } from './router-search.js';
 
@@ -1032,5 +1040,188 @@ describe('mount(Shell, { routes }) and mount(Routes)', () => {
       "[thane] The shell's template has no <router-outlet> element: put one where the pages go, or mount the routes alone (mount(Routes)).",
     );
     expect(log).toEqual(['mount Shell into body', 'destroy Shell', 'body.innerHTML = ""']);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
+//  Route transitions
+// ─────────────────────────────────────────────────────────────
+
+describe('transition: viewTransition', () => {
+  /** A browser with view transitions: each call is logged, and its update callback kept for the test to call */
+  const withViewTransitions = (b: Browser): Array<() => unknown> => {
+    const updates: Array<() => unknown> = [];
+    b.document.startViewTransition = (update: () => unknown) => {
+      log.push('startViewTransition');
+      updates.push(update);
+      return { ready: { catch: () => log.push('ready.catch') } };
+    };
+    return updates;
+  };
+
+  /** Calls an update callback as the browser does: what it returns is a promise, reacted to after the call */
+  const callUpdate = async (update: () => unknown): Promise<void> => {
+    void Promise.resolve(update()).then(() => log.push('the browser takes the page as changed'));
+    await settle();
+  };
+
+  const start = async (option: 'with' | 'without' = 'with'): Promise<FakeElement> => {
+    const outlet = new FakeElement('outlet');
+    startRouter(routes(), outlet as any, {
+      scrollRestoration: false,
+      transition: option === 'with' ? viewTransition : undefined,
+    });
+    await settle();
+    return outlet;
+  };
+
+  test('the first page is shown without a transition: nothing is on screen to change from', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    await start();
+    expect(updates).toHaveLength(0);
+    expect(log).toContain('mount A into outlet');
+    expect(log).not.toContain('startViewTransition');
+  });
+
+  test('a navigation starts a transition, and the pages are swapped in its update, before the browser reads the page', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    await start();
+    log = [];
+    navigate('/b');
+    await settle();
+    // The page on screen stays until the browser has its picture of it
+    expect(log).toEqual(['pushState null /b', 'startViewTransition', 'ready.catch']);
+    log = [];
+    await callUpdate(updates.shift()!);
+    expect(log).toEqual([
+      'destroy A',
+      'outlet.innerHTML = ""',
+      'outlet.innerHTML = ""',
+      'mount B into outlet',
+      'the browser takes the page as changed',
+    ]);
+  });
+
+  test('back and forward are transitions too', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    await start();
+    navigate('/b');
+    await settle();
+    await callUpdate(updates.shift()!);
+    log = [];
+    b.setUrl('/a');
+    for (const fn of b.listeners.get('popstate') ?? []) fn({ state: null });
+    await settle();
+    expect(log).toEqual(['startViewTransition', 'ready.catch']);
+    await callUpdate(updates.shift()!);
+    expect(log).toContain('mount A into outlet');
+  });
+
+  test('a browser without view transitions swaps the pages at once', async () => {
+    install('http://app.test/a');
+    await start();
+    log = [];
+    navigate('/b');
+    await settle();
+    expect(log).toEqual([
+      'pushState null /b',
+      'destroy A',
+      'outlet.innerHTML = ""',
+      'outlet.innerHTML = ""',
+      'mount B into outlet',
+    ]);
+  });
+
+  test('without the option no transition starts, in a browser that has them', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    await start('without');
+    log = [];
+    navigate('/b');
+    await settle();
+    expect(updates).toHaveLength(0);
+    expect(log).toEqual([
+      'pushState null /b',
+      'destroy A',
+      'outlet.innerHTML = ""',
+      'outlet.innerHTML = ""',
+      'mount B into outlet',
+    ]);
+  });
+
+  test('a navigation made while a transition waits takes its place: the page between is never mounted', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    await start();
+    navigate('/b');
+    await settle();
+    navigate('/nowhere');
+    await settle();
+    expect(updates).toHaveLength(2);
+    log = [];
+    // The browser skips the first transition and calls its update all the same
+    await callUpdate(updates.shift()!);
+    expect(log).toEqual(['the browser takes the page as changed']);
+    log = [];
+    await callUpdate(updates.shift()!);
+    expect(log).toEqual([
+      'destroy A',
+      'outlet.innerHTML = ""',
+      'outlet.innerHTML = ""',
+      'mount NF into outlet',
+      'the browser takes the page as changed',
+    ]);
+  });
+
+  test('a router stopped while a transition waits mounts nothing afterwards', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    await start();
+    navigate('/b');
+    await settle();
+    stopRouter();
+    log = [];
+    await callUpdate(updates.shift()!);
+    expect(log).toEqual(['the browser takes the page as changed']);
+  });
+
+  test('while a transition waits the scroll position is not saved: it is the old page, under the new URL', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    const outlet = new FakeElement('outlet');
+    startRouter(routes(), outlet as any, { transition: viewTransition });
+    await settle();
+    navigate('/b');
+    await settle();
+    log = [];
+    for (const fn of b.listeners.get('scroll') ?? []) fn();
+    runRafs();
+    expect(log).toEqual([]);
+    await callUpdate(updates.shift()!);
+    log = [];
+    for (const fn of b.listeners.get('scroll') ?? []) fn();
+    runRafs();
+    expect(log).toHaveLength(1);
+    expect(log[0]).toStartWith('replaceState {"__thaneScroll"');
+  });
+
+  test('mount() gives the option to the router', async () => {
+    const b = install('http://app.test/a');
+    const updates = withViewTransitions(b);
+    const table = defineRoutes({
+      '/a': { component: page('A') },
+      '/b': { component: page('B') },
+      'notFound': { component: page('NF') },
+    });
+    mount(table, { scrollRestoration: false, transition: viewTransition, target: new FakeElement('body') as any });
+    await settle();
+    navigate('/b');
+    await settle();
+    expect(updates).toHaveLength(1);
+    await callUpdate(updates.shift()!);
+    expect(log).toContain('mount B into body');
   });
 });

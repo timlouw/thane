@@ -4,7 +4,7 @@
  */
 
 import { __owning, type Owner } from './signal.js';
-import type { RouteContextForSelector, UntypedRouteContext } from './router.js';
+import type { PagePattern, RouteContext, UntypedRouteContext } from './router.js';
 import type { Fragment } from './markers.js';
 import { hotRegister, hotRuntime, hotStyles } from './hot.js';
 
@@ -21,12 +21,13 @@ type ComponentProps = Record<string, any>;
  * A component, as a template calls it: `${Card({ title })}`. A component whose props are all optional (or that
  * has none) can be called without them: `${Nav()}`.
  */
-export type ComponentHTMLSelector<T> = {} extends T ? (props?: T) => Fragment : (props: T) => Fragment;
+export type Component<T> = {} extends T ? (props?: T) => Fragment : (props: T) => Fragment;
 
 /**
- * Context object passed to the defineComponent setup function.
+ * What a component's setup receives: its host element and its props. A page's setup receives its route,
+ * `definePage('/users/:id', ({ route }) => …)`.
  */
-export interface ComponentContext<P = {}, S extends string = string> {
+export interface ComponentContext<P = {}> {
   /** The host element containing component content */
   root: ComponentRoot;
   /**
@@ -36,8 +37,28 @@ export interface ComponentContext<P = {}, S extends string = string> {
    * reads it into a variable keeps the value it had then.
    */
   props: Readonly<P>;
-  /** Current route snapshot. Only available when routing is active. */
-  route?: RouteContextForSelector<S>;
+}
+
+/** What a page's setup receives: its host element, and the route it is shown for. */
+export interface PageContext<Pattern extends string = string> {
+  /** The host element containing the page's content */
+  root: ComponentRoot;
+  /**
+   * The route the page is shown for. Its `params` are typed from the page's pattern (`'/users/:id'` gives
+   * `route.params.id`), and its `search` values from the route's `search` schema. A page is mounted again for
+   * each navigation to it, so what a setup reads here is the route's for as long as the page lives.
+   */
+  route: RouteContext<Pattern>;
+}
+
+declare const pageOf: unique symbol;
+
+/**
+ * A page, as a route table takes it: `'/users/:id': { component: UserPage }`. It is mounted by the router and
+ * nowhere else: a template does not call it, and `mount()` does not take it.
+ */
+export interface Page<Pattern extends string = string> {
+  readonly [pageOf]: Pattern;
 }
 
 /**
@@ -64,9 +85,11 @@ interface InternalComponentResult extends ComponentReturnType {
   __b?: (ctx: ComponentContext, elements: NodeListOf<Element>) => (() => void) | void;
 }
 
-/** Setup function signature for defineComponent. */
 /** A component's setup: its template, styles and hooks, or its template alone (`() => html`…``) */
-type SetupFunction<P = {}, S extends string = string> = (ctx: ComponentContext<P, S>) => ComponentReturnType | Fragment;
+type SetupFunction<P = {}> = (ctx: ComponentContext<P>) => ComponentReturnType | Fragment;
+
+/** @internal — What a registered setup is called with: a component's context and a page's are one object */
+type SetupContext = ComponentContext<any> & { route: UntypedRouteContext | undefined };
 
 /** @internal */
 interface ComponentInstance {
@@ -319,15 +342,36 @@ export function __enableKeyframeScoping(): void {
  *   template: html`<button>Click me</button>`,
  * }));
  */
-export function defineComponent<P extends ComponentProps = {}>(setup: SetupFunction<P>): ComponentHTMLSelector<P>;
-export function defineComponent<P extends ComponentProps = {}, const S extends string = string>(
-  selector: S,
-  setup: SetupFunction<P, S>,
-): ComponentHTMLSelector<P>;
+export function defineComponent<P extends ComponentProps = {}>(setup: SetupFunction<P>): Component<P>;
+export function defineComponent<P extends ComponentProps = {}>(selector: string, setup: SetupFunction<P>): Component<P>;
 export function defineComponent(): never {
   throw new Error(
     "[thane] defineComponent() ran uncompiled. The compiler turns each component's defineComponent() call into the " +
       "component's code: declare it as a const (const Card = defineComponent(...)), import defineComponent from " +
+      "'thane' under its own name, and build with thane (thane dev, thane build).",
+  );
+}
+
+/**
+ * Define a page: a component the router shows for one route, which reads that route. Its first argument is the
+ * route's pattern as the route table writes it, and `route.params` is typed from it. Everything else is a
+ * component's: the template, styles, hooks, and the selector derived from the name it is declared under. The
+ * compiler turns each call into the page's code; run uncompiled, it throws.
+ *
+ * @example
+ * export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User ${route.params.id}</h1>`);
+ *
+ * // routes.ts: a page is mounted at its own pattern
+ * defineRoutes({ '/users/:id': { component: UserPage }, notFound: { component: NotFound } });
+ */
+export function definePage<const Pattern extends PagePattern>(
+  pattern: Pattern,
+  setup: (ctx: PageContext<Pattern>) => ComponentReturnType | Fragment,
+): Page<Pattern>;
+export function definePage(): never {
+  throw new Error(
+    "[thane] definePage() ran uncompiled. The compiler turns each page's definePage() call into the page's " +
+      "code: declare it as a const (const UserPage = definePage('/users/:id', ...)), import definePage from " +
       "'thane' under its own name, and build with thane (thane dev, thane build).",
   );
 }
@@ -348,7 +392,7 @@ export function defineComponent(): never {
  */
 export function __registerComponent(
   selector: string,
-  setup: SetupFunction,
+  setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
   let stylesRegistered = false;
@@ -361,10 +405,10 @@ export function __registerComponent(
     target.classList.add(selector);
     const root = target as ComponentRoot;
 
-    const ctx: ComponentContext = {
+    const ctx: SetupContext = {
       root,
       props: (props || {}) as Readonly<any>,
-      route: (extras?.route ?? _getRouteContext?.()) as RouteContextForSelector<any>,
+      route: extras?.route ?? _getRouteContext?.(),
     };
     // What the setup and onMount create (computeds, effects, onCleanup functions) is destroyed with the component
     const owned: Owner = [];
@@ -416,7 +460,7 @@ export function __registerComponent(
  */
 export function __registerComponentLean(
   selector: string,
-  setup: SetupFunction,
+  setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
   const factory = (
@@ -426,10 +470,10 @@ export function __registerComponentLean(
   ): ComponentInstance => {
     target.classList.add(selector);
     const root = target as ComponentRoot;
-    const ctx: ComponentContext = {
+    const ctx: SetupContext = {
       root,
       props: (props || {}) as Readonly<any>,
-      route: (extras?.route ?? _getRouteContext?.()) as RouteContextForSelector<any>,
+      route: extras?.route ?? _getRouteContext?.(),
     };
     const result = setup(ctx) as InternalComponentResult;
     // The template's elements are listed before the clone is inserted: the target may hold other nodes
@@ -554,17 +598,17 @@ export interface MountHandle {
  * Internal mount — attaches a single component to a target element.
  *
  * This is the low-level mount used by the public `mount()` and the router.
- * It only accepts a ComponentHTMLSelector (return value of defineComponent),
+ * It only accepts a component or a page (what defineComponent and definePage return),
  * so the HTML-string regex path is never included.
  *
  * @internal — use the public `mount()` from the runtime barrel instead.
- * @param component - Component selector function returned by defineComponent
+ * @param component - What defineComponent returned, or (from the router) definePage
  * @param target - DOM element to mount to (defaults to document.body)
  * @returns A MountHandle with the root element and a destroy() function
- * @throws {Error} If the component argument is not a valid defineComponent() result
+ * @throws {Error} If the component argument is not a valid defineComponent() or definePage() result
  */
 export function mountComponent(
-  component: ComponentHTMLSelector<any>,
+  component: Component<any> | Page,
   target: HTMLElement = document.body,
   props?: Record<string, any>,
   extras?: { route?: UntypedRouteContext | undefined },
@@ -618,11 +662,16 @@ export interface MountOptions {
   routes?: import('./router.js').RoutesConfig | undefined;
   /** Router-managed scroll restoration (with routes). Defaults to enabled. */
   scrollRestoration?: boolean | import('./router.js').ScrollRestorationConfig | undefined;
+  /**
+   * How one page changes into the next (with routes): `viewTransition`, from `thane/router`, animates the change
+   * with the browser's view transitions. Without it the pages are swapped at once.
+   */
+  transition?: import('./router.js').RouteTransition | undefined;
 }
 
 /** The router's mount: a shell (or none) and the routes, into the target. @internal */
 type RouterMount = (
-  shell: ComponentHTMLSelector<any> | undefined,
+  shell: Component<any> | undefined,
   routes: import('./router.js').RoutesConfig,
   options: MountOptions,
   target: HTMLElement,
@@ -654,17 +703,17 @@ export function __setRouterMount(fn: RouterMount): void {
  *
  * @returns A MountHandle with a `destroy()` method.
  */
-export function mount(component: ComponentHTMLSelector<any>, options?: MountOptions): MountHandle;
+export function mount(component: Component<any>, options?: MountOptions): MountHandle;
 export function mount(
   routes: import('./router.js').RoutesConfig,
   options?: Omit<MountOptions, 'props' | 'routes'>,
 ): MountHandle;
 export function mount(
-  app: ComponentHTMLSelector<any> | import('./router.js').RoutesConfig,
+  app: Component<any> | import('./router.js').RoutesConfig,
   options: MountOptions = {},
 ): MountHandle {
   const target = options.target ?? document.body;
-  const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as ComponentHTMLSelector<any>) : undefined;
+  const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as Component<any>) : undefined;
   // The routes alone: defineRoutes() gives every table its notFound route
   const alone = !shell && !!app && 'notFound' in app ? (app as import('./router.js').RoutesConfig) : undefined;
   const routes = shell ? options.routes : alone;
@@ -673,5 +722,5 @@ export function mount(
     return _routerMount(shell, routes, options, target);
   }
   // Neither a component nor routes: mountComponent reports it
-  return mountComponent(shell ?? (app as ComponentHTMLSelector<any>), target, options.props);
+  return mountComponent(shell ?? (app as Component<any>), target, options.props);
 }

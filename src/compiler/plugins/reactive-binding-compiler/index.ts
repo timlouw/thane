@@ -124,7 +124,8 @@ const OWNERLESS_CALLS: ReadonlySet<string> = new Set([
   'signal',
   'batch',
   'untrack',
-  'defineComponent',
+  FN.DEFINE_COMPONENT,
+  FN.DEFINE_PAGE,
   'ref',
   FN.HTML,
   FN.CSS,
@@ -262,11 +263,11 @@ const importRank = (helper: string): number => {
 };
 
 /**
- * The import declaration that imports `defineComponent`, or else `html` (a module of fragments only): the
- * compiler's helpers are imported next to it.
+ * The import declaration that imports `defineComponent` or `definePage`, or else `html` (a module of fragments
+ * only): the compiler's helpers are imported next to it.
  */
 export const findServicesImport = (sourceFile: ts.SourceFile): ImportInfo | null =>
-  importOf(sourceFile, 'defineComponent') ?? importOf(sourceFile, FN.HTML);
+  importOf(sourceFile, FN.DEFINE_COMPONENT) ?? importOf(sourceFile, FN.DEFINE_PAGE) ?? importOf(sourceFile, FN.HTML);
 
 const importOf = (sourceFile: ts.SourceFile, name: string): ImportInfo | null => {
   for (const statement of sourceFile.statements) {
@@ -1044,12 +1045,12 @@ const transformComponent = (
     edits.push({ start: at, end: at, replacement: code + '\n\n' });
   }
 
-  // Update imports: defineComponent goes, and the helpers the compiled code calls come from the
-  // compiler's entry
+  // Update imports: defineComponent and definePage go, and the helpers the compiled code calls come from
+  // the compiler's entry
   if (servicesImport) {
     const filteredImport: typeof servicesImport = {
       ...servicesImport,
-      namedImports: servicesImport.namedImports.filter((n) => n !== 'defineComponent'),
+      namedImports: servicesImport.namedImports.filter((n) => n !== FN.DEFINE_COMPONENT && n !== FN.DEFINE_PAGE),
     };
     // The registration functions, the styles switch, and exactly the helpers the binding code calls
     const used = new Set<string>(compiled.flatMap((component) => component.helpers));
@@ -1448,11 +1449,13 @@ const compileComponent = (
   const injectReturnedBindings = compiled.hasAnyBindings && returnedTemplate !== undefined;
 
   // `defineComponent<…>(` becomes the registration call; a selector derived from the name goes in
-  // as its first argument
+  // as its first argument. A page's own first argument, its route's pattern, is for the types: the selector
+  // is written over it
+  const pattern = component.page ? dcCall.arguments[0] : undefined;
   edits.push({
     start: dcCall.expression.getStart(sourceFile),
-    end: dcCall.arguments.pos,
-    replacement: `${registerFnName}(` + (hasExplicitSelector ? '' : `'${emittedSelector}', `),
+    end: pattern ? pattern.getEnd() : dcCall.arguments.pos,
+    replacement: `${registerFnName}(` + (hasExplicitSelector ? '' : `'${emittedSelector}'` + (pattern ? '' : ', ')),
   });
 
   if (returnObj) {

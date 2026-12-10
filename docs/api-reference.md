@@ -7,7 +7,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | Entry           | What it holds                                                                                              |
 | :-------------- | :--------------------------------------------------------------------------------------------------------- |
 | `thane`         | Signals, components, mounting, global styles, the template markers, and the types an app writes in its own code |
-| `thane/router`  | `defineRoutes`, `navigate`, `navigateBack`, `href`, `currentPath`, `isActive`, `markActiveLinks`, `setMeta`, the search parsers, and the head-field helpers `metaName`, `metaProperty`, `linkTag` |
+| `thane/router`  | `defineRoutes`, `navigate`, `navigateBack`, `href`, `currentPath`, `isActive`, `markActiveLinks`, `viewTransition`, `setMeta`, the search parsers, and the head-field helpers `metaName`, `metaProperty`, `linkTag` |
 | `thane/client`  | Type declarations for `.css` imports, which `thane` includes (see below)                                   |
 | `thane/runtime` | The helpers that compiled code calls. Only the compiler imports it: never import it in an app. It is not an API and changes with every version |
 | `thane/runtime/dom` | Node's `cloneNode` and `insertBefore`, for compiled lists. Only compiled code imports it |
@@ -178,8 +178,9 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 
 | Export                 | Signature                                                          | Description                               |
 | :--------------------- | :----------------------------------------------------------------- | :---------------------------------------- |
-| `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => ComponentHTMLSelector<P>`                   | Define a component: its setup returns its object, or its template alone |
-| `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => ComponentHTMLSelector<P>` | Define a component with explicit selector |
+| `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType | Fragment) => Component<P>`                   |\| Fragment) => Component<P>`                   | Define a component: its setup returns its object, or its template alone |
+| `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component with explicit selector |
+| `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
 | `mount`                | `(component, options?: MountOptions) => MountHandle`, `(routes, options?) => MountHandle` | Mount a component (with `routes`, the app's shell), or the routes alone |
 | `unmount`              | `(handle: MountHandle) => void`                                    | Destroy a mounted component               |
 | `registerGlobalStyles` | `(...styles: string[]) => void`                                    | Register global styles (deduplicated)     |
@@ -214,6 +215,7 @@ may be missing is a condition, a `Signal | undefined` among them, and the narrow
 | `currentPath`  | `ReadonlySignal<string>`                                | The current pathname, as a signal                                        |
 | `markActiveLinks` | `() => void`                                         | From now on, each time a route is on screen, the links to the current path get `aria-current="page"` |
 | `isActive`     | `(pattern) => boolean`                                  | Whether the current path is a route's (`'/users/:id'`), or below one (`'/work/*'`); a template that calls it follows the path |
+| `viewTransition` | `RouteTransition`                                     | What `mount()`'s `transition` option takes: each change of page is a view transition of the browser's ([Route Transitions](routing.md#route-transitions)) |
 | `setMeta`      | `(meta: AppRouteMeta) => void`                          | Set head fields of the page on screen, until the next route loads         |
 | `metaName`     | `(name: string) => CustomMetaField<string>`             | A custom head field for `<meta name="…">`                                |
 | `metaProperty` | `(property: string) => CustomMetaField<string>`         | A custom head field for `<meta property="…">`                            |
@@ -241,7 +243,8 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 | `AsyncComputed<T>`         | What `computed()` returns for an `async` function: a prop or a parameter that receives one ([Async Computeds](#async-computeds)) |
 | `Action<A>`                | What `action()` returns, `A` being its arguments as a tuple: a prop or a parameter that receives one ([Actions](#actions)) |
 | `ComponentContext<P>`      | The setup function's parameter, for example in a helper shared by several setup functions  |
-| `ComponentHTMLSelector<P>` | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
+| `PageContext<Pattern>`     | A page's: `PageContext<'/users/:id'>['route']` is the type of that page's `route`          |
+| `Component<P>`             | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
 | `Fragment`                 | An `html` template as a value: a fragment a module exports, a prop that holds one (a slot)  |
 | `Ref<T>`                   | What `ref<T>()` gives: `el`, the element of the tag that holds it                              |
 | `MountHandle`              | The result of `mount()`, kept to destroy the component later                                |
@@ -254,7 +257,7 @@ import type {
   AsyncComputed,
   Action,
   ComponentContext,
-  ComponentHTMLSelector,
+  Component,
   Fragment,
   MountHandle,
   Ref,
@@ -294,15 +297,20 @@ type Action<A extends unknown[] = []> = {
 ### Component Types
 
 ```typescript
-interface ComponentContext<P = {}, S extends string = string> {
+interface ComponentContext<P = {}> {
   root: HTMLElement; // Host DOM element
   props: Readonly<P>; // Component props
-  route?: RouteContextForSelector<S>; // Route context (when mounted by the router)
+}
+
+// What the setup of definePage('/users/:id', …) receives
+interface PageContext<Pattern extends string = string> {
+  root: HTMLElement; // Host DOM element
+  route: RouteContext<Pattern>; // The route the page is shown for (Route Context, below)
 }
 
 // Calling a component in a template gives a Fragment
 // Called without props when they are all optional: Nav()
-type ComponentHTMLSelector<P> = {} extends P ? (props?: P) => Fragment : (props: P) => Fragment;
+type Component<P> = {} extends P ? (props?: P) => Fragment : (props: P) => Fragment;
 
 // An html template, a child component call or a directive: it has no members
 interface Fragment {}
@@ -350,6 +358,7 @@ interface MountOptions {
   props?: Record<string, any>; // The component's props
   routes?: RoutesConfig; // From defineRoutes(): the component is the shell, pages go into its <router-outlet>
   scrollRestoration?: boolean | ScrollRestorationConfig; // With routes. Default: enabled
+  transition?: RouteTransition; // With routes: viewTransition, from thane/router. Default: the pages are swapped at once
 }
 ```
 
@@ -358,7 +367,7 @@ interface MountOptions {
 ```typescript
 // A route that shows a page
 interface PageRoute {
-  component: (() => Promise<any>) | ComponentHTMLSelector<any>; // Lazy or eager component
+  component: Component<any> | Page | (() => Promise<any>); // A component or a page, given or loaded lazily
   meta?: RouteMeta | ((route: UntypedRouteContext) => RouteMeta); // The document head (routing.md, Route Heads)
   canEnter?: (route: UntypedRouteContext) => boolean | RoutePaths | Promise<boolean | RoutePaths>; // routing.md, Redirects and Guards
   search?: SearchSchema; // The query parameters the page reads, each with its parser (routing.md, Search Parameters)
@@ -387,7 +396,10 @@ interface ScrollRestorationConfig {
 
 ### Route Context
 
-What `ctx.route` holds in a routed page. Before route types are generated it is this untyped form; after that, `pattern`, `path` and `params` are typed per page from its route pattern:
+What a page reads as `route`. Its `pattern`, `path` and `params` are typed from the pattern `definePage()` is given:
+for `'/users/:id'`, `params` is `{ readonly id: string }`, and `path` is `` `/users/${string}` ``. `search` is typed
+from the route's `search` schema, and `error` is there on the page of the `error` route only. A guard, a redirect
+function and a `meta` function of the route table receive this untyped form:
 
 ```typescript
 interface UntypedRouteContext {

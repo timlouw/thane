@@ -37,6 +37,7 @@ const KEPT: Record<string, EntrySurface> = {
       'computed',
       'css',
       'defineComponent',
+      'definePage',
       'effect',
       'html',
       'mount',
@@ -55,9 +56,10 @@ const KEPT: Record<string, EntrySurface> = {
       'AsyncComputed',
       'Action',
       'ComponentContext',
-      'ComponentHTMLSelector',
+      'Component',
       'Fragment',
       'MountHandle',
+      'PageContext',
       'Ref',
       'RoutePaths',
     ],
@@ -79,6 +81,7 @@ const KEPT: Record<string, EntrySurface> = {
       'searchOneOf',
       'searchString',
       'setMeta',
+      'viewTransition',
     ],
     types: [
       'AppRouteMeta',
@@ -127,6 +130,7 @@ const KEPT: Record<string, EntrySurface> = {
 const REMOVED: Record<string, string[]> = {
   'thane': [
     'mountComponent',
+    'ComponentHTMLSelector',
     'ComponentRoot',
     'ComponentReturnType',
     'MountOptions',
@@ -264,7 +268,7 @@ try {
     kept.push(`export const values${i} = [${surface.values.join(', ')}];`);
     for (const t of surface.types)
       kept.push(
-        `export type T${i}_${t} = ${t}${['Signal', 'ReadonlySignal', 'AsyncComputed'].includes(t) ? '<number>' : t === 'ComponentHTMLSelector' ? '<{}>' : ''};`,
+        `export type T${i}_${t} = ${t}${['Signal', 'ReadonlySignal', 'AsyncComputed'].includes(t) ? '<number>' : t === 'Component' ? '<{}>' : ''};`,
       );
   });
   writeFileSync(join(src, 'kept.ts'), kept.join('\n') + '\n');

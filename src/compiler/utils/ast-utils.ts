@@ -71,9 +71,17 @@ export const hotSignalEdits = (
   ];
 };
 
+/** A page's definition: `definePage('/users/:id', …)` */
+export const isDefinePageCall = (node: ts.CallExpression): boolean => isFunctionCall(node, FN.DEFINE_PAGE);
+
+/** A component's definition, a page's among them: `defineComponent(…)` or `definePage(…)` */
 export const isDefineComponentCall = (node: ts.CallExpression): boolean => {
-  return isFunctionCall(node, FN.DEFINE_COMPONENT);
+  return isFunctionCall(node, FN.DEFINE_COMPONENT) || isDefinePageCall(node);
 };
+
+/** The function a definition is written with, for a message: `defineComponent` or `definePage` */
+export const definitionName = (call: ts.CallExpression): string =>
+  isDefinePageCall(call) ? FN.DEFINE_PAGE : FN.DEFINE_COMPONENT;
 
 /**
  * Convert PascalCase to kebab-case for auto-derived selectors.
@@ -162,7 +170,7 @@ export const hasHtmlTemplates = (source: string): boolean => {
 // Component Registration
 // ============================================================================
 
-/** A component declaration: `const Name = defineComponent(…)`, exported or not. */
+/** A component declaration: `const Name = defineComponent(…)` or `const Name = definePage(…)`, exported or not. */
 export interface ComponentDeclaration {
   /** The name the component is declared under */
   name: string;
@@ -173,12 +181,15 @@ export interface ComponentDeclaration {
   selector: string;
   /** The selector is passed to `defineComponent` */
   explicitSelector: boolean;
+  /** Declared with `definePage`: the call's first argument is its route's pattern, and no selector */
+  page: boolean;
 }
 
 /**
  * Every component declaration in a file, in source order: each `const Name = defineComponent(…)` at any
- * depth, one declared inside another's setup function too. Its selector is the string passed as the first
- * argument, or else derived from the name it is declared under: `TodoItem` is `todo-item`.
+ * depth, one declared inside another's setup function too, and each page, `const Name = definePage(…)`. A
+ * component's selector is the string passed as the first argument, or else derived from the name it is declared
+ * under: `TodoItem` is `todo-item`. A page's is always derived: its first argument is its route's pattern.
  */
 export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentDeclaration[] => {
   const declarations: ComponentDeclaration[] = [];
@@ -191,7 +202,8 @@ export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentD
         if (!ts.isIdentifier(decl.name) || !call || !ts.isCallExpression(call) || !isDefineComponentCall(call))
           continue;
         const firstArg = call.arguments[0];
-        const explicitSelector = !!firstArg && ts.isStringLiteral(firstArg);
+        const page = isDefinePageCall(call);
+        const explicitSelector = !page && !!firstArg && ts.isStringLiteral(firstArg);
         declarations.push({
           name: decl.name.text,
           exported,
@@ -199,6 +211,7 @@ export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentD
           statement: node,
           selector: explicitSelector ? (firstArg as ts.StringLiteral).text : pascalToKebab(decl.name.text),
           explicitSelector,
+          page,
         });
       }
     }

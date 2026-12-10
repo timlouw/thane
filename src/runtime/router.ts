@@ -16,10 +16,10 @@
  *   • The ROUTES map is only imported by the file that calls mount(), so changing
  *     a single page only invalidates that page's chunk.
  *   • Route typing is updated by hidden generated .d.ts files during normal
- *     Thane commands, so page components can read `route.params` locally.
+ *     Thane commands; a page's `route.params` is typed from the pattern its `definePage()` is given.
  */
 
-import type { MountHandle, ComponentHTMLSelector } from './component.js';
+import type { MountHandle, Component, Page } from './component.js';
 import { mountComponent, unmount, __setRouteContextProvider, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
@@ -48,6 +48,11 @@ declare const __THANE_LINKS__: boolean | undefined;
  * writing search values into a path are then left out.
  */
 declare const __THANE_SEARCH__: boolean | undefined;
+/**
+ * False in a production build of an app that does not import `viewTransition`: the wait for a transition
+ * before two pages are swapped is then left out.
+ */
+declare const __THANE_TRANSITIONS__: boolean | undefined;
 
 // ─────────────────────────────────────────────────────────────
 //  Route type registry — augmented by generated files
@@ -56,16 +61,14 @@ declare const __THANE_SEARCH__: boolean | undefined;
 /**
  * The hidden files that `thane build`, `dev`, `serve` and `types` generate in
  * `.thane/types` add one entry per route table to `RouteTables`, keyed by the table's file:
- * its paths, its custom head fields, and the route pattern of each page component's selector.
- * That makes `navigate()`, `RoutePaths`, `setMeta()` and a page's `ctx.route` type-safe. Two
- * tables in one program (two apps that share a tsconfig) add up. `Register` and
- * `RouteComponentRegister` take the same information written by hand.
+ * its paths, its custom head fields, and each route's search values.
+ * That makes `navigate()`, `RoutePaths`, `setMeta()`, a page's pattern and its `route.search` type-safe. Two
+ * tables in one program (two apps that share a tsconfig) add up. `Register` takes the paths written by hand.
  */
 declare global {
   namespace ThaneTypeRegistry {
     interface RouteTables {}
     interface Register {}
-    interface RouteComponentRegister {}
   }
 }
 
@@ -107,7 +110,6 @@ type RegisteredRoutePaths<T extends Record<string, any>> = T extends { readonly 
   : RouteKeys<T>;
 
 type EffectiveRegister = ThaneTypeRegistry.Register;
-type EffectiveRouteComponentRegister = ThaneTypeRegistry.RouteComponentRegister;
 
 /** Every generated route table's entry, as a union (never when there is none) */
 type RouteTableEntry = ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables];
@@ -123,6 +125,14 @@ type HandRegisteredRoutePatterns = [ExplicitRegisterRoutePaths] extends [never]
     : never
   : ExplicitRegisterRoutePaths;
 type RegisteredRoutePatterns = TablePaths<RouteTableEntry> | HandRegisteredRoutePatterns;
+
+/**
+ * What `definePage()` takes first: one of the app's route patterns, `'notFound'` or `'error'`; any string while
+ * no route types are generated.
+ */
+export type PagePattern = [RegisteredRoutePatterns] extends [never]
+  ? string
+  : RegisteredRoutePatterns | 'notFound' | 'error';
 
 /** A path, and the same path with a query or a hash */
 type WithQuery<T extends string> = T | `${T}?${string}` | `${T}#${string}`;
@@ -168,16 +178,10 @@ export type RouteParamNames = [ExplicitRegisterRouteParamNames] extends [never]
     : ExtractRouteParams<RegisteredRoutePatterns>
   : ExplicitRegisterRouteParamNames;
 
+/** A pattern's parameters, each a string; a pattern without one has none to read */
 export type RouteParamsObject<T extends string> = [ExtractRouteParams<T>] extends [never]
-  ? Record<string, never>
+  ? {}
   : { readonly [K in ExtractRouteParams<T>]: string };
-
-/** The pattern a selector is mounted for in one table's components (never when it is not there) */
-type PatternIn<C, S extends string> = C extends unknown ? (S extends keyof C ? Extract<C[S], string> : never) : never;
-type TableComponents<T> = T extends { components: infer C } ? C : never;
-
-type RegisteredRoutePatternForSelector<S extends string> =
-  PatternIn<TableComponents<RouteTableEntry>, S> | PatternIn<EffectiveRouteComponentRegister, S>;
 
 type RouteContextBase<
   TPattern extends string,
@@ -196,35 +200,33 @@ type RouteContextBase<
   state: unknown;
 }>;
 
-type ResolvedRouteContext<TPattern extends string> = TPattern extends 'notFound'
-  ? RouteContextBase<'notFound', string, Record<string, never>>
+/**
+ * What a page reads as `route`, typed from the pattern its `definePage()` is given: `'/users/:id'` gives
+ * `route.params.id`. The page of the `error` route also reads `route.error`, what failed.
+ */
+export type RouteContext<TPattern extends string> = TPattern extends 'notFound'
+  ? RouteContextBase<'notFound', string, {}>
   : TPattern extends 'error'
-    ? RouteContextBase<'error', string, Record<string, never>> & {
+    ? RouteContextBase<'error', string, {}> & {
         /** What failed: the page's chunk did not load, or its component threw while mounting */
         readonly error: unknown;
       }
     : RouteContextBase<TPattern, RouteToPath<TPattern>, RouteParamsObject<TPattern>, RouteSearchValues<TPattern>>;
 
+/** The route as a guard, a redirect function or a head function of the route table receives it */
 export interface UntypedRouteContext extends RouteContextBase<string, string, Record<string, string>> {
-  /**
-   * The route's parameters, untyped: the component is no route's page, or its route types are not generated yet
-   * (every thane command generates them)
-   */
+  /** The route's parameters, each a string */
   readonly params: Record<string, string>;
   /** On the error route: what failed */
   readonly error?: unknown;
 }
-
-export type RouteContextForSelector<S extends string> = [RegisteredRoutePatternForSelector<S>] extends [never]
-  ? UntypedRouteContext
-  : ResolvedRouteContext<RegisteredRoutePatternForSelector<S>>;
 
 // ─────────────────────────────────────────────────────────────
 //  Public types
 // ─────────────────────────────────────────────────────────────
 
 export type LazyRouteComponent = () => Promise<any>;
-export type EagerRouteComponent = ComponentHTMLSelector<any>;
+export type EagerRouteComponent = Component<any> | Page;
 export type RouteComponent = LazyRouteComponent | EagerRouteComponent;
 
 /** A route's head: its fields, or a function of the route that returns them (for a route with parameters) */
@@ -247,7 +249,10 @@ export type RouteGuardResult = boolean | RoutePaths;
 
 /** A route that shows a page */
 export interface PageRoute {
-  /** Lazy loader or eager page component (return value of defineComponent). */
+  /**
+   * The route's page, or a function that loads it: what `definePage()` returned for this route's pattern, or a
+   * component that reads no route (what `defineComponent()` returned).
+   */
   component: RouteComponent;
   /** The document head while this route is active: its title, description, preview image and more */
   meta?: RouteMetaInput<RouteMeta & Record<string, unknown>> | undefined;
@@ -326,10 +331,24 @@ export interface ScrollRestorationConfig {
   restoreOnBackForward?: boolean | undefined;
 }
 
+declare const routeTransition: unique symbol;
+
+/** What `mount()`'s `transition` option takes: `viewTransition`, from `thane/router`. */
+export interface RouteTransition {
+  /**
+   * @internal — The router calls it before it swaps the page on screen for the next one, and swaps them once
+   * the promise is fulfilled. Nothing to wait for (a browser without view transitions) is `undefined`.
+   */
+  (): Promise<void> | undefined;
+  readonly [routeTransition]: true;
+}
+
 /** What the router reads from `mount()`'s options */
 interface RouterConfig {
   /** Enable or configure router-managed scroll restoration. Defaults to enabled. */
   scrollRestoration?: boolean | ScrollRestorationConfig | undefined;
+  /** How one page changes into the next: `viewTransition`. Without it the pages are swapped at once. */
+  transition?: RouteTransition | undefined;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -337,17 +356,46 @@ interface RouterConfig {
 // ─────────────────────────────────────────────────────────────
 
 /**
- * Validates route patterns at the type level: root-level params are disallowed.
- * `/:anything` is rejected — every route must begin with a static segment.
- * The special `notFound` key is exempt from path validation.
+ * Validates the route table at the type level. Root-level params are disallowed: `/:anything` is rejected, every
+ * route must begin with a static segment (the special `notFound` and `error` keys are exempt). A route's head
+ * fields are the built-in and the custom ones, and a page is mounted at its own pattern.
  */
 type ValidateRoutes<T extends Record<string, Route>, C extends CustomMetaFields> = {
   [K in keyof T]: K extends 'notFound' | 'error'
-    ? CheckRoute<T[K], C>
+    ? CheckRoute<T[K], C> & CheckPage<T[K], K>
     : K extends `/:${string}`
       ? never
-      : CheckRoute<T[K], C>;
+      : CheckRoute<T[K], C> & CheckPage<T[K], K & string>;
 };
+
+/** The pattern of the page a value is, or holds as its default export; never for what is no page */
+type PatternOf<X> = 0 extends 1 & X
+  ? never
+  : X extends Page<infer P>
+    ? P
+    : X extends { default: infer D }
+      ? PatternOf<D>
+      : never;
+/** What a route's `component` gives the router: itself, or what its loader resolves to */
+type Loaded<Comp> = Comp extends () => Promise<infer X> ? X : Comp;
+/** What the type checker shows for a page in the wrong route */
+type WrongRoute<
+  P extends string,
+  K extends string,
+> = `This page is the page of '${P}', and this route is '${K}': a page is mounted at its own pattern.`;
+/** The same value with that message where its page is */
+type Misplaced<X, K extends string> =
+  X extends Page<infer P> ? WrongRoute<P, K> : X extends { default: infer D } ? { default: Misplaced<D, K> } : X;
+/**
+ * A route whose page was defined for another pattern is an error: the page's `route` is typed from its own
+ * pattern, `definePage('/users/:id', …)`, so it is mounted at `'/users/:id'`. A component that is no page
+ * reads no route, and goes anywhere.
+ */
+type CheckPage<R, K extends string> = R extends { component: infer Comp }
+  ? [PatternOf<Loaded<Comp>>] extends [K]
+    ? unknown
+    : { component: Comp extends () => Promise<infer X> ? () => Promise<Misplaced<X, K>> : Misplaced<Comp, K> }
+  : unknown;
 
 /** Each head field a route sets, typed as the field is: a field that does not exist is `never` */
 type CheckMeta<M, F> = { [K in keyof M]: K extends keyof F ? F[K] : never };
@@ -514,6 +562,27 @@ const SCROLL_STATE_KEY = '__thaneScroll';
 /** Called once a route's page is on screen; set by markActiveLinks() */
 let _onRouteShown: (() => void) | undefined;
 
+/** `mount()`'s `transition` option: what a load waits for before it swaps the page on screen for the next */
+let _transition: RouteTransition | undefined;
+
+/**
+ * Animates the change from one page to the next with the browser's view transitions:
+ * `mount(App, { routes, transition: viewTransition })`. The browser takes a picture of the page on screen, the
+ * router swaps the pages, and the browser animates from the picture to the new page: a cross-fade, or what the
+ * app's CSS says (`::view-transition-old(root)`, a `view-transition-name` that an element of each page has).
+ * The first page of a visit is shown without one, and so is every page in a browser without view transitions.
+ * An app that does not import it does not bundle it.
+ */
+export const viewTransition = ((): Promise<void> | undefined =>
+  document.startViewTransition &&
+  new Promise<void>((swap) => {
+    // The browser calls the function it is given once it has its picture of the page on screen, and takes the
+    // page as changed when the microtasks that the call queued have run: the swap is the first of them. A
+    // transition the browser skips (a hidden tab, a newer navigation, two elements under one name) has swapped
+    // the pages all the same, so its `ready` promise is not left to be reported as an unhandled rejection
+    document.startViewTransition(() => swap()).ready.catch(() => {});
+  })) as RouteTransition;
+
 /**
  * Marks the links to the current path with `aria-current="page"`, from now on: each time a route's page is on screen,
  * every `<a href>` of the document whose path is the current path gets it, and the others lose it. One CSS rule then
@@ -646,11 +715,11 @@ const applyScrollPosition = (
   }
 };
 
-const isEagerRouteComponent = (value: unknown): value is ComponentHTMLSelector<any> => {
+const isEagerRouteComponent = (value: unknown): value is EagerRouteComponent => {
   return !!value && typeof value === 'object' && '__f' in value;
 };
 
-const normalizeLoadedRouteComponent = (value: unknown): ComponentHTMLSelector<any> | undefined => {
+const normalizeLoadedRouteComponent = (value: unknown): EagerRouteComponent | undefined => {
   if (isEagerRouteComponent(value)) {
     return value;
   }
@@ -662,7 +731,7 @@ const normalizeLoadedRouteComponent = (value: unknown): ComponentHTMLSelector<an
   return undefined;
 };
 
-const resolveRouteComponent = async (route: PageRoute): Promise<ComponentHTMLSelector<any> | undefined> => {
+const resolveRouteComponent = async (route: PageRoute): Promise<EagerRouteComponent | undefined> => {
   if (isEagerRouteComponent(route.component)) {
     return route.component;
   }
@@ -804,7 +873,7 @@ const loadRoute = async (): Promise<void> => {
     // before this await left the outlet empty for as long as the chunk took to arrive, and for
     // one painted frame even when it was already cached: the document collapsed to the shell,
     // the footer jumped to the top and the page flashed.
-    let component: ComponentHTMLSelector<any> | undefined;
+    let component: EagerRouteComponent | undefined;
     let failure: unknown;
     let failed = false;
     if (match) {
@@ -854,6 +923,16 @@ const loadRoute = async (): Promise<void> => {
       }
       // Superseded by a newer navigation, or the router was stopped (or restarted) meanwhile:
       // the outlet and the pending flag are no longer this load's to touch.
+      if (navigationId !== _navigationId || _target !== target) return;
+      _routePending = false;
+    }
+
+    // A transition from the page on screen, for an app that asked for one: the swap waits until the browser
+    // has its picture of that page. The route stays pending meanwhile (the page on screen is still the old
+    // one, under the new URL), and a newer navigation, or a stop, takes the outlet as it does above.
+    if ((typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) && _transition && _currentHandle) {
+      _routePending = true;
+      await _transition();
       if (navigationId !== _navigationId || _target !== target) return;
       _routePending = false;
     }
@@ -1049,13 +1128,14 @@ const followLink = (event: MouseEvent): void => {
 export function startRouter(
   config: { routes: RoutesMap; notFound: Route; error?: Route | undefined },
   target: HTMLElement,
-  routerConfig?: Pick<RouterConfig, 'scrollRestoration'>,
+  routerConfig?: RouterConfig,
 ): void {
   if (_started) {
     console.warn('[thane-router] Router already started — only one instance is allowed.');
     return;
   }
   _scrollConfig = normalizeScrollRestoration(routerConfig?.scrollRestoration);
+  if (typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) _transition = routerConfig?.transition;
   _started = true;
   _config = config;
   _target = target;

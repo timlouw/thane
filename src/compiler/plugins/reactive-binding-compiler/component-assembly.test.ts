@@ -61,6 +61,48 @@ export const Tagged = defineComponent /* setup below */ <{ n: number }>('x-tagge
     expect(registrationHead(out)).toBe("__registerComponentLean('x-tagged', ");
   });
 
+  test("a page's pattern goes: the selector derived from its name is written in its place", () => {
+    const out = compile(`import { definePage } from 'thane';
+export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${route.params.id}</h1>\`);
+`);
+    expect(out).not.toContain('definePage');
+    expect(out).not.toContain('/users/:id');
+    expect(registrationHead(out)).toBe("__registerComponentLean('user-page', ");
+  });
+
+  test('a page compiles to what a component of its name and setup compiles to', () => {
+    const setup =
+      '({ route }) => ({ template: html`<h1>${route.params.id}</h1>`, styles: css`h1 { margin: 0; }`, onMount: () => {} })';
+    const page = compile(
+      `import { css, definePage } from 'thane';\nexport const UserPage = definePage('/users/:id', ${setup});\n`,
+    );
+    const component = compile(
+      `import { css, defineComponent } from 'thane';\nexport const UserPage = defineComponent(${setup});\n`,
+    );
+    expect(page).toBe(component);
+    expect(registrationHead(page)).toBe("__registerComponent('user-page', ");
+  });
+
+  test("a page's pattern that is a name, its type argument and a comment before the ( go too", () => {
+    const out = compile(`import { definePage } from 'thane';
+const PATTERN = '/users/:id';
+export const UserPage = definePage /* the route */ <typeof PATTERN>(PATTERN, () => html\`<p>User</p>\`);
+`);
+    expect(out).toContain("const PATTERN = '/users/:id';");
+    expect(registrationHead(out)).toBe("__registerComponentLean('user-page', ");
+  });
+
+  test('a file of a component and a page imports neither function once compiled', () => {
+    const out = compile(`import { defineComponent, definePage, html } from 'thane';
+const Name = defineComponent<{ id: string }>(({ props }) => html\`<b>\${props.id}</b>\`);
+export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${Name({ id: route.params.id })}</h1>\`);
+`);
+    expect(out).not.toMatch(/\bdefine(Component|Page)\b/);
+    expect(out).toContain("const Name = __registerComponentLean('name', ");
+    // The page owns its child, so it takes the registration that destroys what a setup made
+    expect(out).toContain("export const UserPage = __registerComponent('user-page', ");
+  });
+
   test('the binding function is inserted before a stripped first property at the same position', () => {
     const out = compile(`import { defineComponent, signal } from 'thane';
 export const Count = defineComponent(() => {

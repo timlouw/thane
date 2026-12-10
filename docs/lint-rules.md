@@ -70,7 +70,7 @@ everything a build would without building. `thane check --json` gives each as on
 
 **Severity:** Error
 
-Components must use **named exports**, not default exports. The compiler auto-derives the CSS selector from the export name.
+Components must use **named exports**, not default exports. The compiler auto-derives the CSS selector from the export name. A page defined with `definePage()` is one too.
 
 <!-- fails: THANE400 -->
 ```typescript
@@ -231,7 +231,7 @@ compiled only the first. Each component of a file is now compiled on its own (se
 
 **Severity:** Error
 
-Components must be declared with `const`. Using `let` or `var` allows reassignment, which breaks the compiler's static analysis and can cause selector collisions.
+Components must be declared with `const`, and so must pages (`definePage()`). Using `let` or `var` allows reassignment, which breaks the compiler's static analysis and can cause selector collisions.
 
 <!-- fails: THANE408 -->
 ```typescript
@@ -253,9 +253,9 @@ export const MyCounter = defineComponent(() => html`<p>0</p>`);
 
 **Severity:** Error
 
-A component is exported where it is declared, under the name it is declared under. The compiler derives the
-selector from that name, so an export under another name, or a separate `export { … }` of a local component,
-would name it differently from its selector.
+A component is exported where it is declared, under the name it is declared under, and so is a page
+(`definePage()`). The compiler derives the selector from that name, so an export under another name, or a
+separate `export { … }` of a local component, would name it differently from its selector.
 
 <!-- fails: THANE409 -->
 ```typescript
@@ -346,7 +346,7 @@ export const Card = defineComponent(() => {
 
 **Severity:** Error
 
-The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref` and `defineComponent` by their names. Import them from `thane` under those names: a renamed import, or one read through a namespace import, is never compiled.
+The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref`, `defineComponent` and `definePage` by their names. Import them from `thane` under those names: a renamed import, or one read through a namespace import, is never compiled.
 
 <!-- fails: THANE413 -->
 ```typescript
@@ -1046,7 +1046,7 @@ otherwise.
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that starts with `_`, the prefix of every variable the compiled bindings declare for themselves, so it could read the compiler's value. Rename the variable                                                            |
-| THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own |
+| THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own (a page's selector is always the one derived from its name: rename it) |
 | THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |

@@ -132,7 +132,7 @@ import { defineRoutes, searchNumber } from 'thane/router';
 import { NotFound } from './shell.component.js';
 import { todos } from './todos.store.js';
 
-// navigate(), href(), isActive() and route.params are typed from this table
+// Types navigate(), href(), isActive(); each page goes at its own pattern
 export default defineRoutes({
   '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
   '/todos/:id': {
@@ -142,13 +142,13 @@ export default defineRoutes({
     canEnter: () => todos().length > 0 || '/', // true, false, or the path to go to instead
   },
   '/all': { redirectTo: '/' },
-  notFound: { component: NotFound }, // required; an `error` route is optional
+  notFound: { component: NotFound }, // required; `error` is optional
 });
 ```
 
 ```ts
 // app/todo.page.ts
-import { computed, defineComponent, html, when } from 'thane';
+import { computed, defineComponent, definePage, html, when } from 'thane';
 import { navigateBack } from 'thane/router';
 import { TodoList } from './todo-list.component.js';
 import { todos } from './todos.store.js';
@@ -157,9 +157,9 @@ export const HomePage = defineComponent(
   () => html`${TodoList({ heading: 'Todos', footer: html`<small>Click a todo to finish it</small>` })}`,
 );
 
-// The explicit selector is what types route.params for a page
-export const TodoPage = defineComponent('todo-page', ({ route }) => {
-  const todo = computed(() => todos().find((todo) => String(todo.id) === route!.params.id));
+// route is typed from the page's pattern
+export const TodoPage = definePage('/todos/:id', ({ route }) => {
+  const todo = computed(() => todos().find((todo) => String(todo.id) === route.params.id));
   return html`
     ${when(todo(), (found) => html`<h1 class:done=${found.done()}>${found.title}</h1>`, html`<p>No such todo</p>`)}
     <button @click=${navigateBack}>Back</button>
@@ -199,7 +199,7 @@ export const NotFound = defineComponent(() => html`<p>Not found</p>`);
 ```ts
 // main.ts
 import { css, mount, registerGlobalStyles } from 'thane';
-import { markActiveLinks } from 'thane/router';
+import { markActiveLinks, viewTransition } from 'thane/router';
 import routes from './app/routes.js';
 import { Shell } from './app/shell.component.js';
 
@@ -208,13 +208,14 @@ registerGlobalStyles(css`
     margin: 0;
   }
 `);
-markActiveLinks(); // aria-current="page" on the links to the current path
-mount(Shell, { routes }); // mount(App) without a router, mount(routes) without a shell; other options: target, props
+markActiveLinks(); // aria-current="page" on links to the current path
+// mount(App) without a router, mount(routes) without a shell; optional: transition (animated page changes), target, props
+mount(Shell, { routes, transition: viewTransition });
 ```
 
-`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it too. A setup's argument is its
-`ComponentContext`: `props`, `route`, and `root`, the host element. The other types are `Ref`, `AsyncComputed`,
-`Action`, `RoutePaths` (a path of the route table) and `ComponentHTMLSelector` (a component). `thane/router` also has
+`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it. A setup's argument is its
+`ComponentContext` (`props`, `root`) or `PageContext` (`route`, `root`); `root` is the host element. The other types
+are `Ref`, `AsyncComputed`, `Action`, `RoutePaths` (a route's path) and `Component`. `thane/router` also has
 `setMeta()`, for a head that depends on loaded data, and `metaName()`, `metaProperty()` and `linkTag()`, for head
 fields of the app's own.
 

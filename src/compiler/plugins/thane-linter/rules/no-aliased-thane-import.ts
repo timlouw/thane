@@ -1,8 +1,8 @@
 /**
  * THANE413 — no-aliased-thane-import
  *
- * The compiler finds the template markers (`html`, `css`, `when`, `repeat`) and
- * `defineComponent` by their names, so they are imported under those names:
+ * The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `defineComponent` and
+ * `definePage` by their names, so they are imported under those names:
  *
  *   import { defineComponent, html, repeat } from 'thane';  // ✅
  *
@@ -26,6 +26,7 @@ const COMPILED_BY_NAME: ReadonlySet<string> = new Set([
   FN.WHEN,
   FN.REPEAT,
   FN.DEFINE_COMPONENT,
+  FN.DEFINE_PAGE,
   'ref',
 ]);
 
@@ -81,7 +82,7 @@ export const noAliasedThaneImport: LintRuleDefinition = {
     code: ErrorCode.NO_ALIASED_THANE_IMPORT,
     name: 'no-aliased-thane-import',
     severity: 'error',
-    description: 'The template markers and defineComponent are imported from thane under their own names.',
+    description: 'The template markers, defineComponent and definePage are imported from thane under their own names.',
   },
   check,
 };
