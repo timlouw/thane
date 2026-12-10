@@ -147,6 +147,20 @@ test.describe('hardening probes', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test("a template literal that reads a signal is part of its binding's expression", async ({ page }) => {
+    const probe = await mountProbe(page, 'literalInText');
+    await expect(page.locator('.literal-ternary')).toHaveText('1 item');
+    await expect(page.locator('.literal-bare')).toHaveText('1 left');
+    await expect(page.locator('.literal-attr')).toHaveAttribute('title', '1 in title');
+    await expect(page.locator('.literal-when')).toHaveText('1 shown of 1');
+    await page.click('.literal-more');
+    await expect(page.locator('.literal-ternary')).toHaveText('2 items');
+    await expect(page.locator('.literal-bare')).toHaveText('2 left');
+    await expect(page.locator('.literal-attr')).toHaveAttribute('title', '2 in title');
+    await expect(page.locator('.literal-when')).toHaveText('2 shown of 2');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('hyphenated tags keep their name as the root of a when() branch', async ({ page }) => {
     const probe = await mountProbe(page, 'hyphenatedTag');
     await expect(page.locator('.hyphenated-we-else')).toHaveText('B');

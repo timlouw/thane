@@ -346,10 +346,21 @@ describe('text', () => {
   tree('nested template literals', '<p>${`x ${a()} ${`y ${b()}`}`}</p>', [
     '<p> tag 0-2 open-end 3 close 30-34',
     '  text "${`x ${a()} ${`y ${b()}`}`}" 3-30',
-    'binding text on <p@0> signalName="a" expressionStart=8 expressionEnd=14 fullExpression="${a()}"',
-    'binding text on <p@0> signalName="b" expressionStart=20 expressionEnd=26 fullExpression="${b()}"',
     'binding text on <p@0> signalName="a" signalNames=["a","b"] expressionStart=3 expressionEnd=30 fullExpression="${`x ${a()} ${`y ${b()}`}`}" jsExpression="`x ${a()} ${`y ${b()}`}`"',
   ]);
+  // `${n()}` in the literal is the ternary's: one binding, and none of its own
+  tree(
+    'a signal read in a template literal of a ternary',
+    "<p>${n() === 1 ? '1 item' : `${n()} items`}</p><b>${n()}</b>",
+    [
+      '<p> tag 0-2 open-end 3 close 43-47',
+      '  text "${n() === 1 ? \'1 item\' : `${n()} items`}" 3-43',
+      '<b> tag 47-49 open-end 50 close 56-60',
+      '  text "${n()}" 50-56',
+      'binding text on <p@0> signalName="n" signalNames=["n"] expressionStart=3 expressionEnd=43 fullExpression="${n() === 1 ? \'1 item\' : `${n()} items`}" jsExpression="n() === 1 ? \'1 item\' : `${n()} items`"',
+      'binding text on <b@47> signalName="n" expressionStart=50 expressionEnd=56 fullExpression="${n()}"',
+    ],
+  );
   tree('an expression with an object literal', '<p>${fmt({ a: n() })}</p>', [
     '<p> tag 0-2 open-end 3 close 21-25',
     '  text "${fmt({ a: n() })}" 3-21',
@@ -598,7 +609,7 @@ describe('quotes and nested template literals in expressions', () => {
     '  text "${`a ${`b ${`c ${d()}`}`}`} " 3-31',
     '  <i> tag 31-33 open-end 34 close 35-39',
     '    text "y" 34-35',
-    'binding text on <p@0> signalName="d" expressionStart=18 expressionEnd=24 fullExpression="${d()}"',
+
     'binding text on <p@0> signalName="d" signalNames=["d"] expressionStart=3 expressionEnd=30 fullExpression="${`a ${`b ${`c ${d()}`}`}`}" jsExpression="`a ${`b ${`c ${d()}`}`}`"',
   ]);
   tree(
@@ -609,7 +620,7 @@ describe('quotes and nested template literals in expressions', () => {
       '  text "${`a \\\\` ${b()}`} \\\\${c()} " 3-28',
       '  <i> tag 28-30 open-end 31 close 32-36',
       '    text "z" 31-32',
-      'binding text on <p@0> signalName="b" expressionStart=11 expressionEnd=17 fullExpression="${b()}"',
+
       'binding text on <p@0> signalName="b" signalNames=["b"] expressionStart=3 expressionEnd=19 fullExpression="${`a \\\\` ${b()}`}" jsExpression="`a \\\\` ${b()}`"',
     ],
   );

@@ -34,6 +34,7 @@ import { HyphenatedTag } from './probes/hyphenated-tag.js';
 import { ImportedFragments } from './probes/imported-fragments.js';
 import { IndexChildProps } from './probes/index-child-props.js';
 import { LinkedField } from './probes/linked-field.js';
+import { LiteralInText } from './probes/literal-in-text.js';
 import { LiveProps } from './probes/live-props.js';
 import { MultiRootBranch } from './probes/multi-root-branch.js';
 import { NestedListRowRoot } from './probes/nested-list-row-root.js';
@@ -106,6 +107,7 @@ const probes: Record<string, Component<any>> = {
   importedFragments: ImportedFragments,
   indexChildProps: IndexChildProps,
   linkedField: LinkedField,
+  literalInText: LiteralInText,
   liveProps: LiveProps,
   multiRootBranch: MultiRootBranch,
   nestedListRowRoot: NestedListRowRoot,

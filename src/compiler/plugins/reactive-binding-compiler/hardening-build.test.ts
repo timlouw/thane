@@ -309,3 +309,22 @@ describe('whitespace between a tag and an anchor comment', () => {
     });
   }
 });
+
+describe("a template literal in a binding's expression", () => {
+  // `${count()}` in the literal reads as a binding of its own to a scan of the text: it is the expression's.
+  // Taken for one, it had a marker that no node carried, and the build ended with THANE202.
+  const body = [
+    '  const count = signal(1);',
+    "  return html`<p>${count() === 1 ? '1 item' : `${count()} items`}</p><i title=${`${count()} in all`}>${`${count()} left`}</i>`;",
+  ].join('\n');
+
+  test('builds, with one binding for the expression', async () => {
+    const js = await buildAndReadJs(app(body), DEV);
+    expect(componentTemplate(js)).toBe('<p><!----> <!----></p><i title=""><!----> <!----></i>');
+  });
+
+  test('builds for production', async () => {
+    const js = await buildAndReadJs(app(body), { config: { ...PROD_BUILD } });
+    expect(js).toContain(' items');
+  });
+});
