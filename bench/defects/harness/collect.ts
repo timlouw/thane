@@ -4,7 +4,8 @@
  * The session is read from its transcript, a file of JSON lines as the agent's client writes one for a session: each
  * line of the model's has the message's `usage` (tokens by billing class) and its tool calls. From those come the
  * tokens, the cost at list prices, the tool calls, and the audit: every absolute path a tool call named outside
- * the run directory, and every tool that is not a file, search or shell tool. The prompt forbids both, and
+ * the run directory, and every tool that is not a file, search or shell tool, those the model's provider runs
+ * included (a client may offer a session a second model to ask for advice). The prompt forbids both, and
  * nothing but the prompt stops them, so a run with either is looked at by hand before it counts. One path outside
  * is the session's own: when a command prints more than the client shows, the client saves the output in a
  * `tool-results` folder beside the transcripts and the agent reads it there. The audit names it as that.
@@ -97,6 +98,8 @@ export function readSession(transcript: string, runDir: string, size: string): S
     const blocks = Array.isArray(message.content) ? message.content : [];
     for (const block of blocks) {
       if (block.type === 'text' && block.text && !handedBack) reply = block.text;
+      // A tool that the model's provider runs (a web search, a second model asked for advice) is none of the three kinds
+      if (block.type === 'server_tool_use') outside.add(`tool: ${block.name}`);
       if (block.type !== 'tool_use' || !block.id || calls.has(block.id)) continue;
       calls.add(block.id);
       const input = block.input ?? {};
