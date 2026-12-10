@@ -1,7 +1,7 @@
 /**
  * THANE408 — component-const-declaration
  *
- * Component declarations using `defineComponent()` must use `const`,
+ * Component declarations using `defineComponent()`, and page declarations using `definePage()`, must use `const`,
  * not `let` or `var`. Reassigning a component variable after creation
  * would break the compiler's static analysis and could cause selector
  * collisions or lost references.
@@ -16,7 +16,7 @@ import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
-import { createReporter, declarationKeyword, isDefineComponentExpr } from './lint-utils.js';
+import { createReporter, declarationKeyword, definitionWords, isDefineComponentExpr } from './lint-utils.js';
 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.COMPONENT_CONST_DECLARATION, 'error');
@@ -30,7 +30,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           if (decl.initializer && isDefineComponentExpr(decl.initializer)) {
             report(
               decl,
-              `The component \`${decl.name.getText(sourceFile)}\` is declared with \`${keyword}\`, so it could be reassigned after the compiler has read it.`,
+              `The ${definitionWords(decl.initializer).kind} \`${decl.name.getText(sourceFile)}\` is declared with \`${keyword}\`, so it could be reassigned after the compiler has read it.`,
               'Declare it with `const`.',
             );
           }
@@ -50,7 +50,7 @@ export const componentConstDeclaration: LintRuleDefinition = {
     code: ErrorCode.COMPONENT_CONST_DECLARATION,
     name: 'component-const-declaration',
     severity: 'error',
-    description: "defineComponent() declarations must use 'const'.",
+    description: "defineComponent() and definePage() declarations must use 'const'.",
   },
   check,
 };

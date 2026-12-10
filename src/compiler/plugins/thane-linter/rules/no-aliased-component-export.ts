@@ -19,19 +19,19 @@ import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
-import { createReporter, isDefineComponentExpr } from './lint-utils.js';
+import { createReporter, definitionWords, isDefineComponentExpr } from './lint-utils.js';
 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_ALIASED_COMPONENT_EXPORT, 'error');
 
-  // Collect all local variable names that are assigned defineComponent()
-  const componentVarNames = new Set<string>();
+  // Collect all local variable names that are assigned defineComponent() or definePage(), each with its words
+  const componentVarNames = new Map<string, ReturnType<typeof definitionWords>>();
 
   const collectComponentVars = (node: ts.Node) => {
     if (ts.isVariableStatement(node)) {
       for (const decl of node.declarationList.declarations) {
         if (ts.isIdentifier(decl.name) && decl.initializer && isDefineComponentExpr(decl.initializer)) {
-          componentVarNames.add(decl.name.text);
+          componentVarNames.set(decl.name.text, definitionWords(decl.initializer));
         }
       }
     }
@@ -57,12 +57,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         const localName = (spec.propertyName ?? spec.name).text;
         const exportedName = spec.name.text;
 
+        const words = componentVarNames.get(localName);
         // Aliased export of a local component variable
-        if (componentVarNames.has(localName) && localName !== exportedName) {
+        if (words && localName !== exportedName) {
           report(
             spec,
-            `The component \`${localName}\` is exported as \`${exportedName}\`, and its selector comes from the name it is declared under.`,
-            `Declare and export it under one name: \`export const ${exportedName} = defineComponent(…)\`.`,
+            `The ${words.kind} \`${localName}\` is exported as \`${exportedName}\`, and its selector comes from the name it is declared under.`,
+            `Declare and export it under one name: \`export const ${exportedName} = ${words.fn}(…)\`.`,
           );
         }
 
@@ -70,11 +71,11 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         // This is allowed in principle (name matches), but the compiler's
         // extractComponentDefinitions only finds `export const X = defineComponent(...)`.
         // A separate `export { X }` won't be detected. Block it for safety.
-        if (componentVarNames.has(localName) && localName === exportedName) {
+        if (words && localName === exportedName) {
           report(
             spec,
-            `The component \`${exportedName}\` is exported in an \`export { … }\` of its own, where the compiler does not find it.`,
-            `Export it where it is declared: \`export const ${exportedName} = defineComponent(…)\`.`,
+            `The ${words.kind} \`${exportedName}\` is exported in an \`export { … }\` of its own, where the compiler does not find it.`,
+            `Export it where it is declared: \`export const ${exportedName} = ${words.fn}(…)\`.`,
           );
         }
       }

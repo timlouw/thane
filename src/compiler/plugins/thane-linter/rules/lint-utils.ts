@@ -3,7 +3,7 @@
 import ts from 'typescript';
 import type { Diagnostic, DiagnosticSeverity } from '../../../types.js';
 import { createDiagnostic } from '../../../errors.js';
-import { isAsyncComputedCall, isDefineComponentCall } from '../../../utils/ast-utils.js';
+import { isAsyncComputedCall, isDefineComponentCall, isDefinePageCall } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 
 /** 1-based line and column of a node's first token (after comments and whitespace). */
@@ -150,9 +150,18 @@ export const eventOfSlot = (slot: TemplateSlot): string | undefined =>
 /** Tags of the templates the compiler resolves at compile time. */
 export const TEMPLATE_TAGS: readonly string[] = [FN.HTML, FN.CSS];
 
-/** A `defineComponent(…)` call whose callee is the plain identifier (not `lib.defineComponent`). */
+/**
+ * A `defineComponent(…)` call whose callee is the plain identifier (not `lib.defineComponent`), or a page's
+ * `definePage(…)`.
+ */
 export const isDefineComponentExpr = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && isDefineComponentCall(node);
+
+/** How a message names what a definition declares, and the function it is written with */
+export const definitionWords = (call: ts.CallExpression): { kind: string; fn: string; example: string } =>
+  isDefinePageCall(call)
+    ? { kind: 'page', fn: 'definePage', example: 'UserPage' }
+    : { kind: 'component', fn: 'defineComponent', example: 'MyComponent' };
 
 /** A tagged template whose tag is a plain identifier in `names` (html`…`, not lib.html`…`). */
 export const isTaggedWith = (

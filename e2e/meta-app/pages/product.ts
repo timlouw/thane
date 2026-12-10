@@ -1,4 +1,4 @@
-import { computed, defineComponent, effect, html, when } from 'thane';
+import { computed, definePage, effect, html, when } from 'thane';
 import { navigate, setMeta } from 'thane/router';
 
 type Product = { name: string; summary: string; photo: string };
@@ -18,8 +18,8 @@ const loadProduct = (id: string, signal: AbortSignal): Promise<Product> =>
 
 // The product's data arrives after the route: an async computed loads it, and an effect that reads it sets the
 // head fields that depend on it with setMeta(). Both end with the page, so a late answer sets no other page's head
-export const ProductPage = defineComponent('meta-product', ({ route }) => {
-  const product = computed(async (signal) => loadProduct(route!.params.id, signal));
+export const ProductPage = definePage('/products/:id', ({ route }) => {
+  const product = computed(async (signal) => loadProduct(route.params.id, signal));
   effect(() => {
     const loaded = product();
     if (loaded) {

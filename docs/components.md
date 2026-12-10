@@ -34,8 +34,6 @@ Pass a string as the first argument to set the selector manually:
 export const MyButton = defineComponent('custom-button', () => html`<button>Click me</button>`);
 ```
 
-A route's page that reads its typed `route.params` has one: the route types find the page by its selector
-([Routing](routing.md)).
 
 ## Props
 
@@ -185,7 +183,6 @@ The setup function receives a `ComponentContext` object:
 export const MyComponent = defineComponent<MyProps>('my-component', (ctx) => {
   ctx.root; // HTMLElement — the host element
   ctx.props; // Readonly<MyProps> — component props
-  ctx.route; // Route context — available when mounted via the router
 
   return html`...`;
 });
@@ -195,7 +192,9 @@ export const MyComponent = defineComponent<MyProps>('my-component', (ctx) => {
 | :------- | :------------- | :---------------------------------------------- |
 | `root`   | `HTMLElement`  | The host DOM element the component renders into |
 | `props`  | `Readonly<P>`  | Props passed by the parent                      |
-| `route`  | `RouteContext` | Current route info (when used with the router)  |
+
+A component has no route. The page a route shows is defined with `definePage()`, and its setup receives `root`
+and `route` ([Pages](routing.md#pages)); what a component under it needs of the route, the page passes as props.
 
 To reach an element of the template, give it a ref rather than querying `root`
 ([Element Refs](templates.md#element-refs)).

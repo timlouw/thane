@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { collectFilesRecursively, extractComponentDefinitions, sourceCache } from '../../utils/index.js';
+import { collectFilesRecursively, sourceCache } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import { readRouteTableHeads } from './route-head.js';
 
@@ -10,17 +10,6 @@ const GENERATED_ROOT_DIR = '.thane';
 const GENERATED_TYPES_DIR = 'types';
 const GENERATED_ROUTER_DIR = 'router';
 const GENERATED_CLIENT_FILE_NAME = 'client.d.ts';
-const ROUTE_COMPONENT_PROPS = new Set(['componentModule', 'component']);
-
-interface ImportBinding {
-  moduleSpecifier: string;
-  importedName?: string | undefined;
-}
-
-interface LazyImportInfo {
-  importPath: string;
-  exportName?: string | undefined;
-}
 
 const getPropertyNameText = (name: ts.PropertyName | ts.PrivateIdentifier): string | null => {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
@@ -31,138 +20,6 @@ const getPropertyNameText = (name: ts.PropertyName | ts.PrivateIdentifier): stri
 
 const escapeTypeLiteral = (value: string): string => {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-};
-
-const collectImportBindings = (sourceFile: ts.SourceFile): Map<string, ImportBinding> => {
-  const bindings = new Map<string, ImportBinding>();
-
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
-      continue;
-    }
-
-    const clause = statement.importClause;
-    if (!clause) continue;
-
-    const moduleSpecifier = statement.moduleSpecifier.text;
-
-    if (clause.name) {
-      bindings.set(clause.name.text, { moduleSpecifier });
-    }
-
-    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-      for (const element of clause.namedBindings.elements) {
-        bindings.set(element.name.text, {
-          moduleSpecifier,
-          importedName: element.propertyName?.text ?? element.name.text,
-        });
-      }
-    }
-  }
-
-  return bindings;
-};
-
-const extractImportPathFromArrow = (node: ts.ArrowFunction): LazyImportInfo | null => {
-  let importCall: ts.CallExpression | null = null;
-  let exportName: string | undefined;
-  const body = node.body;
-
-  if (ts.isCallExpression(body)) {
-    const expr = body.expression;
-
-    if (expr.kind === ts.SyntaxKind.ImportKeyword) {
-      importCall = body;
-    } else if (ts.isPropertyAccessExpression(expr) && expr.name.text === 'then') {
-      const innerCall = expr.expression;
-      if (ts.isCallExpression(innerCall) && innerCall.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        importCall = innerCall;
-        const callback = body.arguments[0];
-        if (callback && ts.isArrowFunction(callback) && ts.isPropertyAccessExpression(callback.body)) {
-          exportName = callback.body.name.text;
-        }
-      }
-    }
-  }
-
-  if (!importCall || importCall.arguments.length === 0) {
-    return null;
-  }
-
-  const importArg = importCall.arguments[0];
-  if (!importArg || !ts.isStringLiteral(importArg)) {
-    return null;
-  }
-
-  return { importPath: importArg.text, exportName };
-};
-
-const resolveImportedSourceFile = async (specifier: string, importerPath: string): Promise<string | null> => {
-  if (!specifier.startsWith('.')) {
-    return null;
-  }
-
-  const importerDir = path.dirname(importerPath);
-  const absoluteBase = path.resolve(importerDir, specifier);
-  const candidates = [
-    absoluteBase,
-    `${absoluteBase}.ts`,
-    `${absoluteBase}.tsx`,
-    absoluteBase.replace(/\.js$/i, '.ts'),
-    absoluteBase.replace(/\.js$/i, '.tsx'),
-    path.join(absoluteBase, 'index.ts'),
-    path.join(absoluteBase, 'index.tsx'),
-  ];
-
-  for (const candidate of candidates) {
-    try {
-      const stat = await fs.stat(candidate);
-      if (stat.isFile()) {
-        return candidate;
-      }
-    } catch {
-      // Keep probing candidates.
-    }
-  }
-
-  return null;
-};
-
-/** The selector of the component `exportName` names in the imported file, or of its last exported component. */
-const resolveSelector = async (
-  specifier: string,
-  exportName: string | undefined,
-  routesFilePath: string,
-): Promise<string | null> => {
-  const sourcePath = await resolveImportedSourceFile(specifier, routesFilePath);
-  const cached = sourcePath ? await sourceCache.get(sourcePath) : null;
-  if (!sourcePath || !cached) {
-    return null;
-  }
-
-  const definitions = extractComponentDefinitions(cached.sourceFile, sourcePath).filter((d) => d.exported);
-  const definition = exportName ? definitions.find((d) => d.name === exportName) : definitions.at(-1);
-  return definition?.selector ?? null;
-};
-
-const getRouteComponentSelector = async (
-  property: ts.PropertyAssignment,
-  importBindings: Map<string, ImportBinding>,
-  routesFilePath: string,
-): Promise<string | null> => {
-  const initializer = property.initializer;
-
-  if (ts.isIdentifier(initializer)) {
-    const binding = importBindings.get(initializer.text);
-    return binding ? resolveSelector(binding.moduleSpecifier, binding.importedName, routesFilePath) : null;
-  }
-
-  if (ts.isArrowFunction(initializer)) {
-    const importInfo = extractImportPathFromArrow(initializer);
-    return importInfo ? resolveSelector(importInfo.importPath, importInfo.exportName, routesFilePath) : null;
-  }
-
-  return null;
 };
 
 /** One route's search values: each parameter and the type of its parsed value */
@@ -203,7 +60,6 @@ const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): stri
 const generateFileContent = (
   tableKey: string,
   routePaths: string[],
-  selectorEntries: Array<[string, string]>,
   customMeta: Array<[string, string]>,
   search: SearchTypes = [],
 ): string => {
@@ -213,9 +69,6 @@ const generateFileContent = (
   // was part of its own type (TS7022).
   const routePathUnion =
     routePaths.length > 0 ? routePaths.map((routePath) => `'${escapeTypeLiteral(routePath)}'`).join(' | ') : 'never';
-  const selectorLines = selectorEntries.map(
-    ([selector, pattern]) => `          '${escapeTypeLiteral(selector)}': '${escapeTypeLiteral(pattern)}';`,
-  );
 
   // One entry per route table, keyed by the table's file: two tables in one program (two apps that share
   // a tsconfig) add up, instead of the first one's paths hiding the second's
@@ -243,10 +96,6 @@ const generateFileContent = (
           '        };',
         ]
       : []),
-    // Each page component's selector, and the route pattern it is mounted for
-    ...(selectorLines.length > 0
-      ? ['        components: {', ...selectorLines, '        };']
-      : ['        components: {};']),
     '      };',
     '    }',
     '  }',
@@ -303,12 +152,10 @@ const writeGeneratedFile = async (
   filePath: string,
   tableKey: string,
   routePaths: Set<string>,
-  selectorMap: Map<string, string>,
   customMeta: Array<[string, string]>,
   search: SearchTypes,
 ): Promise<void> => {
-  const sortedSelectorEntries = Array.from(selectorMap.entries()).sort(([left], [right]) => left.localeCompare(right));
-  const nextContent = generateFileContent(tableKey, Array.from(routePaths), sortedSelectorEntries, customMeta, search);
+  const nextContent = generateFileContent(tableKey, Array.from(routePaths), customMeta, search);
   const previousContent = await fs.readFile(filePath, 'utf8').catch(() => null);
 
   if (previousContent === nextContent) {
@@ -335,7 +182,6 @@ const collectRouteTyping = async (
   resolve: ModuleResolver,
 ): Promise<{
   routePaths: Set<string>;
-  selectorMap: Map<string, string>;
   customMeta: Array<[string, string]>;
   search: SearchTypes;
 } | null> => {
@@ -344,9 +190,7 @@ const collectRouteTyping = async (
     return null;
   }
 
-  const importBindings = collectImportBindings(cached.sourceFile);
   const routePaths = new Set<string>();
-  const routeComponents: Array<[routeKey: string, routeProp: ts.PropertyAssignment]> = [];
   const search: SearchTypes = [];
   let foundRoutes = false;
 
@@ -381,9 +225,6 @@ const collectRouteTyping = async (
               }
               search.push([routeKey, fields]);
             }
-            if (!routePropName || !ROUTE_COMPONENT_PROPS.has(routePropName)) continue;
-
-            routeComponents.push([routeKey, routeProp]);
           }
         }
       }
@@ -394,14 +235,6 @@ const collectRouteTyping = async (
 
   visit(cached.sourceFile);
 
-  // Resolved in source order: a selector that several routes use maps to the last of them
-  const selectorMap = new Map<string, string>();
-  for (const [routeKey, routeProp] of routeComponents) {
-    const selector = await getRouteComponentSelector(routeProp, importBindings, routesFilePath);
-    if (selector) {
-      selectorMap.set(selector, routeKey);
-    }
-  }
   if (!foundRoutes) return null;
 
   // Helpers take a string; a function takes what its parameter's type says
@@ -411,7 +244,7 @@ const collectRouteTyping = async (
       customMeta.push([key, field.kind === 'function' ? field.valueType : 'string']);
     }
   }
-  return { routePaths, selectorMap, customMeta, search };
+  return { routePaths, customMeta, search };
 };
 
 /**
@@ -464,14 +297,7 @@ export const syncProjectTypes = async (projectRoot: string = process.cwd()): Pro
     nextGeneratedFiles.add(outputPath);
     // The table's key: its file, relative to the project that owns it
     const tableKey = path.relative(path.dirname(projectConfigPath), filePath).split(path.sep).join('/');
-    await writeGeneratedFile(
-      outputPath,
-      tableKey,
-      routeTyping.routePaths,
-      routeTyping.selectorMap,
-      routeTyping.customMeta,
-      routeTyping.search,
-    );
+    await writeGeneratedFile(outputPath, tableKey, routeTyping.routePaths, routeTyping.customMeta, routeTyping.search);
     generatedCount++;
   }
 

@@ -32,7 +32,7 @@ Extend Thane's TypeScript configuration in your `tsconfig.json`:
 ```
 
 It holds the strict options, the editor plugin, and the folders a project's code is in: `src`, and `.thane/types`, where every
-`thane` command writes hidden type files (the route types that make `navigate()` and `route.params` type-safe). The
+`thane` command writes hidden type files (the route types that make `navigate()` and a page's route type-safe). The
 editor plugin gives the editor the template types the build checks: each handler's event, and the values a template
 takes (see [Event Handling](event-handling.md#in-the-editor)). The types of `.css` imports come with `thane` itself.
 Your own options go next to `extends`, and override its.

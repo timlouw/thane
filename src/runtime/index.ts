@@ -13,11 +13,13 @@ export { html, css, when, repeat, type Fragment } from './markers.js';
 export { ref, type Ref } from './ref.js';
 export {
   defineComponent,
+  definePage,
   registerGlobalStyles,
   mount,
   unmount,
   type ComponentContext,
   type ComponentHTMLSelector,
   type MountHandle,
+  type PageContext,
 } from './component.js';
 export type { RoutePaths } from './router.js';

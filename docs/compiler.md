@@ -4,7 +4,7 @@ Thane's compiler is an esbuild-based plugin pipeline that transforms your TypeSc
 
 ## Build Pipeline
 
-Before esbuild starts, the build finds the project (the nearest folder above the entry file with a `tsconfig.json` or `package.json`) and scans the working directory, and the project folder when it lies outside it, for every `defineComponent()`. That list is how the compiler recognises a child component call such as `${Card({ … })}` in a template. Under `thane dev` every rebuild scans again, so a component file added while it runs is recognised on the next rebuild; files that did not change are not parsed again.
+Before esbuild starts, the build finds the project (the nearest folder above the entry file with a `tsconfig.json` or `package.json`) and scans the working directory, and the project folder when it lies outside it, for every `defineComponent()` and `definePage()`. That list is how the compiler recognises a child component call such as `${Card({ … })}` in a template. Under `thane dev` every rebuild scans again, so a component file added while it runs is recognised on the next rebuild; files that did not change are not parsed again.
 
 A folder without its own `tsconfig.json` or `package.json` therefore builds as part of the enclosing project, whose type check and generated types then cover it; the build warns when that project lies above the folder `thane` runs in (a scratch app inside a repository, for example). Add a `package.json` to build such a folder on its own.
 
@@ -113,7 +113,7 @@ The compiler emits one of two registration functions depending on what the compo
 | `__registerComponent`     | Component has styles or lifecycle hooks, or its setup may create what the component owns: a `computed()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
 | `__registerComponentLean` | None of those — minimal overhead                |
 
-The lean variant (`__registerComponentLean`) leaves out the style subsystem and the ownership code when no component of the app needs them. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile.
+The lean variant (`__registerComponentLean`) leaves out the style subsystem and the ownership code when no component of the app needs them. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile. A page's `definePage('/users/:id', setup)` is compiled into the same registrations: the pattern is for the types alone, and the selector derived from the page's name is written in its place, so a page costs what a component of its name and setup costs.
 
 Compiled components import these helpers from `thane/runtime`, the compiler's own entry. Applications never import it.
 
@@ -191,9 +191,11 @@ The **Post-Build** plugin writes your `index.html` into the output directory wit
 
 At the start of every build, and with `thane types`:
 
-1. Scans the project for `defineRoutes()` calls to extract route patterns
+1. Scans the project for `defineRoutes()` calls to extract route patterns and each route's `search` schema
 2. Generates `.d.ts` files in `.thane/types/router/`
-3. These types make `navigate()` autocomplete valid paths and `route.params` type-safe per page
+3. These types make `navigate()` autocomplete valid paths, hold the pattern `definePage()` is given to the app's
+   routes, and type a page's `route.search`. A page's `route.params` comes from its own pattern, with no generated
+   file
 
 Run `thane types` to regenerate types manually, or they update automatically during `thane dev` and `thane build`.
 

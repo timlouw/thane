@@ -1,7 +1,7 @@
-import { defineComponent, html } from 'thane';
+import { definePage, html } from 'thane';
 
-export const ErrorPage = defineComponent('error-page', ({ route }) => {
-  const message = route!.error instanceof Error ? route!.error.message : String(route!.error);
+export const ErrorPage = definePage('error', ({ route }) => {
+  const message = route.error instanceof Error ? route.error.message : String(route.error);
   return html`
     <section data-testid="error-page">
       <h2 data-testid="page-title">Something went wrong</h2>

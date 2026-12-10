@@ -67,15 +67,23 @@ type Fixture = readonly [code: ErrorCode, source: string];
 /** Modules the lint rules report */
 const LINT: readonly Fixture[] = [
   [ErrorCode.NO_DEFAULT_EXPORT_COMPONENT, 'export default defineComponent(() => ({ template: html`<p></p>` }));'],
+  [ErrorCode.NO_DEFAULT_EXPORT_COMPONENT, "export default definePage('/users/:id', () => html`<p></p>`);"],
   [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, 'let header = html`<h1></h1>`;\nvar sheet = css`p { color: red; }`;'],
   [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p>\${format(html\`<b>\${${LONG_CALL}}</b>\`)}</p>\`;`],
   [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const a = on ? html`<a></a>` : null;\nconst b = on && html`<b></b>`;'],
   [ErrorCode.COMPONENT_CONST_DECLARATION, 'export let App = defineComponent(() => ({ template: html`<p></p>` }));'],
+  [ErrorCode.COMPONENT_CONST_DECLARATION, "export let UserPage = definePage('/users/:id', () => html`<p></p>`);"],
   [
     ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
     'const Inner = defineComponent(() => ({ template: html`<a></a>` }));\n' +
       'const Plain = defineComponent(() => ({ template: html`<b></b>` }));\n' +
       'export { Inner as Outer, Plain };',
+  ],
+  [
+    ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
+    "const User = definePage('/users/:id', () => html`<a></a>`);\n" +
+      "const About = definePage('/about', () => html`<b></b>`);\n" +
+      'export { User as UserPage, About };',
   ],
   [ErrorCode.DUPLICATE_MOUNT_TARGET, `mount(App, { target: ${LONG_CALL} });\nmount(Other, { target: ${LONG_CALL} });`],
   [
@@ -400,6 +408,21 @@ const logged = async (run: () => Promise<unknown>, rejects: boolean): Promise<Di
   return seen;
 };
 
+/** A build of two pages with one name, in two files: each one's selector is derived from it */
+const sharedPageSelector = (): Promise<unknown> => {
+  const page = (pattern: string): string =>
+    `import { definePage } from 'thane';\nexport const UserPage = definePage('${pattern}', () => html\`<p></p>\`);\n`;
+  return buildAndReadJs(
+    "import { mount } from 'thane';\nimport { defineRoutes } from 'thane/router';\n" +
+      "import { UserPage as First } from './first.js';\nimport { UserPage as Second } from './second.js';\n" +
+      "mount(defineRoutes({ '/a': { component: First }, '/b': { component: Second }, notFound: { component: First } }));\n",
+    {
+      extraFiles: { 'src/first.ts': page('/a'), 'src/second.ts': page('/b') },
+      config: { strictTypeCheck: false },
+    },
+  );
+};
+
 /** A build of two components with one selector: written in both, or derived from one name in two files */
 const sharedSelector = (explicit: boolean): Promise<unknown> => {
   const card = (name: string): string =>
@@ -466,6 +489,7 @@ beforeAll(async () => {
 
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
+  take(ErrorCode.SHARED_SELECTOR, await logged(sharedPageSelector, true), [reported, located]);
 
   // The type check without a tsconfig.json, and with one that cannot be read: both stop the build
   scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));

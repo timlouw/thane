@@ -23,7 +23,7 @@ Each route consists of:
 
 | Property    | Type                                            | Description                                                                  |
 | :---------- | :---------------------------------------------- | :--------------------------------------------------------------------------- |
-| `component` | `() => Promise<any>` \| `ComponentHTMLSelector` | Lazy loader or eager component ([Code Splitting](#code-splitting))           |
+| `component` | a page or a component, or a function that loads one | The route's page ([Pages](#pages), [Code Splitting](#code-splitting))    |
 | `meta`      | fields \| `(route) => fields` _(optional)_      | The document head while the route is active: see [Route Heads](#route-heads) |
 
 The `notFound` route is **required** — it renders when no other route matches. An `error` route is optional: it renders when a page cannot be shown (see [The Error Route](#the-error-route)). Route patterns starting with `/:param` (root-level parameters) are rejected at runtime.
@@ -232,6 +232,36 @@ const Routes = defineRoutes({
 A production build leaves this step out of the router when no route has `canEnter` or `redirectTo` (the build
 reads the route table); an app that uses them pays about 530 B raw, 185 B gzipped.
 
+## Pages
+
+A page is the component a route shows. One that reads its route is defined with `definePage()`, whose first
+argument is the route's pattern, written as the route table writes it:
+
+```typescript
+// pages/user.ts
+import { definePage, html } from 'thane';
+
+export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User: ${route.params.id}</h1>`);
+export default UserPage;
+```
+
+`route` is typed from the pattern: `route.params.id` is a string here, and `route.params.idd` is a type error.
+Everything else is a component's: the template, `styles`, `onMount` and `onDestroy`, child components, and the
+selector derived from the name (`user-page`). The pages of the `notFound` and `error` routes are given those
+names: ``definePage('notFound', ({ route }) => html`<p>No page at ${route.path}</p>`)``.
+
+The build holds the page and the route table to each other, as type errors:
+
+- **The pattern is one of the app's routes.** `definePage('/usres/:id', …)` is refused when no route is written
+  that way.
+- **A page is mounted at its own pattern.** `'/posts/:slug': { component: UserPage }` is refused, given or
+  loaded: `This page is the page of '/users/:id', and this route is '/posts/:slug'`. Two routes that show the
+  same thing each have a page, and both pages call one component.
+- **Only the router mounts a page.** A template does not call one, and `mount()` does not take one.
+
+A route whose page reads nothing of the route takes a plain component, `defineComponent()`. A component has no
+`route`: it is given what it needs as props, and goes into any route.
+
 ## Route Parameters
 
 Define parameters with `:param` syntax:
@@ -241,14 +271,11 @@ Define parameters with `:param` syntax:
 '/posts/:postId': { component: () => import('./pages/post.js') },
 ```
 
-Access parameters via `route.params` in the page component:
+The route's page reads them on `route.params`, typed from its pattern:
 
 ```typescript
-export const UserPage = defineComponent('user-page', ({ route }) => html`<h1>User: ${route!.params.id}</h1>`);
+export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User: ${route.params.id}</h1>`);
 ```
-
-The page's explicit selector is how the route types find it: with it, `route.params` is typed from the page's
-pattern (`{ id: string }` here). A page whose selector is derived from its name reads them untyped.
 
 Parameters are decoded: `/users/ada%20lovelace` gives `id` the value `ada lovelace`. A segment that is not valid percent-encoding (`/users/100%`) is kept as written.
 
@@ -274,8 +301,8 @@ const Routes = defineRoutes({
   // the other routes
 });
 
-// pages/products.ts: /products?page=2&sort=price
-const { page, sort } = route!.search; // 2, 'price'
+// pages/products.ts, in definePage('/products', ({ route }) => …): /products?page=2&sort=price
+const { page, sort } = route.search; // 2, 'price'
 ```
 
 | Helper                        | Value                                                                |
@@ -301,21 +328,23 @@ out when no route has a `search` schema.
 
 ## Route Context
 
-Every component has access to route context via `ctx.route`:
+A page's setup receives its route, `definePage('/users/:id', ({ route }) => …)`:
 
 | Property       | Type                     | Description                                |
 | :------------- | :----------------------- | :----------------------------------------- |
 | `path`         | `string`                 | Current URL pathname                       |
-| `pattern`      | `string`                 | Matched route pattern (e.g., `/users/:id`) |
-| `params`       | `Record<string, string>` | Extracted route parameters                 |
+| `pattern`      | the page's pattern       | Matched route pattern (e.g., `/users/:id`) |
+| `params`       | typed from the pattern   | The route's parameters, each a string      |
 | `searchParams` | `URLSearchParams`        | URL query parameters                       |
 | `search`       | typed from the schema    | The route's [search parameters](#search-parameters), parsed |
 | `hash`         | `string`                 | URL hash fragment                          |
 | `title`        | `string`                 | The document title the route's head set    |
 | `state`        | `unknown`                | History state object                       |
-| `error`        | `unknown`                | On the error route: what failed            |
+| `error`        | `unknown`                | On the page of the error route: what failed |
 
 The context is captured when the route mounts. A navigation that changes the pathname or the query mounts the route again, so a fresh instance reads the new `params` and `searchParams`; a navigation that changes only the hash keeps the current instance, and `hash` is not updated on it.
+
+A guard (`canEnter`), a redirect function and a `meta` function of the route table receive the same fields for the route that is about to load, with `params` as `Record<string, string>`.
 
 ## Route Heads
 
@@ -386,11 +415,11 @@ over the route's own and hold until the next route loads. The data is an [async 
 effect that reads it sets the head when it has loaded:
 
 ```typescript
-import { computed, defineComponent, effect, html, when } from 'thane';
+import { computed, definePage, effect, html, when } from 'thane';
 import { setMeta } from 'thane/router';
 
-export const ProductPage = defineComponent('product-page', ({ route }) => {
-  const product = computed(async (signal) => api.product(route!.params.id, signal));
+export const ProductPage = definePage('/products/:id', ({ route }) => {
+  const product = computed(async (signal) => api.product(route.params.id, signal));
 
   effect(() => {
     const loaded = product();
@@ -472,7 +501,7 @@ const Routes = defineRoutes({
 The router shows the module's default export (`export default HomePage;`, next to the page's named export), or what
 the loader picks from the module, as `/settings` does.
 
-For eager loading (bundled with the main chunk), pass the component directly:
+For eager loading (bundled with the main chunk), pass the page or the component directly:
 
 ```typescript
 import { HomePage } from './pages/home.js';
@@ -502,8 +531,8 @@ error: { component: () => import('./pages/error.js'), meta: { title: 'Something 
 
 ```typescript
 // pages/error.ts
-export const ErrorPage = defineComponent('error-page', ({ route }) => {
-  const message = route!.error instanceof Error ? route!.error.message : String(route!.error);
+export const ErrorPage = definePage('error', ({ route }) => {
+  const message = route.error instanceof Error ? route.error.message : String(route.error);
   return html`<p>${message}</p><button @click=${location.reload()}>Reload</button>`;
 });
 ```
@@ -543,9 +572,11 @@ mount(App, { routes: Routes, scrollRestoration: false });
 Thane generates type definitions for your routes automatically. After running `thane dev`, `thane build`, or `thane types`, the `.thane/types/router/` directory contains generated `.d.ts` files that:
 
 1. Make `navigate()` autocomplete valid paths
-2. Type `route.params` correctly for each page component
-3. Reject invalid paths at compile time
-4. Type the patterns and parameters of `href()` and `navigate(pattern, params)`
+2. Reject invalid paths at compile time
+3. Type the patterns and parameters of `href()` and `navigate(pattern, params)`
+4. Hold each page's pattern to the app's routes, and type its `route.search`
+
+A page's `route.params` needs no generated file: it is typed from the pattern `definePage()` is given.
 
 The types are generated at the start of every build, and by `thane types`, from your `defineRoutes()` call. A project with several route tables, such as two apps that share one `tsconfig.json`, gets one entry per table, keyed by its file: `navigate()` accepts the paths of all of them. A `tsconfig.json` that extends `thane/tsconfig.json` includes `.thane/types`, so your editor sees them (see [Getting Started](getting-started.md#installation)).
 

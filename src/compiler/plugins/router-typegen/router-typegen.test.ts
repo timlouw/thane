@@ -144,31 +144,32 @@ describe('Route head types', () => {
 
 // Two apps under one tsconfig: each route table is its own entry, and the paths add up
 describe('Two route tables in one project', () => {
-  const appFiles = (name: string, target: string): Record<string, string> => ({
+  const appFiles = (name: string, target: string, pattern = `/${name}`): Record<string, string> => ({
     [`src/${name}/page.ts`]: [
-      "import { defineComponent, html } from 'thane';",
+      "import { defineComponent, definePage, html } from 'thane';",
       "import { navigate } from 'thane/router';",
       '',
-      `export const ${name.toUpperCase()}Page = defineComponent('${name}-page', ({ route }) => {`,
-      '  const pattern: string = route!.pattern;',
+      `export const ${name.toUpperCase()}Page = definePage('${pattern}', ({ route }) => {`,
+      `  const pattern: '${pattern}' = route.pattern;`,
       `  return { template: html\`<a @click=\${navigate('${target}')}>\${pattern}</a>\` };`,
       '});',
+      `export const ${name.toUpperCase()}Missing = defineComponent(() => html\`<p>Not found</p>\`);`,
       '',
     ].join('\n'),
     [`src/${name}/routes.ts`]: [
       "import { defineRoutes } from 'thane/router';",
-      `import { ${name.toUpperCase()}Page } from './page.js';`,
+      `import { ${name.toUpperCase()}Missing, ${name.toUpperCase()}Page } from './page.js';`,
       '',
-      `export default defineRoutes({ '/${name}': { component: ${name.toUpperCase()}Page }, notFound: { component: ${name.toUpperCase()}Page } });`,
+      `export default defineRoutes({ '/${name}': { component: ${name.toUpperCase()}Page }, notFound: { component: ${name.toUpperCase()}Missing } });`,
       '',
     ].join('\n'),
   });
 
-  const buildTwoApps = async (targetOfB: string): Promise<string[]> => {
+  const buildTwoApps = async (targetOfB: string, patternOfB?: string): Promise<string[]> => {
     const project = await createTempProject('export {};\n', {
       'tsconfig.json': TSCONFIG,
       ...appFiles('a', '/a'),
-      ...appFiles('b', targetOfB),
+      ...appFiles('b', targetOfB, patternOfB),
     });
     try {
       await runBuild(createTestBuildConfig(project, { strictTypeCheck: true }));
@@ -185,7 +186,12 @@ describe('Two route tables in one project', () => {
     expect(a).toContain("'src/a/routes.ts': {");
     expect(a).toContain("routePaths: '/a';");
     expect(b).toContain("'src/b/routes.ts': {");
-    expect(b).toContain("'b-page': 'notFound';");
+    expect(b).toContain("routePaths: '/b';");
+  });
+
+  test("a page's pattern may be a route of either table, and its own table takes it at that route only", async () => {
+    // App b's page is given app a's route: a route, so definePage() takes it, and b's table refuses the page
+    await expect(buildTwoApps('/b', '/a')).rejects.toThrow();
   });
 
   test('a path in neither table is still a type error', async () => {
@@ -208,11 +214,11 @@ describe('The error route', () => {
       ].join('\n'),
       'src/pages/home.ts': page('HomePage', '/'),
       'src/pages/error.ts': [
-        "import { defineComponent, html } from 'thane';",
+        "import { definePage, html } from 'thane';",
         '',
-        "export const ErrorPage = defineComponent('error-page', ({ route }) => {",
-        '  const message = route!.error instanceof Error ? route!.error.message : String(route!.error);',
-        "  const pattern: 'error' = route!.pattern;",
+        "export const ErrorPage = definePage('error', ({ route }) => {",
+        '  const message = route.error instanceof Error ? route.error.message : String(route.error);',
+        "  const pattern: 'error' = route.pattern;",
         '  return { template: html`<p>${pattern}: ${message}</p>` };',
         '});',
         '',
@@ -225,7 +231,9 @@ describe('The error route', () => {
         'utf8',
       );
       expect(generated).toContain("routePaths: '/';");
-      expect(generated).toContain("'error-page': 'error';");
+      // A page is typed from the pattern it is defined with: the generated types list no page
+      expect(generated).not.toContain('error-page');
+      expect(generated).not.toContain('components');
     } finally {
       await removeTempProject(project);
     }
@@ -253,11 +261,11 @@ describe('Typed search values', () => {
       ].join('\n'),
       'src/pages/home.ts': page('HomePage', '/products'),
       'src/pages/products.ts': [
-        "import { defineComponent, html } from 'thane';",
+        "import { definePage, html } from 'thane';",
         "import { navigate } from 'thane/router';",
         '',
-        "export const ProductsPage = defineComponent('products-page', ({ route }) => {",
-        '  const search = route!.search;',
+        "export const ProductsPage = definePage('/products', ({ route }) => {",
+        '  const search = route.search;',
         '  const page: number = search.page;',
         "  const sort: 'price' | 'name' = search.sort;",
         '  const q: string | undefined = search.q;',

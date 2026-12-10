@@ -180,6 +180,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | :--------------------- | :----------------------------------------------------------------- | :---------------------------------------- |
 | `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => ComponentHTMLSelector<P>`                   | Define a component: its setup returns its object, or its template alone |
 | `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => ComponentHTMLSelector<P>` | Define a component with explicit selector |
+| `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
 | `mount`                | `(component, options?: MountOptions) => MountHandle`, `(routes, options?) => MountHandle` | Mount a component (with `routes`, the app's shell), or the routes alone |
 | `unmount`              | `(handle: MountHandle) => void`                                    | Destroy a mounted component               |
 | `registerGlobalStyles` | `(...styles: string[]) => void`                                    | Register global styles (deduplicated)     |
@@ -241,6 +242,7 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 | `AsyncComputed<T>`         | What `computed()` returns for an `async` function: a prop or a parameter that receives one ([Async Computeds](#async-computeds)) |
 | `Action<A>`                | What `action()` returns, `A` being its arguments as a tuple: a prop or a parameter that receives one ([Actions](#actions)) |
 | `ComponentContext<P>`      | The setup function's parameter, for example in a helper shared by several setup functions  |
+| `PageContext<Pattern>`     | A page's: `PageContext<'/users/:id'>['route']` is the type of that page's `route`          |
 | `ComponentHTMLSelector<P>` | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
 | `Fragment`                 | An `html` template as a value: a fragment a module exports, a prop that holds one (a slot)  |
 | `Ref<T>`                   | What `ref<T>()` gives: `el`, the element of the tag that holds it                              |
@@ -294,10 +296,15 @@ type Action<A extends unknown[] = []> = {
 ### Component Types
 
 ```typescript
-interface ComponentContext<P = {}, S extends string = string> {
+interface ComponentContext<P = {}> {
   root: HTMLElement; // Host DOM element
   props: Readonly<P>; // Component props
-  route?: RouteContextForSelector<S>; // Route context (when mounted by the router)
+}
+
+// What the setup of definePage('/users/:id', …) receives
+interface PageContext<Pattern extends string = string> {
+  root: HTMLElement; // Host DOM element
+  route: RouteContext<Pattern>; // The route the page is shown for (Route Context, below)
 }
 
 // Calling a component in a template gives a Fragment
@@ -387,7 +394,10 @@ interface ScrollRestorationConfig {
 
 ### Route Context
 
-What `ctx.route` holds in a routed page. Before route types are generated it is this untyped form; after that, `pattern`, `path` and `params` are typed per page from its route pattern:
+What a page reads as `route`. Its `pattern`, `path` and `params` are typed from the pattern `definePage()` is given:
+for `'/users/:id'`, `params` is `{ readonly id: string }`, and `path` is `` `/users/${string}` ``. `search` is typed
+from the route's `search` schema, and `error` is there on the page of the `error` route only. A guard, a redirect
+function and a `meta` function of the route table receive this untyped form:
 
 ```typescript
 interface UntypedRouteContext {

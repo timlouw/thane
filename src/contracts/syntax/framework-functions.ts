@@ -1,5 +1,7 @@
 export const FRAMEWORK_FN = {
   DEFINE_COMPONENT: 'defineComponent',
+  /** A page: a component the router shows for the route whose pattern is the call's first argument */
+  DEFINE_PAGE: 'definePage',
   SIGNAL: 'signal',
   WHEN: 'when',
   REPEAT: 'repeat',
