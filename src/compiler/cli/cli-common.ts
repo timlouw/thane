@@ -143,6 +143,7 @@ const absolutizeConfigPaths = (opts: Partial<CLIOptions>, baseDir: string): Part
     ...(opts.entry ? { entry: toAbsoluteIfRelative(opts.entry, baseDir) } : {}),
     ...(opts.outDir ? { outDir: toAbsoluteIfRelative(opts.outDir, baseDir) } : {}),
     ...(opts.assetsDir ? { assetsDir: toAbsoluteIfRelative(opts.assetsDir, baseDir) } : {}),
+    ...(opts.publicDir ? { publicDir: toAbsoluteIfRelative(opts.publicDir, baseDir) } : {}),
     ...(opts.html ? { html: toAbsoluteIfRelative(opts.html, baseDir) } : {}),
   };
 };
