@@ -144,6 +144,11 @@ Run the second after a change to a spec, a test or the harness, and after a chan
 the Thane references do. [bench/defects/README.md](../../bench/defects/README.md) has the method, the commands
 and what counts as a run; the results are [a page of the docs](../benchmarks/defects.md).
 
+`bun bench/defects/harness/sizes.ts` builds a counter and every reference app minified and prints what each
+ships. Its figures are the size tables of [the comparison page](../comparison.md#size): run it after a change
+that could change what a Thane app bundles, or after a change of an arm's pinned versions, and bring the page's
+tables up to date.
+
 ## Package, Size and Output Checks
 
 ```bash

@@ -18,6 +18,8 @@ export const ROOT = resolve(HARNESS, '..');
 /** the repository's root: the Thane arm is the Thane of this working tree, packed as npm would get it */
 export const REPO = resolve(ROOT, '..', '..');
 export const toolchain = (arm: Arm): string => join(ROOT, 'toolchains', arm);
+/** Svelte is no arm. Its packages are installed for one column of the size table: a counter (sizes.ts) */
+export const SVELTE = join(ROOT, 'toolchains', 'svelte');
 export const specDir = (spec: string): string => join(ROOT, 'specs', spec);
 
 export const isArm = (name: string): name is Arm => (ARMS as string[]).includes(name);

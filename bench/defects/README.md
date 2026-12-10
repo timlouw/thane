@@ -52,7 +52,8 @@ same text for all four but for the sentences that name the language, the entry f
 (`harness/arms.ts`).
 
 Each arm's packages are pinned in `toolchains/<arm>/package.json` and installed once. A run directory links to
-them, so an agent starts in a project that already builds and installs nothing.
+them, so an agent starts in a project that already builds and installs nothing. `toolchains/svelte` is no arm:
+it is there for one column of the size table ([Sizes](#sizes)).
 
 ## A Run
 
@@ -105,6 +106,19 @@ bun bench/defects/harness/validate.ts
 - Every **naive** draft (`naive/<spec>`, React) passes the checker and the visible tests, and fails hidden tests
   of every category its spec has. So the hidden tests find what the checker and the visible tests let through.
 
+## Sizes
+
+```bash
+bun bench/defects/harness/sizes.ts
+```
+
+How much JavaScript an app ships in each arm, from a minified production build, as written and compressed with
+gzip and with Brotli: a counter, which is the least a framework ships, and the reference app of each spec. The
+three arms that Vite builds are scored without its minifier, and are built with it here; Vite's module-preload
+polyfill is left out. A reference app's bundle holds the app, what it uses of its framework, and the fake
+backend's client. Svelte's counter is built the same way, from `toolchains/svelte`. The figures are in
+[the comparison page](../../docs/comparison.md#size).
+
 ## Commands
 
 All are run with Bun from the repository's root. The harness needs the repository's own packages installed
@@ -112,6 +126,7 @@ All are run with Bun from the repository's root. The harness needs the repositor
 
 ```bash
 bun bench/defects/harness/setup.ts                          # install each arm's packages; packs Thane from ./dist
+bun bench/defects/harness/sizes.ts                          # what a counter and each reference app ship
 bun bench/defects/harness/validate.ts                       # prove the suite
 bun bench/defects/harness/scaffold.ts cart thane <dir>      # a run directory; its prompt is <dir>/.prompt
 bun bench/defects/harness/collect.ts <dir> <transcript> bench/defects/results/<name>/runs

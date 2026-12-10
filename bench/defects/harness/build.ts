@@ -8,7 +8,9 @@
  *   thane  `src/main.ts` (given) mounts `App` of `src/app/app.component.ts`, built by `thane build`
  *
  * A development build is what an agent's `./test` runs, so that a framework's own warnings reach the console;
- * a run is scored on the production build, which is what ships.
+ * a run is scored on the production build. Vite's builds are not minified, so that an error names what it is in.
+ * `minify` is the build `sizes.ts` measures: Vite's minifier on, and its module-preload polyfill, which is no part
+ * of a framework, left out. `thane build --prod` always minifies.
  *
  * Usage: bun bench/defects/harness/build.ts <dir> [--dev]
  */
@@ -68,7 +70,7 @@ const PAGE =
   '<!doctype html><html><head><meta charset="utf-8"><title>app</title></head><body><div id="app"></div>' +
   '<script type="module" src="./entry.js"></script></body></html>\n';
 
-export async function build(dirArg: string, options: { dev?: boolean } = {}): Promise<Built> {
+export async function build(dirArg: string, options: { dev?: boolean; minify?: boolean } = {}): Promise<Built> {
   const dir = realpathSync(resolve(dirArg));
   const arm = armOf(dir);
   const dev = options.dev === true;
@@ -103,7 +105,12 @@ export async function build(dirArg: string, options: { dev?: boolean } = {}): Pr
         ...(dev ? { conditions: ['development', 'browser', 'module', 'import', 'default'] } : {}),
       },
       ...(dev ? { mode: 'development', define: { 'process.env.NODE_ENV': '"development"' } } : {}),
-      build: { outDir: 'dist', emptyOutDir: true, minify: false },
+      build: {
+        outDir: 'dist',
+        emptyOutDir: true,
+        minify: options.minify === true,
+        ...(options.minify === true ? { modulePreload: { polyfill: false } } : {}),
+      },
     });
   } catch (thrown) {
     return { ok: false, stage: 'bundle', output: String((thrown as Error).message ?? thrown) };
