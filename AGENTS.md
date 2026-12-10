@@ -199,7 +199,7 @@ export const NotFound = defineComponent(() => html`<p>Not found</p>`);
 ```ts
 // main.ts
 import { css, mount, registerGlobalStyles } from 'thane';
-import { markActiveLinks } from 'thane/router';
+import { markActiveLinks, viewTransition } from 'thane/router';
 import routes from './app/routes.js';
 import { Shell } from './app/shell.component.js';
 
@@ -209,14 +209,15 @@ registerGlobalStyles(css`
   }
 `);
 markActiveLinks(); // aria-current="page" on links to the current path
-mount(Shell, { routes }); // mount(App) without a router, mount(routes) without a shell; other options: target, props
+// mount(App) without a router, mount(routes) without a shell; optional: transition (animated page changes), target, props
+mount(Shell, { routes, transition: viewTransition });
 ```
 
-`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it too. A setup's argument is its
+`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it. A setup's argument is its
 `ComponentContext` (`props`, `root`) or `PageContext` (`route`, `root`); `root` is the host element. The other types
-are `Ref`, `AsyncComputed`, `Action`, `RoutePaths` (a path of the route table) and `Component` (a
-component). `thane/router` also has `setMeta()`, for a head that depends on loaded data, and `metaName()`,
-`metaProperty()` and `linkTag()`, for head fields of the app's own.
+are `Ref`, `AsyncComputed`, `Action`, `RoutePaths` (a route's path) and `Component`. `thane/router` also has
+`setMeta()`, for a head that depends on loaded data, and `metaName()`, `metaProperty()` and `linkTag()`, for head
+fields of the app's own.
 
 ## `thane check`
 

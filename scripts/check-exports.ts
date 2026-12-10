@@ -81,6 +81,7 @@ const KEPT: Record<string, EntrySurface> = {
       'searchOneOf',
       'searchString',
       'setMeta',
+      'viewTransition',
     ],
     types: [
       'AppRouteMeta',

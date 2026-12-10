@@ -567,6 +567,69 @@ Disable scroll restoration entirely:
 mount(App, { routes: Routes, scrollRestoration: false });
 ```
 
+## Route Transitions
+
+The router swaps one page for the next in one step. `viewTransition` makes the change a
+[view transition](https://developer.mozilla.org/docs/Web/API/View_Transition_API) of the browser's:
+
+```typescript
+import { mount } from 'thane';
+import { viewTransition } from 'thane/router';
+import { App } from './app.js';
+import Routes from './routes.js';
+
+mount(App, { routes: Routes, transition: viewTransition });
+```
+
+The browser takes a picture of the page on screen, the router swaps the pages, and the browser animates from
+the picture to the new page. Without any CSS that is a cross-fade of a quarter of a second. The app's CSS says
+the rest:
+
+```css
+/* How long the pages fade */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 150ms;
+}
+
+/* An element that each page has moves from its place on the one to its place on the other */
+.page-title {
+  view-transition-name: page-title;
+}
+
+/* No animation for a visitor who has asked for less motion */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+```
+
+The `::view-transition` rules belong to the document, not to a component: write them in the page's stylesheet or
+with `registerGlobalStyles()`. A component's scoped styles do not reach them. A `view-transition-name` is a
+property of an element, and goes wherever that element is styled; one name is on one element of a page at a time.
+
+What the router does with it:
+
+- **The first page of a visit is shown at once.** There is no page to change from.
+- **Every later change of page is a transition:** a link, `navigate()`, back and forward. A redirect or a guard
+  is decided first, and a lazy page is loaded first, with the current page on screen as
+  [without transitions](#what-happens-while-a-page-loads). The transition starts when the next page is ready to
+  mount.
+- **The whole change is in the transition:** the route's head, the page, and the scroll position, so the new page
+  is animated in at the position it will have.
+- **A navigation made during a transition takes its place.** The browser ends the one that is running and starts
+  the next.
+- **A browser without view transitions swaps the pages at once,** as an app without the option does. Chrome and
+  Edge have them from 111, Safari from 18 and Firefox from 144.
+
+While a transition animates, the browser shows its pictures over the page, and a click goes to them and not to
+the page under them. Keep a transition short.
+
+An app that does not import `viewTransition` has none of this in its production build.
+
 ## Type-Safe Routes
 
 Thane generates type definitions for your routes automatically. After running `thane dev`, `thane build`, or `thane types`, the `.thane/types/router/` directory contains generated `.d.ts` files that:

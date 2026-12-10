@@ -7,7 +7,7 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | Entry           | What it holds                                                                                              |
 | :-------------- | :--------------------------------------------------------------------------------------------------------- |
 | `thane`         | Signals, components, mounting, global styles, the template markers, and the types an app writes in its own code |
-| `thane/router`  | `defineRoutes`, `navigate`, `navigateBack`, `href`, `currentPath`, `isActive`, `markActiveLinks`, `setMeta`, the search parsers, and the head-field helpers `metaName`, `metaProperty`, `linkTag` |
+| `thane/router`  | `defineRoutes`, `navigate`, `navigateBack`, `href`, `currentPath`, `isActive`, `markActiveLinks`, `viewTransition`, `setMeta`, the search parsers, and the head-field helpers `metaName`, `metaProperty`, `linkTag` |
 | `thane/client`  | Type declarations for `.css` imports, which `thane` includes (see below)                                   |
 | `thane/runtime` | The helpers that compiled code calls. Only the compiler imports it: never import it in an app. It is not an API and changes with every version |
 | `thane/runtime/dom` | Node's `cloneNode` and `insertBefore`, for compiled lists. Only compiled code imports it |
@@ -215,6 +215,7 @@ may be missing is a condition, a `Signal | undefined` among them, and the narrow
 | `currentPath`  | `ReadonlySignal<string>`                                | The current pathname, as a signal                                        |
 | `markActiveLinks` | `() => void`                                         | From now on, each time a route is on screen, the links to the current path get `aria-current="page"` |
 | `isActive`     | `(pattern) => boolean`                                  | Whether the current path is a route's (`'/users/:id'`), or below one (`'/work/*'`); a template that calls it follows the path |
+| `viewTransition` | `RouteTransition`                                     | What `mount()`'s `transition` option takes: each change of page is a view transition of the browser's ([Route Transitions](routing.md#route-transitions)) |
 | `setMeta`      | `(meta: AppRouteMeta) => void`                          | Set head fields of the page on screen, until the next route loads         |
 | `metaName`     | `(name: string) => CustomMetaField<string>`             | A custom head field for `<meta name="…">`                                |
 | `metaProperty` | `(property: string) => CustomMetaField<string>`         | A custom head field for `<meta property="…">`                            |
@@ -357,6 +358,7 @@ interface MountOptions {
   props?: Record<string, any>; // The component's props
   routes?: RoutesConfig; // From defineRoutes(): the component is the shell, pages go into its <router-outlet>
   scrollRestoration?: boolean | ScrollRestorationConfig; // With routes. Default: enabled
+  transition?: RouteTransition; // With routes: viewTransition, from thane/router. Default: the pages are swapped at once
 }
 ```
 

@@ -564,3 +564,146 @@ test.describe('10. Route Swap', () => {
     await expect(page.getByTestId('user-page')).toBeVisible();
   });
 });
+
+// ─────────────────────────────────────────────────────────────
+//  11. Route Transitions
+// ─────────────────────────────────────────────────────────────
+
+test.describe('11. Route Transitions', () => {
+  type Seen = {
+    /** The page title before the browser was asked for the transition, and once its update was done */
+    before: string | null;
+    updated: string | null;
+    /** The transition's pseudo-elements that were seen animating */
+    animated: string[];
+    finished: boolean;
+  };
+
+  /**
+   * Records each view transition the page starts, where the browser has them. It leaves the transition's `ready`
+   * promise alone: when the browser skips a transition it rejects that promise, and the router is the one that
+   * has to take the rejection.
+   */
+  const watchTransitions = (page: any) =>
+    page.addInitScript(() => {
+      const seen: Seen[] = [];
+      (window as any).__transitions = seen;
+      if (!('startViewTransition' in document)) return;
+      const title = () => document.querySelector('[data-testid="page-title"]')?.textContent ?? null;
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = ((update: () => void) => {
+        const record: Seen = { before: title(), updated: null, animated: [], finished: false };
+        seen.push(record);
+        const transition = start(update);
+        const animated = new Set<string>();
+        const look = () => {
+          for (const animation of document.getAnimations()) {
+            const pseudo = (animation.effect as KeyframeEffect | null)?.pseudoElement ?? '';
+            if (pseudo.startsWith('::view-transition')) animated.add(pseudo);
+          }
+          record.animated = [...animated];
+          if (!record.finished) requestAnimationFrame(look);
+        };
+        void transition.updateCallbackDone.then(() => {
+          record.updated = title();
+          requestAnimationFrame(look);
+        });
+        void transition.finished.then(() => (record.finished = true));
+        return transition;
+      }) as typeof document.startViewTransition;
+    });
+  const transitions = (page: any): Promise<Seen[]> => page.evaluate(() => (window as any).__transitions);
+
+  /** Page errors (an unhandled rejection is one) and console errors */
+  const collectErrors = (page: any): string[] => {
+    const errors: string[] = [];
+    page.on('pageerror', (error: Error) => errors.push(error.message));
+    page.on('console', (message: any) => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    return errors;
+  };
+
+  test('a navigation is a view transition: the pages are swapped in its update, and the page animates', async ({
+    page,
+  }) => {
+    await watchTransitions(page);
+    const errors = collectErrors(page);
+    await goto(page, '/?transitions');
+    test.skip(!(await page.evaluate(() => 'startViewTransition' in document)), 'this browser has no view transitions');
+    // The first page of a visit has nothing to change from
+    expect(await transitions(page)).toEqual([]);
+
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    await expect.poll(async () => (await transitions(page))[0]?.finished).toBe(true);
+    const [seen, ...more] = await transitions(page);
+    expect(more).toEqual([]);
+    expect(seen).toMatchObject({ before: 'Home', updated: 'About' });
+    // The page as a whole fades, and the title both pages have (view-transition-name: page-title) moves
+    expect(seen!.animated).toContain('::view-transition-old(root)');
+    expect(seen!.animated).toContain('::view-transition-new(root)');
+    expect(seen!.animated).toContain('::view-transition-group(page-title)');
+    await expect(page).toHaveTitle('About');
+    await expect(page.getByTestId('current-path')).toHaveText('/about');
+
+    // Back is a transition too
+    await page.goBack();
+    await expect(page.getByTestId('home-page')).toBeVisible();
+    await expect.poll(async () => (await transitions(page))[1]?.finished).toBe(true);
+    expect((await transitions(page))[1]).toMatchObject({ before: 'About', updated: 'Home' });
+    expect(errors).toEqual([]);
+  });
+
+  test('a navigation made while a transition waits takes its place, and nothing is reported', async ({ page }) => {
+    await watchTransitions(page);
+    const errors = collectErrors(page);
+    // Both pages of the test are loaded first, so that each navigation asks for its transition at once
+    await goto(page, '/users/42?transitions');
+    test.skip(!(await page.evaluate(() => 'startViewTransition' in document)), 'this browser has no view transitions');
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    await expect.poll(async () => (await transitions(page))[0]?.finished).toBe(true);
+
+    // The second navigation is made before the browser has drawn a frame for the first: the browser skips the
+    // first transition, and rejects its ready promise
+    await page.evaluate(async () => {
+      const navigate = (window as unknown as { navigate: (path: string) => void }).navigate;
+      const asked = () => ((window as any).__transitions as unknown[]).length;
+      navigate('/');
+      for (let turn = 0; turn < 50 && asked() < 2; turn++) await Promise.resolve();
+      navigate('/users/42');
+    });
+    await expect(page.getByTestId('user-page')).toBeVisible();
+    await expect(page.getByTestId('current-path')).toHaveText('/users/42');
+    await expect.poll(async () => (await transitions(page)).at(-1)?.finished).toBe(true);
+    const seen = await transitions(page);
+    expect(seen).toHaveLength(3);
+    expect(seen[2]).toMatchObject({ updated: 'User Profile' });
+    await expect(page.getByTestId('home-page')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test('in a browser without view transitions the pages are swapped at once', async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (Document.prototype as { startViewTransition?: unknown }).startViewTransition;
+    });
+    const errors = collectErrors(page);
+    await goto(page, '/?transitions');
+    expect(await page.evaluate(() => 'startViewTransition' in document)).toBe(false);
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    await expect(page).toHaveTitle('About');
+    await page.goBack();
+    await expect(page.getByTestId('home-page')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('an app that does not ask for transitions starts none', async ({ page }) => {
+    await watchTransitions(page);
+    await goto(page, '/');
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    expect(await transitions(page)).toEqual([]);
+  });
+});

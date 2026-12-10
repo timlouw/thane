@@ -445,15 +445,18 @@ export const readRouteTableHeads = async (
   return tables;
 };
 
-/** Whether `file` imports setMeta from thane/router: the head renderer is then needed */
-export const importsSetMeta = async (file: string): Promise<boolean> => {
+/** Whether `file` imports `name` from thane/router */
+const importsFromRouter = async (file: string, name: string): Promise<boolean> => {
   const cached = await sourceCache.get(file);
-  if (!cached || !cached.source.includes('setMeta')) return false;
+  if (!cached || !cached.source.includes(name)) return false;
   for (const [, binding] of importsOf(cached.sourceFile)) {
-    if (binding.name === 'setMeta' && binding.specifier === 'thane/router') return true;
+    if (binding.name === name && binding.specifier === 'thane/router') return true;
   }
   return false;
 };
+
+/** Whether `file` imports setMeta from thane/router: the head renderer is then needed */
+export const importsSetMeta = (file: string): Promise<boolean> => importsFromRouter(file, 'setMeta');
 
 /** The custom fields the build can render: those declared with a helper */
 const staticCustomFields = (custom: Record<string, CustomFieldSource>): CustomMetaFields => {
@@ -553,14 +556,18 @@ export const routeTablesOf = async (
   usesGuards: boolean;
   usesLinks: boolean;
   usesSearch: boolean;
+  /** True when a module imports `viewTransition`: the router then waits for a transition before a swap */
+  usesTransitions: boolean;
 }> => {
   const resolve = createModuleResolver(projectRoot);
   const tables: RouteTableHead[] = [];
   let usesSetMeta = false;
+  let usesTransitions = false;
   let usesLinks = htmlFile !== undefined && hasPlainLink((await safeReadFile(htmlFile)) ?? '');
   for (const file of await collectModuleGraph(entryPoints, resolve)) {
     tables.push(...(await readRouteTableHeads(file, resolve)));
     if (await importsSetMeta(file)) usesSetMeta = true;
+    if (!usesTransitions) usesTransitions = await importsFromRouter(file, 'viewTransition');
     if (!usesLinks) usesLinks = hasPlainLink((await sourceCache.get(file))?.source ?? '');
   }
   return {
@@ -569,5 +576,6 @@ export const routeTablesOf = async (
     usesGuards: tables.some((table) => table.usesGuards),
     usesLinks,
     usesSearch: tables.some((table) => table.usesSearch),
+    usesTransitions,
   };
 };

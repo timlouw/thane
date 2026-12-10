@@ -48,6 +48,11 @@ declare const __THANE_LINKS__: boolean | undefined;
  * writing search values into a path are then left out.
  */
 declare const __THANE_SEARCH__: boolean | undefined;
+/**
+ * False in a production build of an app that does not import `viewTransition`: the wait for a transition
+ * before two pages are swapped is then left out.
+ */
+declare const __THANE_TRANSITIONS__: boolean | undefined;
 
 // ─────────────────────────────────────────────────────────────
 //  Route type registry — augmented by generated files
@@ -326,10 +331,24 @@ export interface ScrollRestorationConfig {
   restoreOnBackForward?: boolean | undefined;
 }
 
+declare const routeTransition: unique symbol;
+
+/** What `mount()`'s `transition` option takes: `viewTransition`, from `thane/router`. */
+export interface RouteTransition {
+  /**
+   * @internal — The router calls it before it swaps the page on screen for the next one, and swaps them once
+   * the promise is fulfilled. Nothing to wait for (a browser without view transitions) is `undefined`.
+   */
+  (): Promise<void> | undefined;
+  readonly [routeTransition]: true;
+}
+
 /** What the router reads from `mount()`'s options */
 interface RouterConfig {
   /** Enable or configure router-managed scroll restoration. Defaults to enabled. */
   scrollRestoration?: boolean | ScrollRestorationConfig | undefined;
+  /** How one page changes into the next: `viewTransition`. Without it the pages are swapped at once. */
+  transition?: RouteTransition | undefined;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -542,6 +561,27 @@ const SCROLL_STATE_KEY = '__thaneScroll';
 
 /** Called once a route's page is on screen; set by markActiveLinks() */
 let _onRouteShown: (() => void) | undefined;
+
+/** `mount()`'s `transition` option: what a load waits for before it swaps the page on screen for the next */
+let _transition: RouteTransition | undefined;
+
+/**
+ * Animates the change from one page to the next with the browser's view transitions:
+ * `mount(App, { routes, transition: viewTransition })`. The browser takes a picture of the page on screen, the
+ * router swaps the pages, and the browser animates from the picture to the new page: a cross-fade, or what the
+ * app's CSS says (`::view-transition-old(root)`, a `view-transition-name` that an element of each page has).
+ * The first page of a visit is shown without one, and so is every page in a browser without view transitions.
+ * An app that does not import it does not bundle it.
+ */
+export const viewTransition = ((): Promise<void> | undefined =>
+  document.startViewTransition &&
+  new Promise<void>((swap) => {
+    // The browser calls the function it is given once it has its picture of the page on screen, and takes the
+    // page as changed when the microtasks that the call queued have run: the swap is the first of them. A
+    // transition the browser skips (a hidden tab, a newer navigation, two elements under one name) has swapped
+    // the pages all the same, so its `ready` promise is not left to be reported as an unhandled rejection
+    document.startViewTransition(() => swap()).ready.catch(() => {});
+  })) as RouteTransition;
 
 /**
  * Marks the links to the current path with `aria-current="page"`, from now on: each time a route's page is on screen,
@@ -887,6 +927,16 @@ const loadRoute = async (): Promise<void> => {
       _routePending = false;
     }
 
+    // A transition from the page on screen, for an app that asked for one: the swap waits until the browser
+    // has its picture of that page. The route stays pending meanwhile (the page on screen is still the old
+    // one, under the new URL), and a newer navigation, or a stop, takes the outlet as it does above.
+    if ((typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) && _transition && _currentHandle) {
+      _routePending = true;
+      await _transition();
+      if (navigationId !== _navigationId || _target !== target) return;
+      _routePending = false;
+    }
+
     // From here to the scroll write everything happens in one task, so the browser paints the
     // previous page and then the next one, never the gap between them.
     if (_currentHandle) {
@@ -1078,13 +1128,14 @@ const followLink = (event: MouseEvent): void => {
 export function startRouter(
   config: { routes: RoutesMap; notFound: Route; error?: Route | undefined },
   target: HTMLElement,
-  routerConfig?: Pick<RouterConfig, 'scrollRestoration'>,
+  routerConfig?: RouterConfig,
 ): void {
   if (_started) {
     console.warn('[thane-router] Router already started — only one instance is allowed.');
     return;
   }
   _scrollConfig = normalizeScrollRestoration(routerConfig?.scrollRestoration);
+  if (typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) _transition = routerConfig?.transition;
   _started = true;
   _config = config;
   _target = target;

@@ -662,6 +662,11 @@ export interface MountOptions {
   routes?: import('./router.js').RoutesConfig | undefined;
   /** Router-managed scroll restoration (with routes). Defaults to enabled. */
   scrollRestoration?: boolean | import('./router.js').ScrollRestorationConfig | undefined;
+  /**
+   * How one page changes into the next (with routes): `viewTransition`, from `thane/router`, animates the change
+   * with the browser's view transitions. Without it the pages are swapped at once.
+   */
+  transition?: import('./router.js').RouteTransition | undefined;
 }
 
 /** The router's mount: a shell (or none) and the routes, into the target. @internal */

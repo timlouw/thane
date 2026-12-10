@@ -284,6 +284,33 @@ describe('whether an app needs the link handling', () => {
   });
 });
 
+describe('whether an app needs the wait for a route transition', () => {
+  const transitions = async (files: Record<string, string>) => {
+    const { dir } = project({ 'src/main.ts': "import './app.js';\n", 'src/app.ts': 'export {};\n', ...files });
+    return (await routeTablesOf([join(dir, 'src', 'main.ts')], dir)).usesTransitions;
+  };
+
+  test("a module the entry reaches imports viewTransition from thane/router: yes; another app's module, or another viewTransition: no", async () => {
+    expect(await transitions({})).toBe(false);
+    expect(
+      await transitions({
+        'src/app.ts': "import { viewTransition } from 'thane/router';\nexport const transition = viewTransition;\n",
+      }),
+    ).toBe(true);
+    expect(
+      await transitions({
+        'src/other.ts': "import { viewTransition } from 'thane/router';\nexport const transition = viewTransition;\n",
+      }),
+    ).toBe(false);
+    expect(
+      await transitions({
+        'src/app.ts': "import { viewTransition } from './mine.js';\nexport const transition = viewTransition;\n",
+        'src/mine.ts': 'export const viewTransition = 1;\n',
+      }),
+    ).toBe(false);
+  });
+});
+
 const INDEX = [
   '<!doctype html><html><head>',
   '<meta charset="utf-8">',

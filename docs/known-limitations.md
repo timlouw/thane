@@ -219,7 +219,6 @@ These features are **not currently supported**:
 | Context / Provide / Inject        | Not available — use module-level signals for shared state   |
 | Async component setup             | Not supported — load data with an async computed            |
 | Multiple router instances         | Not supported — single-instance only                        |
-| Animated route transitions        | Not built-in                                                |
 
 ## Production Build Behavior
 
