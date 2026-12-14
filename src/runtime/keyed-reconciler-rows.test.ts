@@ -36,6 +36,12 @@ class FakeNode {
     for (let i = siblings.indexOf(this) - 1; i >= 0; i--) if (siblings[i]!.isElement) return siblings[i]!;
     return null;
   }
+  get firstChild(): FakeNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild(): FakeNode | null {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
   get firstElementChild(): FakeNode | null {
     return this.childNodes.find((n) => n.isElement) ?? null;
   }

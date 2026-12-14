@@ -256,8 +256,10 @@ export function createKeyedReconciler<T>(
     for (let i = 0; i < len; i++) runCleanups(managedItems[i]!);
     const anchorParent = anchor.parentNode;
     if (anchorParent) {
-      // Empty the container only when it holds nothing but the rows and the anchor
-      if (container.childNodes.length === len + 1) {
+      // Empty the container only when it holds nothing but the rows and the anchor. The rows are the nodes just
+      // before the anchor, so that is when its first node is the first row and its last node the anchor. Counting
+      // `childNodes` says the same, and has the browser build a list of the children that it then keeps up to date
+      if (container.firstChild === managedItems[0]!.el && container.lastChild === anchor) {
         anchor.remove();
         (container as HTMLElement).textContent = '';
         container.appendChild(anchor);
