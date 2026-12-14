@@ -655,7 +655,13 @@ test.describe('11. Route Transitions', () => {
     expect(errors).toEqual([]);
   });
 
-  test('a navigation made while a transition waits takes its place, and nothing is reported', async ({ page }) => {
+  test('a navigation made while a transition waits takes its place, and nothing is reported', async ({
+    browserName,
+    page,
+  }) => {
+    // Playwright's WebKit for Windows ends its page process ("Target crashed") in the transition from the user
+    // page, 4 times in 5; from the home page it does not, and WebKit on Linux passes this test
+    test.skip(browserName === 'webkit' && process.platform === 'win32', 'WebKit for Windows crashes in it');
     await watchTransitions(page);
     const errors = collectErrors(page);
     // Both pages of the test are loaded first, so that each navigation asks for its transition at once
