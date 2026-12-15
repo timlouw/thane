@@ -8,7 +8,17 @@
  *
  * Usage: bun bench/defects/harness/scaffold.ts <spec> <arm> <dir> [--reference | --naive]
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { type Arm, FACTS, HARNESS, ROOT, type Spec, isArm, isSpec, specDir, toolchain } from './arms.ts';
 import { linkPackages } from './build.ts';
@@ -79,10 +89,13 @@ export function scaffold(
   return dir;
 }
 
-/** Removes a run directory. Its link to the arm's packages goes first, as a link: the packages stay */
+/**
+ * Removes a run directory. Its link to the arm's packages goes first, as a link: the packages stay. The link is a
+ * junction on Windows, which is removed as a directory, and a symbolic link elsewhere, which is removed as a file
+ */
 export function removeRun(dir: string): void {
   const link = join(dir, 'node_modules');
-  if (existsSync(link)) rmdirSync(link);
+  if (existsSync(link)) (process.platform === 'win32' ? rmdirSync : unlinkSync)(link);
   rmSync(dir, { recursive: true, force: true });
 }
 
