@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createModuleResolver } from '../../utils/module-graph.js';
 import { hasPlainLink, readRouteTableHeads, routePages, routeTablesOf, withHead } from './route-head.js';
 
@@ -66,8 +66,8 @@ describe('static values', () => {
       twitter: { site: '@ex' },
     });
     expect(table.routes).toEqual([
-      { path: '/', meta: { description: 'Welcome to Example', handle: '@ex', locale: 'en_ZA' } },
-      { path: '/about', meta: { title: 'About Example', image: { url: '/a.png', width: 1200 } } },
+      { path: '/', meta: { description: 'Welcome to Example', handle: '@ex', locale: 'en_ZA' }, component: null },
+      { path: '/about', meta: { title: 'About Example', image: { url: '/a.png', width: 1200 } }, component: null },
     ]);
     expect(table.notes).toEqual([]);
   });
@@ -85,12 +85,59 @@ describe('static values', () => {
       ].join('\n'),
     );
     expect(table.routes).toEqual([
-      { path: '/', meta: { title: 'Home' } },
-      { path: '/users/:id', meta: null },
+      { path: '/', meta: { title: 'Home' }, component: null },
+      { path: '/users/:id', meta: null, component: null },
     ]);
     expect(table.notes).toEqual([
       '/: meta description not static, applied in the browser only',
       '/users/:id: its meta is computed, applied in the browser only',
+    ]);
+  });
+
+  test("the file a route's component is loaded from: the first import() of its loader, as the project resolves it", async () => {
+    const { dir, routes } = project({
+      'src/routes.ts': [
+        "import { defineRoutes } from 'thane/router';",
+        "import { Missing } from './pages/missing.js';",
+        "const load = () => import('./pages/team.js');",
+        'export default defineRoutes({',
+        "  '/': { component: () => import('./pages/home.js') },",
+        "  '/about': { component: () => import('./pages/about.js').then((m) => m.AboutPage), meta: { title: 'About' } },",
+        "  '/users/:id': { component: async () => (await import('./pages/home.js')).UserPage },",
+        "  '/old': { redirectTo: '/' },",
+        "  '/team': { component: load },",
+        "  '/gone': { component: Missing },",
+        "  '/lost': { component: () => import('./pages/nowhere.js') },",
+        '  notFound: { component: Missing },',
+        '});',
+      ].join('\n'),
+      'src/pages/home.ts': 'export const HomePage = 1;\nexport const UserPage = 2;\n',
+      'src/pages/about.ts': 'export const AboutPage = 1;\n',
+      'src/pages/team.ts': 'export const TeamPage = 1;\n',
+      'src/pages/missing.ts': 'export const Missing = 1;\n',
+    });
+    const [table] = await readRouteTableHeads(routes, createModuleResolver(dir));
+    const file = (name: string): string => join(dir, 'src', 'pages', name);
+    expect(table!.routes.map((route) => [route.path, route.component && resolve(route.component)])).toEqual([
+      ['/', file('home.ts')],
+      ['/about', file('about.ts')],
+      ['/users/:id', file('home.ts')],
+      // A redirect, a loader that is a name, a component given itself, and a file that is not there
+      ['/old', null],
+      ['/team', null],
+      ['/gone', null],
+      ['/lost', null],
+    ]);
+    // A page has its route's file
+    expect(
+      routePages('<head></head>', table!).map((page) => [page.file, page.component && resolve(page.component)]),
+    ).toEqual([
+      ['index.html', file('home.ts')],
+      ['about/index.html', file('about.ts')],
+      ['old/index.html', null],
+      ['team/index.html', null],
+      ['gone/index.html', null],
+      ['lost/index.html', null],
     ]);
   });
 

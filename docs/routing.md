@@ -517,6 +517,34 @@ const Routes = defineRoutes({
 });
 ```
 
+### A page names its route's scripts
+
+A page that is split into chunks is fetched in steps: the HTML names the entry, the entry imports its chunks,
+and only when it runs does the router ask for the route's file, which imports chunks of its own. Each step is a
+round trip. A production build takes the steps out: every page it writes lists the files its route needs before
+it can draw, ahead of the entry's `<script>`, and the browser fetches them all at once:
+
+```html
+<link rel="modulepreload" href="/chunk-AKYEJLR7.js">
+<link rel="modulepreload" href="/about-LXHS3HYR.js">
+<script type="module" src="/main-EJXFZZ3J.js"></script>
+```
+
+- **What is listed:** the files the entry imports, then the file of the route's `component: () => import('./x.js')`
+  and the files that one imports, each once. A file that the app loads with an `import()` of its own is not
+  listed: it is fetched when the code asks for it, as before.
+- **Which pages:** each route's own page (`about/index.html`, see
+  [How the head is written](#how-the-head-is-written)) lists its route's files, and the root `index.html` those
+  of `/`. A host also serves the root page for an address that has no page of its own, a route with parameters
+  such as `/users/7`: that visit fetches the files of `/` as well as those of its route.
+- **What the build reads:** the `import('…')` written in the route's `component`. A loader given by name
+  (`component: loadAbout`) is not followed, and that route's page lists the entry's files alone.
+- An app of one file has nothing to list, and its page is the one it was. A development build writes no links.
+
+On a site of 14 pages, with a request taking 150 ms and the processor slowed four times, a route's largest paint
+came 0.5 s earlier (1.26 s to 0.74 s on the home page), and 1.7 s earlier at 562.5 ms a request, for 0.2 to 0.4 KB
+a page.
+
 ### What happens while a page loads
 
 The URL and `currentPath()` change as soon as a navigation starts, so an active link updates at once. The page on screen stays mounted until the next page's component has arrived; the two are then swapped, and the scroll position is set, in a single step. The outlet is never painted empty, whether the chunk takes two seconds or is already cached.

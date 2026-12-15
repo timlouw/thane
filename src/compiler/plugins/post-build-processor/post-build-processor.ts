@@ -21,6 +21,7 @@ import { collectFileSizes, printAllFileSizes, printTotalSizes } from './console-
 import { minifySelectorsInHTML } from '../minification/minification.js';
 import { minifyHTML } from '../minification/template-minifier.js';
 import { routePages, routeTablesOf } from '../router-typegen/route-head.js';
+import { preloadsOf, withModulePreloads } from './module-preloads.js';
 import type { HotUpdate } from '../../cli/hot-updates.js';
 
 const NAME = PLUGIN_NAME.POST_BUILD;
@@ -83,6 +84,9 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
   let publicIndexWarned = false;
   const skipPublicIndex = (relativePath: string): boolean => relativePath === 'index.html';
   let cachedHashedFileNames: Record<string, string> = {};
+  /** The last build's output files with what each imports, and those of them that are the page's entry scripts */
+  let builtOutputs: Metafile['outputs'] = {};
+  let entryOutputs: string[] = [];
 
   /**
    * Inject `<script type="module" src="...">` tags into the `<head>` of the HTML
@@ -114,25 +118,43 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
   };
 
   /**
+   * `page` with the scripts it needs named in its head, for the browser to fetch beside the entry
+   * (module-preloads.ts): the files the entry imports, and the file the route's component is loaded from with
+   * the files that one imports. A build of one file has none to name, and its page is as it was.
+   */
+  const withPreloads = (page: string, component: string | null): string => {
+    const basePath = (config.base ?? '/').replace(/\/$/, '');
+    const files = preloadsOf(builtOutputs, entryOutputs, component);
+    // An output file is addressed by its name, as the entry's script is: the build writes them into one folder
+    return withModulePreloads(
+      page,
+      files.map((file) => `${basePath}/${path.basename(file)}`),
+    );
+  };
+
+  /**
    * Write the output index.html. A production build writes every static route's own page too
    * (`about/index.html`), with the route's head in it, for crawlers and link-preview bots that do not
-   * run JavaScript; the root index.html gets the head of `/`. Returns what the root index.html holds.
+   * run JavaScript; the root index.html gets the head of `/`. Each page of a production build names its
+   * scripts (withPreloads): the root index.html those of `/`, as it is that route's page, and the entry's alone
+   * in an app without one. Returns what the root index.html holds.
    */
   const writeIndexPages = async (html: string): Promise<string> => {
-    let root = html;
+    let root = config.isProd ? withPreloads(html, null) : html;
     if (config.isProd && config.buildContext) {
       const { tables } = await routeTablesOf(config.entryPoints, config.buildContext.projectRoot);
       let written = 0;
       for (const table of tables) {
         for (const note of table.notes) logger.verbose(`[route-head] ${path.basename(table.file)}: ${note}`);
         for (const page of routePages(html, table)) {
+          const pageHtml = withPreloads(page.html, page.component);
           if (page.file === 'index.html') {
-            root = page.html;
+            root = pageHtml;
             continue;
           }
           const file = path.join(config.distDir, page.file);
           await fs.promises.mkdir(path.dirname(file), { recursive: true });
-          await fs.promises.writeFile(file, page.html, 'utf8');
+          await fs.promises.writeFile(file, pageHtml, 'utf8');
           written++;
         }
       }
@@ -190,6 +212,8 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
     // Build a map of configured entry basenames → hashed output filenames.
     // Only includes scripts the user explicitly specified via --entry (not code-split chunks).
     const hashedFileNames: Record<string, string> = {};
+    builtOutputs = outputs;
+    entryOutputs = [];
     for (const [outputPath, info] of Object.entries(outputs)) {
       const fileName = path.basename(outputPath);
       const fullPath = path.join(distDir, fileName);
@@ -206,6 +230,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
       if (info.entryPoint && configuredEntries.has(path.resolve(info.entryPoint))) {
         const entryBasename = path.basename(info.entryPoint, path.extname(info.entryPoint));
         hashedFileNames[entryBasename] = fileName;
+        entryOutputs.push(outputPath);
       }
     }
 
