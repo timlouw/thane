@@ -273,6 +273,22 @@ function _flushPending(): void {
 }
 
 /**
+ * @internal — a write whose subscribers are told now, in a notification pass too, where a write otherwise waits
+ * for the pass to end. It is for state that the pass's own later subscribers read. Told at once, a `when()`
+ * whose condition reads the state has taken its branch away before a binding of that branch runs; told at the
+ * end of the pass, the binding ran first, on a condition that no longer held (async-computed.ts).
+ */
+export const __writeNow = <T>(target: Signal<T>, next: T): void => {
+  const fn = target as unknown as SignalInternal<T>;
+  if (!Object.is(fn._v, next)) {
+    fn._v = next;
+    _writes++;
+    _pendingSignals.delete(fn as unknown as SignalInternal<unknown>);
+    _notifySubscribers(fn);
+  }
+};
+
+/**
  * Batch multiple signal updates — notifications fire once after the batch completes.
  * Batches nest; flush happens when the outermost batch ends.
  *

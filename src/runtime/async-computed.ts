@@ -28,7 +28,7 @@
  * optimistic value over the computed replaces it (action.ts), so that what loaded is shown with those values over
  * it, in one write.
  */
-import { signal, __owned, __owning, __tracking, type Slots, type Tracker } from './signal.js';
+import { signal, __owned, __owning, __tracking, __writeNow, type Slots, type Tracker } from './signal.js';
 import type { AsyncComputed, ReadonlySignal, Signal } from './types.js';
 
 /** One run of an async computed, as its compiled function holds it */
@@ -72,24 +72,33 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     deps.clear();
   };
 
-  /** A run is asked for: the one in flight is overtaken, and the next read, or `start()`, starts another */
-  const renew = (): void => {
+  /**
+   * A run is asked for: the one in flight is overtaken, and the next read, or `start()`, starts another. `write`
+   * is how the state is written: as any signal is, or at once (see `stale`)
+   */
+  const renew = (write: <V>(target: Signal<V>, next: V) => void = (target, next) => void target(next)): void => {
     if (state) {
       controller!.abort();
       // Written while the state says a run is in flight: a subscriber that reads the computed as these notify
       // it starts none
       state = 1;
-      loading(true);
-      error(undefined);
-      asked([]);
+      write(loading, true);
+      write(error, undefined);
+      write(asked, []);
       state = 0;
     }
   };
 
-  /** A signal the run read has changed */
+  /**
+   * A signal the run read has changed. This runs in that signal's notification, among its other subscribers, and
+   * the state's subscribers are told inside it, not after it. A binding that the same signal notifies later may
+   * be in a branch of `when(!user.loading() && user(), (u) => …)`: told at once, the `when()` has taken the
+   * branch away by then. Told after, the binding ran first and read `loading()` as true where its branch stood
+   * on its being false, so `u` was `false` in it
+   */
   const stale = (): void => {
     if (state) {
-      renew();
+      renew(__writeNow);
       queueMicrotask(() => {
         if (
           !state &&

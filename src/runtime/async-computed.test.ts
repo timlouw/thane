@@ -144,6 +144,28 @@ describe('an async computed follows every signal its function reads', () => {
     expect(calls).toEqual(['1 eu', '1 us', '2 us']);
   });
 
+  test("a new run is said inside the notification that asked for it: before that signal's later subscribers", async () => {
+    const id = signal(1);
+    const user = __ac((run) => async () => {
+      try {
+        return `user ${id()}`;
+      } finally {
+        run.p();
+      }
+    });
+    const order: string[] = [];
+    // Subscribes to the state first, as a when() does that stands on it, and so starts the first run
+    user.loading.subscribe((loading) => order.push(`loading ${loading}`), true);
+    await settled();
+    // Subscribes to the signal after the run has: a binding in the branch that the end of loading opened
+    id.subscribe(() => order.push(`binding, loading ${user.loading()}`), true);
+    order.length = 0;
+    id(2);
+    expect(order).toEqual(['loading true', 'binding, loading true']);
+    await settled();
+    expect(user()).toBe('user 2');
+  });
+
   test('a signal read after two awaits, in a second stretch, is followed too', async () => {
     const a = signal('a');
     const c = signal('c');
