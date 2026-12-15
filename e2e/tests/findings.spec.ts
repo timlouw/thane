@@ -185,6 +185,26 @@ test.describe('reactivity findings', () => {
     await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 20)));
     expect(probe.pageErrors).toEqual([]);
   });
+  test('Finding 11: a list from a function of the component follows the signals the function reads', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'finding11');
+    const rows = (list: string): Promise<string[]> => page.locator(`${list} li`).allTextContents();
+    expect(await rows('.f11-rows')).toEqual(['1', '2']);
+
+    await setLocal(page, 'finding11', 'max', 3);
+    expect(await rows('.f11-rows')).toEqual(['1', '2', '3']);
+    await setLocal(page, 'finding11', 'all', [3, 1]);
+    expect(await rows('.f11-rows')).toEqual(['3', '1']);
+    expect(await textNow(page, '.f11-count')).toBe('2');
+
+    // The state of an async computed that the function reads: no rows while it loads, its rows once it has
+    expect(await rows('.f11-loaded')).toEqual([]);
+    await setLocal(page, 'finding11', 'land', [7, 8]);
+    await expect(page.locator('.f11-loaded li')).toHaveText(['7', '8']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a keyed list changes only the row whose item was replaced', async ({ page }) => {
     const probe = await mountProbe(page, 'keyedList');
     await expect(page.locator('.kl-row')).toHaveText(['one', 'two', 'three']);

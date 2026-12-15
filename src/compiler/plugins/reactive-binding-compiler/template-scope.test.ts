@@ -100,6 +100,31 @@ describe('template calls resolved in the component scope', () => {
     expect(js.match(/price\.subscribe/g)).toHaveLength(1);
   });
 
+  test('a function as the list of repeat() is followed on the signals it reads, and not as a signal', async () => {
+    const js = await bindings(
+      '  const all = signal([1, 2, 3]);\n  const max = signal(2);\n  const rows = () => all().filter((n) => n <= max());',
+      '<ul>${repeat(rows(), (n) => html`<li>${n}</li>`)}</ul>',
+      undefined,
+      "import { repeat } from 'thane';",
+    );
+    expect(js).not.toMatch(/= rows;/);
+    expect(js).toMatch(/const _rsrc_b\d+_0 = all;/);
+    expect(js).toMatch(/const _rsrc_b\d+_1 = max;/);
+  });
+
+  test('a function that reads the state of an async computed gives the list that state to follow', async () => {
+    const js = await bindings(
+      '  const list = computed(async () => [1, 2]);\n  const rows = () => (list.loading() || list.error() ? [] : (list() ?? []));',
+      '<ul>${repeat(rows(), (n) => html`<li>${n}</li>`)}</ul>',
+      undefined,
+      "import { repeat } from 'thane';",
+    );
+    expect(js).not.toMatch(/= rows;/);
+    for (const source of ['list.loading', 'list.error', 'list']) {
+      expect(js).toMatch(new RegExp(`const _rsrc_b\\d+_\\d = ${source.replace('.', '\\.')};`));
+    }
+  });
+
   test('an imported name, or a local value that is not a function, is still read as a signal', async () => {
     const js = await bindings(
       '  const fromStore = store.count;',

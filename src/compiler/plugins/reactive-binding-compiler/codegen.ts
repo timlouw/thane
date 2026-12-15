@@ -89,20 +89,16 @@ const extractRepeatSourceExpression = (itemsExpression: string): string | null =
   return match?.[1] ?? null;
 };
 
+/**
+ * What a list subscribes to: the signals its source reads, as the detector names them. A source that is a
+ * function of the component, `rows()`, is followed on the signals that function reads, and not on `rows`,
+ * which has nothing to subscribe to. Where the detector names none, a source that is one call is the name
+ * called: a row's own signal, which the compiler declares.
+ */
 const buildRepeatSubscriptionSources = (rep: RepeatBlock): string[] => {
+  if (rep.signalNames.length > 0) return [...new Set(rep.signalNames)];
   const directSource = extractRepeatSourceExpression(rep.itemsExpression);
-  if (directSource) {
-    return [directSource];
-  }
-
-  const sources: string[] = [];
-  for (const signalName of rep.signalNames) {
-    if (!sources.includes(signalName)) {
-      sources.push(signalName);
-    }
-  }
-
-  return sources;
+  return directSource ? [directSource] : [];
 };
 
 // ============================================================================
