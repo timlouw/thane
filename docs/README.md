@@ -232,7 +232,8 @@ programs, each ported and built, and run when it builds.
 
 A coding agent builds the same three features in React 19, Solid 2.0, ReactiveScript and Thane, and hidden tests
 count the reactive-state defects in what it built: a pilot of 60 sessions on each of two models, with what the
-sessions ran into and what the pilot found in Thane.
+sessions ran into and what the pilot found in Thane, and a third set of 30 sessions on ReactiveScript and Thane
+alone.
 
 **→ [The Defect Benchmark: a Pilot](benchmarks/defects.md)**
 

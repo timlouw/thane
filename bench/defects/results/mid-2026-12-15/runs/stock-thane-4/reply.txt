@@ -1,0 +1,5 @@
+I built the stock watcher in `src/app/stock.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+The store holds the picked product, the paused flag, the latest figure and the update count. One `effect` opens a feed whenever a product is picked and the panel isn't paused, and an `onCleanup` closes it. Picking another product clears the figure and count. Re-picking the same product does nothing.
+
+I haven't confirmed two things, because the visible tests don't cover them. One is whether `loading products` shows again after clicking retry, since I rely on `products.reload()` and the `when()` loading branch. The other is whether pause, resume and the one-feed rule hold under more demanding tests.

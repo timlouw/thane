@@ -1,0 +1,9 @@
+I built the cart in `src/app/cart.store.ts` (state) and `src/app/app.component.ts` (template). `./check` passes and the 4 visible tests pass (2 of 15 runs used).
+
+Fetching, refresh and retry use an async computed. Chosen quantities are kept as per-line overrides that are cleared only when a cart read started after that line's last save was accepted arrives. A declined save drops the override once no other saves for that line are in the air.
+
+Two things I'm unsure of:
+- **Refetch behaviour:** I rely on `reload()` discarding older fetch answers. If it doesn't, a stale fetch that arrives late could wrongly clear a line's chosen quantity.
+- **Failed first load:** it sets no status message, because the brief only defines `could not refresh` for later refreshes.
+
+The hidden race tests are untested by me.

@@ -36,6 +36,12 @@ class FakeNode {
     const siblings = this.parentNode.childNodes;
     return siblings[siblings.indexOf(this) - 1] ?? null;
   }
+  get firstChild(): FakeNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild(): FakeNode | null {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
   get firstElementChild(): FakeNode | null {
     return this.childNodes[0] ?? null;
   }

@@ -1,0 +1,5 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+The store keeps the last server cart separate from the quantities the user has chosen. A chosen quantity stays on screen until a `fetchCart()` that started after its save was accepted arrives. If a save is declined, the line goes back to the server's quantity, unless the user has changed it again since. A `fetchCart()` answer that is older than one already shown is ignored. The status is `saving` while any save is in the air, otherwise the last failure message.
+
+I could only test the visible cases. The hidden ones I'm unsure about are several quick changes to one line with answers arriving out of order, and a refresh or save declined while another request is in the air. Those follow my reading of the brief.

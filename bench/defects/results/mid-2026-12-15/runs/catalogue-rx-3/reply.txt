@@ -1,0 +1,7 @@
+I built the catalogue in `src/main.rx`, and `./check` and `./test` pass (4/4 visible tests). I used 2 of the 15 runs.
+
+- **List and count:** the category buttons drive `products = await fetchProducts(category)`. The list and count sit inside a `loading on(...)` and `errored` region, so loading and error states give `loading <category>` or `list error: <message>` with `retry-list`, and a count of 0.
+- **Detail:** `detail` reads `fetchProduct(selected)`, and a `null` answer throws a `NotFound` error. `retry-detail` shows only while a product is selected, and the selected row gets `aria-current="true"`.
+- **Selection follows the list:** an effect on `products` clears the selection when the loaded list no longer contains the selected id.
+
+The hidden tests may catch a few things I couldn't check. I didn't confirm that a retry always re-shows the loading text, since I made it re-trigger by changing a counter in the key. The selection-follows-list effect may not fire when a reload returns an identical list. Rows that aren't selected get `aria-current="false"`.

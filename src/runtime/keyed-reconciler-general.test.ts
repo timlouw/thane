@@ -41,6 +41,12 @@ class FakeNode {
     for (let i = siblings.indexOf(this) - 1; i >= 0; i--) if (siblings[i]!.isElement) return siblings[i]!;
     return null;
   }
+  get firstChild(): FakeNode | null {
+    return this.childNodes[0] ?? null;
+  }
+  get lastChild(): FakeNode | null {
+    return this.childNodes[this.childNodes.length - 1] ?? null;
+  }
   get firstElementChild(): FakeNode | null {
     return this.childNodes.find((n) => n.isElement) ?? null;
   }
@@ -339,6 +345,13 @@ describe('general path with static nodes around the rows', () => {
     expect(order()).toEqual(['head', '#comment', 'anchor', '#text', 'tail']);
     reconcile(rows('C'));
     expect(order()).toEqual(['head', '#comment', 'C', 'anchor', '#text', 'tail']);
+  });
+
+  test('a static node only before the rows also keeps them from being cleared at once', () => {
+    const { reconcile, order } = setup({ before: [new FakeNode('head')] });
+    reconcile(rows('A', 'B'));
+    expect(reconcile([])).toEqual(['cleanup A', 'cleanup B', 'remove A', 'remove B']);
+    expect(order()).toEqual(['head', 'anchor']);
   });
 
   test('a static node only after the anchor also keeps the rows from being cleared at once', () => {

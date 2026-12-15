@@ -1,0 +1,75 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+import { Product, ProductDetail } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn found(it: ProductDetail | null, id: number): ProductDetail => it == null ? throw NotFound(id) : it
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+component Follow(props: { rows: Product[]; selected: number | null; onDrop: () => void }) {
+  effect (props.rows) {
+    let s = peek(props.selected)
+    if (s != null && !$0.some(p => p.id == s)) {
+      props.onDrop()
+    }
+  }
+  <span></span>
+}
+
+export default component App() {
+  source category: string := "all"
+  source selected: number | null := null
+  source listTries: number := 0
+  source detailTries: number := 0
+
+  list = listTries >= 0 ? await fetchProducts(category) : []
+  detail = selected == null ? null : detailTries >= 0 ? found(await fetchProduct(selected), selected) : null
+
+  <main>
+    <div>
+      <button data-testid="category-all" onClick={() => { category := "all" }}>all</button>
+      <button data-testid="category-mugs" onClick={() => { category := "mugs" }}>mugs</button>
+      <button data-testid="category-shirts" onClick={() => { category := "shirts" }}>shirts</button>
+    </div>
+    <div data-testid="list">
+      {errored fallback(e) {
+        <p>list error: {e.message}</p>
+        <button data-testid="retry-list" onClick={() => { listTries := listTries + 1 }}>retry</button>
+      } {
+        {loading on(`${category}#${listTries}`) fallback { <p>loading {category}</p> } {
+          <Follow rows={list} selected={selected} onDrop={() => { selected := null }} />
+          {if list.length == 0 {
+            <p>no products</p>
+          } else {
+            {for p in list {
+              <div data-testid="product" aria-current={p.id == selected ? "true" : undefined} onClick={() => { selected := p.id }}>{p.title} {money(p.price)}</div>
+            }}
+          }}
+        }}
+      }}
+    </div>
+    <p data-testid="count">
+      {errored fallback(e) { <span>0 products</span> } {
+        {loading on(`${category}#${listTries}`) fallback { <span>0 products</span> } {
+          <span>{list.length} {list.length == 1 ? "product" : "products"}</span>
+        }}
+      }}
+    </p>
+    <div data-testid="detail">
+      {if selected == null {
+        <p>select a product</p>
+      } else {
+        {errored fallback(e) { <p>detail error: {e.message}</p> } {
+          {loading on(`${selected}#${detailTries}`) fallback { <p>loading #{selected}</p> } {
+            <div>
+              <h2>{detail?.title}</h2>
+              <p>{money(detail?.price ?? 0)}</p>
+              <p>{detail?.description}</p>
+            </div>
+          }}
+        }}
+        <button data-testid="retry-detail" onClick={() => { detailTries := detailTries + 1 }}>retry</button>
+      }}
+    </div>
+  </main>
+}

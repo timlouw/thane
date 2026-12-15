@@ -1,0 +1,79 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+fn found(it, id: number) => it == null ? throw NotFound(id) : it
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+export default component App() {
+  source category: string := "all"
+  source listTry: number := 0
+  source selected: number | null := null
+  source detailTry: number := 0
+
+  products = listTry >= 0 ? await fetchProducts(category) : []
+  detail = selected == null ? null : detailTry >= 0 ? found(await fetchProduct(selected), selected) : null
+  listKey = `${category}#${listTry}`
+  detailKey = `${selected}#${detailTry}`
+
+  effect (products catch (e) => null) {
+    let rows = $0
+    let cur = peek(selected)
+    if (rows != null && cur != null && !rows.some(p => p.id == cur)) {
+      selected := null
+    }
+  }
+
+  <main>
+    <div>
+      <button data-testid="category-all" onClick={() => { category := "all" }}>all</button>
+      <button data-testid="category-mugs" onClick={() => { category := "mugs" }}>mugs</button>
+      <button data-testid="category-shirts" onClick={() => { category := "shirts" }}>shirts</button>
+    </div>
+    <section>
+      {loading on(listKey) fallback {
+        <div data-testid="list">loading {category}</div>
+        <p data-testid="count">0 products</p>
+      } {
+        {errored fallback(e) {
+          <div data-testid="list">
+            <span>list error: {e.message}</span>
+            <button data-testid="retry-list" onClick={() => { listTry := listTry + 1 }}>retry</button>
+          </div>
+          <p data-testid="count">0 products</p>
+        } {
+          <div data-testid="list">
+            {if products.length == 0 {
+              <span>no products</span>
+            }}
+            {for p in products {
+              <div data-testid="product" aria-current={selected == p.id ? "true" : undefined} onClick={() => { selected := p.id }}>{p.title} {money(p.price)}</div>
+            }}
+          </div>
+          <p data-testid="count">{products.length == 1 ? "1 product" : `${products.length} products`}</p>
+        }}
+      }}
+    </section>
+    <section>
+      {if selected != null {
+        <button data-testid="retry-detail" onClick={() => { detailTry := detailTry + 1 }}>retry</button>
+      }}
+      {loading on(detailKey) fallback {
+        <div data-testid="detail">loading #{selected}</div>
+      } {
+        {errored fallback(e) {
+          <div data-testid="detail">detail error: {e.message}</div>
+        } {
+          <div data-testid="detail">
+            {if detail == null {
+              <span>select a product</span>
+            } else {
+              <h2>{detail.title}</h2>
+              <p>{money(detail.price)}</p>
+              <p>{detail.description}</p>
+            }}
+          </div>
+        }}
+      }}
+    </section>
+  </main>
+}

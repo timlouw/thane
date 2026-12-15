@@ -1,0 +1,8 @@
+I built the cart in `src/main.rx`; `./check` is clean and all 4 visible tests pass. I used 2 of the 15 runs. The hidden cases are untested: out-of-order answers, repeated clicks while saves are in the air, declines, and a failed refresh.
+
+How it works: the cart read is an equation whose failure is caught into a value, and an effect copies each landed answer into a source for the last good lines. A separate list of the user's pending choices is laid over those lines. The `more` and `less` buttons call an `action` that adds a choice, saves, marks it accepted and re-asks the cart. A declined save removes only that choice. The choices are dropped in the same step that applies the next landed cart read, so a line should not flicker back to its old quantity.
+
+What I'm unsure of:
+- **Out-of-order answers:** I rely on the framework to drop stale answers to a re-asked `fetchCart` instead of tracking them myself.
+- **`onFlush` after an `await`:** I use it to update the saving count and the pending choices once a save answers. It passes the visible tests, but I haven't checked every ordering.
+- **Declined save while another save on the same line is in flight:** the line falls back to the earlier pending choice if there is one, otherwise to the server's quantity.

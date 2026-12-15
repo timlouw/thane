@@ -18,6 +18,8 @@ import { Finding6 } from './probes/finding-6.js';
 import { Finding7 } from './probes/finding-7.js';
 import { Finding9 } from './probes/finding-9.js';
 import { Finding10 } from './probes/finding-10.js';
+import { Finding11 } from './probes/finding-11.js';
+import { Finding12 } from './probes/finding-12.js';
 import { KeyedList } from './probes/keyed-list.js';
 import { AsyncComputedProbe } from './probes/async-computed.js';
 import { WhenStates } from './probes/when-states.js';
@@ -36,6 +38,8 @@ const probes: Record<string, Component<any>> = {
   finding7: Finding7,
   finding9: Finding9,
   finding10: Finding10,
+  finding11: Finding11,
+  finding12: Finding12,
   keyedList: KeyedList,
   asyncComputed: AsyncComputedProbe,
   whenStates: WhenStates,

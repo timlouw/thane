@@ -1,0 +1,7 @@
+I built the whole brief in `src/main.rx`, and `./check` and all 4 visible tests pass. It was 4 of 15 runs; I stopped there.
+
+- **Products:** the list, the loading text, the error message and the `retry-products` button.
+- **Panel:** the latest figure, the update count and the `low stock` badge, plus `pause`/`resume` and `close`.
+- **Feed:** one effect on `(picked, paused)` opens a feed with `watchStock` and returns its close function. Picking another product resets stock and count in the same write.
+
+The visible tests don't exercise pause or resume, switching products, or close, so those are unchecked. They rely on the effect's cleanup closing the old feed before the new one opens. I'm also unsure whether a stale figure from a just-closed feed could slip in, since I don't guard for it.

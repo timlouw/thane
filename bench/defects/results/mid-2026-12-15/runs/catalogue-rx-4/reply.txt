@@ -1,0 +1,8 @@
+I built the catalogue in `src/main.rx`, plus a small `src/Sync.rx` component that clears the selection when the selected product is no longer in the shown list. `./check` is clean and the 4 visible tests pass; I used 3 of the 15 runs.
+
+The list and the detail each use a `loading on(...)` region, keyed on the category plus a retry counter or on the selected id plus a retry counter. So changes and retries show `loading ...`. `count` sits inside the list region, so it reads `0 products` while the list loads or has failed. A `null` product becomes a `NotFound` error with the text `product #<id> not found`.
+
+Untested and uncertain:
+- **`aria-current`:** it may lag if the plain read of `selected` holds until the detail answers.
+- **`retry-list` and `retry-detail`:** the visible tests don't cover them. I had no retry-specific call to use, so each bumps a counter that the equation reads, to re-ask.
+- **Out-of-order answers:** also not covered by the visible tests. The language's own stale-answer dropping should handle it.

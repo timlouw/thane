@@ -1,7 +1,8 @@
 /**
  * A production build writes each static route's own index.html with the route's head, for crawlers and
  * link-preview bots that do not run JavaScript, and leaves the head renderer out of an app whose routes
- * set nothing but titles.
+ * set nothing but titles. Each page names the scripts its route needs, for the browser to fetch at once
+ * (module-preloads.ts).
  */
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
@@ -91,6 +92,75 @@ describe('route pages in a production build', () => {
     }
   }, 30000);
 
+  test("each page names its route's scripts before the entry, and the root index.html those of /", async () => {
+    const page = (name: string): string =>
+      `import { defineComponent, html, signal } from 'thane';\n` +
+      `const shown = signal('${name}');\n` +
+      `export const ${name} = defineComponent('route-pages-${name.toLowerCase()}', () => html\`<p>\${shown()}</p>\`);\n`;
+    const lazy = (name: string): string => `() => import('./${name.toLowerCase()}.js').then((m) => m.${name})`;
+    const project = await createTempProject(MAIN, {
+      'src/routes.ts': [
+        "import { defineRoutes } from 'thane/router';",
+        'export default defineRoutes({',
+        `  '/': { component: ${lazy('Home')}, meta: { title: 'Home' } },`,
+        `  '/about': { component: ${lazy('About')}, meta: { title: 'About' } },`,
+        "  '/old': { redirectTo: '/' },",
+        `  notFound: { component: ${lazy('Home')} },`,
+        '});',
+      ].join('\n'),
+      'src/home.ts': page('Home'),
+      'src/about.ts': page('About'),
+    });
+    try {
+      await runBuild(createTestBuildConfig(project, { strictTypeCheck: false, ...PROD_BUILD }));
+      const read = (file: string) => readFile(join(project.outDir, file), 'utf8');
+      const named = async (file: string): Promise<string[]> =>
+        [...(await read(file)).matchAll(/<link rel="modulepreload" href="\/([^"]+)">/g)].map((match) => match[1]!);
+      const [index, about, old] = [
+        await named('index.html'),
+        await named('about/index.html'),
+        await named('old/index.html'),
+      ];
+      // A redirect has no component: its page names what the entry imports, which every page names first
+      expect(old.length).toBeGreaterThan(0);
+      expect(index.slice(0, old.length)).toEqual(old);
+      expect(about.slice(0, old.length)).toEqual(old);
+      // Then the file of the route's own component, and no other route's
+      expect(index.slice(old.length).filter((file) => /^(home|about)-/.test(file))).toEqual([
+        expect.stringMatching(/^home-[A-Z0-9]+\.js$/),
+      ]);
+      expect(about.slice(old.length).filter((file) => /^(home|about)-/.test(file))).toEqual([
+        expect.stringMatching(/^about-[A-Z0-9]+\.js$/),
+      ]);
+      // Every file named is one the build wrote, named once, and none is the entry
+      for (const files of [index, about]) {
+        expect(new Set(files).size).toBe(files.length);
+        for (const file of files) {
+          expect(existsSync(join(project.outDir, file))).toBe(true);
+          expect(file).not.toMatch(/^main-/);
+        }
+      }
+      // The links stand together, before the entry script
+      expect(await read('about/index.html')).toMatch(
+        /(<link rel="modulepreload" href="\/[^"]+">)+<script type="module" src="\/main-[A-Z0-9]+\.js"><\/script>/,
+      );
+    } finally {
+      await removeTempProject(project);
+    }
+  }, 30000);
+
+  test('an app of one file names no script but its entry, in production too', async () => {
+    const project = await createTempProject(
+      "import { defineComponent, html, mount } from 'thane';\nconst App = defineComponent('route-pages-one', () => html`<p>one</p>`);\nmount(App);\n",
+    );
+    try {
+      await runBuild(createTestBuildConfig(project, { strictTypeCheck: false, ...PROD_BUILD }));
+      expect(await readFile(join(project.outDir, 'index.html'), 'utf8')).not.toContain('modulepreload');
+    } finally {
+      await removeTempProject(project);
+    }
+  }, 30000);
+
   test('a development build writes no route pages, and keeps the head renderer', async () => {
     const project = await createTempProject(MAIN, {
       'src/routes.ts': routes([route('/', "{ title: 'Home' }"), route('/about', "{ title: 'About' }")].join('\n')),
@@ -100,6 +170,7 @@ describe('route pages in a production build', () => {
       await runBuild(createTestBuildConfig(project, { strictTypeCheck: false }));
       expect(existsSync(join(project.outDir, 'about'))).toBe(false);
       expect(await readBuiltJs(project.outDir)).toContain('og:site_name');
+      expect(await readFile(join(project.outDir, 'index.html'), 'utf8')).not.toContain('modulepreload');
     } finally {
       await removeTempProject(project);
     }

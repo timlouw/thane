@@ -1,0 +1,75 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Choice = { id: number; quantity: number; t: number; done: boolean }
+
+source attempt: number := 0
+source retries: number := 0
+server = attempt + retries >= 0 ? await fetchCart() : []
+source choices: Choice[] := []
+source seq: number := 0
+source saveError: string := ""
+source inflight: number := 0
+source last: CartLine[] | null := null
+source errMsg: string := ""
+source refreshShown: boolean := true
+
+err = (server.length < 0 ? "" : "") catch (e) => e.message
+effect (server catch (e) => null, attempt, retries) {
+  if ($0 != null) { last := $0; choices := cs => cs.filter(c => !c.done) }
+}
+effect (err, attempt, retries) {
+  errMsg := $0
+  refreshShown := $0 != ""
+}
+
+fn chosen(cs: Choice[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+fn money(n: number): string => "R" + n.toFixed(2)
+
+base: CartLine[] = last ?? []
+lines key id = base.map(l => ({ ...l, quantity: chosen(choices, l.id, l.quantity) })).filter(l => l.quantity > 0)
+total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+count = lines.reduce((s, l) => s + l.quantity, 0)
+failedFirst = last == null && errMsg != ""
+loadingFirst = last == null && errMsg == ""
+status = inflight > 0 ? "saving" : saveError != "" ? saveError : (errMsg != "" && last != null && refreshShown) ? "could not refresh: " + errMsg : ""
+
+action change(id: number, q: number) {
+  let t = seq
+  onFlush(() => { saveError := ""; refreshShown := false; inflight := n => n + 1; seq := n => n + 1; choices := cs => [...cs, { id: id, quantity: q, t: t, done: false }] })
+  try {
+    await setQuantity(id, q)
+    onFlush(() => { inflight := n => n - 1; choices := cs => cs.map(c => c.t == t ? { ...c, done: true } : c) })
+    onFlush(() => { attempt := n => n + 1 })
+  } catch (e) {
+    onFlush(() => { inflight := n => n - 1; saveError := "could not save: " + e.message; choices := cs => cs.filter(c => c.t != t) })
+  }
+}
+
+export default component App() {
+  <div>
+    <div data-testid="cart">
+      {if loadingFirst {
+        <p>loading cart</p>
+      } else if failedFirst {
+        <div>cart error: {errMsg} <button data-testid="retry-cart" onClick={() => { onFlush(() => { errMsg := "" }); retries := n => n + 1 }}>retry</button></div>
+      } else if lines.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in lines {
+            <li>
+              <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>
+              <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+              <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <div data-testid="status">{status}</div>
+    <div data-testid="total">Total: {money(total)}</div>
+    <div data-testid="count">{count} {count == 1 ? "item" : "items"}</div>
+    <button data-testid="refresh" onClick={() => { onFlush(() => { refreshShown := false }); attempt := n => n + 1 }}>refresh</button>
+  </div>
+}

@@ -1,0 +1,9 @@
+export component Sync(props: { rows: { id: number }[]; selected: number | null; onGone: () => void }) {
+  effect (props.rows) {
+    let s = peek(props.selected)
+    if (s != null && !$0.some(p => p.id == s)) {
+      props.onGone()
+    }
+  }
+  <span></span>
+}

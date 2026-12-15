@@ -1,0 +1,8 @@
+I built the cart in `src/main.rx`. `./check` passes and `./test` passes 4 of 4 visible tests; I only used 5 of the 15 runs.
+
+The app loads the cart on mount and shows the loading, error, retry and empty states. Each `more` or `less` click records the chosen quantity in an overlay, which the lines, total and count all read. The click then saves with `setQuantity`, reads `fetchCart()` again, and clears the overlay only when its own answer is applied. If the server declines, the overlay entry is removed and the line shows the last server quantity. `status` shows `saving`, otherwise the last failure message.
+
+I kept my own counters for the overlay entries and for stale refresh answers, although `async.md` advises against that. The visible tests don't cover several cases, so I couldn't check them:
+- Overlapping changes to the same line, and answers arriving out of order.
+- `saving` ends when the save is accepted, not when the refresh lands, so it may differ from what the hidden tests expect.
+- A failed first load shows only `cart error:` in the cart and nothing in `status`. A failed refresh after a successful load shows `could not refresh:` in `status`.

@@ -4,7 +4,9 @@
  *   does not (`__THANE_HEAD__`);
  * - the static values of each route's head, which a production build writes into the route's own
  *   `index.html`, for crawlers and link-preview bots that do not run JavaScript;
- * - the value types of the custom fields, which the generated route types give `setMeta()`.
+ * - the value types of the custom fields, which the generated route types give `setMeta()`;
+ * - the file each route's component is loaded from, whose scripts a production build names in the route's page
+ *   (post-build-processor/module-preloads.ts).
  *
  * Values are read, not run: literals, objects, arrays, template strings, `+`, and `const` names in the
  * file or imported from the project's own files. Anything else is left to the browser.
@@ -40,8 +42,12 @@ export interface RouteTableHead {
   /** The site's meta, as far as it is static */
   site: Record<string, unknown>;
   custom: Record<string, CustomFieldSource>;
-  /** Every route but notFound and error; `meta` is null when the route computes it (a function) */
-  routes: Array<{ path: string; meta: Record<string, unknown> | null }>;
+  /**
+   * Every route but notFound and error. `meta` is null when the route computes it (a function). `component` is
+   * the source file the route loads its component from, `() => import('./home.page.js')`, and null for a
+   * component given itself, a redirect, and a loader the source does not show
+   */
+  routes: Array<{ path: string; meta: Record<string, unknown> | null; component: string | null }>;
   /** True when anything beyond a route title is used, or cannot be told */
   usesHead: boolean;
   /** True when a route has `canEnter` or `redirectTo`, or when that cannot be told */
@@ -286,6 +292,15 @@ const typeText = (type: ts.TypeNode, file: ts.SourceFile, generatedFile: string)
 
 const leftmost = (name: ts.EntityName): ts.Identifier => (ts.isIdentifier(name) ? name : leftmost(name.left));
 
+/** The module that an expression loads with `import('…')`, as it is written: the first one, or null */
+const importedModule = (node: ts.Node): string | null => {
+  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    const [specifier] = node.arguments;
+    return specifier && ts.isStringLiteralLike(specifier) ? specifier.text : null;
+  }
+  return ts.forEachChild(node, (child) => importedModule(child) ?? undefined) ?? null;
+};
+
 const isDefineRoutesCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'defineRoutes';
 
@@ -412,15 +427,22 @@ export const readRouteTableHeads = async (
         usesHead = true;
         usesGuards = true;
         usesSearch = true;
-        if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta: null });
+        if (routePath !== 'notFound' && routePath !== 'error') {
+          routes.push({ path: routePath, meta: null, component: null });
+        }
         continue;
       }
       let meta: Record<string, unknown> | null = {};
+      let component: string | null = null;
       for (const routeProperty of route.properties) {
         // A guard or a redirect, or a property that cannot be read (a spread): the router keeps its guard step
         const name = ts.isSpreadAssignment(routeProperty) ? null : propertyName(routeProperty.name);
         if (name === null || name === 'canEnter' || name === 'redirectTo') usesGuards = true;
         if (name === null || name === 'search') usesSearch = true;
+        if (ts.isPropertyAssignment(routeProperty) && name === 'component') {
+          const specifier = importedModule(routeProperty.initializer);
+          component = specifier === null ? null : resolve(specifier, file);
+        }
         if (!ts.isPropertyAssignment(routeProperty) || name !== 'meta') continue;
         const init = unwrap(routeProperty.initializer);
         if (ts.isObjectLiteralExpression(init)) {
@@ -438,7 +460,7 @@ export const readRouteTableHeads = async (
           if (meta === null) notes.push(`${routePath}: its meta is computed, applied in the browser only`);
         }
       }
-      if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta });
+      if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta, component });
     }
     tables.push({ file, site, custom, routes, usesHead, usesGuards, usesSearch, notes });
   }
@@ -515,16 +537,20 @@ const escapeText = (text: string): string => text.replace(/&/g, '&amp;').replace
 
 /**
  * The pages a production build writes for a route table: every route without parameters, with its
- * static head. `/` is the root `index.html`; `/about` is `about/index.html`.
+ * static head. `/` is the root `index.html`; `/about` is `about/index.html`. Each has the file its route's
+ * component is loaded from (see RouteTableHead).
  */
-export const routePages = (html: string, table: RouteTableHead): Array<{ file: string; html: string }> => {
+export const routePages = (
+  html: string,
+  table: RouteTableHead,
+): Array<{ file: string; html: string; component: string | null }> => {
   const custom = staticCustomFields(table.custom);
-  const pages: Array<{ file: string; html: string }> = [];
+  const pages: Array<{ file: string; html: string; component: string | null }> = [];
   for (const route of table.routes) {
     if (route.path.includes(':') || !route.path.startsWith('/')) continue;
     const head = resolveHead(table.site as never, (route.meta ?? {}) as never, route.path, custom);
     const file = route.path === '/' ? 'index.html' : `${route.path.replace(/^\/+|\/+$/g, '')}/index.html`;
-    pages.push({ file, html: withHead(html, head) });
+    pages.push({ file, html: withHead(html, head), component: route.component });
   }
   return pages;
 };

@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 3 of the 15 runs.
+
+It uses an async `computed` for the products, with `when` for the loading and error states. Picked product, paused, stock and updates are signals. A single `effect` opens the feed for the picked product while it isn't paused, and `onCleanup` closes it. Each feed ignores figures that arrive after it is closed.
+
+I couldn't test two things: that retry shows `loading products` again before the new answer, and the sequences that need several figures, such as pause/resume or switching product while a feed is open. The visible tests don't cover them.

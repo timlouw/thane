@@ -8,7 +8,8 @@
  * included (a client may offer a session a second model to ask for advice). The prompt forbids both, and
  * nothing but the prompt stops them, so a run with either is looked at by hand before it counts. One path outside
  * is the session's own: when a command prints more than the client shows, the client saves the output in a
- * `tool-results` folder beside the transcripts and the agent reads it there. The audit names it as that.
+ * `tool-results` folder beside the transcripts and the agent reads it there, and the output of a command it
+ * moved to the background is in a `tasks` folder it keeps for the session. The audit names both as that.
  *
  * The copy leaves out what the harness made (packages, build, prompt, commands, tests, brief, guide) and writes
  * the run directory's path out of the run log and the reply, so a result names no machine.
@@ -74,13 +75,18 @@ export function readSession(transcript: string, runDir: string, size: string): S
     .map((line) => JSON.parse(line) as Line);
   const home = plain(resolve(runDir));
   const inside = (path: string): boolean => plain(path) === home || plain(path).startsWith(`${home}/`);
-  // Where the client saves a command's output that was too long to show: the session's own, and no file of the machine's
-  const saved = `${plain(resolve(dirname(transcript), '..', 'tool-results'))}/`;
+  // Where the client saves a command's output, the session's own and no file of the machine's: one that was too
+  // long to show, beside the transcripts, and one of a command moved to the background, in the session's tasks
+  const session = resolve(dirname(transcript), '..');
+  const saved = `${plain(join(session, 'tool-results'))}/`;
+  const tasks = `/${basename(session).toLowerCase()}/tasks/`;
   /** A path outside as the results name it: without the machine's user */
   const named = (path: string): string =>
     path.startsWith(saved)
       ? `its own saved output (tool-results/${path.slice(saved.length)})`
-      : path.replace(/^([a-z]:\/users\/)[^/]+/, '$1~');
+      : path.includes(tasks) && path.endsWith('.output')
+        ? `its own saved output (tasks/${path.slice(path.indexOf(tasks) + tasks.length)})`
+        : path.replace(/^([a-z]:\/users\/)[^/]+/, '$1~');
   const price = PRICES[size];
   if (!price) throw new Error(`No price for a model of size ${size}: a results folder is <large|mid|small>-<day>`);
   const tokens = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };

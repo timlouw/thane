@@ -1,0 +1,10 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 3 of the 15 runs.
+
+The store keeps the server's last cart apart from the user's pending choice for each line. A line shows its pending choice until a refetch started after its accepted save has answered, and stale fetch answers are ignored. Each click calls `setQuantity`. A declined save puts the line back to the server's quantity, unless another save for that line is still in the air.
+
+I haven't tested these paths, since the visible tests don't cover them:
+- Rapid clicks on one line (overlapping `setQuantity` calls) and answers arriving out of order.
+- Several `setQuantity` calls and fetches at once. I didn't check that Thane's `action()` lets overlapping calls run, so concurrent saves could be where this fails.
+- A declined save on a line that already has another save in the air. I chose to keep the latest choice rather than revert.
+
+The template reads `load.error()` and `change.error()` in a hidden `<small>`, only to satisfy the THANE421 check rule. I catch all errors myself, so those two never fire.

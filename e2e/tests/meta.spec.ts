@@ -136,6 +136,39 @@ test.describe('route heads', () => {
     expect(await (await request.get('/products/7')).text()).toContain('<title>Meta Site</title>');
   });
 
+  test("a production page names its route's scripts, and the browser fetches each once and no other", async ({
+    page,
+    request,
+  }) => {
+    const preloads = (html: string) =>
+      [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((match) => match[1]!);
+    const about = preloads(await (await request.get('/about')).text());
+    if (!test.info().project.name.includes('-prod-')) {
+      expect(about).toEqual([]);
+      return;
+    }
+    expect(about.length).toBeGreaterThan(0);
+
+    const fetched: string[] = [];
+    page.on('request', (asked) => {
+      const { pathname } = new URL(asked.url());
+      if (pathname.endsWith('.js')) fetched.push(pathname);
+    });
+    await page.goto('/about');
+    await expect(page.locator('h1.about')).toBeVisible();
+    // Every script the page needed was in its HTML: the ones it names, and the entry
+    const entry = fetched.filter((file) => !about.includes(file));
+    expect(entry).toHaveLength(1);
+    expect(entry[0]).toMatch(/^\/main-/);
+    expect([...fetched].sort()).toEqual([...about, entry[0]!].sort());
+
+    // The root page names the scripts of /, and a route with parameters is served that page
+    const root = preloads(await (await request.get('/')).text());
+    expect(root.length).toBeGreaterThan(0);
+    expect(root).not.toEqual(about);
+    expect(preloads(await (await request.get('/products/7')).text())).toEqual(root);
+  });
+
   test("a path with a trailing slash is its route's, as a host serves a route page at /about/", async ({ page }) => {
     await page.goto('/about/');
     await expect(page.locator('h1.about')).toBeVisible();

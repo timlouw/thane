@@ -1,0 +1,3 @@
+I built the stock watcher in `src/app/stock.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass. The store holds the picked product, the pause flag, the latest stock figure and the update count. One `effect` opens a feed with `watchStock` and closes it through `onCleanup` when the product changes, the panel is paused or the panel is closed. Products load through an async `computed`, with `loading` and `failed` states and `reload()` behind the retry button.
+
+I haven't tested the rest of the brief beyond the visible tests. I wasn't sure whether the `loading products` text reappears on retry, since I rely on the async computed's `loading` state for that.

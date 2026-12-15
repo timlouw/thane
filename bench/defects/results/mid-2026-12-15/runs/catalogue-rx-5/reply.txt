@@ -1,0 +1,4 @@
+I built the catalogue in `src/main.rx`. `./check` passes and the 4 visible tests pass; I used 6 of the 15 runs. It has the filter buttons, the list with its loading, error, empty and retry states, the count, and the detail with its `NotFound` and failure messages and `retry-detail`. It also has the `aria-current` row and the selection dropping when a loaded list no longer holds the selected product.
+
+- **Retries:** `retry-list` and `retry-detail` re-ask by bumping a counter that each question reads, because `refresh` keeps the old value on screen and the brief wants `loading`.
+- **Unsure:** the visible tests don't cover stale answers arriving out of order, retry, the selection dropping, or the `0 products` count while loading or failed. I'm relying on the language's own dropping of stale answers and have not tested those cases.

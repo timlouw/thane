@@ -185,6 +185,45 @@ test.describe('reactivity findings', () => {
     await page.evaluate(() => new Promise<void>((done) => setTimeout(done, 20)));
     expect(probe.pageErrors).toEqual([]);
   });
+  test('Finding 11: a list from a function of the component follows the signals the function reads', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'finding11');
+    const rows = (list: string): Promise<string[]> => page.locator(`${list} li`).allTextContents();
+    expect(await rows('.f11-rows')).toEqual(['1', '2']);
+
+    await setLocal(page, 'finding11', 'max', 3);
+    expect(await rows('.f11-rows')).toEqual(['1', '2', '3']);
+    await setLocal(page, 'finding11', 'all', [3, 1]);
+    expect(await rows('.f11-rows')).toEqual(['3', '1']);
+    expect(await textNow(page, '.f11-count')).toBe('2');
+
+    // The state of an async computed that the function reads: no rows while it loads, its rows once it has
+    expect(await rows('.f11-loaded')).toEqual([]);
+    await setLocal(page, 'finding11', 'land', [7, 8]);
+    await expect(page.locator('.f11-loaded li')).toHaveText(['7', '8']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('Finding 12: a when() branch goes before its value does when the next load starts', async ({ page }) => {
+    const probe = await mountProbe(page, 'finding12');
+    await setLocal(page, 'finding12', 'selected', 1);
+    await expect(page.locator('.f12-detail')).toHaveText('product 1 R10.00');
+
+    // The next load starts while the branch is on screen: the branch goes, and nothing in it runs on `false`
+    await setLocal(page, 'finding12', 'selected', 2);
+    await expect(page.locator('.f12-detail')).toHaveText('product 2 R20.00');
+    // Read in the step that writes: the page is as the write left it, before the load answers
+    const atOnce = await page.evaluate(() => {
+      (window as any).__probe.finding12.selected(3);
+      const text = (selector: string): string | null => document.querySelector(selector)?.textContent ?? null;
+      return { loading: text('.f12-loading'), detail: text('.f12-detail') };
+    });
+    expect(atOnce).toEqual({ loading: 'loading #3', detail: null });
+    await expect(page.locator('.f12-detail')).toHaveText('product 3 R30.00');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a keyed list changes only the row whose item was replaced', async ({ page }) => {
     const probe = await mountProbe(page, 'keyedList');
     await expect(page.locator('.kl-row')).toHaveText(['one', 'two', 'three']);

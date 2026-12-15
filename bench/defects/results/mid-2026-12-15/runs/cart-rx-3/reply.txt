@@ -1,0 +1,17 @@
+I built the cart in `src/main.rx` as a single `App` component. `./check` passes, and the four visible tests pass.
+
+How it works:
+- **First load:** a source with a question loads the cart, with `loading cart`, the error text and `retry-cart`.
+- **Changing a quantity:** `more` and `less` call an action that uses `guess` on a list of chosen quantities. That list is laid over the server's lines, which gives the instant display and the `saving` status. After an accepted save the action calls `fetchCart()` and writes the answer.
+- **Failures:** declined saves and failed refreshes set the status text (`could not save: …`, `could not refresh: …`). The `refresh` button runs the same fetch.
+
+I also ran five extra tests of my own, which I removed afterwards, and all passed. They covered:
+- Two quick changes answered in reverse order.
+- A declined save.
+- A failed refresh.
+- Retry after a failed first load.
+- A line going to 0 while a stale refresh arrives.
+
+What I'm unsure about:
+- Refresh answers are not guarded against arriving out of order. The last one to land wins, since I avoided hand-written request tracking.
+- A declined save falls back to the last cart the app has read, which is the server's last answer for that line.

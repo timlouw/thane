@@ -1,0 +1,64 @@
+import pure { fetchProducts } from "./api"
+import { watchStock, Product } from "./api"
+
+export default component App() {
+  source attempt: number := 0
+  source picked: Product | null := null
+  source paused: boolean := false
+  source stock: number | null := null
+  source updates: number := 0
+
+  products = attempt >= 0 ? await fetchProducts() : []
+  low = stock != null && stock >= 1 && stock <= 3
+  pickedId = picked == null ? -1 : picked.id
+
+  effect (pickedId, paused) {
+    if ($0 < 0 || $1) { return }
+    let id = $0
+    let close = watchStock(id, n => {
+      if (peek(pickedId) == id) {
+        stock := n
+        updates := u => u + 1
+      }
+    })
+    return () => { close() }
+  }
+
+  <div>
+    <div data-testid="products">
+      {loading on(attempt) fallback { <p>loading products</p> } {
+        {errored fallback(e) {
+          <div>
+            <p>products error: {e.message}</p>
+            <button data-testid="retry-products" onClick={() => { attempt := attempt + 1 }}>retry</button>
+          </div>
+        } {
+          {for p in products {
+            <div data-testid="product" onClick={() => {
+              if (picked == null || picked.id != p.id) {
+                picked := p
+                paused := false
+                stock := null
+                updates := 0
+              }
+            }}>{p.title}</div>
+          }}
+        }}
+      }}
+    </div>
+    <div data-testid="panel">
+      {if picked == null {
+        <p>pick a product</p>
+      } else {
+        <div>
+          <p>watching {picked.title}</p>
+          <p data-testid="stock">{stock == null ? "stock: …" : stock == 0 ? "stock: sold out" : `stock: ${stock}`}</p>
+          <p data-testid="updates">{updates == 1 ? "1 update" : `${updates} updates`}</p>
+          {if low { <span data-testid="badge">low stock</span> }}
+          <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+          <button data-testid="close" onClick={() => { picked := null; paused := false; stock := null; updates := 0 }}>close</button>
+        </div>
+      }}
+    </div>
+  </div>
+}

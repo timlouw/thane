@@ -1,0 +1,6 @@
+The cart is built in `src/app/cart.store.ts` (state and server logic) and `src/app/app.component.ts` (the template). `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Quantity changes:** a changed line shows the user's latest choice until a `fetchCart()` that started after its last accepted save has answered. A declined save puts the line back to the server's last quantity. Each `fetchCart()` is numbered, and an answer older than one already shown is dropped.
+- **Where I was unsure:** the visible tests don't exercise out-of-order answers, repeated clicks on one line, or declined saves. I only reasoned about those cases and did not run them.
+- **Where `retry-cart` sits:** it is outside the `cart` element so that element's text reads exactly `cart error: <message>`.
+- **Writes after a promise:** I wrote signals from helper functions called by `.then()`. The compiler's check accepted that.

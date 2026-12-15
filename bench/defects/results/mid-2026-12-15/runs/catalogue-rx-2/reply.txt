@@ -1,0 +1,5 @@
+I built the catalogue in `src/main.rx`. `./check` passes and `./test` passes 4/4, but those cover only part of the brief, and I wrote no tests of my own. The app has the category filter, the list with its loading, empty and error states, and the count. The detail pane covers loading, a product, a `null` answer and an error, each with retry buttons. The selected row gets `aria-current`, and an effect clears the selection once a loaded list no longer contains it.
+
+I was unsure about two things:
+- Retry and "loading again" rely on a counter that I fold into each question through a helper (`same`, `sameId`) and into the `loading on(...)` key. That may be a hack, and I could not test it beyond the visible tests.
+- Out-of-order answers, a selection that disappears with the list, and the detail's loading state after a retry are handled by the language itself. I did not exercise them.

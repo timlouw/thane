@@ -1,0 +1,105 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Outcome = { message: string; lines: CartLine[] }
+type Choice = { n: number; id: number; quantity: number; accepted: boolean }
+type Meta = { loaded: boolean; loadError: string; failure: string }
+
+answer = await fetchCart()
+outcome: Outcome = ({ message: "", lines: answer }) catch (e) => ({ message: e.message, lines: [] })
+
+source good: CartLine[] := []
+source chosen: Choice[] := []
+source meta: Meta := { loaded: false, loadError: "", failure: "" }
+source saves: number := 0
+source counter: number := 0
+
+fn pick(cs: Choice[], id: number, q: number): number => cs.reduce((acc, c) => c.id == id ? c.quantity : acc, q)
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+shownAll = good.map(l => ({ ...l, quantity: pick(chosen, l.id, l.quantity) }))
+shown key id = shownAll.filter(l => l.quantity > 0)
+total = shown.reduce((s, l) => s + l.price * l.quantity, 0)
+count = shown.reduce((s, l) => s + l.quantity, 0)
+status = saves > 0 ? "saving" : meta.failure
+
+effect (outcome) {
+  let o = $0
+  if (o.message == "") {
+    good := o.lines
+    chosen := cs => cs.filter(c => !c.accepted)
+    meta := m => ({ ...m, loaded: true, loadError: "" })
+  } else {
+    meta := m => m.loaded ? { ...m, failure: `could not refresh: ${o.message}` } : { ...m, loadError: o.message }
+  }
+}
+
+action reload() {
+  meta := m => ({ ...m, failure: "" })
+  refresh answer
+}
+
+action retry() {
+  meta := m => ({ ...m, loadError: "" })
+  refresh answer
+}
+
+action change(id: number, quantity: number) {
+  let n = counter
+  onFlush(() => {
+    counter := c => c + 1
+    saves := s => s + 1
+    chosen := cs => [...cs, { n: n, id: id, quantity: quantity, accepted: false }]
+    meta := m => ({ ...m, failure: "" })
+  })
+  try {
+    await setQuantity(id, quantity)
+    onFlush(() => {
+      saves := s => s - 1
+      chosen := cs => cs.map(c => c.n == n ? { ...c, accepted: true } : c)
+    })
+    refresh answer
+  } catch (e) {
+    let msg = e.message
+    onFlush(() => {
+      saves := s => s - 1
+      chosen := cs => cs.filter(c => c.n != n)
+      meta := m => ({ ...m, failure: `could not save: ${msg}` })
+    })
+  }
+}
+
+export default component App() {
+  <div>
+    <div data-testid="cart">
+      {if meta.loaded {
+        {if shown.length == 0 {
+          <p>cart is empty</p>
+        } else {
+          <ul>
+            {for it in shown {
+              <li>
+                <span data-testid="line">{`${it.title} x${it.quantity} ${money(it.price * it.quantity)}`}</span>
+                <button data-testid="more" onClick={() => { change(it.id, it.quantity + 1) }}>more</button>
+                <button data-testid="less" onClick={() => { change(it.id, it.quantity - 1) }}>less</button>
+              </li>
+            }}
+          </ul>
+        }}
+      } else {
+        {if meta.loadError != "" {
+          <div>
+            <p>{`cart error: ${meta.loadError}`}</p>
+            <button data-testid="retry-cart" onClick={() => { retry() }}>retry</button>
+          </div>
+        } else {
+          <p>loading cart</p>
+        }}
+      }}
+    </div>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+    <p data-testid="status">{status}</p>
+    <p data-testid="total">{`Total: ${money(total)}`}</p>
+    <p data-testid="count">{`${count} ${count == 1 ? "item" : "items"}`}</p>
+  </div>
+}

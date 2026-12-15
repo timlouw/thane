@@ -1,0 +1,19 @@
+{
+  "model": "mid",
+  "ms": 335237,
+  "turns": 41,
+  "toolCalls": 42,
+  "tokens": {
+    "input": 86,
+    "cacheWrite": 66948,
+    "cacheRead": 2568076,
+    "output": 21576
+  },
+  "usd": 0.6401,
+  "outside": [
+    "its own saved output (tasks/bijdujmcv.output)",
+    "tool: Monitor",
+    "tool: TaskStop",
+    "tool: ToolSearch"
+  ]
+}
