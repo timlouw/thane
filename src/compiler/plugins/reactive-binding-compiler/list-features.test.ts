@@ -1,0 +1,194 @@
+import { describe, expect, test } from 'bun:test';
+import ts from 'typescript';
+import { keyProperty, readLists, type ListFeatures } from './list-features.js';
+import { transformDefineComponentSource } from './index.js';
+import { buildAndReadJs, PROD_BUILD } from '../../testing/build-project.js';
+import { ErrorCode, TemplateError } from '../../errors.js';
+import { buildDefines } from '../../cli/build.js';
+import type { BuildConfig } from '../../cli/types.js';
+
+const featuresOf = (source: string): ListFeatures => {
+  const features: ListFeatures = { rowIndex: false, keyFunctions: false };
+  readLists(ts.createSourceFile('app.ts', source, ts.ScriptTarget.Latest, true), features);
+  return features;
+};
+
+/** A component whose template is a list with `row` and `options` (the row's markup reads `item`) */
+const component = (row: string, options = ''): string => `
+import { defineComponent, html, repeat, signal, when } from 'thane';
+const rows = signal([{ id: 1, label: 'A', group: { id: 2 } }]);
+export const App = defineComponent(() => html\`<ul>\${repeat(rows(), ${row}${options ? `, ${options}` : ''})}</ul>\`);
+`;
+
+describe('What the lists of a file ask of the reconciler', () => {
+  test('a file without a list asks for nothing', () => {
+    expect(featuresOf(`export const x = 1;`)).toEqual({ rowIndex: false, keyFunctions: false });
+  });
+
+  test("a key that is a property's name, written as one or as a function that only reads it", () => {
+    for (const options of ["{ key: 'id' }", '{ key: `id` }', '{ key: (row) => row.id }', '{ key: row => row.id }']) {
+      expect(featuresOf(component('(item) => html`<li>${item.label}</li>`', options))).toEqual({
+        rowIndex: false,
+        keyFunctions: false,
+      });
+    }
+  });
+
+  test('a key the reconciler calls: none (the position), a function, a variable or a name no property access reads', () => {
+    for (const options of [
+      '',
+      '{ empty: html`<li>None</li>` }',
+      '{ key: (row) => row.group.id }',
+      '{ key: (row: { id: number }) => row.id }',
+      '{ key: keyOf }',
+      '{ key }',
+      "{ key: 'a-b' }",
+      "{ key: '$id' }",
+      '{ ...options }',
+      'options',
+    ]) {
+      expect(featuresOf(component('(item) => html`<li>${item.label}</li>`', options)).keyFunctions).toBe(true);
+    }
+  });
+
+  test('a row with an index parameter, and a row the scan cannot read', () => {
+    expect(featuresOf(component('(item, i) => html`<li>${i}</li>`', "{ key: 'id' }"))).toEqual({
+      rowIndex: true,
+      keyFunctions: false,
+    });
+    expect(featuresOf(component('row', "{ key: 'id' }")).rowIndex).toBe(true);
+    expect(featuresOf(`repeat(...args);`)).toEqual({ rowIndex: true, keyFunctions: true });
+  });
+
+  test("a list in a row's template counts as its own", () => {
+    const nested = component(
+      '(item) => html`<li>${repeat(item.children, (child, n) => html`<b>${n}</b>`)}</li>`',
+      "{ key: 'id' }",
+    );
+    expect(featuresOf(nested)).toEqual({ rowIndex: true, keyFunctions: true });
+  });
+
+  test("the compiler's key rule: the name a simple key function reads", () => {
+    expect(keyProperty('(_k) => _k.id')).toBe('id');
+    expect(keyProperty('row => row.id')).toBe('id');
+    expect(keyProperty('(_k) => _k["a-b"]')).toBeNull();
+    expect(keyProperty('(row) => row.group.id')).toBeNull();
+    expect(keyProperty('(_k) => _k.$id')).toBeNull();
+  });
+});
+
+describe("The compiler and the build's read of the lists agree", () => {
+  const compile = (source: string, lists: ListFeatures): string | null =>
+    transformDefineComponentSource(source, '/app/app.ts', undefined, { lists });
+
+  const lists: Array<[string, string]> = [
+    ['(item) => html`<li>${item.label}</li>`', "{ key: 'id' }"],
+    ['(item) => html`<li>${item.label}</li>`', '{ key: (row) => row.id }'],
+    ['(item) => html`<li>${item.label}</li>`', '{ key: (row) => row.group.id }'],
+    ['(item) => html`<li>${item.label}</li>`', ''],
+    ['(item, i) => html`<li>${i}: ${item.label}</li>`', "{ key: 'id' }"],
+    ['(item, i) => html`<li>${item.label}</li>`', "{ key: 'id' }"],
+    ['(item, i) => html`<li @click=${() => console.log(i)}>${item.label}</li>`', "{ key: 'id' }"],
+    ['(item) => html`<li>${when(item.id > 0, html`<b>${item.label}</b>`)}</li>`', "{ key: 'id' }"],
+    ['(item, i) => html`<li>${repeat([1, 2], (n, j) => html`<b>${n + j + i}</b>`)}</li>`', "{ key: 'id' }"],
+  ];
+
+  test('every list compiles against what the read of its own file found', () => {
+    for (const [row, options] of lists) {
+      const source = component(row, options);
+      expect(() => compile(source, featuresOf(source))).not.toThrow();
+    }
+  });
+
+  test('a list that needs what the build left out stops the build', () => {
+    const none = { rowIndex: false, keyFunctions: false };
+    const fails = (source: string, what: string): void => {
+      let error: unknown;
+      try {
+        compile(source, none);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(TemplateError);
+      expect((error as TemplateError).code).toBe(ErrorCode.PLUGIN_ERROR);
+      expect((error as TemplateError).message).toContain(what);
+    };
+    fails(component('(item, i) => html`<li>${i}</li>`', "{ key: 'id' }"), "reads its row's index");
+    fails(component('(item) => html`<li>${item.label}</li>`'), 'keys its rows by a function');
+    expect(() => compile(component('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }"), none)).not.toThrow();
+  });
+});
+
+describe('The build constants', () => {
+  test("follow the build's read of the lists, and keep the whole reconciler without one", () => {
+    const config = { define: {}, isProd: true } as unknown as BuildConfig;
+    expect(buildDefines(config, undefined, { rowIndex: false, keyFunctions: true })).toMatchObject({
+      __THANE_ROW_INDEX__: 'false',
+      __THANE_KEY_FUNCTIONS__: 'true',
+    });
+    expect(buildDefines(config, undefined, { rowIndex: true, keyFunctions: false })).toMatchObject({
+      __THANE_ROW_INDEX__: 'true',
+      __THANE_KEY_FUNCTIONS__: 'false',
+    });
+    expect(buildDefines(config)).toMatchObject({ __THANE_ROW_INDEX__: 'true', __THANE_KEY_FUNCTIONS__: 'true' });
+  });
+});
+
+describe('A production build leaves out the code no list needs', () => {
+  // The reconciler's position sync (`r.i!==e`) and its check for a key that is a name
+  const sync = /\.i!==/;
+  const keyCheck = /typeof [\w$]+=="string"\?/;
+  const app = (row: string, options: string) => `
+import { defineComponent, html, mount, repeat, signal } from 'thane';
+const rows = signal([{ id: 1, label: 'A', group: { id: 2 } }]);
+export const App = defineComponent(() => html\`<ul>\${repeat(rows(), ${row}, ${options})}</ul><button @click=\${rows([])}>x</button>\`);
+mount(App);
+`;
+
+  test("a list keyed by a property's name whose rows read no index: neither", async () => {
+    const js = await buildAndReadJs(app('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }"), {
+      config: PROD_BUILD,
+    });
+    expect(js).toContain('"id"');
+    expect(js).not.toMatch(sync);
+    expect(js).not.toMatch(keyCheck);
+  });
+
+  test('a row that reads its index keeps the sync; a key function keeps the check', async () => {
+    const indexed = await buildAndReadJs(app('(item, i) => html`<li>${i}: ${item.label}</li>`', "{ key: 'id' }"), {
+      config: PROD_BUILD,
+    });
+    expect(indexed).toMatch(sync);
+    expect(indexed).not.toMatch(keyCheck);
+    const keyed = await buildAndReadJs(
+      app('(item) => html`<li>${item.label}</li>`', '{ key: (row) => row.group.id }'),
+      {
+        config: PROD_BUILD,
+      },
+    );
+    expect(keyed).not.toMatch(sync);
+    expect(keyed).toMatch(keyCheck);
+  });
+
+  test('a list in a module the app loads with import() counts', async () => {
+    const js = await buildAndReadJs(
+      `import { mount } from 'thane';\nimport('./page.js').then((m) => mount(m.Page));\n`,
+      {
+        extraFiles: {
+          'src/page.ts': app('(item, i) => html`<li>${i}</li>`', '{}')
+            .replace('export const App', 'export const Page')
+            .replace('mount(App);', ''),
+        },
+        config: PROD_BUILD,
+      },
+    );
+    expect(js).toMatch(sync);
+    expect(js).toMatch(keyCheck);
+  });
+
+  test('a development build keeps both', async () => {
+    const js = await buildAndReadJs(app('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }"));
+    expect(js).toContain('syncIndexes');
+    expect(js).toContain('typeof keyFnOrProp === "string"');
+  });
+});

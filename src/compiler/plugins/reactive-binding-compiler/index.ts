@@ -38,6 +38,7 @@ import type {
 import { minifyHTML } from '../minification/template-minifier.js';
 import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate } from '../minification/css-transform.js';
 import type { SelectorMap } from '../minification/selector-minifier.js';
+import type { ListFeatures } from './list-features.js';
 import { processHtmlTemplateWithConditionals } from './template-processing.js';
 import { anchorMark } from './template-utils.js';
 import { placeChildHosts } from './child-hosts.js';
@@ -842,6 +843,8 @@ export interface CompileOptions {
   minify?: boolean | undefined;
   /** Selector renames planned for this build (see minification/selector-minifier.ts) */
   selectorMap?: SelectorMap | undefined;
+  /** What the build's runtime keeps of the keyed reconciler (see list-features.ts); all of it when undefined */
+  lists?: ListFeatures | undefined;
   /** Called when a compiled stylesheet defines `@keyframes` */
   onKeyframes?: (() => void) | undefined;
   /**
@@ -976,6 +979,7 @@ const transformComponent = (
     emit: {
       html: options.minify ? minifyHTML : (template) => template,
       selector: (name) => options.selectorMap?.get(name) ?? name,
+      lists: options.lists,
     },
     options,
     // Without the build's names (a test), the file's own components

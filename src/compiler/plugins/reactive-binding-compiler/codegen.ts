@@ -33,6 +33,7 @@ import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js
 import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
+import { keyProperty } from './list-features.js';
 import type { ImportInfo } from '../../types.js';
 import type { ChildMountInfo, LiveProp } from './types.js';
 import type { GeneratedInitBindingsArtifact, RuntimeHelperName } from '../../../contracts/index.js';
@@ -51,25 +52,34 @@ import {
 const ROW_BATCH_SIZE = 16;
 
 // ============================================================================
-// Key Function Inlining
+// The Reconciler's Arguments
 // ============================================================================
 
 /**
- * Detect simple `(param) => param.prop` trackBy patterns and extract the
- * property name. When matched, the codegen emits just the property name
- * string instead of the full arrow function, letting the runtime use a
- * direct property access (avoiding per-call function invocation overhead).
+ * The reconciler's arguments after its row factory: the key (a property's name as a string, when the key only
+ * reads one, see keyProperty; otherwise the key function, or the index), the batch helper, and `true` for a list
+ * whose bindings read the row's index. A production build leaves the reconciler's code for key functions, or for
+ * the index, out of the runtime when its read of the app's lists found none (list-features.ts): a list that needs
+ * what was left out stops the build.
  */
-const _simpleKeyFnRe = /^\s*\(?\s*(\w+)\s*\)?\s*=>\s*\1\.(\w+)\s*$/;
-const extractKeyProperty = (trackByFn: string): string | null => {
-  const m = _simpleKeyFnRe.exec(trackByFn);
-  return m ? m[2]! : null;
-};
-
-/** The reconciler's key argument: the key property as a string, the trackBy function, or the index. */
-const keyArg = (rep: RepeatBlock): string => {
-  const keyProp = rep.trackByFn ? extractKeyProperty(rep.trackByFn) : null;
-  return keyProp ? `'${keyProp}'` : rep.trackByFn || '(_, i) => i';
+const reconcilerArgs = (rep: RepeatBlock, usesIndex: boolean, emit: EmitOptions, batch?: string): string => {
+  const keyProp = rep.trackByFn ? keyProperty(rep.trackByFn) : null;
+  const lacks = !emit.lists
+    ? undefined
+    : !keyProp && !emit.lists.keyFunctions
+      ? 'keys its rows by a function'
+      : usesIndex && !emit.lists.rowIndex
+        ? "reads its row's index"
+        : undefined;
+  if (lacks) {
+    throw new TemplateError(
+      ErrorCode.PLUGIN_ERROR,
+      `Internal compiler error: this \`repeat()\` ${lacks}, and the build's read of the app's lists left that out of the runtime.`,
+      REPORT_IT,
+    );
+  }
+  const key = keyProp ? `'${keyProp}'` : rep.trackByFn || '(_, i) => i';
+  return `${key}${batch ? `, ${batch}` : usesIndex ? ', undefined' : ''}${usesIndex ? ', true' : ''}`;
 };
 
 const _repeatSourceRe = /^\s*([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\(\)\s*$/;
@@ -1366,7 +1376,7 @@ export const generateInitBindingsFunction = (
         `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
       );
       lines.push(`      },`);
-      lines.push(`    ${keyArg(rep)}${usesIndex ? ', undefined, true' : ''});`);
+      lines.push(`    ${reconcilerArgs(rep, usesIndex, emit)});`);
       emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
       return;
     }
@@ -1441,6 +1451,8 @@ export const generateInitBindingsFunction = (
         // change the DOM (see guardedWrite).
         const guards = createGuardAllocator('_p');
         const fillStatements: string[] = [];
+        // The same writes for lean rows, which declare no text node variable: theirs is a field of the record
+        const leanFillStatements: string[] = [];
         const updateStatements: string[] = [];
         // Lean rows keep guard state on the managed record and share one update function;
         // these are the same updates written against the record, plus the record's fields.
@@ -1455,6 +1467,7 @@ export const generateInitBindingsFunction = (
           for (const binding of eb.bindings) {
             const expr = inRow(rep, binding.expression);
             let gw: GuardedWrite | undefined;
+            let leanFill: string | undefined;
             if (binding.type === 'text') {
               // Sole-content text bindings: the element is empty in the static template and the
               // fill writes textContent, the cheapest way to create the Text node. The first
@@ -1468,10 +1481,8 @@ export const generateInitBindingsFunction = (
               const guard = guards.next();
               const textUpdate = (g: string, t: string, target: string): string =>
                 `if (${g} !== (${g} = ${expr})) (${t} ??= ${target}.firstChild) ? (${t}.nodeValue = ${g} ?? '') : (${target}.textContent = ${g} ?? '')`;
-              gw = {
-                fill: `${varName}.textContent = (${guard} = ${expr}) ?? ''; let ${textVar}`,
-                update: textUpdate(guard, textVar, varName),
-              };
+              leanFill = `${varName}.textContent = (${guard} = ${expr}) ?? ''`;
+              gw = { fill: `${leanFill}; let ${textVar}`, update: textUpdate(guard, textVar, varName) };
               // The shared update navigates only when a binding actually changes, and the text
               // node cache on the record makes that a one-time cost per row
               leanUpdateStatements.push(textUpdate(recordField(guard), recordField(textVar), navExprs[i]!));
@@ -1486,6 +1497,7 @@ export const generateInitBindingsFunction = (
             }
             if (gw) {
               fillStatements.push(gw.fill);
+              leanFillStatements.push(leanFill ?? gw.fill);
               updateStatements.push(gw.update);
             }
           }
@@ -1536,7 +1548,7 @@ export const generateInitBindingsFunction = (
         // known when the row is created: selection bindings, which a list-level subscription reaches
         // later by position, stay per row there
         const rowHasRanges = hasNestedConditionals || rep.nestedWhenElse.length > 0 || hasNestedRepeats;
-        const mixedKeyProp = rep.trackByFn && !rowHasRanges ? extractKeyProperty(rep.trackByFn) : null;
+        const mixedKeyProp = rep.trackByFn && !rowHasRanges ? keyProperty(rep.trackByFn) : null;
         if (staticInfo.mixedSignalItemBindings && staticInfo.mixedSignalItemBindings.length > 0) {
           for (let i = 0; i < staticInfo.mixedSignalItemBindings.length; i++) {
             const mb = staticInfo.mixedSignalItemBindings[i]!;
@@ -1654,9 +1666,6 @@ export const generateInitBindingsFunction = (
         // Determine if we need to store item data on the element for delegation
         const useDelegation = delegatedEventsByType.size > 0;
 
-        // Always use createKeyedReconciler — when no trackBy, inject (_, i) => i
-        const keyFnExpr = keyArg(rep);
-
         const repMountInfo = generateMountInfo(rep.id, '        ', rowScope, rep);
         const hasRepMounts = repMountInfo.cleanupExprs.length > 0;
         const hasSignalSubs = signalSubscriptions.length > 0;
@@ -1766,6 +1775,7 @@ export const generateInitBindingsFunction = (
         if (guards.vars.length > 0) {
           lines.push(`        ${guards.declaration()}`);
         }
+        const fillLine = lines.length;
         lines.push(`        ${fillStatements.join('; ')};`);
         if (commentFillStatements.length > 0) {
           lines.push(`        ${commentFillStatements.join('; ')};`);
@@ -1818,6 +1828,7 @@ export const generateInitBindingsFunction = (
         // do rows whose listeners read the item or index.
         const leanRows = batchRows && mixedUpdateStatements.length === 0 && !keeps;
         if (leanRows) {
+          lines[fillLine] = `        ${leanFillStatements.join('; ')};`;
           const leanParts = [...leanUpdateStatements, ...leanCommentUpdateStatements];
           const usedByUpdate = (v: string): boolean => leanParts.some((s) => s.includes(recordField(v)));
           const fields = [
@@ -1854,10 +1865,10 @@ export const generateInitBindingsFunction = (
           lines.push(
             `      (${itemName}, ${indexVar}, _ref) => { const _el = _cloneNode.call(${tplContentVar}, true); const _m = _bind_${rep.id}(_el, ${itemName}, ${indexVar}); _insertBefore.call(${containerVar}, _el, _ref); return _m; },`,
           );
-          lines.push(`    ${keyFnExpr}, ${hoistRows ? `_br_${rep.id}` : batchHelper}${usesIndex ? ', true' : ''});`);
+          lines.push(`    ${reconcilerArgs(rep, usesIndex, emit, hoistRows ? `_br_${rep.id}` : batchHelper)});`);
         } else {
           lines.push(`      },`);
-          lines.push(`    ${keyFnExpr}${usesIndex ? ', undefined, true' : ''});`);
+          lines.push(`    ${reconcilerArgs(rep, usesIndex, emit)});`);
         }
         if (hoisted.length > 0) lines.splice(factoryStart, 0, ...hoisted);
         for (const sub of selectionSubscriptions) {
@@ -1916,7 +1927,7 @@ export const generateInitBindingsFunction = (
           `        return { el: _el, cleanups: [${fbCleanups.join(', ')}], value: ${itemName}, update: ${fbUpdate} };`,
         );
         lines.push(`      },`);
-        lines.push(`    ${keyArg(rep)}${fbUsesIndex ? ', undefined, true' : ''});`);
+        lines.push(`    ${reconcilerArgs(rep, fbUsesIndex, emit)});`);
 
         // Empty template handling (inlined)
         emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);

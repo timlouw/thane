@@ -59,6 +59,10 @@ When the array changes:
 
 Without a key, rows are keyed by their index: the row at each position is reused and updated with the item now at that position, and rows are only added or removed at the end.
 
+A key that only reads a property, `(item) => item.id`, is read as its name, `'id'`. When every list of an app keys its
+rows by a name, a production build leaves the reconciler's code for a key function out, and when no row has an
+`index` parameter, its code that keeps each row's position ([Tree-Shaking](../compiler.md#tree-shaking)).
+
 ## Empty State
 
 Provide a template to show when the list is empty:

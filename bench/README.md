@@ -237,7 +237,8 @@ literals, property names and globals.
 ## First paint
 
 `bun run bench:first-paint <baseline> [<label>...] [--samples 50]` measures when the benchmark
-page first paints on a cold load: the "first paint" of the official results. The official run
+page first paints on a cold load: the "first paint" of the official results. With `--app` it
+measures any built app (below). The official run
 takes it from one load, and one cold load moves by more between two runs than most changes are
 worth. The lab takes 50 loads of each label, the labels in turn in an order that rotates, and
 compares load against load of the same round.
@@ -262,23 +263,25 @@ It takes the figure two ways, because the official way measures more than the pa
   that shows what a change to the page did: its differences are read to about 3 ms.
 
 ```
-first paint, cold loads on http://127.0.0.1:8792: 50 of each label each way, in turn
+cold loads on http://127.0.0.1:8792: 50 of each label each way, in turn
   v020: index.html 502 B, as it is; main-XIE3LBC4.js 9231 B, 3444 B as brotli
   base: index.html 504 B, as it is; main-L5PKZ7DC.js 8700 B, 3353 B as brotli
 
 in a browser just started, as the official run takes it: the figure holds the browser's own first frame
-ms from the start of the navigation: median of 50 loads, with its 95% interval
-  v020              248.1 [244.9, 270.1]   mean 263.0, 232.2 to 346.5
-  base              271.9 [247.9, 292.5]   mean 270.3, 233.8 to 313.6
+first paint, ms from the start of the navigation: median of 50 loads, with its 95% interval
+  v020                248.1 [244.9, 270.1]   mean 263.0, 232.2 to 346.5
+  base                271.9 [247.9, 292.5]   mean 270.3, 233.8 to 313.6
 against v020, load against load of the same round: median difference in ms, with its 95% interval
-  base               +4.7 [-0.8, +8.7]   same
+  base                 +4.7 [-0.8, +8.7]   same
+(first contentful paint and LCP follow, each the same way)
 
 in a browser that has drawn a blank page: the figure is the page's own
-ms from the start of the navigation: median of 50 loads, with its 95% interval
-  v020               45.5 [44.1, 46.4]   mean 51.3, 40.9 to 76.8
-  base               50.4 [45.2, 56.8]   mean 54.1, 41.1 to 74.5
+first paint, ms from the start of the navigation: median of 50 loads, with its 95% interval
+  v020                 45.5 [44.1, 46.4]   mean 51.3, 40.9 to 76.8
+  base                 50.4 [45.2, 56.8]   mean 54.1, 41.1 to 74.5
 against v020, load against load of the same round: median difference in ms, with its 95% interval
-  base               +1.2 [-0.3, +3.9]   same
+  base                 +1.2 [-0.3, +3.9]   same
+(first contentful paint and LCP follow, each the same way)
 ```
 
 - `LATER` and `earlier` are an interval of the difference that leaves 0 out; `same` is one that
@@ -286,6 +289,21 @@ against v020, load against load of the same round: median difference in ms, with
   the next, so a median sits in one of two clusters and its interval can span both.
 - `--only fresh` or `--only running` takes the figure one way, in half the time. Both ways, two
   labels take about four minutes.
+- Each load also reads when the content shows: the first contentful paint (the first frame with
+  text or an image) and the largest contentful paint before any input, Lighthouse's LCP. Each
+  is printed as first paint is, with its differences. On the benchmark page at full speed the
+  three are one frame: the page's first frame already holds its content.
+- `--slow` slows the page as Lighthouse's mobile run does when it applies its throttling:
+  562.5 ms of latency for each request, 1,474.56 kbit/s down and 675 up, and the processor four
+  times slower. The browser starts at full speed; only the page is slowed. A load then takes
+  a second or more.
+- `--app name=dir [name=dir...]` measures any built app in place of the benchmark page. Each
+  folder is served at the root of a port of its own (8793 on) as a static host serves it: the
+  file, else the folder's `index.html`, else the root `index.html`, and every text file of 1 KB
+  or more as brotli, compressed once. `--path /about` opens another address, and
+  `--ready <selector>` waits for an element before the figures are read; nothing is clicked.
+  The browser resolves no host name (`--host-resolver-rules`), so the app reaches nothing off
+  the machine: no backend, no font service.
 - Every sample is saved under `bench/results/first-paint/`.
 - Like `bench:micro` it refuses a busy machine (`--busy-ok` starts anyway). `--headed` shows the
   browsers.

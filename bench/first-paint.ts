@@ -1,8 +1,9 @@
 /**
- * First-paint lab: when the benchmark page first paints on a cold load, served the way the official
- * js-framework-benchmark server serves a framework.
+ * First-paint lab: when a page first paints, and when its content shows, on a cold load. By default the page is
+ * the benchmark's, served the way the official js-framework-benchmark server serves a framework.
  *
- *   bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--headed] [--busy-ok]
+ *   bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--slow] [--headed] [--busy-ok]
+ *   bun bench/first-paint.ts --app <name>=<dir> [<name>=<dir>...] [--path /about] [--ready <selector>] [...]
  *
  * The official figure ("first paint", benchmark 43) is one cold load per run, which moves by more between two
  * runs than most changes are worth. The lab takes many loads of each label, the labels in turn in an order that
@@ -18,7 +19,10 @@
  * - A browser that has loaded nothing before opens `index.html` and waits for the network to be idle, clicks
  *   "Create 1,000 rows", checks the first row, and reads the page's `first-paint` entry.
  *
- * Each sample has a browser of its own, so every cache is cold, and the lab takes the figure two ways:
+ * Each load reads three figures: `first-paint`, the official one; `first-contentful-paint`, the first frame with
+ * text or an image; and the largest contentful paint before any input, which is Lighthouse's LCP.
+ *
+ * Each sample has a browser of its own, so every cache is cold, and the lab takes the figures two ways:
  *
  * - `fresh`: the load is the first thing a browser just started does, as in the official run. The figure then
  *   holds the browser's own first frame. On a Windows desktop that is most of it: the page has loaded after
@@ -26,15 +30,26 @@
  * - `running`: the browser has drawn a blank page before the load. The figure is the page's own, about 45 ms on
  *   the same desktop, and it is the one that shows what a change to the page did.
  *
+ * `--slow` slows the page's network and processor as Lighthouse's mobile run does when it applies its throttling
+ * (`mobileSlow4G` in its constants): 562.5 ms of latency for each request, 1,474.56 kbit/s down and 675 up, and
+ * a processor four times slower. Only the page is slowed, after the browser has started.
+ *
+ * `--app` measures any built app instead: each label is `name=dir`, the output folder of a production build,
+ * served at the root of a port of its own as a static host serves it (the file; else the folder's `index.html`;
+ * else the root `index.html`), every text file of 1 KB or more as brotli, compressed once. The lab opens
+ * `--path`, clicks nothing, and reads the figures when the network has been idle for half a second and the
+ * `--ready` selector, when given, is on the page. The browser resolves no host name, so the app reaches nothing
+ * off this machine.
+ *
  * It refuses to start on a machine that is not idle, and says so at the end when the machine became busy on the
  * way.
  */
 import { chromium } from '@playwright/test';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { cpus } from 'node:os';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
 import { defaultChromePath } from './chrome.ts';
@@ -50,39 +65,77 @@ const STARTS: Record<Start, string> = {
   running: "in a browser that has drawn a blank page: the figure is the page's own",
 };
 
+/** The figures each load reads */
+type Metric = 'fp' | 'fcp' | 'lcp';
+const METRICS: Record<Metric, string> = {
+  fp: 'first paint',
+  fcp: 'first contentful paint',
+  lcp: 'largest contentful paint (LCP)',
+};
+
+/** Lighthouse's applied mobile throttling (`throttling.mobileSlow4G` and `cpuSlowdownMultiplier`) */
+const SLOW = { latency: 150 * 3.75, downKbps: 1.6 * 1024 * 0.9, upKbps: 750 * 0.9, cpu: 4 };
+
 /** Ends the run with a message: a wrong argument or a busy machine is no bug to trace */
 const fail = (message: string): never => {
   console.error(message);
   process.exit(1);
 };
 
-const USAGE =
-  'usage: bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--headed] [--busy-ok]';
+const USAGE = `usage: bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--slow] [--headed] [--busy-ok]
+       bun bench/first-paint.ts --app <name>=<dir> [<name>=<dir>...] [--path /] [--ready <selector>] [the options above]`;
 const args = process.argv.slice(2);
-const labels: string[] = [];
+const given: string[] = [];
 let samples = 50;
 let starts = Object.keys(STARTS) as Start[];
 let headed = false;
 let busyOk = false;
+let slow = false;
+let appMode = false;
+let path = '/';
+let ready: string | undefined;
 for (let i = 0; i < args.length; i++) {
   const arg = args[i]!;
   if (arg === '--samples') samples = Number(args[++i]);
   else if (arg === '--only') starts = [args[++i] as Start];
   else if (arg === '--headed') headed = true;
   else if (arg === '--busy-ok') busyOk = true;
+  else if (arg === '--slow') slow = true;
+  else if (arg === '--app') appMode = true;
+  else if (arg === '--path') path = args[++i] ?? '';
+  else if (arg === '--ready') ready = args[++i];
   else if (arg.startsWith('-')) fail(`unknown option ${arg}\n${USAGE}`);
-  else labels.push(arg);
+  else given.push(arg);
 }
-if (labels.length < 1 || !Number.isInteger(samples) || samples < 1 || !starts.every((start) => start in STARTS)) {
+if (
+  given.length < 1 ||
+  !Number.isInteger(samples) ||
+  samples < 1 ||
+  !starts.every((start) => start in STARTS) ||
+  !path.startsWith('/') ||
+  (!appMode && (path !== '/' || ready !== undefined))
+) {
   fail(USAGE);
 }
-for (const label of labels) {
-  if (!existsSync(join(buildRoot, label, 'index.html'))) {
-    fail(
-      `no build for the label "${label}" (bench/.build/${label}). Build it: bun run bench --label ${label} --quick --only 01`,
-    );
+
+/** A label: its name, the folder it is served from, and where its page is opened once its server listens */
+type Label = { name: string; dir: string; url: string };
+const labels: Label[] = given.map((arg) => {
+  if (!appMode) {
+    if (!existsSync(join(buildRoot, arg, 'index.html'))) {
+      fail(
+        `no build for the label "${arg}" (bench/.build/${arg}). Build it: bun run bench --label ${arg} --quick --only 01`,
+      );
+    }
+    return { name: arg, dir: join(buildRoot, arg), url: '' };
   }
-}
+  const at = arg.indexOf('=');
+  const name = at > 0 ? arg.slice(0, at) : basename(arg);
+  const dir = resolve(at > 0 ? arg.slice(at + 1) : arg);
+  if (!existsSync(join(dir, 'index.html'))) fail(`"${arg}": no index.html in ${dir}`);
+  return { name, dir, url: '' };
+});
+if (new Set(labels.map((label) => label.name)).size !== labels.length) fail('two labels have one name');
 
 /** The share of all processors that was busy over `ms`. */
 const busy = async (ms: number): Promise<number> => {
@@ -108,7 +161,7 @@ if (busiest > 0.1 && !busyOk) {
 }
 
 // ---------------------------------------------------------------------------
-// The server, as the official one answers a framework's files
+// The servers
 // ---------------------------------------------------------------------------
 
 const MIME: Record<string, string> = {
@@ -125,9 +178,14 @@ const MIME: Record<string, string> = {
 };
 /** From this size on a response is compressed, as `server/app.ts` has it */
 const COMPRESS_FROM = 1024;
+/** What a static host compresses */
+const TEXT = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml', '.webmanifest']);
 
 /** What a path is answered with: the bytes on the wire, and whether they are brotli */
-const answer = (pathname: string): { body: Buffer; compressed: boolean; file: string } | undefined => {
+type Answer = { body: Buffer; compressed: boolean; file: string };
+
+/** The benchmark's server: the stylesheet chain as it is, every other file compressed again for each request */
+const benchmarkAnswer = (pathname: string): Answer | undefined => {
   const isCss = pathname.startsWith('/css/');
   const root = isCss ? cssRoot : buildRoot;
   const file = resolve(root, '.' + (isCss ? pathname.slice('/css'.length) : pathname));
@@ -138,30 +196,72 @@ const answer = (pathname: string): { body: Buffer; compressed: boolean; file: st
   return { body: compressed ? brotliCompressSync(raw) : raw, compressed, file };
 };
 
-const server = createServer((req, res) => {
-  const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
-  const found = answer(pathname);
-  if (!found) {
-    res.writeHead(404).end(`Not found: ${pathname}`);
-    return;
-  }
-  res.writeHead(200, {
-    'content-type': MIME[extname(found.file)] ?? 'application/octet-stream',
-    'content-length': found.body.length,
-    'cache-control': 'public, max-age=0',
-    ...(found.compressed ? { 'content-encoding': 'br' } : {}),
-    // The official server sends these two with index.html
-    ...(pathname.endsWith('index.html')
-      ? { 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin' }
-      : {}),
+/** A static host for one app's folder: each file compressed once and kept */
+const appAnswer = (root: string): ((pathname: string) => Answer | undefined) => {
+  const kept = new Map<string, Answer>();
+  const isFile = (file: string) => file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile();
+  return (pathname) => {
+    const asked = resolve(root, '.' + pathname);
+    const file = [asked, join(asked, 'index.html'), join(root, 'index.html')].find(isFile);
+    if (!file) return undefined;
+    let found = kept.get(file);
+    if (!found) {
+      const raw = readFileSync(file);
+      const compressed = TEXT.has(extname(file)) && raw.length >= COMPRESS_FROM;
+      found = { body: compressed ? brotliCompressSync(raw) : raw, compressed, file };
+      kept.set(file, found);
+    }
+    return found;
+  };
+};
+
+const serve = async (answer: (pathname: string) => Answer | undefined, port: number): Promise<Server> => {
+  const server = createServer((req, res) => {
+    const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
+    const found = answer(pathname);
+    if (!found) {
+      res.writeHead(404).end(`Not found: ${pathname}`);
+      return;
+    }
+    res.writeHead(200, {
+      'content-type': MIME[extname(found.file)] ?? 'application/octet-stream',
+      'content-length': found.body.length,
+      'cache-control': 'public, max-age=0',
+      ...(found.compressed ? { 'content-encoding': 'br' } : {}),
+      // The official server sends these two with index.html
+      ...(!appMode && pathname.endsWith('index.html')
+        ? { 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-opener-policy': 'same-origin' }
+        : {}),
+    });
+    res.end(found.body);
   });
-  res.end(found.body);
-});
-await new Promise<void>((listening, failed) => {
-  server.once('error', failed);
-  server.listen(8792, '127.0.0.1', listening);
-});
-const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  await new Promise<void>((listening, failed) => {
+    server.once('error', failed);
+    server.listen(port, '127.0.0.1', listening);
+  });
+  return server;
+};
+const originOf = (server: Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+const servers: Server[] = [];
+/** Answers a label's path, for the sizes printed at the start */
+const answers = new Map<string, (pathname: string) => Answer | undefined>();
+if (appMode) {
+  for (const [i, label] of labels.entries()) {
+    const answer = appAnswer(label.dir);
+    const server = await serve(answer, 8793 + i);
+    servers.push(server);
+    answers.set(label.name, answer);
+    label.url = originOf(server) + path;
+  }
+} else {
+  const server = await serve(benchmarkAnswer, 8792);
+  servers.push(server);
+  for (const label of labels) {
+    answers.set(label.name, (pathname) => benchmarkAnswer(`/${label.name}${pathname}`));
+    label.url = `${originOf(server)}/${label.name}/index.html`;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // One cold load
@@ -182,12 +282,16 @@ const CHROME_ARGS = [
   '--disable-extensions',
   '--disable-features=Translate,PrivacySandboxSettings4,IPH_SidePanelGenericMenuFeature',
   ...(headed ? [] : ['--headless=new']),
+  // An app's requests to other hosts fail at once: nothing it loads leaves this machine
+  ...(appMode ? ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] : []),
 ];
 /** How long a running browser is left alone after its blank page, in ms, for what it starts at launch to end */
 const SETTLE_MS = 300;
 
-/** The page's first paint, in milliseconds from the start of its navigation */
-const firstPaint = async (label: string, start: Start): Promise<number> => {
+type Figures = Record<Metric, number>;
+
+/** The page's figures, in milliseconds from the start of its navigation */
+const load = async (label: Label, start: Start): Promise<Figures> => {
   const browser = await chromium.launch({
     headless: false,
     args: CHROME_ARGS,
@@ -202,17 +306,48 @@ const firstPaint = async (label: string, start: Start): Promise<number> => {
       );
       await page.waitForTimeout(SETTLE_MS);
     }
-    await page.goto(`${origin}/${label}/index.html`, { waitUntil: 'networkidle' });
-    await page.click('#run');
-    await page.waitForFunction(
-      () => document.querySelector('tbody>tr:nth-of-type(1)>td:nth-of-type(1)')?.textContent?.trim() === '1',
+    if (slow) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.emulateNetworkConditions', {
+        offline: false,
+        latency: SLOW.latency,
+        downloadThroughput: (SLOW.downKbps * 1024) / 8,
+        uploadThroughput: (SLOW.upKbps * 1024) / 8,
+      });
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW.cpu });
+    }
+    await page.goto(label.url, { waitUntil: 'networkidle', timeout: 120_000 });
+    if (appMode) {
+      if (ready) await page.waitForSelector(ready, { timeout: 60_000 });
+      await page.waitForTimeout(500);
+    } else {
+      await page.click('#run');
+      await page.waitForFunction(
+        () => document.querySelector('tbody>tr:nth-of-type(1)>td:nth-of-type(1)')?.textContent?.trim() === '1',
+      );
+    }
+    // LCP is not in the timeline: an observer gets the entries already made, the last being the largest. The
+    // browser makes none after an input, so the click above leaves the figure as the page had it.
+    const figures = await page.evaluate(
+      () =>
+        new Promise<Partial<Record<'fp' | 'fcp' | 'lcp', number>>>((done) => {
+          const paint = (name: string) => performance.getEntriesByName(name, 'paint')[0]?.startTime;
+          let lcp: number | undefined;
+          const observer = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) lcp = entry.startTime;
+          });
+          observer.observe({ type: 'largest-contentful-paint', buffered: true });
+          setTimeout(() => {
+            observer.disconnect();
+            done({ fp: paint('first-paint'), fcp: paint('first-contentful-paint'), lcp });
+          }, 100);
+        }),
     );
-    const paints = await page.evaluate(() =>
-      performance.getEntriesByType('paint').map((entry) => ({ name: entry.name, at: entry.startTime })),
-    );
-    const first = paints.find((entry) => entry.name === 'first-paint');
-    if (!first) throw new Error(`${label}: the page has no first-paint entry`);
-    return first.at;
+    for (const metric of Object.keys(METRICS) as Metric[]) {
+      if (figures[metric] === undefined) throw new Error(`${label.name}: the page has no ${METRICS[metric]}`);
+    }
+    return figures as Figures;
   } finally {
     await browser.close();
   }
@@ -223,38 +358,57 @@ const firstPaint = async (label: string, start: Start): Promise<number> => {
 // ---------------------------------------------------------------------------
 
 /** What each label's page is made of, as it goes over the wire */
-const served = (label: string): string => {
-  const dir = join(buildRoot, label);
-  return readdirSync(dir)
-    .filter((name) => name === 'index.html' || name.endsWith('.js'))
-    .sort()
-    .map((name) => {
-      const raw = statSync(join(dir, name)).size;
-      const sent = answer(`/${label}/${name}`)!;
-      return `${name} ${raw} B${sent.compressed ? `, ${sent.body.length} B as brotli` : ', as it is'}`;
-    })
-    .join('; ');
+const served = (label: Label): string => {
+  const files = readdirSync(label.dir)
+    .filter((name) => name === 'index.html' || name.endsWith('.js') || (appMode && name.endsWith('.css')))
+    .sort();
+  let raw = 0,
+    sent = 0;
+  const each = files.map((name) => {
+    const size = statSync(join(label.dir, name)).size;
+    const answer = answers.get(label.name)!(`/${name}`)!;
+    raw += size;
+    sent += answer.body.length;
+    return `${name} ${size} B${answer.compressed ? `, ${answer.body.length} B as brotli` : ', as it is'}`;
+  });
+  return `${each.join('; ')}${appMode ? `. In all ${raw} B, ${sent} B sent` : ''}`;
 };
 console.log(
-  `first paint, cold loads on ${origin}: ${samples} of each label${starts.length > 1 ? ' each way' : ''}, in turn`,
+  `cold loads on ${appMode ? `ports from 8793, ${path}` : originOf(servers[0]!)}: ${samples} of each label${starts.length > 1 ? ' each way' : ''}, in turn`,
 );
-for (const label of labels) console.log(`  ${label}: ${served(label)}`);
+if (slow) {
+  console.log(
+    `slowed as Lighthouse's mobile run: ${SLOW.latency} ms a request, ${SLOW.downKbps} kbit/s down, ${SLOW.upKbps} up, the processor ${SLOW.cpu}x`,
+  );
+}
+for (const label of labels) console.log(`  ${label.name}: ${served(label)}`);
 
-/** times[start][label] = one first paint per round */
+/** times[start][metric][label] = one figure per round */
 const times = Object.fromEntries(
-  starts.map((start) => [start, Object.fromEntries(labels.map((label) => [label, [] as number[]]))]),
-) as Record<Start, Record<string, number[]>>;
+  starts.map((start) => [
+    start,
+    Object.fromEntries(
+      (Object.keys(METRICS) as Metric[]).map((metric) => [
+        metric,
+        Object.fromEntries(labels.map((label) => [label.name, [] as number[]])),
+      ]),
+    ),
+  ]),
+) as Record<Start, Record<Metric, Record<string, number[]>>>;
 for (let round = 0; round < samples; round++) {
   const order = labels.map((_, i) => labels[(i + round) % labels.length]!);
   for (const start of round % 2 ? [...starts].reverse() : starts) {
-    for (const label of order) times[start][label]!.push(await firstPaint(label, start));
+    for (const label of order) {
+      const figures = await load(label, start);
+      for (const metric of Object.keys(METRICS) as Metric[]) times[start][metric][label.name]!.push(figures[metric]);
+    }
   }
   if ((round + 1) % 10 === 0 || round + 1 === samples) {
     busiest = Math.max(busiest, await busy(500));
     process.stdout.write(`round ${round + 1}/${samples}\n`);
   }
 }
-await new Promise<void>((closed) => server.close(() => closed()));
+for (const server of servers) await new Promise<void>((closed) => server.close(() => closed()));
 busiest = Math.max(busiest, await busy(500));
 
 // ---------------------------------------------------------------------------
@@ -279,39 +433,57 @@ const interval = (xs: number[]): [number, number] => {
   return [s[100]!, s[3899]!];
 };
 
-const [base, ...others] = labels as [string, ...string[]];
+const [base, ...others] = labels.map((label) => label.name) as [string, ...string[]];
 const fixed = (value: number): string => value.toFixed(1);
 const signed = (value: number): string => (value > 0 ? '+' : '') + fixed(value);
 for (const start of starts) {
   console.log(`\n${STARTS[start]}`);
-  console.log(`ms from the start of the navigation: median of ${samples} loads, with its 95% interval`);
-  for (const label of labels) {
-    const xs = times[start][label]!;
-    const [lo, hi] = interval(xs);
-    const s = sorted(xs);
+  for (const metric of Object.keys(METRICS) as Metric[]) {
     console.log(
-      `  ${label.padEnd(16)} ${fixed(median(xs)).padStart(6)} [${fixed(lo)}, ${fixed(hi)}]   mean ${fixed(mean(xs))}, ${fixed(s[0]!)} to ${fixed(s[s.length - 1]!)}`,
+      `${METRICS[metric]}, ms from the start of the navigation: median of ${samples} loads, with its 95% interval`,
     );
-  }
-  if (others.length === 0) continue;
-  console.log(`against ${base}, load against load of the same round: median difference in ms, with its 95% interval`);
-  for (const label of others) {
-    const differences = times[start][label]!.map((value, i) => value - times[start][base]![i]!);
-    const [lo, hi] = interval(differences);
-    const verdict = lo > 0 ? 'LATER' : hi < 0 ? 'earlier' : 'same';
-    console.log(
-      `  ${label.padEnd(16)} ${signed(median(differences)).padStart(6)} [${signed(lo)}, ${signed(hi)}]   ${verdict}`,
-    );
+    for (const label of labels) {
+      const xs = times[start][metric][label.name]!;
+      const [lo, hi] = interval(xs);
+      const s = sorted(xs);
+      console.log(
+        `  ${label.name.padEnd(16)} ${fixed(median(xs)).padStart(7)} [${fixed(lo)}, ${fixed(hi)}]   mean ${fixed(mean(xs))}, ${fixed(s[0]!)} to ${fixed(s[s.length - 1]!)}`,
+      );
+    }
+    if (others.length === 0) continue;
+    console.log(`against ${base}, load against load of the same round: median difference in ms, with its 95% interval`);
+    for (const label of others) {
+      const differences = times[start][metric][label]!.map((value, i) => value - times[start][metric][base]![i]!);
+      const [lo, hi] = interval(differences);
+      const verdict = lo > 0 ? 'LATER' : hi < 0 ? 'earlier' : 'same';
+      console.log(
+        `  ${label.padEnd(16)} ${signed(median(differences)).padStart(7)} [${signed(lo)}, ${signed(hi)}]   ${verdict}`,
+      );
+    }
   }
 }
 
 const resultsDir = join(benchDir, 'results', 'first-paint');
 mkdirSync(resultsDir, { recursive: true });
+const where = appMode && path !== '/' ? `_${path.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '')}` : '';
+const resultsName = `${labels.map((label) => label.name).join('_')}${where}${slow ? '_slow' : ''}.json`;
 writeFileSync(
-  join(resultsDir, `${labels.join('_')}.json`),
-  JSON.stringify({ measuredAt: new Date().toISOString(), samples, busiest, labels, times }, null, 2) + '\n',
+  join(resultsDir, resultsName),
+  JSON.stringify(
+    {
+      measuredAt: new Date().toISOString(),
+      samples,
+      busiest,
+      slow: slow ? SLOW : false,
+      ...(appMode ? { path, ready, dirs: Object.fromEntries(labels.map((label) => [label.name, label.dir])) } : {}),
+      labels: labels.map((label) => label.name),
+      times,
+    },
+    null,
+    2,
+  ) + '\n',
 );
-console.log(`\nEvery sample is in bench/results/first-paint/${labels.join('_')}.json`);
+console.log(`\nEvery sample is in bench/results/first-paint/${resultsName}`);
 if (busiest > 0.1) {
   console.log(
     `\nNOT IDLE: ${(busiest * 100).toFixed(0)}% of the processors were busy at one point. Do not use these figures.`,

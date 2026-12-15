@@ -134,6 +134,7 @@ Three more tools answer what the traces cannot:
 bun run bench:same baseline my-change          # the same code under other minified names? Then there is nothing to measure
 bun run bench:micro baseline my-change         # script time alone, to under a percent
 bun run bench:first-paint baseline my-change   # when the page first paints, over 50 cold loads of each
+bun run bench:first-paint --app a=dist-a b=dist-b --slow   # when any built app's content shows, slowed as Lighthouse slows it
 ```
 
 See [bench/README.md](../../bench/README.md) for the workflow and how to read the results.

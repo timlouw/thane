@@ -747,7 +747,9 @@ describe('every place the compiler reports from', () => {
     // The 20 rules, the template errors of the parser and the binding compiler, the async computed's, the
     // selector check and the type check
     expect(places.length).toBeGreaterThan(62);
-    expect(places.filter((place) => place.own)).toHaveLength(4);
+    // THANE202: a file the compiler failed on, three lost positions in a template, and a list that needs what the
+    // build's read of the lists left out
+    expect(places.filter((place) => place.own)).toHaveLength(5);
   });
 
   test('is reached by a fixture, in each wording it has', () => {

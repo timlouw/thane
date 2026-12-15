@@ -4,6 +4,18 @@
 
 import type { Signal } from './types.js';
 
+/** Defined by a production build: false when no list of the app asks for its rows' positions. */
+declare const __THANE_ROW_INDEX__: boolean | undefined;
+/** Defined by a production build: false when every list of the app keys its rows by a property's name. */
+declare const __THANE_KEY_FUNCTIONS__: boolean | undefined;
+
+// The keyed reconciler's build constants. They lead the file: esbuild inlines them there, and declared after
+// its other statements they stay variables, and nothing is left out.
+/** Whether a list may ask for its rows' positions; the reconciler's code for that is left out otherwise. */
+const ROW_INDEX = typeof __THANE_ROW_INDEX__ === 'undefined' || __THANE_ROW_INDEX__;
+/** Whether a list may key its rows by a function (the index, without a key); otherwise every key is a name. */
+const KEY_FUNCTIONS = typeof __THANE_KEY_FUNCTIONS__ === 'undefined' || __THANE_KEY_FUNCTIONS__;
+
 /** Lazy template element for HTML parsing. */
 let tempEl: HTMLTemplateElement | null = null;
 const getTempEl = (): HTMLTemplateElement => {
@@ -169,15 +181,18 @@ export function createKeyedReconciler<T>(
   batch?: BatchRows<T>,
   trackIndex?: boolean,
 ) {
-  // Resolve key accessor once: string prop → direct access, function → use as-is
+  // Resolve key accessor once: a property's name → read from each item, a function → use as-is. Every key is a
+  // name in a build whose lists all key by one (KEY_FUNCTIONS)
   const keyFn: KeyFn<T> =
-    typeof keyFnOrProp === 'string' ? (item: T) => (item as any)[keyFnOrProp] as string | number : keyFnOrProp;
+    !KEY_FUNCTIONS || typeof keyFnOrProp === 'string'
+      ? (item: T) => (item as any)[keyFnOrProp as string] as string | number
+      : keyFnOrProp;
 
   // Rows either carry their own update closure or share the one in `batch.u`.
   const sharedUpdate = batch?.u;
   const updateRow = (managed: ManagedItem<T>, item: T, index: number) => {
     managed.value = item;
-    if (trackIndex) managed.i = index;
+    if (ROW_INDEX && trackIndex) managed.i = index;
     if (sharedUpdate) sharedUpdate(managed, item, index);
     else managed.update!(item, index);
   };
@@ -185,12 +200,14 @@ export function createKeyedReconciler<T>(
   // A list whose bindings read the index (trackIndex) refreshes every row that sits at a new
   // position after a removal or a reorder; the row's guards skip the writes that did not
   // change. Other lists never store a position.
-  const syncIndexes = () => {
-    for (let i = 0, len = managedItems.length; i < len; i++) {
-      const managed = managedItems[i]!;
-      if (managed.i !== i) updateRow(managed, managed.value as T, i);
-    }
-  };
+  const syncIndexes = ROW_INDEX
+    ? () => {
+        for (let i = 0, len = managedItems.length; i < len; i++) {
+          const managed = managedItems[i]!;
+          if (managed.i !== i) updateRow(managed, managed.value as T, i);
+        }
+      }
+    : undefined;
 
   const managedItems: ManagedItem<T>[] = [];
   // Rows are found by key through a Map that is built the first time an operation needs
@@ -217,7 +234,7 @@ export function createKeyedReconciler<T>(
 
   const adopt = (managed: ManagedItem<T>, key: string | number, i: number): ManagedItem<T> => {
     managed.key = key;
-    if (trackIndex) managed.i = i;
+    if (ROW_INDEX && trackIndex) managed.i = i;
     if (keyMap !== null) keyMap.set(key, managed);
     return managed;
   };
@@ -295,7 +312,7 @@ export function createKeyedReconciler<T>(
     }
     managedItems.length = len;
     for (let i = 0; i < len; i++) managedItems[i] = next[i]!;
-    if (trackIndex) syncIndexes();
+    if (ROW_INDEX && trackIndex) syncIndexes!();
   };
 
   /**
@@ -359,7 +376,7 @@ export function createKeyedReconciler<T>(
         removeItem(removedManaged);
         if (keyMap !== null) keyMap.delete(removedManaged.key!);
         managedItems.splice(removedIdx, 1);
-        if (trackIndex) syncIndexes();
+        if (ROW_INDEX && trackIndex) syncIndexes!();
         return;
       }
     }
@@ -420,7 +437,7 @@ export function createKeyedReconciler<T>(
             }
             managedItems[mismatch1] = m2;
             managedItems[mismatch2] = m1;
-            if (trackIndex) syncIndexes();
+            if (ROW_INDEX && trackIndex) syncIndexes!();
             return;
           }
         }

@@ -211,6 +211,11 @@ The compiler is designed for aggressive tree-shaking:
 - The async computed is a module of its own, bundled only by an app that writes `computed(async …)`
 - `action()` is a module of its own, bundled only by an app that imports it, and what shows an optimistic value only by an app that writes `optimistic()`
 - Lifecycle hooks are optimized away when absent
+- The list reconciler's code that keeps each row's position is left out of a production build when no `repeat()`
+  row has an `index` parameter, and its code for a key function when every list's key is a property's name
+  (`key: 'id'`, or `(item) => item.id`, which is read as one). The build reads the lists of the modules the entry
+  reaches before it starts. A production build that `thane serve` rebuilds keeps both, since a change may add a list
+  that needs them
 - Each component imports exactly the runtime helpers its compiled code calls
 
 This is why a counter app is about 1 KB gzipped.
