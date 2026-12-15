@@ -1,0 +1,104 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Ov = { id: number; quantity: number; token: number }
+
+source lines: CartLine[] | null := null
+source loadError: string := ""
+source failure: string := ""
+source saving: number := 0
+source overlay: Ov[] := []
+source seq: number := 0
+source askSeq: number := 0
+source appliedSeq: number := 0
+
+fn money(n: number): string => `R${n.toFixed(2)}`
+fn qtyOf(ov: Ov[], id: number, q: number): number => ov.find(o => o.id == id)?.quantity ?? q
+
+shown = (lines ?? []).map(l => ({ id: l.id, title: l.title, price: l.price, quantity: qtyOf(overlay, l.id, l.quantity) })).filter(l => l.quantity > 0)
+total = shown.reduce((s, l) => s + l.price * l.quantity, 0)
+count = shown.reduce((s, l) => s + l.quantity, 0)
+status = saving > 0 ? "saving" : failure
+
+action load(manual: boolean) {
+  let r = askSeq + 1
+  let had = lines != null
+  onFlush(() => { askSeq := r; loadError := ""; failure := "" })
+  try {
+    let rows = await fetchCart()
+    if (r >= appliedSeq) {
+      lines := rows
+      appliedSeq := r
+    }
+  } catch (e) {
+    if (!had) {
+      loadError := e.message
+    } else {
+      failure := `could not refresh: ${e.message}`
+    }
+  }
+}
+
+action change(id: number, quantity: number) {
+  let t = seq + 1
+  let r = askSeq + 1
+  onFlush(() => {
+    seq := t
+    failure := ""
+    saving := n => n + 1
+    overlay := ov => [...ov.filter(o => o.id != id), { id: id, quantity: quantity, token: t }]
+  })
+  try {
+    await setQuantity(id, quantity)
+  } catch (e) {
+    failure := `could not save: ${e.message}`
+    overlay := ov => ov.filter(o => !(o.id == id && o.token == t))
+    onFlush(() => { saving := n => n - 1 })
+    return
+  }
+  onFlush(() => { saving := n => n - 1 })
+  try {
+    let rows = await fetchCart()
+    if (r >= appliedSeq) {
+      lines := rows
+      appliedSeq := r
+    }
+  } catch (e) {
+    failure := `could not refresh: ${e.message}`
+  }
+  overlay := ov => ov.filter(o => !(o.id == id && o.token == t))
+}
+
+export default component App() {
+  effect () { load(false) }
+  <main>
+    <div data-testid="cart">
+      {if lines == null {
+        {if loadError == "" {
+          <p>loading cart</p>
+        } else {
+          <p>cart error: {loadError}</p>
+          <button data-testid="retry-cart" onClick={() => { load(false) }}>retry</button>
+        }}
+      } else {
+        {if shown.length == 0 {
+          <p>cart is empty</p>
+        } else {
+          <ul>
+            {for l in shown {
+              <li>
+                <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>
+                <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+                <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+              </li>
+            }}
+          </ul>
+        }}
+      }}
+    </div>
+    <button data-testid="refresh" onClick={() => { load(true) }}>refresh</button>
+    <p data-testid="status">{status}</p>
+    <p data-testid="total">Total: {money(total)}</p>
+    <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p>
+  </main>
+}

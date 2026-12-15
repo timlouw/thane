@@ -1,0 +1,4 @@
+{"at":"2026-12-15T15:43:16.767Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:2  PARSE  from near '{ ProductDetail } fr'"}
+{"at":"2026-12-15T15:43:18.902Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:40  PARSE  expected ')' near ', listTries) fallbac'"}
+{"at":"2026-12-15T15:43:21.847Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:43:24.747Z","ms":878,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

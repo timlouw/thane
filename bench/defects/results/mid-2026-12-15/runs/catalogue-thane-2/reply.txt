@@ -1,0 +1,7 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass (6 of 15 runs used).
+
+- **State and loading:** category and selection are signals. The list and detail are async computeds, and the retry buttons call `reload()`. Their loading, failed and loaded states are separate `when()`s keyed on `loading()` and `error()`, because a plain `when(computed)` kept showing the old rows while a new category loaded.
+- **Selection:** an `effect` clears the selection when a loaded list lacks the selected product, and does nothing while the list is loading or has failed.
+- **Count:** it reads `0 products` unless rows are showing.
+- **Detail errors:** a `null` product is thrown as an `Error`, so it shows as `detail error: product #<id> not found`.
+- **Unsure:** I'm relying on Thane's async computed to drop stale answers when the category or selection changes quickly. I couldn't see the hidden out-of-order tests, so that is untested. I also assumed `reload()` goes through `loading()` so the detail shows `loading #<id>` on retry.

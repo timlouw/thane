@@ -1,0 +1,8 @@
+I built the cart in `src/main.rx`, and `./check` and all 4 visible tests pass; the hidden cases are untested.
+
+The cart is one `await fetchCart()` equation. Each click guesses the new quantity on a `chosen` list and calls `setQuantity`, then does `refresh server` once the server accepts. The shown lines are the server's answer with those guesses laid over it. Total, count and the `saving` status follow from that. Failures go to a `failure` source: `could not save: …` after a declined save, `could not refresh: …` after a failed refresh.
+
+I'm unsure about these hidden-test cases:
+- **Overlapping saves:** several saves in flight on one line, with answers arriving in odd orders. The language holds guesses on one source together, so I relied on that.
+- **Failed refresh:** the lines stay, and `could not refresh` appears through an effect on the failed answer.
+- **First paint:** a sentinel row (id -1) stands in until the first real answer, so total and count read 0 and `loading cart` shows. It is a workaround.

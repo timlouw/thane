@@ -1,0 +1,6 @@
+{"at":"2026-12-15T16:01:50.717Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:20  PARSE  expected ')' near ': Product) => p.id ='"}
+{"at":"2026-12-15T16:01:52.941Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:48  PARSE  expected a declaration or markup near '} {'"}
+{"at":"2026-12-15T16:01:55.531Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:18  LOADING_ON_OUTSIDE_HOLD  `list` is read here, outside the `loading on(`…`)` region that waits on it: when ``…`` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest list` here"}
+{"at":"2026-12-15T16:02:00.613Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:18  LOADING_ON_OUTSIDE_HOLD  `list` is read here, outside the `loading on(`…`)` region that waits on it: when ``…`` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest list` here"}
+{"at":"2026-12-15T16:02:07.082Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T16:02:10.147Z","ms":839,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

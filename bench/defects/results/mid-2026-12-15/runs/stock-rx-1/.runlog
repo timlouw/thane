@@ -1,0 +1,8 @@
+{"at":"2026-12-15T15:40:06.494Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:22  JS_LOCAL  expected ')' near ': number) => {' — `let` declares a local only in a handler or action body: in a component or at a module's top level, state is `source x := …` and a value computed from others is an equation, `x = …`"}
+{"at":"2026-12-15T15:40:06.985Z","ms":118,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-15T15:40:09.643Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:56  UNHANDLED_FAILURE  a reader of title (in <App>) can fail with Error and no catch or errored boundary above it discharges Error — wrap it in `errored fallback(e) { … } { … }`, or catch it: `… catch (e) => …`"}
+{"at":"2026-12-15T15:40:10.089Z","ms":126,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-15T15:40:13.152Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:40:14.579Z","ms":1083,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-15T15:40:18.256Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:40:19.693Z","ms":1102,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

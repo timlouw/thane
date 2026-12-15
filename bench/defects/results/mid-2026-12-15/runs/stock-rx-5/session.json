@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 171319,
+  "turns": 16,
+  "toolCalls": 16,
+  "tokens": {
+    "input": 32,
+    "cacheWrite": 31898,
+    "cacheRead": 689084,
+    "output": 4743
+  },
+  "usd": 0.1961,
+  "outside": [
+    "tool: TaskStop"
+  ]
+}

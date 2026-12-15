@@ -1,0 +1,76 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+type Choice = { id: number; quantity: number }
+type Answer = { lines: CartLine[]; error: string; loading: boolean }
+
+fn ok(ls: CartLine[] | null): Answer => ls == null ? { lines: [], error: "", loading: true } : { lines: ls, error: "", loading: false }
+fn qtyOf(cs: Choice[], l: CartLine): number => cs.reduce((q, c) => c.id == l.id ? c.quantity : q, l.quantity)
+fn money(n: number): string => `R${n.toFixed(2)}`
+fn sumPrice(ls: CartLine[]): number => ls.reduce((s, l) => s + l.price * l.quantity, 0)
+fn sumQty(ls: CartLine[]): number => ls.reduce((s, l) => s + l.quantity, 0)
+
+export default component App() {
+  source attempt: number := 0
+  source note: string := ""
+  source choices: Choice[] = []
+  source base: Answer = attempt >= 0 ? (ok(await fetchCart() -> null) catch (e) => ({ lines: [], error: e.message, loading: false })) : ok(null)
+
+  waiting = base.loading
+  lines = base.lines.map(l => ({ ...l, quantity: qtyOf(choices, l) })).filter(l => l.quantity > 0)
+  total = sumPrice(lines)
+  count = sumQty(lines)
+  saving = choices.length > 0
+  status = saving ? "saving" : note
+
+  action change(id: number, quantity: number) {
+    onFlush(() => { note := "" })
+    try {
+      guess choices := cs => [...cs, { id: id, quantity: quantity }]
+      await setQuantity(id, quantity)
+    } catch (e) {
+      note := `could not save: ${e.message}`
+      return
+    }
+    try {
+      let lines = await fetchCart()
+      base := { lines: lines, error: "", loading: false }
+    } catch (e) {
+      note := `could not refresh: ${e.message}`
+    }
+  }
+
+  action reload() {
+    onFlush(() => { note := "" })
+    try {
+      let lines = await fetchCart()
+      base := { lines: lines, error: "", loading: false }
+    } catch (e) {
+      note := `could not refresh: ${e.message}`
+    }
+  }
+  <div>
+    <div data-testid="cart">
+      {if waiting { <span>loading cart</span> }
+      else if base.error != "" {
+        <span>cart error: {base.error}</span>
+        <button data-testid="retry-cart" onClick={() => { attempt := attempt + 1 }}>retry</button>
+      }
+      else if lines.length == 0 { <span>cart is empty</span> }}
+    </div>
+    <ul>
+      {for l in lines {
+        <li>
+          <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>
+          <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+          <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+        </li>
+      }}
+    </ul>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+    <div data-testid="status">{status}</div>
+    <div data-testid="total">Total: {money(total)}</div>
+    <div data-testid="count">{count} {count == 1 ? "item" : "items"}</div>
+  </div>
+
+}

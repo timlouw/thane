@@ -1,0 +1,67 @@
+import pure { fetchProducts } from "./api"
+import { watchStock, Product } from "./api"
+
+component Panel(props: { product: Product; onClose: () => void }) {
+  source stock: number | null := null
+  source updates: number := 0
+  source paused: boolean := false
+
+  effect (paused) {
+    if ($0) {
+      return
+    }
+    let close = watchStock(props.product.id, n => {
+      stock := n
+      updates := u => u + 1
+    })
+    return () => { close() }
+  }
+
+  shown = stock == null ? "stock: …" : stock == 0 ? "stock: sold out" : `stock: ${stock}`
+  low = stock != null && stock >= 1 && stock <= 3
+  label = updates == 1 ? "1 update" : `${updates} updates`
+
+  <div>
+    <p>watching {props.product.title}</p>
+    <p data-testid="stock">{shown}</p>
+    <p data-testid="updates">{label}</p>
+    {if low {
+      <span data-testid="badge">low stock</span>
+    }}
+    <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+    <button data-testid="close" onClick={() => { props.onClose() }}>close</button>
+  </div>
+}
+
+export default component App() {
+  source attempt: number := 0
+  products = attempt >= 0 ? await fetchProducts() : []
+  source picked: Product[] := []
+
+  <div>
+    <div data-testid="products">
+      {loading on(attempt) fallback { <p>loading products</p> } {
+        {errored fallback(e) {
+          <p>products error: {e.message}</p>
+          <button data-testid="retry-products" onClick={() => { attempt := attempt + 1 }}>retry</button>
+        } {
+          {for p in products {
+            <div data-testid="product" onClick={() => {
+              if (picked.length == 0 || picked[0].id != p.id) {
+                picked := [p]
+              }
+            }}>{p.title}</div>
+          }}
+        }}
+      }}
+    </div>
+    <div data-testid="panel">
+      {if picked.length == 0 {
+        <p>pick a product</p>
+      }}
+      {for pk in picked {
+        <Panel product={pk} onClose={() => { picked := [] }} />
+      }}
+    </div>
+  </div>
+}

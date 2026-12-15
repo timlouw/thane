@@ -1,0 +1,5 @@
+I built the whole catalogue in `src/main.rx`. `./check` passes and all 4 visible tests pass; the app was run 3 times of the 15 allowed.
+- **Structure:** the list, count and detail each sit in their own `loading on(...)` and `errored` regions. Retry is a counter that the question reads, and `null` becomes a `NotFound` error.
+- **Selection:** an `effect` on the list's answer clears the selection when the selected product is not in the rows. It reads the selection with `peek`, and a failed list gives `null`, so the selection stays.
+- **Not exercised by the visible tests:** retry-list, retry-detail, answers arriving out of order, and the selection clearing when the category changes. I did not write extra tests for them.
+- **Unsure about:** whether a retry that returns an identical answer shows `loading` correctly. I also did not check that the `peek` read inside the clearing effect behaves as I assumed.

@@ -533,6 +533,11 @@ had never seen the framework, with a guide of 1,999 words and `thane check`, shi
 React. It took more work to get there: about twice the output tokens, and with the smaller model the first check
 passed in 3 of 15 sessions. Thane's author wrote the tests.
 
+A third set ran ReactiveScript and Thane alone, 15 sessions each, with a model of the size between
+([A Third Set](benchmarks/defects.md#a-third-set-reactivescript-and-thane)): 10 and 12 runs with no defect, which
+does not tell the two apart, and the Thane sessions took 57% of the output tokens and 56% of the time. The first
+check passed in 2 of 15 sessions and in 8 of 15. The set also found two bugs in Thane, fixed since.
+
 **Size** is [above](#size).
 
 **Not measured:** Svelte and TSRX are not arms of the defect benchmark, and this page compares no speed.

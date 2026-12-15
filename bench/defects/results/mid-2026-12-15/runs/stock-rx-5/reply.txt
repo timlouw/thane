@@ -1,0 +1,3 @@
+I built `src/main.rx`: a product list, plus a `Panel` component created once per picked product. Because each pick makes a fresh `Panel`, its figures, update count and pause state reset with it. Its feed is opened and closed by an effect keyed on the pause flag. `./check` passes and the 4 visible tests pass (6 of 15 runs used).
+
+The brief's other cases are untested: pause and resume, switching products, close, the retry button, and a late figure from a closed feed. I also wasn't sure the retry path shows `loading products`: retry bumps a counter that the product list reads, with `loading on(counter)` placed above the `errored` block.

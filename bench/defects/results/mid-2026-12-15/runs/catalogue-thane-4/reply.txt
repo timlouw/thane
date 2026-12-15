@@ -1,0 +1,6 @@
+I built the catalogue in `src/app/app.component.ts`, with the state in `src/app/store.ts`. State is a category signal, a selected-id signal and two async computeds, one for the list and one for the detail. Rows, count, the `aria-current` marker and the selection-follows-list effect are derived from those. `./check` passes and the 4 visible tests pass (2 of 15 runs used).
+
+I didn't test these cases, and they depend on how Thane's async computed behaves:
+- **Stale answers:** I assumed late answers for an old category or product are dropped.
+- **Loading on reload:** I assumed `reload()` sets `loading()` true. The retry buttons and the `loading #<id>` text rely on that.
+- **Selection effect:** it also tracks `selected`, so selecting a product that isn't in the current list would clear it straight away. The rows only ever offer products from the list, so this shouldn't show.

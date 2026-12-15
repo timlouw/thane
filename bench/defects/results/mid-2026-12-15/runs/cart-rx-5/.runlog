@@ -1,0 +1,5 @@
+{"at":"2026-12-15T16:02:27.799Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:54  ASSIGNMENT  expression near '= false' — a source is written with `:=`, as a statement in a handler or action: `ok := ok + 1`, or `ok := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-15T16:02:32.647Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:54  ASSIGNMENT  expression near '= false' — a source is written with `:=`, as a statement in a handler or action: `ok := ok + 1`, or `ok := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-15T16:02:36.520Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:23  STALE_OWN_READ  lines is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; lines := v`) and read that, or write functionally (`lines := v => …`, W-6)"}
+{"at":"2026-12-15T16:02:40.347Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T16:02:43.657Z","ms":1031,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

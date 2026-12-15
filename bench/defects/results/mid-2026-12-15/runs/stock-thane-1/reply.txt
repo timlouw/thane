@@ -1,0 +1,7 @@
+I built the stock watcher in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass (2 of 15 runs used).
+
+- **Products:** an async `computed` loads them. It shows `loading products`, then one row per product, or `products error: <message>` with a `retry-products` button that calls `reload()`.
+- **Panel:** picking a row resets stock, updates and pause. One effect opens `watchStock` for the picked product unless paused, and closes the feed on cleanup. The listener ignores figures that arrive after the feed is closed.
+- **Controls:** close, pause/resume and the low-stock badge are in the panel too.
+
+I couldn't test the hidden cases: pause then resume, switching products, retry after an error, and a fake backend that keeps calling a closed feed's listener.

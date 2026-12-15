@@ -1,0 +1,3 @@
+{"at":"2026-12-15T15:55:41.862Z","ms":698,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-15T15:55:46.420Z","ms":536,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-15T15:55:48.095Z","ms":1346,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

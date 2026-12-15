@@ -1,0 +1,5 @@
+I built the catalogue in `src/app/app.component.ts`. It has the category filter, the list with its count, and the detail with retry buttons. `./check` passes and all 4 visible tests pass.
+
+The list and detail loads are async `computed`s, and an `effect` clears the selection when a loaded list no longer contains it. The list rows are hidden while loading or on error, and the detail ignores any answer that isn't for the selected id.
+
+I was unsure how an async computed behaves on `reload()`, or when its input changes while an older answer is still pending. I guarded against stale values in the view rather than relying on the framework, but the visible tests don't exercise out-of-order answers or retries, so those paths are untested.

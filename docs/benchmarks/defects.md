@@ -14,7 +14,8 @@ brief in every framework, and every app the sessions left are in
 [`bench/defects`](../../bench/defects/README.md), whose README has the method in full.
 
 This is a pilot: three specs, four frameworks and five runs of each, which is 60 sessions. It was made twice on
-2026-12-10, with a large model and with a small one.
+2026-12-10, with a large model and with a small one. A third set, on 2026-12-15, ran ReactiveScript and Thane
+alone with a model of the size between: [A Third Set](#a-third-set-reactivescript-and-thane).
 
 ## The Result
 
@@ -248,6 +249,105 @@ What is open:
   and shows nothing, and THANE423 does not see a signal that is written after an `await` by a function the
   code calls.
 
+## A Third Set: ReactiveScript and Thane
+
+ReactiveScript and Thane are the two of the four whose builds refuse reactive mistakes, and only the pilot's
+small model told them apart. On 2026-12-15 the two were run again, with a model of the size between the pilot's
+two: 30 sessions, five of each spec in each framework, with the pilot's briefs, prompt, tests and limits.
+
+|                                                        | ReactiveScript |      Thane |
+| :----------------------------------------------------- | -------------: | ---------: |
+| Runs with no defect                                    |       10 of 15 |   12 of 15 |
+| Hidden tests failed                                    |      13 of 250 |   8 of 250 |
+| Sessions whose first `./check` passed                  |        2 of 15 |    8 of 15 |
+| Runs of `./check` that failed                          |       23 of 48 |    8 of 27 |
+| Runs of `./check` and `./test`: median (least to most) |    4 (2 to 14) | 3 (2 to 6) |
+| Minutes: median                                        |            0.7 |        0.5 |
+| Output tokens: median                                  |          4,743 |      3,408 |
+| Cost: median                                           |          $0.19 |      $0.15 |
+| All 15 sessions: minutes                               |           20.6 |       11.6 |
+| All 15 sessions: output tokens                         |        107,140 |     61,521 |
+| All 15 sessions: cost                                  |          $3.47 |      $2.20 |
+
+The hidden tests of each kind that failed, of those that were run:
+
+| Defect                             | Specs                  | ReactiveScript |   Thane |
+| :--------------------------------- | :--------------------- | -------------: | ------: |
+| Stale UI after a state change      | catalogue, cart, stock |        0 of 80 | 2 of 80 |
+| Lost update from an async race     | catalogue, cart        |        2 of 40 | 2 of 40 |
+| UI stuck after a failure           | catalogue, cart, stock |       11 of 75 | 2 of 75 |
+| Leaked subscription after unmount  | stock                  |        0 of 35 | 0 of 35 |
+| Optimistic value wiped by a reload | cart                   |        0 of 20 | 2 of 20 |
+
+The defects of each of a cell's five runs, in the order the runs were made:
+
+| Spec      | Hidden tests | ReactiveScript | Thane         |
+| :-------- | -----------: | :------------- | :------------ |
+| catalogue |           20 | 0, 5, 0, 0, 5  | 2, 2, 0, 0, 0 |
+| cart      |           16 | 0, 1, 0, 1, 0  | 0, 4, 0, 0, 0 |
+| stock     |           14 | 0, 1, 0, 0, 0  | 0, 0, 0, 0, 0 |
+
+- **A Thane session took less of everything.** The 15 took 56% of the time of ReactiveScript's 15, 57% of the
+  output tokens and 63% of the cost, and ran the two commands 45 times against 80. Its first check passed in 8
+  sessions of 15, against 2 of 15.
+- **The defects do not tell the two apart.** Twelve runs against ten is two runs, in cells of five, and one
+  mistake fails several tests: ReactiveScript's 13 failed tests are five runs, and Thane's 8 are three. What the
+  set shows is that the sessions shipped no more defects in Thane, and reached that sooner.
+- **ReactiveScript's defects are one mistake, made three times, and one race.** Two catalogues and a stock
+  watcher wrote the failure region around the loading region
+  (`errored fallback(e) { … } { loading on(key) fallback { … } { … } }`), and once the failure is on the page a
+  retry, or another choice, leaves it there: 11 failed tests. The seven catalogues and stock watchers that wrote
+  the loading region around the failure region pass every test. The checker accepts both. Two carts let an older
+  save that is answered last put its quantity back, the test that carts failed in the pilot as well.
+- **Thane's defects are a bug of Thane's and two mistakes no rule looks for.** One catalogue fails two tests on a
+  bug in the runtime ([below](#what-the-set-found-in-thane)). Another asked whether the detail was still loading
+  before it asked whether it had failed, with a test that is also true after a failure, and showed a failed
+  detail as loading. One cart kept the user's choice in signals of its own, in an effect that reads the signals
+  it writes, and a cart read dropped a choice while a later save was out: 4 tests.
+- **What the first checks refused.** Of ReactiveScript's 23 failed checks, 7 are syntax the parser does not take,
+  in five sessions, and all five stock watchers declared a local with `let` in a component (`JS_LOCAL`); a read
+  outside the loading region that waits on it (`LOADING_ON_OUTSIDE_HOLD`) and a failure nothing handles
+  (`UNHANDLED_FAILURE`) were reported in three sessions each. Of Thane's 8, five sessions had type errors, four
+  of them a property that does not exist; two wrote a `when()` branch as a function without its parameter
+  ([THANE014](../lint-rules.md#thane014)), and one an action whose failure nothing shows
+  ([THANE421](../lint-rules.md#thane421)).
+- **How the apps were written.** Every ReactiveScript catalogue and stock watcher has `loading` and `errored`
+  regions and no cart has, and two of the five carts use `guess`. Every Thane catalogue and stock watcher loads
+  in `computed(async …)`, and one cart; two of the five carts save in `action()`, and none uses `.optimistic()`.
+  Two ReactiveScript sessions wrote tests of their own, and one of them ended with one of those failing; no Thane
+  session wrote any.
+
+### What the Set Found in Thane
+
+Two bugs, both fixed since. The set is scored against the Thane its sessions were given (commit `0b46519`).
+
+- **A list from a function of the component was drawn once.** `repeat(rows(), …)`, where
+  `const rows = () => all().filter(…)`, never drew its rows again, with no error from the build or in the browser.
+  One catalogue session wrote it, saw three of the four visible tests fail twice, made the function a
+  `computed`, and left an app with no defect.
+- **A `when()` branch read its value after the value had gone.** A branch that shows what an async computed has
+  loaded ran once more when the computed was asked again, before the branch was taken away, and threw. It is the
+  catalogue with the two `stale` defects: on Thane with the fix, the app as the session left it passes all 20
+  hidden tests.
+
+Both are in the [changelog](../../CHANGELOG.md), each with a test of the page that showed it.
+
+### How the Set Was Run
+
+As the pilot ([below](#how-it-was-run)), with these differences:
+
+- **Two frameworks, and one model of the size between.** React and Solid 2.0 were not run.
+- **Both checkers and the visible tests ran in Linux.** The machine's application control had begun to block the
+  native compilers of ReactiveScript and Solid on Windows, so `./check` and `./test` of both frameworks were
+  passed through to the same toolchains in WSL, and the set was scored there. The pilot ran on Windows.
+- **The audit.** Four sessions are named by it and all count. Three lost about two minutes each to a shell command
+  of their own that waited for input, which the client moved to the background: two read the output it had
+  saved, and all three stopped the command with the client's own tools, which are no file, search or shell tool.
+  The fourth is named for an expression in a `sed` command that reads as a drive. No session read anything
+  outside its run directory that bears on the task.
+- **Rounds.** Five rounds of one run for each of the six cells.
+- **Cost.** $5.67 at list prices.
+
 ## How It Was Run
 
 - **The sessions.** Each run was a fresh session of a coding agent's command-line client, started as a subagent
@@ -288,6 +388,7 @@ bun bench/defects/harness/setup.ts       # each framework's packages, once
 bun bench/defects/harness/validate.ts    # every reference app passes every test; every naive draft fails hidden ones
 bun bench/defects/harness/report.ts bench/defects/results/large-2026-12-10/results.json
 bun bench/defects/harness/report.ts bench/defects/results/small-2026-12-10/results.json
+bun bench/defects/harness/report.ts bench/defects/results/mid-2026-12-15/results.json
 ```
 
 The last two print the tables of this page from the scores. `bench/defects/results/` has both sets: each run as

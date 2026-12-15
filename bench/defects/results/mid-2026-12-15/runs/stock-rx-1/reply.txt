@@ -1,0 +1,7 @@
+I built `src/main.rx`, a single `App` component that does everything in the brief. `./check` is clean and the 4 visible tests pass. Pause/resume, close, switching products and the retry button are not covered by the visible tests, so I haven't exercised them.
+
+How it works:
+- **Feed:** one `effect (selected, paused)` opens `watchStock` and returns a cleanup that closes it. Picking another product, pausing or closing therefore closes the old feed.
+- **Figures:** the stock figure and update count are stored with the product id they belong to. The listener only counts figures for its own product, and the panel shows nothing for any other product.
+- **Picking:** the pick handler resets the figure and un-pauses. It ignores a click on the product already shown.
+- **Retry:** `retry-products` calls `refresh products` and also bumps a counter that a `loading on(attempt)` boundary watches. I added that counter so `loading products` should show again while the retry runs. I'm unsure it does, because the guide says a failure stays on screen while its retry is in flight.

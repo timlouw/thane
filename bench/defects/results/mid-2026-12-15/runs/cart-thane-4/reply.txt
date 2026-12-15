@@ -1,0 +1,7 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass. The hidden cases (out-of-order answers, repeated clicks on one line) are untested.
+
+The store keeps the last server cart plus a per-line held quantity. A held quantity stays until the cart read after that line's last save arrives, and a declined save drops it back to the server's quantity. Only the latest-started `fetchCart` answer is applied, so older answers arriving late are ignored.
+
+I was unsure about two edge cases:
+- **Failed refresh after a save:** the line keeps the chosen quantity until a later successful cart read replaces it.
+- **Decline with other saves in flight:** if a save is declined while other saves for the same line are still in flight, the line keeps the latest choice until those finish.

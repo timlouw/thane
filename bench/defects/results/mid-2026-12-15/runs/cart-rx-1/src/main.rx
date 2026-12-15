@@ -1,0 +1,74 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+fn qtyOf(cs: { id: number; quantity: number }[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+export default component App() {
+  server = await fetchCart() -> [{ id: -1, title: "", price: 0, quantity: 0 }]
+  rows: CartLine[] | null = server catch (e) => null
+  errMsg: string = (server.length >= 0 ? "" : "") catch (e) => e.message
+  source good: CartLine[] := []
+  source ever: boolean := false
+  source failure: string := ""
+  source chosen: { id: number; quantity: number }[] = []
+
+  base: CartLine[] = rows == null ? good : rows
+  lines key id = base.map(l => ({ ...l, quantity: qtyOf(chosen, l.id, l.quantity) })).filter(l => l.quantity > 0)
+  total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+  count = lines.reduce((s, l) => s + l.quantity, 0)
+  saving = pending? chosen
+  statusText = saving ? "saving" : failure
+  settled = rows != null && !(rows.length == 1 && rows[0].id < 0)
+  firstLoading = !ever && !settled && (pending? server || errMsg == "")
+
+  effect (settled, rows, errMsg) {
+    if ($0) {
+      good := $1
+      ever := true
+    } else if ($2 != "") {
+      failure := ever ? `could not refresh: ${$2}` : ""
+    }
+  }
+
+  action change(id: number, to: number) {
+    onFlush(() => { failure := "" })
+    affects chosen
+    try {
+      guess chosen := cs => [...cs, { id: id, quantity: to }]
+      await setQuantity(id, to)
+      refresh server
+    } catch (e) {
+      failure := `could not save: ${e.message}`
+    }
+  }
+
+  <div>
+    <div data-testid="cart">
+      {if firstLoading {
+        <p>loading cart</p>
+      } else if !ever && !settled {
+        <div>
+          <span>cart error: {errMsg}</span>
+          <button data-testid="retry-cart" onClick={() => { refresh server }}>retry</button>
+        </div>
+      } else if lines.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in lines {
+            <li>
+              <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>
+              <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+              <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <button data-testid="refresh" onClick={() => { onFlush(() => { failure := "" }); refresh server }}>refresh</button>
+    <p data-testid="status">{statusText}</p>
+    <p data-testid="total">Total: {money(total)}</p>
+    <p data-testid="count">{count == 1 ? "1 item" : `${count} items`}</p>
+  </div>
+}

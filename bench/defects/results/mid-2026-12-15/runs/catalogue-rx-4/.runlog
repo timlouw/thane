@@ -1,0 +1,3 @@
+{"at":"2026-12-15T15:55:28.046Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:16  LOADING_ON_OUTSIDE_HOLD  `products` is read here, outside the `loading on(`…`)` region that waits on it: when ``…`` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest products` here"}
+{"at":"2026-12-15T15:55:39.518Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:55:42.661Z","ms":889,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

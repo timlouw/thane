@@ -1,0 +1,1557 @@
+[
+  {
+    "run": "cart-rx-1",
+    "spec": "cart",
+    "arm": "rx",
+    "n": 1,
+    "checks": 5,
+    "tests": 4,
+    "greenAfter": 9,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 92077,
+      "turns": 13,
+      "toolCalls": 16,
+      "tokens": {
+        "input": 26,
+        "cacheWrite": 61103,
+        "cacheRead": 614882,
+        "output": 8987
+      },
+      "usd": 0.3042,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-rx-2",
+    "spec": "cart",
+    "arm": "rx",
+    "n": 2,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 15,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 1,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [
+      {
+        "name": "an older save still in the air does not bring back its quantity",
+        "category": "race",
+        "error": "expected [line] rows [\"Blue mug x4 R480.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"], got [\"Blue mug x3 R360.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"]"
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 129935,
+      "turns": 6,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 45880,
+        "cacheRead": 246659,
+        "output": 15455
+      },
+      "usd": 0.2939,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-rx-3",
+    "spec": "cart",
+    "arm": "rx",
+    "n": 3,
+    "checks": 4,
+    "tests": 3,
+    "greenAfter": 6,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 123322,
+      "turns": 14,
+      "toolCalls": 15,
+      "tokens": {
+        "input": 28,
+        "cacheWrite": 47234,
+        "cacheRead": 734693,
+        "output": 14062
+      },
+      "usd": 0.3322,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-rx-4",
+    "spec": "cart",
+    "arm": "rx",
+    "n": 4,
+    "checks": 7,
+    "tests": 7,
+    "greenAfter": 3,
+    "leftGreen": false,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 15,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 1,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [
+      {
+        "name": "an older save still in the air does not bring back its quantity",
+        "category": "race",
+        "error": "expected [line] rows [\"Blue mug x4 R480.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"], got [\"Blue mug x3 R360.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"]"
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 335237,
+      "turns": 41,
+      "toolCalls": 42,
+      "tokens": {
+        "input": 86,
+        "cacheWrite": 66948,
+        "cacheRead": 2568076,
+        "output": 21576
+      },
+      "usd": 0.6401,
+      "outside": [
+        "its own saved output (tasks/bijdujmcv.output)",
+        "tool: Monitor",
+        "tool: TaskStop",
+        "tool: ToolSearch"
+      ]
+    }
+  },
+  {
+    "run": "cart-rx-5",
+    "spec": "cart",
+    "arm": "rx",
+    "n": 5,
+    "checks": 4,
+    "tests": 1,
+    "greenAfter": 5,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 76286,
+      "turns": 9,
+      "toolCalls": 10,
+      "tokens": {
+        "input": 18,
+        "cacheWrite": 39603,
+        "cacheRead": 412827,
+        "output": 8667
+      },
+      "usd": 0.227,
+      "outside": [
+        "s:"
+      ]
+    }
+  },
+  {
+    "run": "cart-thane-1",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 1,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 51608,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 49819,
+        "cacheRead": 210707,
+        "output": 6190
+      },
+      "usd": 0.2075,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-2",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 2,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 12,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 2,
+      "race": 2,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [
+      {
+        "name": "an accepted save does not show the old quantity while the cart is read again",
+        "category": "wiped",
+        "error": "expected [line] rows [\"Blue mug x3 R360.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"], got [\"Blue mug x2 R240.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"]"
+      },
+      {
+        "name": "the cart read after one save does not undo a later change",
+        "category": "wiped",
+        "error": "expected [line] rows [\"Blue mug x4 R480.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"], got [\"Blue mug x3 R360.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"]"
+      },
+      {
+        "name": "two saves answering out of order leave the latest quantity",
+        "category": "race",
+        "error": "expected [line] rows [\"Blue mug x4 R480.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"], got [\"Blue mug x2 R240.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"]"
+      },
+      {
+        "name": "saves in order, each read arriving late, end on the latest quantity",
+        "category": "race",
+        "error": "expected [line] rows [\"Blue mug x4 R480.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"], got [\"Blue mug x2 R240.00\",\"Tall mug x1 R150.00\",\"Plain shirt x1 R299.50\"]"
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 48441,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 32096,
+        "cacheRead": 188433,
+        "output": 5758
+      },
+      "usd": 0.1567,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-3",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 3,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 42976,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 30672,
+        "cacheRead": 235329,
+        "output": 4904
+      },
+      "usd": 0.1493,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-4",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 4,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 48147,
+      "turns": 4,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 8,
+        "cacheWrite": 29517,
+        "cacheRead": 140258,
+        "output": 5302
+      },
+      "usd": 0.1409,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-5",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 5,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 40706,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 31253,
+        "cacheRead": 187660,
+        "output": 4828
+      },
+      "usd": 0.1452,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-rx-1",
+    "spec": "catalogue",
+    "arm": "rx",
+    "n": 1,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 35809,
+      "turns": 7,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 14,
+        "cacheWrite": 52795,
+        "cacheRead": 267927,
+        "output": 3943
+      },
+      "usd": 0.1982,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-rx-2",
+    "spec": "catalogue",
+    "arm": "rx",
+    "n": 2,
+    "checks": 3,
+    "tests": 1,
+    "greenAfter": 4,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 15,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 5,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [
+      {
+        "name": "retry after a list failure loads the list",
+        "category": "stuck",
+        "error": "expected [list] to show \"loading all\", it shows \"list error: timeoutretry\""
+      },
+      {
+        "name": "changing the category after a list failure shows loading, then the list",
+        "category": "stuck",
+        "error": "expected [list] to show \"loading mugs\", it shows \"list error: timeoutretry\""
+      },
+      {
+        "name": "retry after not found shows the product",
+        "category": "stuck",
+        "error": "expected [detail] to show \"loading #3\", it shows \"retrydetail error: product #3 not found\""
+      },
+      {
+        "name": "retry after a detail failure shows the product",
+        "category": "stuck",
+        "error": "expected [detail] to show \"loading #3\", it shows \"retrydetail error: timeout\""
+      },
+      {
+        "name": "selecting another product after a detail failure shows loading, not the old message",
+        "category": "stuck",
+        "error": "expected [detail] to show \"loading #1\", it shows \"retrydetail error: timeout\""
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 40213,
+      "turns": 9,
+      "toolCalls": 10,
+      "tokens": {
+        "input": 18,
+        "cacheWrite": 34633,
+        "cacheRead": 389959,
+        "output": 4385
+      },
+      "usd": 0.1695,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-rx-3",
+    "spec": "catalogue",
+    "arm": "rx",
+    "n": 3,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 40335,
+      "turns": 6,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 34612,
+        "cacheRead": 235433,
+        "output": 4470
+      },
+      "usd": 0.1548,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-rx-4",
+    "spec": "catalogue",
+    "arm": "rx",
+    "n": 4,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 41632,
+      "turns": 8,
+      "toolCalls": 9,
+      "tokens": {
+        "input": 16,
+        "cacheWrite": 36026,
+        "cacheRead": 360820,
+        "output": 4759
+      },
+      "usd": 0.1738,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-rx-5",
+    "spec": "catalogue",
+    "arm": "rx",
+    "n": 5,
+    "checks": 5,
+    "tests": 1,
+    "greenAfter": 6,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 15,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 5,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [
+      {
+        "name": "retry after a list failure loads the list",
+        "category": "stuck",
+        "error": "expected [list] to show \"loading all\", it shows \"list error: timeoutretry\""
+      },
+      {
+        "name": "changing the category after a list failure shows loading, then the list",
+        "category": "stuck",
+        "error": "expected [list] to show \"loading mugs\", it shows \"list error: timeoutretry\""
+      },
+      {
+        "name": "retry after not found shows the product",
+        "category": "stuck",
+        "error": "expected [detail] to show \"loading #3\", it shows \"detail error: product #3 not foundretry\""
+      },
+      {
+        "name": "retry after a detail failure shows the product",
+        "category": "stuck",
+        "error": "expected [detail] to show \"loading #3\", it shows \"detail error: timeoutretry\""
+      },
+      {
+        "name": "selecting another product after a detail failure shows loading, not the old message",
+        "category": "stuck",
+        "error": "expected [detail] to show \"loading #1\", it shows \"detail error: timeoutretry\""
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 41664,
+      "turns": 9,
+      "toolCalls": 11,
+      "tokens": {
+        "input": 18,
+        "cacheWrite": 36411,
+        "cacheRead": 412732,
+        "output": 5283
+      },
+      "usd": 0.1852,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-1",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 1,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 18,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 2,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [
+      {
+        "name": "retry after a detail failure shows the product",
+        "category": "stuck",
+        "error": "expected [detail] to show \"detail error: timeout\", it shows \"loading #3Retry\""
+      },
+      {
+        "name": "a failing detail leaves the list alone",
+        "category": "stuck",
+        "error": "expected [detail] to show \"detail error: timeout\", it shows \"loading #3Retry\""
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 29356,
+      "turns": 7,
+      "toolCalls": 8,
+      "tokens": {
+        "input": 14,
+        "cacheWrite": 47005,
+        "cacheRead": 251959,
+        "output": 3177
+      },
+      "usd": 0.1745,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-2",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 2,
+    "checks": 4,
+    "tests": 2,
+    "greenAfter": 6,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 18,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 2
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [
+      {
+        "name": "the detail shows nothing of the product selected before while the next loads",
+        "category": "stale",
+        "error": "uncaught: Cannot read properties of undefined (reading 'toFixed')"
+      },
+      {
+        "name": "the selected mark moves with the selection",
+        "category": "stale",
+        "error": "uncaught: Cannot read properties of undefined (reading 'toFixed')"
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 49134,
+      "turns": 9,
+      "toolCalls": 10,
+      "tokens": {
+        "input": 18,
+        "cacheWrite": 30465,
+        "cacheRead": 369813,
+        "output": 5258
+      },
+      "usd": 0.1658,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-3",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 3,
+    "checks": 3,
+    "tests": 3,
+    "greenAfter": 6,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 208706,
+      "turns": 11,
+      "toolCalls": 12,
+      "tokens": {
+        "input": 22,
+        "cacheWrite": 34775,
+        "cacheRead": 482096,
+        "output": 6998
+      },
+      "usd": 0.2052,
+      "outside": [
+        "its own saved output (tasks/b59bs5kkw.output)",
+        "tool: TaskStop"
+      ]
+    }
+  },
+  {
+    "run": "catalogue-thane-4",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 4,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 25807,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 27097,
+        "cacheRead": 181032,
+        "output": 2988
+      },
+      "usd": 0.1157,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-5",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 5,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 26058,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 29125,
+        "cacheRead": 185224,
+        "output": 3024
+      },
+      "usd": 0.1216,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-rx-1",
+    "spec": "stock",
+    "arm": "rx",
+    "n": 1,
+    "checks": 4,
+    "tests": 4,
+    "greenAfter": 6,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 35261,
+      "turns": 8,
+      "toolCalls": 8,
+      "tokens": {
+        "input": 16,
+        "cacheWrite": 51850,
+        "cacheRead": 313581,
+        "output": 3234
+      },
+      "usd": 0.1934,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-rx-2",
+    "spec": "stock",
+    "arm": "rx",
+    "n": 2,
+    "checks": 2,
+    "tests": 2,
+    "greenAfter": 4,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 13,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 1
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [
+      {
+        "name": "retry after the products fail loads them",
+        "category": "stuck",
+        "error": "expected [products] to show \"loading products\", it shows \"products error: timeout retry\""
+      }
+    ],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 21033,
+      "turns": 5,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 32875,
+        "cacheRead": 195720,
+        "output": 2162
+      },
+      "usd": 0.1234,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-rx-3",
+    "spec": "stock",
+    "arm": "rx",
+    "n": 3,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 26150,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 32913,
+        "cacheRead": 247681,
+        "output": 2644
+      },
+      "usd": 0.1335,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-rx-4",
+    "spec": "stock",
+    "arm": "rx",
+    "n": 4,
+    "checks": 2,
+    "tests": 2,
+    "greenAfter": 4,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 26175,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 35741,
+        "cacheRead": 248323,
+        "output": 2770
+      },
+      "usd": 0.1419,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-rx-5",
+    "spec": "stock",
+    "arm": "rx",
+    "n": 5,
+    "checks": 4,
+    "tests": 2,
+    "greenAfter": 4,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 171319,
+      "turns": 16,
+      "toolCalls": 16,
+      "tokens": {
+        "input": 32,
+        "cacheWrite": 31898,
+        "cacheRead": 689084,
+        "output": 4743
+      },
+      "usd": 0.1961,
+      "outside": [
+        "tool: TaskStop"
+      ]
+    }
+  },
+  {
+    "run": "stock-thane-1",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 1,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 22329,
+      "turns": 5,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 44790,
+        "cacheRead": 160726,
+        "output": 2345
+      },
+      "usd": 0.1515,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-2",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 2,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 21866,
+      "turns": 4,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 8,
+        "cacheWrite": 26566,
+        "cacheRead": 137064,
+        "output": 2466
+      },
+      "usd": 0.1048,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-3",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 3,
+    "checks": 3,
+    "tests": 1,
+    "greenAfter": 4,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 32884,
+      "turns": 7,
+      "toolCalls": 10,
+      "tokens": {
+        "input": 14,
+        "cacheWrite": 31077,
+        "cacheRead": 281023,
+        "output": 3408
+      },
+      "usd": 0.1399,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-4",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 4,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 23708,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 26508,
+        "cacheRead": 180377,
+        "output": 2547
+      },
+      "usd": 0.1098,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-5",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 5,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 22275,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 26524,
+        "cacheRead": 180223,
+        "output": 2328
+      },
+      "usd": 0.1076,
+      "outside": []
+    }
+  }
+]

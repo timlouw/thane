@@ -1,0 +1,3 @@
+{"at":"2026-12-15T15:40:14.489Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:22  PARSE  expected ')' near ': Product) => p.id ='"}
+{"at":"2026-12-15T15:40:16.793Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:40:19.616Z","ms":858,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

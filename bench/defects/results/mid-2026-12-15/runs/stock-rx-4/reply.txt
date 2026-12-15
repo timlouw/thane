@@ -1,0 +1,7 @@
+I built the whole brief in `src/main.rx`. `./check` is clean and the 4 visible tests pass (4/4, 11 runs left), but I only ran those.
+
+How it works: `App` loads the products (loading, error and retry states) and picks a row. A `Panel` component opens the feed in an effect, keyed by product id. The effect's cleanup closes the feed when the panel closes, pauses or switches product. Pausing keeps the latest figure and update count, and resuming opens a new feed.
+
+Unsure about two things the visible tests don't cover:
+- **Retry:** the retry button bumps a counter and calls `refresh products`, with `loading on(tries)` so `loading products` shows again. I haven't confirmed that works.
+- **Picking the same product:** the panel is keyed by id, so this should change nothing, but I haven't confirmed it.

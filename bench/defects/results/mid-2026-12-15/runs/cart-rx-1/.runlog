@@ -1,0 +1,9 @@
+{"at":"2026-12-15T15:40:25.250Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:15  UNBOUND  Array is not declared here (a component sees its declaration site, not its caller — RG-7a)\nsrc/main.rx:22  UNBOUND  Array is not declared here (a component sees its declaration site, not its caller — RG-7a)\nsrc/main.rx:46  UNBOUND  Array is not declared here (a component sees its declaration site, not its caller — RG-7a)\nsrc/main.rx:68  ASYNC_OUTSIDE_LOADING_BOUNDARY  a reader of money(…) (in <App>) can have no value yet, and no `loading` region above it holds it on some path that renders it: in a client-only build the first load would show nothing until it answers — put it under `loading fallback { … } { … }`, or give the await a first paint (`await f() -> v`). Later answers are transitions and need no region\nsrc/main.rx:69  ASYNC_OUTSIDE_LOADING_BOUNDARY  a reader of count == 1 ? … : … (in <App>) can have no value yet, and no `loading` region above it holds it on some path that renders it: in a client-only build the first load would show nothing until it answers — put it under `loading fallback { … } { … }`, or give the await a first paint (`await f() -> v`). Later answers are transitions and need no region"}
+{"at":"2026-12-15T15:40:46.272Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:40:50.169Z","ms":997,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-15T15:40:55.979Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:40:57.295Z","ms":1015,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-15T15:41:04.539Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:41:05.878Z","ms":1014,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-15T15:41:14.076Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-15T15:41:15.360Z","ms":963,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

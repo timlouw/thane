@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I haven't tested the rest of the brief. It has the product list with loading, error and retry states, and a panel with stock, updates, the low-stock badge, pause/resume and close. The single feed is opened by an effect that closes it on cleanup and ignores any late figure from a closed feed.
+
+Two things I'm unsure about:
+- **Retry and the error message:** I haven't seen retry exercised in a test. The error message is read with `(products.error() as Error).message`, because `error()` is typed `{}`.
+- **Switching products:** I haven't confirmed the panel's `when(picked(), …)` branch updates in place when you pick a different product while the panel is open.
