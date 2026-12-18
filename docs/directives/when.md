@@ -54,8 +54,9 @@ export const LoginStatus = defineComponent(() => {
 The second argument shows while the condition is truthy, the third while it is not. Without a third argument
 nothing shows while it is not. Only the branch on screen is in the DOM, and only it has live bindings.
 
-A branch is an `html` template, a fragment (a `const` holding one, or one another module exports), or a child
-component call: `when(open(), Dialog({ title }))`. It may hold any number of nodes, text included:
+A branch is an `html` template, a fragment (a `const` holding one, or one another module exports), a child
+component call, `when(open(), Dialog({ title }))`, or another `when()` ([One of Several](#one-of-several)). It
+may hold any number of nodes, text included:
 
 ```typescript
 html`
@@ -74,6 +75,24 @@ included, and every node of the new one comes in.
 JavaScript's own operators do not choose between templates: ``${open() ? html`…` : html`…`}`` and
 ``${open() && html`…`}`` are build errors (THANE404), and the message is the `when()` to write. A ternary of
 text is a value, and stays one: `${open() ? 'Open' : 'Closed'}` is a text binding.
+
+## One of Several
+
+A branch can be another `when()`, which makes a chain: the first condition that is truthy shows its template, and
+the last template shows when none is.
+
+```typescript
+html`
+  ${when(
+    status() === 'sent',
+    html`<p>Sent</p>`,
+    when(status() === 'sending', html`<p>Sending…</p>`, html`<button @click=${send}>Send</button>`),
+  )}
+`;
+```
+
+The build reads a `when()` in a branch as the template that holds it, `` html`${when(…)}` ``, so a chain costs
+what the nested conditionals cost and nothing more.
 
 ## Narrowing
 
@@ -166,6 +185,23 @@ One of the three shows at a time:
   component call, as a branch is; `{ loading }` names a fragment `const loading = html`…``. A `when()` without a
   `failed` template shows nothing while the latest run has failed, so the build asks that something else shows
   the failure then, by reading the computed's `error()` ([THANE420](../lint-rules.md#thane420)).
+
+**Loading on every run.** Where the page has to say that it is loading each time, and not only the first, the
+computed's `when()` is the else-branch of a condition on `loading()`:
+
+```typescript
+html`
+  ${when(
+    user.loading(),
+    html`<p>Loading…</p>`,
+    when(user, (u) => html`<h1>${u().name}</h1>`, {
+      failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
+    }),
+  )}
+`;
+```
+
+While a run is in flight this shows `Loading…` and nothing else, and when it has ended, the value or the failure.
 
 The computed can be a store's, a member of an object, a prop (`when(props.user, …)`) or a row's
 (`when(row.user, …)`): whatever has the type `AsyncComputed`. Given its value, `when(user(), …)` is a conditional

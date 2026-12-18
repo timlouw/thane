@@ -349,3 +349,15 @@ export const used = [maybe, open, user];
     expect(js).toContain('._l=1');
   }, 60000);
 });
+
+describe('as a branch of a condition', () => {
+  test('`when(user.loading(), A, when(user, ready, { failed }))` is the template that holds the states', () => {
+    const states = 'when(user, (u) => html`<h1>${u().name}</h1>`, { failed: html`<p>Failed</p>` })';
+    const written = compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, ${states})}</div>`);
+    const held = compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, html\`\${${states}}\`)}</div>`);
+    expect(written.replace(/when-async-\d+/g, '')).toBe(held.replace(/when-async-\d+/g, ''));
+    // Loading on every run, and then the value or the failure
+    expect(written).toContain('user.loading()');
+    expect(written).toContain('user.error() !== undefined');
+  });
+});

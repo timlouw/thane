@@ -1384,12 +1384,16 @@ const Row = defineComponent<{ label: string }>('admin-row', ({ props }) => html`
 // ❌ BAD — a condition without a template, and a branch that is not a template
 html`<div>${when(open())}</div>`;
 html`<div>${when(open(), props.label)}</div>`;
+// ❌ BAD — a function that takes nothing. fix: Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.
+html`<div>${when(open(), () => html`<p>Open</p>`)}</div>`;
 ```
 
 ```typescript
 // ✅ GOOD
 html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
+// ✅ GOOD — a branch that is another when(): open, or else busy, or else closed
+html`<div>${when(open(), html`<p>Open</p>`, when(busy(), html`<p>Busy</p>`, html`<p>Closed</p>`))}</div>`;
 ```
 
 For an async computed, `when()` is given the computed itself, what shows once it has loaded, and its options,

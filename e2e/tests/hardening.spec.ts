@@ -2955,4 +2955,51 @@ test.describe("a signal's literal first value", () => {
     expect(await rows.nth(0).evaluate((el) => el.className)).toBe('');
     expect(probe.pageErrors).toEqual([]);
   });
+
+  test('a when() as a branch of a when(): a chain, a branch that reads its value, and loading on every run', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'whenChain');
+    const call = (name: string, ...args: unknown[]) =>
+      page.evaluate(([n, a]) => (window as any).__probe.whenChain[n as string](...(a as unknown[])), [
+        name,
+        args,
+      ] as const);
+    const html = (selector: string) => page.locator(selector).evaluate((el) => el.innerHTML.replace(/<!--.*?-->/g, ''));
+
+    // One branch of the chain is on the page at a time
+    expect(await html('.wc-chain')).toBe('<b>A</b>');
+    await call('step', 'b');
+    await expect(page.locator('.wc-chain')).toHaveText('B');
+    expect(await html('.wc-chain')).toBe('<i>B</i>');
+    expect(await html('.wc-then')).toBe('<i>nobody</i>');
+    await call('user', { name: 'Ada' });
+    await expect(page.locator('.wc-then')).toHaveText('Ada');
+    expect(await html('.wc-then')).toBe('<b>Ada</b>');
+    await call('step', 'c');
+    await expect(page.locator('.wc-chain')).toHaveText('C');
+    expect(await html('.wc-chain')).toBe('<u>C</u>');
+    expect(await html('.wc-then')).toBe('<u>off</u>');
+    await call('step', 'a');
+    await expect(page.locator('.wc-then')).toHaveText('Ada');
+    expect(await html('.wc-chain')).toBe('<b>A</b>');
+
+    // The async computed: loading on every run, then the value or the failure
+    await expect(page.locator('.wc-async')).toHaveText('loading 1');
+    await call('settle', 'one');
+    await expect(page.locator('.wc-async')).toHaveText('one 1');
+    expect(await html('.wc-async')).toBe('<b>one 1</b>');
+    await call('id', 2);
+    await expect(page.locator('.wc-async')).toHaveText('loading 2');
+    expect(await html('.wc-async')).toBe('<i>loading 2</i>');
+    await call('fail', 'boom');
+    await expect(page.locator('.wc-async')).toHaveText('boom');
+    expect(await html('.wc-async')).toBe('<u>boom</u>');
+    await call('reload');
+    await expect(page.locator('.wc-async')).toHaveText('loading 2');
+    await call('settle', 'two');
+    await expect(page.locator('.wc-async')).toHaveText('two 2');
+    expect(await html('.wc-async')).toBe('<b>two 2</b>');
+    expect(probe.pageErrors).toEqual([]);
+  });
 });

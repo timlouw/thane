@@ -255,17 +255,21 @@ export const narrowing = (
   loaded = false,
 ): { param: string; value: string; body: ts.TaggedTemplateExpression } => {
   const written = call.getText(sourceFile);
+  const [param, ...rest] = fn.parameters;
   const fail = (what: string): never => {
     throw new TemplateError(
       ErrorCode.WHEN_ARGUMENTS,
       `The then-branch of \`${snippet(written)}\` is a function ${what}.`,
-      loaded
-        ? 'Write it `(value) => html`…``: it receives the async computed, and `value()` is what it has loaded.'
-        : "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
+      // A function that takes nothing reads nothing of the value: the template is what was meant
+      !param
+        ? 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
+        : loaded
+          ? 'Write it `(value) => html`…``: it receives the async computed, and `value()` is what it has loaded.'
+          : "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
     ).at(call.getStart(sourceFile));
   };
-  const [param, ...rest] = fn.parameters;
-  if (!param || rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that does not take one named parameter');
+  if (!param) return fail('that takes no parameter');
+  if (rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that does not take one named parameter');
   const body = ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrap(fn.body) : undefined;
   if (!body || !isHtml(body)) return fail('whose body is not an `html` template');
   return { param: (param.name as ts.Identifier).text, value: again(call.arguments[0]!, sourceFile), body };

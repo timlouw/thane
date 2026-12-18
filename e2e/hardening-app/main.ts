@@ -24,6 +24,7 @@ import { DestroyRows } from './probes/destroy-rows.js';
 import { DuplicateIds } from './probes/duplicate-ids.js';
 import { EmptyIdEvent } from './probes/empty-id-event.js';
 import { FirstValues } from './probes/first-values.js';
+import { WhenChain } from './probes/when-chain.js';
 import { Fragments } from './probes/fragments.js';
 import { HeldFirstValues } from './probes/held-first-values.js';
 import { HelperCalls } from './probes/helper-calls.js';
@@ -100,6 +101,7 @@ const probes: Record<string, Component<any>> = {
   emptyIdEvent: EmptyIdEvent,
   firstValues: FirstValues,
   attributeLeftOut: AttributeLeftOut,
+  whenChain: WhenChain,
   fragments: Fragments,
   heldFirstValues: HeldFirstValues,
   helperCalls: HelperCalls,
