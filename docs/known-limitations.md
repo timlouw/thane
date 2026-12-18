@@ -209,7 +209,7 @@ export const Page = defineComponent(() => {
   return html`
     ${when(data, (loaded) => html`<div class:busy=${loaded.loading()}>${loaded().title}</div>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(data.error())} <button @click=${data.reload()}>Try again</button></p>`,
+      failed: html`<p>${data.error()?.message} <button @click=${data.reload()}>Try again</button></p>`,
     })}
   `;
 });

@@ -4,8 +4,6 @@
 import { batch, computed, defineComponent, effect, html, onCleanup, repeat, signal, when } from 'thane';
 import { type Product, fetchProducts, watchStock } from '../api.js';
 
-const message = (thrown: unknown): string => (thrown instanceof Error ? thrown.message : String(thrown));
-
 export const App = defineComponent(() => {
   const products = computed(async () => fetchProducts());
   const failed = computed(() => products.error() !== undefined);
@@ -51,7 +49,7 @@ export const App = defineComponent(() => {
       ${when(
         failed(),
         html`<p>
-          products error: ${message(products.error())}
+          products error: ${products.error()?.message}
           <button data-testid="retry-products" @click=${products.reload()}>retry</button>
         </p>`,
       )}

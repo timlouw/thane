@@ -28,7 +28,7 @@
  * optimistic value over the computed replaces it (action.ts), so that what loaded is shown with those values over
  * it, in one write.
  */
-import { signal, __owned, __owning, __tracking, __writeNow, type Slots, type Tracker } from './signal.js';
+import { signal, __failure, __owned, __owning, __tracking, __writeNow, type Slots, type Tracker } from './signal.js';
 import type { AsyncComputed, ReadonlySignal, Signal } from './types.js';
 
 /** One run of an async computed, as its compiled function holds it */
@@ -52,7 +52,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
   const value = signal<T | undefined>(undefined);
   // True from the start: the first read starts the run, so nothing has seen the computed while none was in flight
   const loading = signal(true);
-  const error = signal<unknown>(undefined);
+  const error = signal<Error | undefined>(undefined);
   // Written when a run is asked for. An async computed that awaits this one's `load()` follows it, and so runs
   // again when this one does, not when this one's value arrives: that it is waiting for
   const asked = signal<unknown>(0);
@@ -123,7 +123,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     state = failed ? 3 : 2;
     result = outcome;
     const awaited = waiters.length;
-    if (failed) error(outcome);
+    if (failed) error(outcome as Error);
     else {
       computed._l = 1;
       computed._w(outcome as T);
@@ -177,7 +177,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
       }
     }).then(
       (loaded) => settle(control, false, loaded),
-      (thrown) => settle(control, true, thrown ?? new Error('[thane] An async computed failed without an error')),
+      (thrown) => settle(control, true, __failure(thrown, 'An async computed')),
     );
   };
 

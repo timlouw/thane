@@ -9,7 +9,7 @@
  *
  *   html`${when(user, (u) => html`<h1>${u().name}</h1>`, {                                        // ✅
  *     loading: html`<p>Loading…</p>`,
- *     failed: html`<p>${String(user.error())}</p>`,
+ *     failed: html`<p>${user.error()?.message}</p>`,
  *   })}`
  *
  * Reported where the computed is declared, `const user = computed(async …)`, when a template shows it (reads it,

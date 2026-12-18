@@ -142,7 +142,23 @@ describe('an action runs its function, and says how the call went', () => {
       throw undefined;
     });
     expect(await save()).toBe(false);
-    expect((save.error() as Error).message).toBe('[thane] An action failed without an error');
+    expect(save.error()?.message).toBe('[thane] An action failed without an error');
+  });
+
+  test('error() is an Error: what else was thrown is its message, and its cause', async () => {
+    const save = action(async (thrown: unknown) => {
+      throw thrown;
+    });
+    await save('declined');
+    expect(save.error()).toBeInstanceOf(Error);
+    expect(save.error()?.message).toBe('declined');
+    expect(save.error()?.cause).toBe('declined');
+    const status = { code: 409 };
+    await save(status);
+    expect(save.error()?.cause).toBe(status);
+    const own = new TypeError('mine');
+    await save(own);
+    expect(save.error()).toBe(own);
   });
 
   test('what the function reads is not followed by the effect that called it', async () => {

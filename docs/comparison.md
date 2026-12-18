@@ -303,7 +303,7 @@ html`
     ${when(
       failed(),
       html`<p>
-        products error: ${message(products.error())}
+        products error: ${products.error()?.message}
         <button data-testid="retry-products" @click=${products.reload()}>retry</button>
       </p>`,
     )}

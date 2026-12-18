@@ -4,8 +4,6 @@ import { action, computed, defineComponent, html, repeat, when } from 'thane';
 import { fetchCart, setQuantity } from '../api.js';
 
 const price = (amount: number): string => `R${amount.toFixed(2)}`;
-const message = (thrown: unknown): string => (thrown instanceof Error ? thrown.message : String(thrown));
-
 export const App = defineComponent(() => {
   const cart = computed(async () => fetchCart());
   // How many times each line has been changed. A change's quantity is shown only while it is its line's latest:
@@ -28,8 +26,8 @@ export const App = defineComponent(() => {
   const count = computed(() => lines().reduce((sum, line) => sum + line.quantity, 0));
   const status = computed(() => {
     if (change.pending()) return 'saving';
-    if (change.error() !== undefined) return `could not save: ${message(change.error())}`;
-    if (failed() && !first()) return `could not refresh: ${message(cart.error())}`;
+    if (change.error()) return `could not save: ${change.error()?.message}`;
+    if (failed() && !first()) return `could not refresh: ${cart.error()?.message}`;
     return '';
   });
 
@@ -41,7 +39,7 @@ export const App = defineComponent(() => {
       ${when(
         first() && failed(),
         html`<p>
-          cart error: ${message(cart.error())}
+          cart error: ${cart.error()?.message}
           <button data-testid="retry-cart" @click=${cart.reload()}>retry</button>
         </p>`,
       )}

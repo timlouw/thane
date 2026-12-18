@@ -41,7 +41,7 @@ export const Profile = defineComponent(() => {
     <button @click=${id(id() + 1)}>Next</button>
     ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+      failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
   `;
 });
@@ -106,14 +106,14 @@ A binding can also read the computed as it reads any signal, where one of its st
 ```typescript
 html`
   <span class:busy=${session.loading()}>${session()?.name ?? 'Guest'}</span>
-  <small>${String(session.error() ?? '')}</small>
+  <small>${session.error()?.message}</small>
 `;
 ```
 
 **A failure is shown.** An async computed that a template shows has its failure shown too: by a `failed` template,
 or by a read of its `error()` as above. The build refuses one that has neither
 ([THANE420](lint-rules.md#thane420)), because the page would show nothing of a request that failed. `error()` is
-`unknown`: a template shows it through `String()`, or after a check of what it is.
+an `Error`, whatever the function threw: a template shows its `message`.
 
 ## One Value From Another
 
@@ -157,7 +157,7 @@ export const RenameForm = defineComponent(() => {
       <input bind:value=${draft} />
       <button disabled=${rename.pending()}>Save</button>
     </form>
-    ${when(rename.error(), html`<p>Not saved: ${String(rename.error())}</p>`)}
+    ${when(rename.error(), html`<p>Not saved: ${rename.error()?.message}</p>`)}
   `;
 });
 ```
@@ -279,7 +279,7 @@ export const Profile = defineComponent(() => {
   return html`
     ${when(user, (u) => html`<h1>${u().name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())}</p>`,
+      failed: html`<p>${user.error()?.message}</p>`,
     })}
   `;
 });

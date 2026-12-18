@@ -5,8 +5,6 @@ import { type Category, fetchProduct, fetchProducts } from '../api.js';
 
 const CATEGORIES: Category[] = ['all', 'mugs', 'shirts'];
 const price = (amount: number): string => `R${amount.toFixed(2)}`;
-const message = (thrown: unknown): string => (thrown instanceof Error ? thrown.message : String(thrown));
-
 export const App = defineComponent(() => {
   const category = signal<Category>('all');
   const selected = signal<number | undefined>(undefined);
@@ -46,7 +44,7 @@ export const App = defineComponent(() => {
       ${when(
         listFailed(),
         html`<p>
-          list error: ${message(list.error())}
+          list error: ${list.error()?.message}
           <button data-testid="retry-list" @click=${list.reload()}>retry</button>
         </p>`,
       )}
@@ -73,7 +71,7 @@ export const App = defineComponent(() => {
         html`<p>select a product</p>`,
         html`
           ${when(detail.loading(), html`<p>loading #${selected()}</p>`)}
-          ${when(detailFailed(), html`<p>detail error: ${message(detail.error())}</p>`)}
+          ${when(detailFailed(), html`<p>detail error: ${detail.error()?.message}</p>`)}
           ${when(notFound(), html`<p>detail error: product #${selected()} not found</p>`)}
           ${when(
             found(),

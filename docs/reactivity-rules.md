@@ -976,12 +976,13 @@ export const Profile = defineComponent(() => {
   });
   return html`
     <p class:busy=${user.loading()}>${user()?.name}</p>
-    ${when(user.error(), html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`)}
+    ${when(user.error(), html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`)}
   `;
 });
 ```
 
-What a run threw can be anything, so `error()` is `unknown`, and a template does not show that as it is:
+`error()` is an `Error`, whatever the run threw: what is not one becomes the `message` of a new one, and its
+`cause`. A template shows its `message`, as above. The error itself is not something a template shows:
 
 ```ts
 import { defineComponent, signal, computed, html } from 'thane';
@@ -999,7 +1000,8 @@ export const Profile = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:11:36 - error TS1360: Type 'unknown' does not satisfy the expected type 'ThaneContent'.
+src/main.ts:11:36 - error TS1360: Type 'Error | undefined' does not satisfy the expected type 'ThaneContent'.
+  Type 'Error' is not assignable to type 'ThaneContent'.
 ```
 
 <a id="as-5"></a>
@@ -1154,7 +1156,7 @@ export const Profile = defineComponent(() => {
   return html`
     ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+      failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
   `;
 });
@@ -1218,7 +1220,7 @@ export const Profile = defineComponent(
   () => html`
     ${when(user, (u) => html`<h1>${u().name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+      failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
   `,
 );
@@ -1284,7 +1286,7 @@ export const Profile = defineComponent(() => {
     <input bind:value=${draft} />
     <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
     <button @click=${saveAndLeave} disabled=${rename.pending()}>Save and go back</button>
-    ${when(rename.error(), html`<p>${String(rename.error())}</p>`)}
+    ${when(rename.error(), html`<p>${rename.error()?.message}</p>`)}
   `;
 });
 ```
@@ -1336,11 +1338,11 @@ export const Profile = defineComponent(() => {
   return html`
     ${when(user, (u) => html`<h1>${u().name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())}</p>`,
+      failed: html`<p>${user.error()?.message}</p>`,
     })}
     <input bind:value=${draft} />
     <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
-    ${when(rename.error(), html`<p>${String(rename.error())}</p>`)}
+    ${when(rename.error(), html`<p>${rename.error()?.message}</p>`)}
   `;
 });
 ```
@@ -1419,10 +1421,10 @@ export const Todos = defineComponent(() => {
           ${repeat(list(), (todo) => html`<li @click=${remove(todo.id)}>${todo.title}</li>`, { key: 'id' })}
         </ul>
       `,
-      { loading: html`<p>Loading…</p>`, failed: html`<p>${String(todos.error())}</p>` },
+      { loading: html`<p>Loading…</p>`, failed: html`<p>${todos.error()?.message}</p>` },
     )}
-    ${when(add.error(), html`<p>Not added: ${String(add.error())}</p>`)}
-    ${when(remove.error(), html`<p>Not removed: ${String(remove.error())}</p>`)}
+    ${when(add.error(), html`<p>Not added: ${add.error()?.message}</p>`)}
+    ${when(remove.error(), html`<p>Not removed: ${remove.error()?.message}</p>`)}
   `;
 });
 ```
@@ -1480,7 +1482,7 @@ export const Profile = defineComponent(() => {
   return html`
     <input bind:value=${name} />
     <button @click=${save()} disabled=${save.pending()}>Save</button>
-    ${when(save.error(), html`<p>${String(save.error())}</p>`)}
+    ${when(save.error(), html`<p>${save.error()?.message}</p>`)}
   `;
 });
 ```
@@ -1579,7 +1581,7 @@ export const Search = defineComponent(() => {
     <input bind:value=${query} /> <button @click=${keep()}>Keep</button>
     ${when(results, (found) => html`<p>${found().length} found, ${saved().length} kept</p>`, {
       loading: html`<p>Searching…</p>`,
-      failed: html`<p>Not found: ${String(results.error())}</p>`,
+      failed: html`<p>Not found: ${results.error()?.message}</p>`,
     })}
     ${when(keep.error(), html`<p>Not kept</p>`)}
   `;

@@ -137,7 +137,7 @@ export const Profile = defineComponent(() => {
   return html`
     ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+      failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
   `;
 });

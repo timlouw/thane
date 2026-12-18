@@ -20,7 +20,7 @@
  *     and its values stay until that computed has loaded a value again: what is shown goes from the optimistic
  *     value to the loaded one in one write, with no other value between them
  */
-import { signal, __tracking } from './signal.js';
+import { signal, __failure, __tracking } from './signal.js';
 import type { Action, AsyncComputed } from './types.js';
 
 /**
@@ -50,7 +50,7 @@ let starting: Call | undefined;
  */
 export const action = <A extends unknown[]>(run: (...args: A) => Promise<unknown>): Action<A> => {
   const pending = signal(false);
-  const error = signal<unknown>(undefined);
+  const error = signal<Error | undefined>(undefined);
   // The calls in flight
   let calls = 0;
 
@@ -59,7 +59,7 @@ export const action = <A extends unknown[]>(run: (...args: A) => Promise<unknown
     const end = (failed: boolean, thrown?: unknown): boolean => {
       call.e?.(failed);
       // An `error()` that is not `undefined` is a call that failed, whatever it threw
-      if (failed) error(thrown ?? new Error('[thane] An action failed without an error'));
+      if (failed) error(__failure(thrown, 'An action'));
       if (!--calls) pending(false);
       return !failed;
     };

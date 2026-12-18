@@ -394,7 +394,7 @@ mount(App);
         "export const App = defineComponent(() => html`<p>${double() ?? 0} ${String(double.error() ?? '')}</p>`);\nmount(App);\n",
       { config: PROD_BUILD },
     );
-    expect(without).not.toContain('An action failed');
+    expect(without).not.toContain('An action');
     expect(without).not.toContain('reduce(');
 
     const withOne = await buildAndReadJs(
@@ -406,7 +406,7 @@ mount(App);
         ');\nmount(App);\n',
       { config: PROD_BUILD },
     );
-    expect(withOne).toContain('An action failed');
+    expect(withOne).toContain('An action');
     expect(withOne).toContain('reduce(');
     // The development check is not in a production build
     expect(withOne).not.toContain('ran after its action had ended');
