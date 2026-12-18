@@ -31,7 +31,7 @@ describe('bind:value and bind:checked', () => {
   test("an input's value: the property follows the signal, and input events write it", () => {
     const out = compile('<input bind:value=${name} />');
     expect(out).toContain('const __tpl = __T(`<input />`);');
-    expect(out).toContain('_b0.value = name();');
+    expect(out).toContain("_b0.value = (name()) ?? '';");
     expect(out).toContain("addEventListener('input', (_e) => name(_e.target.value));");
   });
 

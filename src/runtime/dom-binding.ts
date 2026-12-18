@@ -161,6 +161,14 @@ export const __batchRows = <T>(
   return rows;
 };
 
+/**
+ * @internal — Writes the attribute a binding gives. `null` and `undefined` leave it out, so
+ * `aria-current=${selected() ? 'page' : undefined}` has the attribute or has not; anything else is written as text,
+ * `true` and `false` as those words (what `aria-pressed` and `draggable` take).
+ */
+export const __at = (el: Element, name: string, value: unknown): void =>
+  value == null ? el.removeAttribute(name) : el.setAttribute(name, value as string);
+
 /** @internal — The cleanups of every row that has none (the rows of lists passed __batchRows): one shared empty array. */
 export const __nc: (() => void)[] = [];
 

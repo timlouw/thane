@@ -170,9 +170,11 @@ properties, so their values keep their JavaScript meaning: `value`, `checked`, `
 name means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are
 written `src`, `value` and `disabled`.
 
-A binding writes its attribute and never takes it away: `null`, `undefined` and `false` are written as
-those words, so `title=${note() ?? null}` gives `title="null"`
-([Known Limitations](known-limitations.md#an-attribute-binding-never-removes-its-attribute)).
+A binding that gives `null` or `undefined` leaves its attribute out, and writes it again when it gives a value:
+`aria-current=${id === selected() ? 'page' : undefined}` is on the selected row and on no other. `true` and
+`false` are written as those words, which is what `aria-pressed`, `aria-expanded` and `draggable` take. For
+`class` and `value`, `null` and `undefined` are no class and an empty field: `value=${user()?.name}` is empty
+until the user has loaded.
 
 ### Class Toggles
 
@@ -293,7 +295,7 @@ The type check that `thane build`, `thane dev` and `thane check` run (and the ed
 | Position | Takes |
 |:---------|:------|
 | Content, `<p>${value}</p>` | text, a number, `true` or `false`, nothing (`null`, `undefined`), or a template: an `html` template, a fragment, a child component call or a directive |
-| In a tag, `<p class=${value}>` | text, a number, `true` or `false`; `null` and `undefined` pass, and an attribute gets them as words |
+| In a tag, `<p class=${value}>` | text, a number, `true` or `false` (written as those words), or nothing (`null`, `undefined`), which leaves the attribute out |
 | An event attribute, `@click=${…}` | a handler for that event, or an expression that runs on it (see [Event Handling](event-handling.md)) |
 
 `true` and `false` in content show as those words: only `null` and `undefined` show nothing. So

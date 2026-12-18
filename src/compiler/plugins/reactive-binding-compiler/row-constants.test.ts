@@ -43,7 +43,7 @@ describe('a value in a row that reads neither the item nor a signal', () => {
 
   test('in an attribute, alone, beside static text and as a property', () => {
     const out = compile('<li title=${label} class="row ${label}"><button disabled=${off}>${item.name}</button></li>');
-    expect(out).toContain("if ((_p0 = label) !== '') _e0.setAttribute('title', _p0);");
+    expect(out).toContain("if ((_p0 = label) !== '') __at(_e0, 'title', _p0);");
     expect(out).toContain('_e0.className = _p1 = `row ${label}`;');
     expect(out).toContain('_e1.disabled = _p3 = off;');
   });

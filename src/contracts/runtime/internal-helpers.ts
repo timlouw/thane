@@ -29,6 +29,8 @@ export const RUNTIME_HELPER = {
   PROPS_FOLLOWED: '__pf',
   /** Several signals as one thing to subscribe to */
   ANY: '__any',
+  /** Writes an attribute a binding gives, and leaves it out for `null` and `undefined`: takes the element, the name and the value (runtime/dom-binding.ts) */
+  ATTRIBUTE: '__at',
   /** An async computed, `computed(async …)`: takes a function of the run that returns the app's function (runtime/async-computed.ts) */
   ASYNC_COMPUTED: '__ac',
   /** The optimistic values of the action call that is starting: its function takes them where it starts (runtime/action.ts) */

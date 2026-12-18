@@ -359,6 +359,29 @@ export const expressionCallsIdentifier = (expression: string, name: string): boo
   return found;
 };
 
+/**
+ * Whether an expression gives a value that is never `null` or `undefined`, as far as its own text tells: text, a
+ * template, a number, a `+`, a conditional of two such values, or a `??` or `||` that ends in one. Anything else
+ * (a call, a read of a property) is taken as one that can.
+ */
+export const expressionIsNeverNullish = (expression: string): boolean => {
+  const parsed = parseWholeExpression(expression);
+  if (!parsed) return false;
+  const never = (node: ts.Expression): boolean => {
+    if (ts.isParenthesizedExpression(node)) return never(node.expression);
+    if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || ts.isNumericLiteral(node)) return true;
+    if (ts.isConditionalExpression(node)) return never(node.whenTrue) && never(node.whenFalse);
+    if (ts.isBinaryExpression(node)) {
+      const operator = node.operatorToken.kind;
+      if (operator === ts.SyntaxKind.PlusToken) return true;
+      if (operator === ts.SyntaxKind.QuestionQuestionToken || operator === ts.SyntaxKind.BarBarToken)
+        return never(node.right);
+    }
+    return false;
+  };
+  return never(parsed.node);
+};
+
 /** The expression `expression` is, parentheses removed, and its source file; null when it is not one expression. */
 const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts.SourceFile } | null => {
   const sf = ts.createSourceFile('__expr.ts', `(${expression})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);

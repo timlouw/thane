@@ -107,10 +107,10 @@ export const Probe = defineComponent('held-signals', () => {
       markup: '<p title=${label()} data-l="${label()}" class=${look()}>x</p>',
     });
     expect(js).toContain('<p title="first" data-l="first" class="a b">x</p>');
-    expect(js).not.toMatch(/setAttribute\('(title|data-l)', label\(\)\)/);
+    expect(js).not.toMatch(/__at\(\w+, '(title|data-l)', label\(\)\)/);
     expect(js).not.toMatch(/\.className = look\(\)/);
-    expect(js).toMatch(/setAttribute\('title', v\)/);
-    expect(js).toMatch(/\.className = v/);
+    expect(js).toMatch(/__at\(\w+, 'title', v\)/);
+    expect(js).toMatch(/\.className = \(v\) \?\? ''/);
   });
 
   test('each signal is judged alone: one held beside one written', () => {
@@ -208,7 +208,7 @@ describe('the first write stays: the signal may have changed, or the template do
     });
     expect(js).toMatch(/classList\.toggle\('on', !!\(on\(\)\)\)/);
     expect(js).toMatch(/\.style\.cssText = look\(\)/);
-    expect(js).toMatch(/\.value = name\(\)/);
+    expect(js).toMatch(/\.value = \(name\(\)\) \?\? ''/);
     expect(js).toMatch(/\.disabled = on\(\)/);
     expect(js).toMatch(/\.style\.color = name\(\)/);
   });

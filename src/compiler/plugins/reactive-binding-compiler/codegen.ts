@@ -27,6 +27,7 @@ import {
   parseArrowFunction,
   isFunctionExpressionText,
   expressionCallsIdentifier,
+  expressionIsNeverNullish,
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
 import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
@@ -335,20 +336,40 @@ const branchScope = (model: DomModel, indent: string): NavScope =>
     ? createScope(model, indent, [{ node: model.roots[0]!, expr: '_c', cost: 2 }])
     : createScope(model, indent, []);
 
+/** Whether a binding writes an attribute that the runtime leaves out for `null` and `undefined` (see attributeWrite). */
+const canLeaveOut = (binding: {
+  type: string;
+  property?: string | undefined;
+  domProperty?: string | undefined;
+}): boolean =>
+  binding.type === 'attr' && !!binding.property && !binding.property.startsWith('class:') && !binding.domProperty;
+
+/** The DOM properties that hold text: `null` or `undefined` assigned to one would show as the word */
+const TEXT_PROPERTIES: ReadonlySet<string> = new Set(['className', 'value']);
+
 /**
  * The write for a dynamic attribute: `class:name` toggles its class; through a DOM property when the analysis
- * found one with identical semantics (`class` → `className` on HTML elements), otherwise `setAttribute`.
+ * found one with identical semantics (`class` → `className` on HTML elements), otherwise through the runtime's
+ * attribute write, which leaves the attribute out for `null` and `undefined`. The helper is recorded as used
+ * where the component's code is put together (generateInitBindingsFunction), from the code itself.
+ *
+ * `class` and `value` are properties that hold text, so `null` and `undefined` are written to them as no text:
+ * what leaving the attribute out comes to. A binding whose expression can give neither (text, a template, a
+ * conditional of two) keeps the plain write.
  */
 const attributeWrite = (
   target: string,
-  binding: { property?: string | undefined; domProperty?: string | undefined },
+  binding: { property?: string | undefined; domProperty?: string | undefined; expression?: string | undefined },
   value: string,
 ): string =>
   binding.property?.startsWith('class:')
     ? `${target}.classList.toggle('${binding.property.slice(6)}', !!(${value}))`
     : binding.domProperty
-      ? `${target}.${binding.domProperty} = ${value}`
-      : `${target}.setAttribute('${binding.property}', ${value})`;
+      ? TEXT_PROPERTIES.has(binding.domProperty) &&
+        !(binding.expression !== undefined && expressionIsNeverNullish(binding.expression))
+        ? `${target}.${binding.domProperty} = (${value}) ?? ''`
+        : `${target}.${binding.domProperty} = ${value}`
+      : `${BIND_FN.ATTRIBUTE}(${target}, '${binding.property}', ${value})`;
 
 // ============================================================================
 // Redundancy-guarded writes
@@ -811,6 +832,7 @@ const expressionWrite = (binding: {
   type: SimpleBinding['type'];
   property?: string | undefined;
   domProperty?: string | undefined;
+  expression?: string | undefined;
 }): ((value: string) => string) | undefined => {
   const node = nodeVar(binding.id);
   if (binding.type === 'text') return (v) => `${node}.data = (${v}) ?? ''`;
@@ -1990,13 +2012,16 @@ export const generateInitBindingsFunction = (
       const updFn = `_upd_${binding.id}_${idx}`;
       const guard = `_pv_${binding.id}_${idx}`;
       const update = `() => { ${guardedWrite(guard, write, binding.expression).update}; }`;
+      // An attribute that can be left out is in the template as the empty text, which its guard starts as: a
+      // first value of undefined is then a change, and takes the attribute out
+      const first = canLeaveOut(binding) ? `${guard} = ''` : guard;
       // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
       if (binding.signalNames.includes(TRACKED)) {
-        sink.statement(`let ${guard};`);
+        sink.statement(`let ${first};`);
         sink.cleanup(`${use(BIND_FN.TRACK)}(${update})`);
         return;
       }
-      sink.statement(`let ${guard}; const ${updFn} = ${update};`);
+      sink.statement(`let ${first}; const ${updFn} = ${update};`);
       sink.statement(`${updFn}();`);
       for (const sig of binding.signalNames) sink.cleanup(`${sig}.subscribe(${updFn}, true)`);
     });
@@ -2107,7 +2132,10 @@ export const generateInitBindingsFunction = (
   if (fragment) lines.splice(1 + top.head.length, 0, '    _ctx.place();');
   if (top.usesRoot()) lines.unshift(`    const _r = _ctx.root;`);
 
-  return { code: lines.join('\n'), staticTemplates, helpers, elementList: top.used(), domPrototype: hasAnyRepeat };
+  const code = lines.join('\n');
+  // attributeWrite's calls of the attribute helper
+  if (code.includes(`${BIND_FN.ATTRIBUTE}(`)) helpers.add(BIND_FN.ATTRIBUTE);
+  return { code, staticTemplates, helpers, elementList: top.used(), domPrototype: hasAnyRepeat };
 };
 
 /**

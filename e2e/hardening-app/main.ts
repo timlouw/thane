@@ -7,6 +7,7 @@
  * that throws is recorded in `window.__mountErrors`.
  */
 import { mount, type Component } from 'thane';
+import { AttributeLeftOut } from './probes/attribute-left-out.js';
 import { BackslashEscape } from './probes/backslash-escape.js';
 import { BodyMount } from './probes/body-mount.js';
 import { BranchPositions } from './probes/branch-positions.js';
@@ -98,6 +99,7 @@ const probes: Record<string, Component<any>> = {
   duplicateIds: DuplicateIds,
   emptyIdEvent: EmptyIdEvent,
   firstValues: FirstValues,
+  attributeLeftOut: AttributeLeftOut,
   fragments: Fragments,
   heldFirstValues: HeldFirstValues,
   helperCalls: HelperCalls,
