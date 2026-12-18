@@ -487,3 +487,129 @@ describe('an optimistic value is shown over what the computed loaded', () => {
     expect(shown).toEqual([undefined, 'Ada', 'Grace']);
   });
 });
+
+describe('an optimistic value given with a key takes the place of the one shown for that key', () => {
+  type Line = { id: number; quantity: number };
+
+  /** A cart of two lines that has loaded, and an action that changes one line and waits for the test */
+  const cart = async () => {
+    const { computed: lines, requests } = loaded<Line[]>();
+    requests[0]!.resolve([
+      { id: 1, quantity: 1 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    const saves: ReturnType<typeof deferred>[] = [];
+    const change = action(async (id: number, quantity: number) => {
+      const _o = __opt();
+      const save = deferred();
+      saves.push(save);
+      _o(lines, (shown) => shown.map((line) => (line.id === id ? { ...line, quantity } : line)), { key: id });
+      await save.promise;
+    });
+    const quantities = () => lines()!.map((line) => line.quantity);
+    return { lines, requests, saves, change, quantities };
+  };
+
+  test('of two saves of one line the later choice shows, also once its own save has ended and the earlier one has not', async () => {
+    const { requests, saves, change, quantities } = await cart();
+    const first = change(1, 2);
+    const second = change(1, 3);
+    expect(quantities()).toEqual([3, 5]);
+
+    // The later save ends first, and the cart read after it arrives while the earlier save is in flight
+    saves[1]!.resolve();
+    await second;
+    expect(quantities()).toEqual([3, 5]);
+    requests[1]!.resolve([
+      { id: 1, quantity: 3 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    // Without the key the earlier value, still its call's, would show here: 2
+    expect(quantities()).toEqual([3, 5]);
+    expect(change.pending()).toBe(true);
+
+    saves[0]!.resolve();
+    await first;
+    requests[2]!.resolve([
+      { id: 1, quantity: 3 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([3, 5]);
+    expect(change.pending()).toBe(false);
+  });
+
+  test('the earlier save ends first: the later choice stays over what the cart loads', async () => {
+    const { requests, saves, change, quantities } = await cart();
+    const first = change(1, 2);
+    const second = change(1, 3);
+
+    saves[0]!.resolve();
+    await first;
+    requests[1]!.resolve([
+      { id: 1, quantity: 2 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([3, 5]);
+
+    saves[1]!.resolve();
+    await second;
+    requests[2]!.resolve([
+      { id: 1, quantity: 3 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([3, 5]);
+  });
+
+  test('a later save that throws takes its value away, and the earlier choice is not shown again', async () => {
+    const { requests, saves, change, quantities } = await cart();
+    const first = change(1, 2);
+    const second = change(1, 3);
+
+    saves[1]!.reject(new Error('declined'));
+    expect(await second).toBe(false);
+    // What the server last gave
+    expect(quantities()).toEqual([1, 5]);
+    expect(change.error()?.message).toBe('declined');
+
+    saves[0]!.resolve();
+    await first;
+    requests[1]!.resolve([
+      { id: 1, quantity: 2 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([2, 5]);
+  });
+
+  test('a value with another key, and a value without one, stay', async () => {
+    const { lines, requests, saves, change, quantities } = await cart();
+    const wait = deferred();
+    const double = action(async () => {
+      const _o = __opt();
+      _o(lines, (shown) => shown.map((line) => ({ ...line, quantity: line.quantity * 2 })));
+      await wait.promise;
+    });
+    const doubled = double();
+    const one = change(1, 2);
+    const two = change(2, 6);
+    // In the order they were given: doubled, then each line's choice
+    expect(quantities()).toEqual([2, 6]);
+    const again = change(2, 7);
+    expect(quantities()).toEqual([2, 7]);
+
+    for (const save of saves) save.resolve();
+    wait.resolve();
+    await Promise.all([doubled, one, two, again]);
+    requests.at(-1)!.resolve([
+      { id: 1, quantity: 2 },
+      { id: 2, quantity: 7 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([2, 7]);
+  });
+});

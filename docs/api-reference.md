@@ -158,6 +158,10 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   - **Several values** over one computed are kept in the order they were made, each applied over the latest loaded
     value. Two actions in flight on one list both show, and when one has ended the other's is applied again over
     the new list. One that is made before the first value has loaded shows when that value is in.
+  - **A value for one item** is given with the item's key: `cart.optimistic(next, { key: id })`. It takes the place
+    of the value that is shown for that key, whichever call gave it. Two saves of one line in flight then show the
+    later choice in whatever order they end, where two values without a key show the earlier choice again once
+    the later save has ended first. A key is text or a number, and a value without one is never replaced.
   - While it is there, the value is what `user()` gives: to a binding, a `when(user, …)`, a computed and an effect.
     `await user.load()` gives what was loaded, without it.
   - A computed that was given no optimistic value is reloaded by hand: `other.reload()` in the function.
@@ -288,7 +292,7 @@ type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   error: ReadonlySignal<Error | undefined>; // What the latest run threw
   reload: () => void; // Run again now
   load: () => Promise<T>; // The value, once the run in flight has ended
-  optimistic(next: T | ((current: T) => T)): void; // In an action: a value over the loaded one
+  optimistic(next: T | ((current: T) => T), options?: { key: string | number }): void; // In an action: a value over the loaded one
   dispose: () => void;
 };
 

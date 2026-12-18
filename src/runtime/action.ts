@@ -19,6 +19,9 @@
  *   - A call that throws takes its values away. A call that returns reloads each computed it put a value over,
  *     and its values stay until that computed has loaded a value again: what is shown goes from the optimistic
  *     value to the loaded one in one write, with no other value between them
+ *   - A value given with a key, `cart.optimistic(next, { key: id })`, takes the place of the value shown for that
+ *     key, whichever call gave it: of two saves of one line in flight the later choice is what shows, in whatever
+ *     order they end
  */
 import { signal, __failure, __tracking } from './signal.js';
 import type { Action, AsyncComputed } from './types.js';
@@ -85,8 +88,11 @@ export const action = <A extends unknown[]>(run: (...args: A) => Promise<unknown
   return act;
 };
 
-/** What makes an optimistic value of the value under it, and the call that gave it: 0 once that call has returned */
-type Entry = [apply: (current: unknown) => unknown, by: unknown];
+/**
+ * What makes an optimistic value of the value under it, the call that gave it (0 once that call has returned), and
+ * the key it was given with, if any
+ */
+type Entry = [apply: (current: unknown) => unknown, by: unknown, key?: string | number];
 
 /** The optimistic values over an async computed, in the order they were given, and what shows its loaded value under them */
 type Layer = [entries: Entry[], show: () => void];
@@ -94,8 +100,12 @@ type Layer = [entries: Entry[], show: () => void];
 /** An async computed as its own module and this one know it (async-computed.ts) */
 type Layered = AsyncComputed<unknown> & { _l?: 1; _w: (loaded: unknown) => void; _o?: Layer };
 
-/** `x.optimistic(next)` as the function of an action is compiled to call it: `_o(x, next)` */
-export type Optimistic = <T>(computed: AsyncComputed<T> | undefined, next: T | ((current: T) => T)) => void;
+/** `x.optimistic(next, options)` as the function of an action is compiled to call it: `_o(x, next, options)` */
+export type Optimistic = <T>(
+  computed: AsyncComputed<T> | undefined,
+  next: T | ((current: T) => T),
+  options?: { key: string | number },
+) => void;
 
 /** Takes the values that `by` gave out of the list */
 const drop = (entries: Entry[], by: unknown): void => {
@@ -112,7 +122,7 @@ export const __opt = (): Optimistic => {
   // The async computeds this call has put a value over
   const over = new Set<Layered>();
   let ended = false;
-  const optimistic = ((computed: Layered | undefined, next: unknown) => {
+  const optimistic = ((computed: Layered | undefined, next: unknown, options?: { key: string | number }) => {
     // After the call has ended nothing would take the value away again: it is not shown
     if (ended) {
       if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
@@ -142,7 +152,14 @@ export const __opt = (): Optimistic => {
       };
       computed._o = [entries, show];
     }
-    computed._o[0].push([typeof next === 'function' ? (next as Entry[0]) : () => next, optimistic]);
+    const entries = computed._o[0];
+    const apply = typeof next === 'function' ? (next as Entry[0]) : () => next;
+    if (options) {
+      // The value shown for the key goes: this one is the later choice, whichever of their calls ends first
+      for (let i = entries.length; i--;)
+        if (entries[i]!.length > 2 && entries[i]![2] === options.key) entries.splice(i, 1);
+      entries.push([apply, optimistic, options.key]);
+    } else entries.push([apply, optimistic]);
     over.add(computed);
     computed._o[1]();
   }) as Optimistic;

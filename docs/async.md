@@ -189,9 +189,23 @@ export const rename = action(async (name: string) => {
 - When it **returns**, `user` reloads, and the optimistic value stays until what that gives is in: the page goes
   from one to the other with no other value between them.
 
-It is written in the function given to `action()`: anywhere else nothing would take the value away again, and the
-build refuses it ([THANE425](lint-rules.md#thane425)). Several values over one computed, and two actions in flight
-on one list, are described under [Actions](api-reference.md#actions).
+**A value for one item of a list is given with the item's key.** Two clicks on one line of a cart start two saves,
+and the line has to show the later choice in whatever order they are answered:
+
+```typescript
+export const change = action(async (id: number, quantity: number) => {
+  cart.optimistic((lines) => lines.map((line) => (line.id === id ? { ...line, quantity } : line)), { key: id });
+  await api.setQuantity(id, quantity);
+});
+```
+
+A value given with a key takes the place of the one that is shown for that key, so one line has one optimistic
+value, the latest, until the cart that is read after its save is in. Without the key both values are kept, and the
+earlier choice shows again when the later save is the first to end.
+
+`optimistic()` is written in the function given to `action()`: anywhere else nothing would take the value away
+again, and the build refuses it ([THANE425](lint-rules.md#thane425)). Several values over one computed, and two
+actions in flight on one list, are described under [Actions](api-reference.md#actions).
 
 ## Data That Keeps Arriving
 

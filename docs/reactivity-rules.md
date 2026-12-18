@@ -1429,6 +1429,50 @@ export const Todos = defineComponent(() => {
 });
 ```
 
+A value for one item of the list is given with the item's key. Two clicks on one line start two saves, and without
+a key both values are kept: when the later save is the first to end, the earlier choice shows again. A value given
+with a key takes the place of the one shown for that key, so the line shows the latest choice in whatever order
+the saves end.
+
+```ts
+import { action, computed, defineComponent, html, repeat, when } from 'thane';
+
+type Line = { id: number; title: string; quantity: number };
+
+export const Cart = defineComponent(() => {
+  const cart = computed(async (signal) => {
+    const response = await fetch('/api/cart', { signal });
+    return (await response.json()) as Line[];
+  });
+  const change = action(async (id: number, quantity: number) => {
+    cart.optimistic((lines) => lines.map((line) => (line.id === id ? { ...line, quantity } : line)), { key: id });
+    const response = await fetch(`/api/cart/${id}`, { method: 'PUT', body: String(quantity) });
+    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
+  });
+  return html`
+    ${when(
+      cart,
+      (lines) => html`
+        <ul>
+          ${repeat(
+            lines(),
+            (line) => html`
+              <li>
+                ${line.title} x${line.quantity}
+                <button @click=${change(line.id, line.quantity + 1)}>+</button>
+              </li>
+            `,
+            { key: 'id' },
+          )}
+        </ul>
+      `,
+      { loading: html`<p>Loading…</p>`, failed: html`<p>${cart.error()?.message}</p>` },
+    )}
+    ${when(change.error(), html`<p>Not saved: ${change.error()?.message}</p>`)}
+  `;
+});
+```
+
 A list worked out from a read of the computed is one fixed value: over a list that loads later it would show the
 old one again, without what another action added. The read may be `undefined` (AS-1), and the build refuses it by
 that:

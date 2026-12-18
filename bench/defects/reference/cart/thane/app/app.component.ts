@@ -1,21 +1,14 @@
 // The reference cart in Thane: the cart is an async computed, and a change is an action that shows the chosen
-// quantity over it with optimistic() until the cart has been read again.
+// quantity over it with optimistic() until the cart has been read again. The value is given with the line's id as
+// its key, so a line that is changed again shows its latest choice in whatever order the saves are answered.
 import { action, computed, defineComponent, html, repeat, when } from 'thane';
 import { fetchCart, setQuantity } from '../api.js';
 
 const price = (amount: number): string => `R${amount.toFixed(2)}`;
 export const App = defineComponent(() => {
   const cart = computed(async () => fetchCart());
-  // How many times each line has been changed. A change's quantity is shown only while it is its line's latest:
-  // an earlier change whose save is still in the air when the cart is read after a later one would otherwise
-  // show its own quantity over that answer
-  const changes = new Map<number, number>();
   const change = action(async (id: number, quantity: number) => {
-    const mine = (changes.get(id) ?? 0) + 1;
-    changes.set(id, mine);
-    cart.optimistic((lines) =>
-      lines.map((line) => (line.id === id && changes.get(id) === mine ? { ...line, quantity } : line)),
-    );
+    cart.optimistic((lines) => lines.map((line) => (line.id === id ? { ...line, quantity } : line)), { key: id });
     await setQuantity(id, quantity);
   });
 
