@@ -20,6 +20,7 @@
     "findings-app/**/*.ts",
     "scenarios-app/**/*.ts",
     "browser-error-app/**/*.ts",
+    "prerender-single-app/**/*.ts",
     "tests/**/*.ts",
     "playwright.config.ts",
     "server.ts",

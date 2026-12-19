@@ -7,9 +7,16 @@ import { __owning, type Owner } from './signal.js';
 import type { PagePattern, RouteContext, UntypedRouteContext } from './router.js';
 import type { Fragment } from './markers.js';
 import { hotRegister, hotRuntime, hotStyles } from './hot.js';
+import { keepText, pageContent, takeOver } from './prerendered.js';
 
 /** False in a production build, which leaves the development server's hot swapping out */
 declare const __THANE_DEV__: boolean | undefined;
+/**
+ * True in a production build with `--prerender`, whose pages come with the app's content (see prerendered.ts);
+ * false in any other production build, which leaves what takes such a page over out. Off everywhere else: a
+ * development build reads a name nothing sets.
+ */
+declare const __THANE_PRERENDER__: boolean | undefined;
 import type { ComponentRoot } from './types.js';
 
 // ============================================================================
@@ -280,6 +287,7 @@ export function registerGlobalStyles(...styles: string[]): void {
       _globalRegistered.add(cssText);
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(cssText);
+      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) keepText(sheet, cssText);
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     }
   }
@@ -308,6 +316,7 @@ export function __enableComponentStyles(): void {
       const scopedCss = scopeCssRules(cssText, `.${selector}`);
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(scopedCss);
+      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) keepText(sheet, scopedCss);
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
     }
   };
@@ -730,6 +739,16 @@ export function mount(
   if (routes) {
     if (!_routerMount) throw new Error('Import defineRoutes from thane/router to use routing');
     return _routerMount(shell, routes, options as MountOptions, target);
+  }
+  // A prerendered page's content goes as the app's own is mounted, in the one step
+  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {
+    const page = pageContent(target);
+    let handle!: MountHandle;
+    takeOver(target, () => {
+      for (const node of page.nodes) node.remove();
+      handle = mountComponent(shell ?? (app as Component<any>), target, options.props);
+    });
+    return handle;
   }
   // Neither a component nor routes: mountComponent reports it
   return mountComponent(shell ?? (app as Component<any>), target, options.props);

@@ -1,5 +1,12 @@
 import { describe, test, expect, spyOn } from 'bun:test';
-import { parseArgs, createBuildConfig, resolveCLIOptions, printHelp, printVersion } from './cli-common.js';
+import {
+  parseArgs,
+  createBuildConfig,
+  resolveCLIOptions,
+  printHelp,
+  printVersion,
+  PRERENDER_NEEDS_PROD,
+} from './cli-common.js';
 import type { CLIOptions } from './types.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -43,6 +50,11 @@ describe('parseArgs', () => {
 
   test('parses --gzip flag', () => {
     expect(parseArgs(['--gzip']).gzip).toBe(true);
+  });
+
+  test('parses --prerender flag', () => {
+    expect(parseArgs(['--prerender']).prerender).toBe(true);
+    expect(parseArgs([]).prerender).toBeUndefined();
   });
 
   test('--app is an unknown flag and its value a stray positional, and is warned about', () => {
@@ -248,6 +260,15 @@ describe('createBuildConfig', () => {
   test('sets gzip flag correctly', () => {
     const config = createBuildConfig({ ...baseOptions, gzip: true });
     expect(config.useGzip).toBe(true);
+  });
+
+  test('prerender is off unless asked for, and is for a production build', () => {
+    expect(createBuildConfig(baseOptions).prerender).toBe(false);
+    expect(createBuildConfig({ ...baseOptions, prod: true, prerender: true }).prerender).toBe(true);
+    // `thane build --prerender` without --prod would write no page with content: it says so
+    expect(() => createBuildConfig({ ...baseOptions, prerender: true })).toThrow(PRERENDER_NEEDS_PROD);
+    // A config file's `prerender` reaches `thane dev` too, which builds as it always does
+    expect(createBuildConfig({ ...baseOptions, command: 'dev', serve: true, prerender: true }).isProd).toBe(false);
   });
 
   test('sets serve flag correctly', () => {

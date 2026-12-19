@@ -119,6 +119,8 @@ export interface BuildContext {
    * files it imports and one run finds every file's errors
    */
   keepGoing?: boolean;
+  /** A build with `--prerender`: the app's `mount()` stays as written, as it takes a prerendered page over */
+  prerender?: boolean;
   /** `thane dev`: what hot updates need (see plugins/component-precompiler/hot-modules.ts) */
   hot?: import('./plugins/component-precompiler/hot-modules.js').HotState;
 }

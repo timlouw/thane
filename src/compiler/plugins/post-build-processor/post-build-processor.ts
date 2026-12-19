@@ -23,6 +23,7 @@ import { minifyHTML } from '../minification/template-minifier.js';
 import { routePages, routeTablesOf } from '../router-typegen/route-head.js';
 import { preloadsOf, withModulePreloads } from './module-preloads.js';
 import type { HotUpdate } from '../../cli/hot-updates.js';
+import { prerender, type PrerenderPage } from '../../cli/prerender/prerender.js';
 
 const NAME = PLUGIN_NAME.POST_BUILD;
 
@@ -39,6 +40,8 @@ export interface PostBuildOptions {
   serve?: boolean | undefined;
   isProd?: boolean | undefined;
   useGzip?: boolean | undefined;
+  /** A production build: each page is written again with the content the app shows on it (cli/prerender) */
+  prerender?: boolean | undefined;
   buildContext?: BuildContext | undefined;
   port?: number | undefined;
   open?: boolean | undefined;
@@ -87,6 +90,8 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
   /** The last build's output files with what each imports, and those of them that are the page's entry scripts */
   let builtOutputs: Metafile['outputs'] = {};
   let entryOutputs: string[] = [];
+  /** The pages the last build wrote: one for each static route, or the one page of an app without routes */
+  let writtenPages: PrerenderPage[] = [];
 
   /**
    * Inject `<script type="module" src="...">` tags into the `<head>` of the HTML
@@ -141,6 +146,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
    */
   const writeIndexPages = async (html: string): Promise<string> => {
     let root = config.isProd ? withPreloads(html, null) : html;
+    const routes: PrerenderPage[] = [];
     if (config.isProd && config.buildContext) {
       const { tables } = await routeTablesOf(config.entryPoints, config.buildContext.projectRoot);
       let written = 0;
@@ -148,6 +154,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
         for (const note of table.notes) logger.verbose(`[route-head] ${path.basename(table.file)}: ${note}`);
         for (const page of routePages(html, table)) {
           const pageHtml = withPreloads(page.html, page.component);
+          routes.push({ route: '/' + page.file.replace(/\/?index\.html$/, ''), file: page.file });
           if (page.file === 'index.html') {
             root = pageHtml;
             continue;
@@ -161,7 +168,23 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
       if (written > 0) logger.info(NAME, `Wrote the head of ${written} static route(s) into their own index.html`);
     }
     await fs.promises.writeFile(config.outputHTMLFilePath, root, 'utf8');
+    writtenPages = routes.length > 0 ? routes : [{ route: '/', file: 'index.html' }];
     return root;
+  };
+
+  /**
+   * `--prerender`: the pages just written, written again with the content the app shows on each. Gives what
+   * the root index.html then holds.
+   */
+  const prerenderPages = async (root: string): Promise<string> => {
+    const { written, notes } = await prerender({
+      distDir: config.distDir,
+      base: config.base ?? '/',
+      pages: writtenPages,
+    });
+    for (const note of notes) logger.warn(NAME, `Prerender: ${note}`);
+    logger.info(NAME, `Prerendered ${written.length} of ${writtenPages.length} page(s)`);
+    return written.includes('index.html') ? fs.promises.readFile(config.outputHTMLFilePath, 'utf8') : root;
   };
 
   /**
@@ -177,7 +200,8 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
     hashedFileNames: Record<string, string | undefined>,
   ): Promise<void> => {
     const { isProd, serve, useGzip, distDir } = config;
-    const updatedData = await writeIndexPages(await renderIndexHtml(hashedFileNames));
+    let updatedData = await writeIndexPages(await renderIndexHtml(hashedFileNames));
+    if (isProd && config.prerender) updatedData = await prerenderPages(updatedData);
 
     const sizeInBytes = Buffer.byteLength(updatedData, 'utf8');
     totalBundleSizeInBytes += sizeInBytes;

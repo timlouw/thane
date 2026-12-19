@@ -346,7 +346,7 @@ export const ComponentPrecompilerPlugin = (
         // ── Mount-call optimiser ──
         // A component's mount, mount(X) → mountComponent(X), so the generic mount() wrapper + router hook
         // are tree-shaken away entirely.
-        if (source.includes('mount(') && !source.includes(FN.HTML + '`')) {
+        if (!ctx?.prerender && source.includes('mount(') && !source.includes(FN.HTML + '`')) {
           const sf = parse();
           const components = resolver ? await resolver.componentsInScope(sf) : new Map();
           const rewritten = rewriteMountToMountComponent(source, sf, components);

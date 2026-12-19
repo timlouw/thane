@@ -232,7 +232,7 @@ These features are **not currently supported**:
 | Feature                           | Status                                                      |
 | :-------------------------------- | :---------------------------------------------------------- |
 | Shadow DOM                        | By design — Light DOM only                                  |
-| SSR / Server-Side Rendering       | Not supported                                               |
+| SSR / Server-Side Rendering       | Not supported — a build can write its pages with their content ([Prerendering](cli.md#prerendering)) |
 | Context / Provide / Inject        | Not available — use module-level signals for shared state   |
 | Async component setup             | Not supported — load data with an async computed            |
 | Multiple router instances         | Not supported — single-instance only                        |

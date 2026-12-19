@@ -87,6 +87,11 @@
         "gzip": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
+      "--prerender": { "prerender": true },
+      "--prerender stray": {
+        "prerender": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
       "--drop-console": { "dropConsole": true },
       "--drop-console stray": {
         "dropConsole": true,
@@ -311,6 +316,7 @@
       "open": true,
       "outDir": "<cwd>/cfg-dist",
       "port": 5000,
+      "prerender": true,
       "prod": true,
       "serve": false,
       "sourcemap": true,
@@ -363,6 +369,7 @@
         "open": "<absent>",
         "outDir": "<cwd>/alt-dist",
         "port": 7000,
+        "prerender": "<absent>",
         "sourcemap": "<absent>",
         "splitting": "<absent>",
         "strictTypeCheck": "<absent>",
@@ -417,6 +424,7 @@
         "open": "<absent>",
         "outDir": "<absent>",
         "port": "<absent>",
+        "prerender": "<absent>",
         "prod": false,
         "sourcemap": "<absent>",
         "splitting": "<absent>",
@@ -435,6 +443,10 @@
       "-p stray": { "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."] },
       "--gzip": {},
       "--gzip stray": {
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
+      "--prerender": {},
+      "--prerender stray": {
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--drop-console": {},
@@ -671,6 +683,7 @@
       "open": false,
       "outDir": "<cwd>/cfg2-dist",
       "port": 6000,
+      "prerender": false,
       "prod": false,
       "serve": false,
       "sourcemap": true,
@@ -725,6 +738,7 @@
         "open": "<absent>",
         "outDir": "<cwd>/alt-dist",
         "port": 7000,
+        "prerender": "<absent>",
         "prod": true,
         "sourcemap": "<absent>",
         "splitting": "<absent>",
@@ -779,6 +793,7 @@
         "open": "<absent>",
         "outDir": "<absent>",
         "port": "<absent>",
+        "prerender": "<absent>",
         "sourcemap": "<absent>",
         "splitting": "<absent>",
         "strictTypeCheck": "<absent>",
@@ -801,6 +816,11 @@
       "--gzip": { "gzip": true },
       "--gzip stray": {
         "gzip": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
+      "--prerender": { "prerender": true },
+      "--prerender stray": {
+        "prerender": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--drop-console": { "dropConsole": true },

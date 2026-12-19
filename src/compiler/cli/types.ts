@@ -11,6 +11,8 @@ export interface CLIOptions {
   prod: boolean;
   /** Enable gzip/brotli compression */
   gzip: boolean;
+  /** Write each page of a production build with the content the app shows on it */
+  prerender?: boolean | undefined;
   /** Entry point file */
   entry?: string | undefined;
   /** Output directory */
@@ -75,6 +77,8 @@ export interface ThaneBuildOptions {
   prod?: boolean | undefined;
   /** Enable gzip compression */
   gzip?: boolean | undefined;
+  /** Write each page of a production build with the content the app shows on it */
+  prerender?: boolean | undefined;
   /** Entry point file */
   entry?: string | undefined;
   /** Output directory */
@@ -171,6 +175,8 @@ export interface BuildConfig {
   serve: boolean;
   /** Whether to use gzip/brotli compression */
   useGzip: boolean;
+  /** Whether a production build writes its pages with the app's content in them */
+  prerender: boolean;
   /** Whether to strip console.* calls from the bundle */
   dropConsole: boolean;
   /** Whether to strip debugger statements from the bundle */

@@ -175,11 +175,13 @@ export const doubled = computed(() => count() * 2);
 ## CLI
 
 `thane init`, `thane generate component`, `thane dev` with hot updates, `thane build`, `thane serve`, `thane check`,
-`thane types` — plus configuration file support.
+`thane types` — plus configuration file support. `--prerender` writes each page of a production build with the
+content the app shows on it.
 
 ```bash
 thane dev --port 3000 --open
 thane build --prod --gzip --analyze
+thane build --prod --prerender
 ```
 
 **→ [CLI Reference](cli.md)**

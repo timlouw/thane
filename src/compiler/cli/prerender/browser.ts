@@ -1,0 +1,221 @@
+/**
+ * The browser of `thane build --prerender`: one that is on the machine already, started headless and driven over
+ * its DevTools protocol. Thane depends on no browser package, and an app that does not prerender needs no browser.
+ */
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+/** The variable that names the browser to use, for a machine whose browser is in no usual place */
+export const BROWSER_VARIABLE = 'THANE_BROWSER';
+
+/** Where Chrome, Edge and Chromium are installed, most usual first */
+const usualPlaces = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[] => {
+  if (platform === 'win32') {
+    const roots = [env['PROGRAMFILES'], env['PROGRAMFILES(X86)'], env['LOCALAPPDATA']].filter(Boolean) as string[];
+    return [
+      ...roots.map((root) => join(root, 'Google', 'Chrome', 'Application', 'chrome.exe')),
+      ...roots.map((root) => join(root, 'Microsoft', 'Edge', 'Application', 'msedge.exe')),
+      ...roots.map((root) => join(root, 'Chromium', 'Application', 'chrome.exe')),
+    ];
+  }
+  if (platform === 'darwin') {
+    return [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    ];
+  }
+  const names = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'microsoft-edge'];
+  const folders = [...(env['PATH'] ?? '').split(delimiter).filter(Boolean), '/snap/bin'];
+  return names.flatMap((name) => folders.map((folder) => join(folder, name)));
+};
+
+/**
+ * The browser a prerender uses: the one `THANE_BROWSER` names, else the first of Chrome, Edge and Chromium that
+ * is installed where it usually is. Undefined when the machine has none.
+ */
+export const findBrowser = (
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+  exists: (file: string) => boolean = existsSync,
+): string | undefined => {
+  const named = env[BROWSER_VARIABLE];
+  if (named) return named;
+  return usualPlaces(env, platform).find(exists);
+};
+
+/** What a build says when it was asked to prerender on a machine without a browser */
+export const NO_BROWSER =
+  `--prerender needs Chrome, Edge or Chromium on this machine, and found none: install one, or set ` +
+  `${BROWSER_VARIABLE} to a browser's executable.`;
+
+type Listener = (params: any) => void;
+
+/** One page of the browser */
+export interface Tab {
+  /** Sends a DevTools command to the page, and gives its result */
+  send(method: string, params?: Record<string, unknown>): Promise<any>;
+  /** Hears an event of the page */
+  on(event: string, listener: Listener): void;
+  close(): Promise<void>;
+}
+
+export interface Browser {
+  newTab(): Promise<Tab>;
+  close(): Promise<void>;
+}
+
+const START_TIMEOUT = 20_000;
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** The browser's DevTools address, which it writes into its profile folder once it listens */
+const devToolsAddress = async (profile: string, gone: () => boolean): Promise<string | null> => {
+  const file = join(profile, 'DevToolsActivePort');
+  for (let waited = 0; waited < START_TIMEOUT; waited += 50) {
+    if (gone()) return null;
+    if (existsSync(file)) {
+      const [port, path] = readFileSync(file, 'utf8').split('\n');
+      if (port && path) return `ws://127.0.0.1:${port.trim()}${path.trim()}`;
+    }
+    await pause(50);
+  }
+  return null;
+};
+
+const start = async (
+  executable: string,
+  sandbox: boolean,
+): Promise<{ child: ChildProcess; profile: string; address: string } | null> => {
+  const profile = mkdtempSync(join(tmpdir(), 'thane-prerender-'));
+  const child = spawn(
+    executable,
+    [
+      '--headless=new',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-sync',
+      '--disable-background-networking',
+      '--disable-default-apps',
+      '--mute-audio',
+      '--window-size=1280,800',
+      // The pages are the app's own files from this machine: no other host has an address
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      ...(sandbox ? [] : ['--no-sandbox']),
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  // An executable that is not there, or is no program, does not start
+  let failed = false;
+  child.on('error', () => {
+    failed = true;
+  });
+  const address = await devToolsAddress(profile, () => failed || child.exitCode !== null);
+  if (address) return { child, profile, address };
+  if (!failed) child.kill();
+  removeProfile(profile);
+  return null;
+};
+
+/** The profile folder goes with the browser. Windows frees its files a moment after the process has ended. */
+const removeProfile = (profile: string): void => {
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  } catch {
+    /* a folder of the system's temporary files, which the system clears */
+  }
+};
+
+/**
+ * Starts the browser, headless, with a profile of its own that is removed with it. On Linux a browser that does
+ * not start in its sandbox (a container, a kernel without user namespaces) is started again without one: the only
+ * pages it opens are the app's own, from this machine.
+ */
+export const launchBrowser = async (executable: string): Promise<Browser> => {
+  const started =
+    (await start(executable, true)) ?? (process.platform === 'linux' ? await start(executable, false) : null);
+  if (!started) throw new Error(`--prerender could not start the browser at ${executable}.`);
+  const { child, profile, address } = started;
+
+  const socket = new WebSocket(address);
+  await new Promise<void>((opened, failed) => {
+    socket.addEventListener('open', () => opened(), { once: true });
+    socket.addEventListener(
+      'error',
+      () => failed(new Error(`--prerender could not reach the browser at ${address}.`)),
+      {
+        once: true,
+      },
+    );
+  });
+
+  let nextId = 0;
+  const waiting = new Map<number, { done: (result: any) => void; failed: (error: Error) => void }>();
+  /** Each attached page's listeners, by its session and the event's name */
+  const listeners = new Map<string, Listener[]>();
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(String(event.data)) as {
+      id?: number;
+      result?: unknown;
+      error?: { message: string };
+      method?: string;
+      params?: unknown;
+      sessionId?: string;
+    };
+    if (message.id !== undefined) {
+      const call = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (message.error) call?.failed(new Error(message.error.message));
+      else call?.done(message.result);
+    } else if (message.method) {
+      for (const listener of listeners.get(`${message.sessionId ?? ''} ${message.method}`) ?? []) {
+        listener(message.params);
+      }
+    }
+  });
+  socket.addEventListener('close', () => {
+    for (const call of waiting.values()) call.failed(new Error('--prerender lost its browser.'));
+    waiting.clear();
+  });
+
+  const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<any> =>
+    new Promise((done, failed) => {
+      const id = ++nextId;
+      waiting.set(id, { done, failed });
+      socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+
+  return {
+    async newTab() {
+      const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })) as { targetId: string };
+      const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as {
+        sessionId: string;
+      };
+      return {
+        send: (method, params) => send(method, params, sessionId),
+        on(event, listener) {
+          const key = `${sessionId} ${event}`;
+          listeners.set(key, [...(listeners.get(key) ?? []), listener]);
+        },
+        async close() {
+          for (const key of [...listeners.keys()]) if (key.startsWith(`${sessionId} `)) listeners.delete(key);
+          await send('Target.closeTarget', { targetId }).catch(() => undefined);
+        },
+      };
+    },
+    async close() {
+      const ended = new Promise<void>((done) => child.once('exit', () => done()));
+      await Promise.race([send('Browser.close').catch(() => undefined), pause(2000)]);
+      socket.close();
+      await Promise.race([ended, pause(3000)]);
+      if (child.exitCode === null) child.kill();
+      removeProfile(profile);
+    },
+  };
+};

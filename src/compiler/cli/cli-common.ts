@@ -52,6 +52,7 @@ const toggle = (key: keyof CLIOptions, name: string): OptionSpec => ({
 const OPTIONS: OptionSpec[] = [
   { key: 'prod', set: { '--prod': true, '-p': true }, config: true },
   { key: 'gzip', set: { '--gzip': true }, config: true },
+  { key: 'prerender', set: { '--prerender': true }, config: true },
   { key: 'entry', flag: '--entry', config: true },
   { key: 'outDir', flag: '--out', config: true },
   { key: 'assetsDir', flag: '--assets', config: true },
@@ -315,6 +316,7 @@ Commands:
 Options:
   --prod, -p          Production build (default: development)
   --gzip              Write a .gz and a .br file beside each output file
+  --prerender         With --prod: write each page with the content the app shows on it
   --entry <path>      Custom entry point (default: ./src/main.ts)
   --out <dir>         Output directory (default: ./dist)
   --assets <dir>      Assets directory (default: ./src/assets)
@@ -376,8 +378,14 @@ export function printVersion(): void {
   }
 }
 
+/** What `thane build --prerender` says without `--prod`: the build would write no page with content */
+export const PRERENDER_NEEDS_PROD =
+  '--prerender is for a production build, which is the one that writes a page for each route: thane build --prod --prerender.';
+
 export function createBuildConfig(options: CLIOptions): BuildConfig {
   const indexHTMLFileName = 'index.html';
+  // `thane dev` is no production build, and leaves a config file's `prerender` aside without a word
+  if (options.prerender && !options.prod && options.command === 'build') throw new Error(PRERENDER_NEEDS_PROD);
 
   const distDir = options.outDir ?? './dist';
   const assetsInputDir = options.assetsDir ?? './src/assets';
@@ -409,6 +417,7 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     isProd: options.prod,
     serve: options.serve,
     useGzip: options.gzip,
+    prerender: options.prerender ?? false,
     dropConsole: options.dropConsole ?? options.prod,
     dropDebugger: options.dropDebugger ?? options.prod,
     sourcemap: options.sourcemap ?? !options.prod,

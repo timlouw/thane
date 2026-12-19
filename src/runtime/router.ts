@@ -23,6 +23,7 @@ import type { MountHandle, Component, Page } from './component.js';
 import { mountComponent, unmount, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
+import { makeRoom, showLater, takeOver } from './prerendered.js';
 import type { ReadonlySignal, Signal } from './types.js';
 import { applyHead, resolveHead } from './router-head.js';
 import type { CustomMetaFields, CustomMetaValues, RouteMeta, SiteMeta } from './router-head.js';
@@ -43,6 +44,12 @@ declare const __THANE_HEAD__: boolean | undefined;
  * reads them): the guard and redirect step is then left out. Undefined everywhere else, which keeps it.
  */
 declare const __THANE_GUARDS__: boolean | undefined;
+/**
+ * True in a production build with `--prerender`: a page then comes with the app's content, which stays on screen
+ * until the first route's page is mounted (see prerendered.ts). False in any other production build, and off
+ * everywhere else.
+ */
+declare const __THANE_PRERENDER__: boolean | undefined;
 /**
  * False in a production build of an app with no plain link (an `<a href>` without its own click
  * handler) in its templates or its index.html: the router's link handling is then left out.
@@ -457,6 +464,9 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
 
     // ── A shell component, whose <router-outlet> the pages go into ──
     if (shell) {
+      // A prerendered page's content makes room while the shell mounts in its place, and is on screen again
+      // until the first route's page is there (showLater)
+      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) makeRoom(target);
       const shellHandle = mountComponent(shell, target, options.props);
       // The shell's own, or one of the page (index.html) when the shell has none
       const outlet =
@@ -471,6 +481,7 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
         );
       }
 
+      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = showLater(target);
       startRouter({ routes: routeMap, notFound, error }, outlet, routerConfig);
 
       return {
@@ -483,6 +494,8 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
     }
 
     // ── The routes alone: pages go into the target ──
+    // A prerendered page's content is the target's, which the first route's page replaces
+    if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = () => takeOver(target);
     startRouter({ routes: routeMap, notFound, error }, target, routerConfig);
     return {
       root: target as any,
@@ -567,6 +580,13 @@ const SCROLL_STATE_KEY = '__thaneScroll';
 
 /** Called once a route's page is on screen; set by markActiveLinks() */
 let _onRouteShown: (() => void) | undefined;
+/** A prerendered page: the step that shows the app's content in the place of the page's, until it has run */
+let _showOwn: (() => void) | undefined;
+const showOwn = (): void => {
+  const show = _showOwn;
+  _showOwn = undefined;
+  show?.();
+};
 
 /** `mount()`'s `transition` option: what a load waits for before it swaps the page on screen for the next */
 let _transition: RouteTransition | undefined;
@@ -934,6 +954,7 @@ const loadRoute = async (): Promise<void> => {
       _currentHandle = null;
       unmount(previous);
     }
+    if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) showOwn();
     target.innerHTML = '';
     _loadedUrl = url;
 
@@ -1156,8 +1177,10 @@ export function startRouter(
   window.addEventListener('popstate', _popstateHandler);
   if (typeof __THANE_LINKS__ === 'undefined' || __THANE_LINKS__) window.addEventListener('click', followLink);
 
-  // Load the initial route
-  void loadRoute();
+  // Load the initial route. A first load that ends without a page (a guard that refused it) leaves a
+  // prerendered page's content to the app's all the same
+  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) void loadRoute().then(showOwn);
+  else void loadRoute();
 }
 
 /**
@@ -1170,6 +1193,7 @@ export function stopRouter(): void {
   // A load still waiting for its component stands down when it resumes
   _navigationId++;
   _routePending = false;
+  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = undefined;
 
   if (_currentHandle) {
     unmount(_currentHandle);

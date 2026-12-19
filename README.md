@@ -211,6 +211,10 @@ mount(MyCounter);
 
 The compiler derives the selector from the export name (`MyCounter` → `my-counter`) and compiles the template to DOM operations at build time. A component's CSS is scoped to it when the component is first used.
 
+For a site, `thane build --prod --prerender` writes each page with the content the app shows on it: the browser
+paints the page from its one file, and the app takes it over when its script has arrived. An app built without
+the option pays nothing for it. See [Prerendering](docs/cli.md#prerendering).
+
 **→ [Full Getting Started Guide](docs/getting-started.md)**
 
 <br />

@@ -9,7 +9,8 @@
  *    (the files hold some non-ASCII comment characters); elsewhere it is bytes;
  *  - bundles: esbuild bundles of src/runtime feature sets (ESM, es2022, minified, tree-shaken),
  *    that is, what an app that imports that set pays, built as production builds them (`__THANE_DEV__`
- *    false: no development checks). The router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
+ *    false: no development checks; `__THANE_PRERENDER__` false, as in every build without `--prerender`). The
+ *    router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
  *    `__THANE_LINKS__` as a production build would: false for an app whose routes set nothing but titles,
  *    have no guards or redirects, and whose templates have no plain link; true for each feature's own row. The
  *    list reconciler's `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` are true, as for an app whose lists
@@ -157,8 +158,14 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
     const { contents, define } = typeof set === 'string' ? { contents: set, define: {} } : set;
     const r = await build({
       stdin: { contents, resolveDir: repoRoot, loader: 'ts', sourcefile: 'size-entry.ts' },
-      // as a production build: no development checks
-      define: { __THANE_DEV__: 'false', __THANE_ROW_INDEX__: 'true', __THANE_KEY_FUNCTIONS__: 'true', ...define },
+      // as a production build without --prerender: no development checks, and nothing that takes a page over
+      define: {
+        __THANE_DEV__: 'false',
+        __THANE_PRERENDER__: 'false',
+        __THANE_ROW_INDEX__: 'true',
+        __THANE_KEY_FUNCTIONS__: 'true',
+        ...define,
+      },
       bundle: true,
       minify: true,
       format: 'esm',

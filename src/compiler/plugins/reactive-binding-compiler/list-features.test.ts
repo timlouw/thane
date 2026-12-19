@@ -133,6 +133,16 @@ describe('The build constants', () => {
     expect(buildDefines(config)).toMatchObject({ __THANE_ROW_INDEX__: 'true', __THANE_KEY_FUNCTIONS__: 'true' });
   });
 
+  test('what takes a prerendered page over is in a production build that prerenders, and in no other', () => {
+    const constant = (config: Partial<BuildConfig>) =>
+      buildDefines({ define: {}, ...config } as BuildConfig).__THANE_PRERENDER__;
+    expect(constant({ isProd: true, prerender: true })).toBe('true');
+    expect(constant({ isProd: true, prerender: false })).toBe('false');
+    // A development build reads a name nothing sets, which is off: the build can fold nothing away
+    expect(constant({ isProd: false, prerender: true })).toBe('globalThis.__THANE_PRERENDER__');
+    expect(constant({ isProd: false, prerender: false })).toBe('globalThis.__THANE_PRERENDER__');
+  });
+
   test('a production build that `thane serve` rebuilds keeps the whole router and the whole reconciler', () => {
     const nothingUsed = {
       usesHead: false,

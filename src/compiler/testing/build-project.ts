@@ -72,6 +72,7 @@ export const createTestBuildConfig = (project: TempProject, overrides: Partial<B
   isProd: false,
   serve: false,
   useGzip: false,
+  prerender: false,
   strictTypeCheck: false,
   dropConsole: false,
   dropDebugger: false,

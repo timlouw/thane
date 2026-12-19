@@ -18,7 +18,7 @@ Source (.ts, .css)
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources
-  └─ 6. Post-Build         → public folder, assets, index.html with the entry script, each parameterless route's page (prod), gzip/brotli, size report, dev server
+  └─ 6. Post-Build         → public folder, assets, index.html with the entry script, each parameterless route's page (prod), their content (--prerender), gzip/brotli, size report, dev server
   │
   ▼
 Output (dist/)

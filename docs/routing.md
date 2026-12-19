@@ -487,6 +487,8 @@ name (a built-in type, an imported one, or one the routes file exports), or `set
   function, and a custom field defined by a function, are applied in the browser only (`--verbose` lists them).
   Hosts serve `about/index.html` for `/about`, and many redirect `/about` to `/about/`; the router matches a
   path with a trailing slash to its route, and `thane serve --prod` serves the page for both.
+- **With `--prerender`**, each of those pages also holds the content the app shows on its route, and the styles
+  that content needs: see [Prerendering](cli.md#prerendering).
 - **Size.** The head renderer is about 1 KB gzipped. A production build leaves it out when the routes use no
   field but `title` and nothing calls `setMeta()`.
 

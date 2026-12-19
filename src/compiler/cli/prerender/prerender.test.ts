@@ -1,0 +1,157 @@
+/**
+ * The parts of `thane build --prerender` that need no browser: which browser it uses, which file of the output a
+ * path is, and that a build fails with a message when its browser cannot be started. A build that prerenders,
+ * and what its pages do in a browser, are e2e/tests/prerender.spec.ts.
+ */
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BROWSER_VARIABLE, findBrowser, NO_BROWSER } from './browser.js';
+import { fileAt, prerender } from './prerender.js';
+import { readFile } from 'node:fs/promises';
+import { runBuild } from '../build.js';
+import {
+  createTempProject,
+  createTestBuildConfig,
+  readBuiltJs,
+  removeTempProject,
+} from '../../testing/build-project.js';
+
+describe('the browser a prerender uses', () => {
+  const none = () => false;
+
+  test('the one THANE_BROWSER names, before any that is installed', () => {
+    expect(findBrowser({ [BROWSER_VARIABLE]: '/opt/own/chrome' }, 'linux', () => true)).toBe('/opt/own/chrome');
+  });
+
+  test('on Windows: Chrome, then Edge, then Chromium, in the program folders', () => {
+    const env = {
+      'PROGRAMFILES': 'C:\\Program Files',
+      'PROGRAMFILES(X86)': 'C:\\Program Files (x86)',
+      'LOCALAPPDATA': 'C:\\Users\\a\\AppData\\Local',
+    };
+    const edge = join('C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe');
+    const chrome = join('C:\\Users\\a\\AppData\\Local', 'Google', 'Chrome', 'Application', 'chrome.exe');
+    expect(findBrowser(env, 'win32', (file) => file === edge)).toBe(edge);
+    expect(findBrowser(env, 'win32', (file) => file === edge || file === chrome)).toBe(chrome);
+  });
+
+  test('on macOS: the applications', () => {
+    const edge = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge';
+    expect(findBrowser({}, 'darwin', (file) => file === edge)).toBe(edge);
+  });
+
+  test('on Linux: the first of the usual names on the PATH', () => {
+    const chromium = join('/usr/bin', 'chromium');
+    expect(
+      findBrowser(
+        { PATH: ['/usr/local/bin', '/usr/bin'].join(process.platform === 'win32' ? ';' : ':') },
+        'linux',
+        (file) => file === chromium,
+      ),
+    ).toBe(chromium);
+  });
+
+  test('none: undefined, and the message says what to install or set', () => {
+    for (const platform of ['win32', 'darwin', 'linux'] as const)
+      expect(findBrowser({}, platform, none)).toBeUndefined();
+    expect(NO_BROWSER).toContain('Chrome, Edge or Chromium');
+    expect(NO_BROWSER).toContain(BROWSER_VARIABLE);
+  });
+});
+
+describe('the file of the output folder a path is', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'thane-prerender-test-'));
+  mkdirSync(join(dist, 'about'), { recursive: true });
+  mkdirSync(join(dist, 'assets'), { recursive: true });
+  writeFileSync(join(dist, 'index.html'), 'root');
+  writeFileSync(join(dist, 'about', 'index.html'), 'about');
+  writeFileSync(join(dist, 'assets', 'my logo.svg'), 'logo');
+  afterAll(() => rmSync(dist, { recursive: true, force: true }));
+
+  test('a file by its path, and a route by its folder’s index.html', () => {
+    expect(fileAt(dist, '/', '/index.html')).toBe(join(dist, 'index.html'));
+    expect(fileAt(dist, '/', '/')).toBe(join(dist, 'index.html'));
+    expect(fileAt(dist, '/', '/about')).toBe(join(dist, 'about', 'index.html'));
+    expect(fileAt(dist, '/', '/about/')).toBe(join(dist, 'about', 'index.html'));
+    expect(fileAt(dist, '/', '/assets/my%20logo.svg')).toBe(join(dist, 'assets', 'my logo.svg'));
+  });
+
+  test('a path with no file, a malformed one, and one that leaves the folder are none', () => {
+    expect(fileAt(dist, '/', '/api/tip')).toBeUndefined();
+    expect(fileAt(dist, '/', '/assets')).toBeUndefined();
+    expect(fileAt(dist, '/', '/%E0%A4%A')).toBeUndefined();
+    expect(fileAt(dist, '/', '/../' + dist.split(/[\\/]/).pop() + '/index.html')).toBe(join(dist, 'index.html'));
+    expect(fileAt(join(dist, 'about'), '/', '/../index.html')).toBeUndefined();
+    expect(fileAt(join(dist, 'about'), '/', '/%2e%2e/index.html')).toBeUndefined();
+  });
+
+  test('under a base path, the paths of the site start with it', () => {
+    expect(fileAt(dist, '/docs/', '/docs/about')).toBe(join(dist, 'about', 'index.html'));
+    expect(fileAt(dist, '/docs/', '/docs')).toBe(join(dist, 'index.html'));
+    expect(fileAt(dist, '/docs/', '/about')).toBeUndefined();
+    expect(fileAt(dist, '/docs/', '/docsabout')).toBeUndefined();
+  });
+
+  test('a build whose browser cannot be started fails, and names the browser', async () => {
+    const before = process.env[BROWSER_VARIABLE];
+    const missing = join(dist, 'no-such-browser');
+    process.env[BROWSER_VARIABLE] = missing;
+    try {
+      const started = Date.now();
+      await expect(
+        prerender({ distDir: dist, base: '/', pages: [{ route: '/', file: 'index.html' }] }),
+      ).rejects.toThrow(`--prerender could not start the browser at ${missing}.`);
+      // At once, and not after the time a browser gets to start
+      expect(Date.now() - started).toBeLessThan(10_000);
+    } finally {
+      if (before === undefined) delete process.env[BROWSER_VARIABLE];
+      else process.env[BROWSER_VARIABLE] = before;
+    }
+  });
+});
+
+describe('a build with and without --prerender', () => {
+  const ENTRY = `import { mount } from 'thane';
+import { App } from './app';
+mount(App);
+`;
+  const APP = `import { defineComponent, html, signal } from 'thane';
+export const App = defineComponent(() => {
+  const count = signal(0);
+  return html\`<button class="add" @click=\${count(count() + 1)}>Count \${count()}</button>\`;
+});
+`;
+  const build = async (prerendered: boolean): Promise<{ js: string; page: string }> => {
+    const project = await createTempProject(ENTRY, { 'src/app.ts': APP });
+    try {
+      await runBuild(createTestBuildConfig(project, { isProd: true, sourcemap: false, prerender: prerendered }));
+      return {
+        js: await readBuiltJs(project.outDir),
+        page: await readFile(join(project.outDir, 'index.html'), 'utf8'),
+      };
+    } finally {
+      await removeTempProject(project);
+    }
+  };
+
+  test('without it, the app holds nothing that takes a page over, and its page has no content', async () => {
+    const { js, page } = await build(false);
+    expect(js).not.toContain('thane-prerender');
+    expect(page).not.toContain('thane-prerender');
+    expect(page).not.toContain('class="add"');
+  });
+
+  // The build opens its pages in a browser of the machine: a machine without one fails the build (above)
+  test.skipIf(!findBrowser())(
+    'with it, the page holds what the app shows, and the app what takes it over',
+    async () => {
+      const { js, page } = await build(true);
+      expect(js).toContain('thane-prerender');
+      expect(page).toContain('<!--thane-prerender--><button class="add">Count <!---->0<!----></button>');
+      expect(page).toContain('<style data-thane-prerender></style>');
+      expect(page).toContain('<script type="module" src="/main-');
+    },
+  );
+});

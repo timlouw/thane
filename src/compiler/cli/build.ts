@@ -118,6 +118,7 @@ export const prepareBuild = async (
   if (rootWarning) logger.warn('build', rootWarning);
   const buildContext = await createBuildContext(projectRoot);
   buildContext.lint = config.lint;
+  buildContext.prerender = config.isProd && config.prerender;
   // What a called name is by its type: the type check gives it each build's program, and the linter and the
   // component compiler ask it, for the build's hot updates too
   const types = createTypeSource();
@@ -142,6 +143,10 @@ export const buildDefines = (
   return {
     ...config.define,
     __THANE_DEV__: String(!config.isProd),
+    // What takes a prerendered page over, which only a production build that prerenders holds. A development
+    // build is not minified: given `false` it would keep the code of the branches that are never taken and drop
+    // the names that code uses. It gets a name nothing sets instead, which is off when the page runs.
+    __THANE_PRERENDER__: config.isProd ? String(config.prerender) : 'globalThis.__THANE_PRERENDER__',
     // The router's head renderer, left out when the routes use no head field but `title`
     __THANE_HEAD__: String(routeTables?.usesHead ?? true),
     // The router's guard and redirect step, left out when no route has canEnter or redirectTo
@@ -217,6 +222,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       serve: config.serve,
       isProd: config.isProd,
       useGzip: config.useGzip,
+      prerender: config.isProd && config.prerender,
       buildContext,
       port: config.port,
       open: config.open,

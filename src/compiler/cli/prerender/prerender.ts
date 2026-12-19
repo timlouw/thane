@@ -1,0 +1,261 @@
+/**
+ * `thane build --prerender`: after the build, each page it wrote is opened in a browser, and written again with
+ * the content the app showed on it (page.ts). The pages are served from the output folder on this machine alone,
+ * and the browser reaches nothing else: what the app asks a server for (its API, another site) is left without
+ * an answer, so a page is written as the app shows it while its data loads, and a build calls no backend.
+ */
+
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join, resolve, sep } from 'node:path';
+import { transformSync } from 'esbuild';
+import { getContentType } from '../../utils/index.js';
+import { findBrowser, launchBrowser, NO_BROWSER, type Browser } from './browser.js';
+import { comparablePath, prerenderedPage, READ_PAGE, type Snapshot } from './page.js';
+
+/** One page of the build: a route without parameters, or the one page of an app without routes */
+export interface PrerenderPage {
+  /** The route's path: `/about` */
+  route: string;
+  /** The page's file, from the output folder: `about/index.html` */
+  file: string;
+}
+
+export interface PrerenderOptions {
+  distDir: string;
+  /** The path the app is deployed under: `/`, or `/docs/` */
+  base: string;
+  pages: PrerenderPage[];
+}
+
+export interface PrerenderResult {
+  /** The files written with their content */
+  written: string[];
+  /** What the build's user should know: a page left as it was and why, a request left without an answer */
+  notes: string[];
+}
+
+/** The page a host serves for the paths without a page of their own (a route with a parameter): the plain one */
+export const FALLBACK_PAGE = '200.html';
+
+/** How long a page gets to come to rest, and how long without a request counts as rest */
+const SETTLE_TIMEOUT = 20_000;
+const QUIET = 300;
+const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** The file of the output folder a path of the site is, or undefined: `/about` is `about/index.html` */
+export const fileAt = (distDir: string, base: string, pathname: string): string | undefined => {
+  const prefix = base.replace(/\/+$/, '');
+  if (prefix && pathname !== prefix && !pathname.startsWith(prefix + '/')) return undefined;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname.slice(prefix.length) || '/');
+  } catch {
+    return undefined;
+  }
+  const root = resolve(distDir);
+  const requested = resolve(root, '.' + decoded);
+  if (requested !== root && !requested.startsWith(root + sep)) return undefined;
+  for (const file of [requested, join(requested, 'index.html')]) {
+    if (existsSync(file) && statSync(file).isFile()) return file;
+  }
+  return undefined;
+};
+
+/** Serves the output folder to the build's browser, on this machine alone */
+const serveFolder = async (distDir: string, base: string): Promise<{ origin: string; close(): Promise<void> }> => {
+  const server: Server = createServer((request, response) => {
+    const file = fileAt(distDir, base, new URL(request.url ?? '/', 'http://localhost').pathname);
+    if (!file) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': getContentType(file), 'Cache-Control': 'no-store' });
+    response.end(readFileSync(file));
+  });
+  await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+  return {
+    origin: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    close: () =>
+      new Promise((closed) => {
+        server.closeAllConnections();
+        server.close(() => closed());
+      }),
+  };
+};
+
+/** Opens one page in the browser, waits until it has come to rest, and reads it */
+const readPage = async (
+  browser: Browser,
+  origin: string,
+  path: string,
+  isFile: (pathname: string) => boolean,
+  notes: string[],
+): Promise<Snapshot> => {
+  const tab = await browser.newTab();
+  try {
+    /** The requests that were let through and have not ended */
+    const running = new Set<string>();
+    const unanswered = new Set<string>();
+    let loaded = false;
+    let lastChange = Date.now();
+
+    tab.on('Page.loadEventFired', () => {
+      loaded = true;
+      lastChange = Date.now();
+    });
+    const ended = ({ requestId }: { requestId: string }): void => {
+      if (running.delete(requestId)) lastChange = Date.now();
+    };
+    tab.on('Network.loadingFinished', ended);
+    tab.on('Network.loadingFailed', ended);
+    tab.on('Runtime.exceptionThrown', ({ exceptionDetails }: { exceptionDetails: any }) => {
+      const text = exceptionDetails?.exception?.description ?? exceptionDetails?.text ?? 'an error';
+      notes.push(`${path}: the page threw while the build had it open: ${String(text).split('\n')[0]}`);
+    });
+    tab.on(
+      'Fetch.requestPaused',
+      (paused: { requestId: string; networkId?: string; resourceType: string; request: { url: string } }) => {
+        const url = new URL(paused.request.url);
+        const own = url.origin === origin;
+        const asked = /^(XHR|Fetch|EventSource)$/.test(paused.resourceType);
+        lastChange = Date.now();
+        if (/^(data|blob|about):$/.test(url.protocol) || (own && (!asked || isFile(url.pathname)))) {
+          if (paused.networkId) running.add(paused.networkId);
+          void tab.send('Fetch.continueRequest', { requestId: paused.requestId }).catch(() => undefined);
+        } else if (asked) {
+          // What the app asks a server for stays without an answer: the page is read while that data loads
+          unanswered.add(own ? url.pathname : url.origin);
+        } else {
+          // Another site's script, stylesheet, font or image: the page loads without it
+          void tab
+            .send('Fetch.failRequest', { requestId: paused.requestId, errorReason: 'BlockedByClient' })
+            .catch(() => undefined);
+        }
+      },
+    );
+
+    await tab.send('Page.enable');
+    await tab.send('Runtime.enable');
+    await tab.send('Network.enable');
+    await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    await tab.send('Page.navigate', { url: origin + path });
+
+    const started = Date.now();
+    while (!(loaded && running.size === 0 && Date.now() - lastChange >= QUIET)) {
+      if (Date.now() - started > SETTLE_TIMEOUT) {
+        notes.push(`${path}: still loading after ${SETTLE_TIMEOUT / 1000} s, and written as it was then`);
+        break;
+      }
+      await pause(25);
+    }
+
+    const { result, exceptionDetails } = await tab.send('Runtime.evaluate', {
+      expression: READ_PAGE,
+      returnByValue: true,
+    });
+    if (exceptionDetails) throw new Error(`--prerender could not read ${path}: ${exceptionDetails.text}`);
+    if (unanswered.size > 0) {
+      notes.push(`${path}: written while it waits for ${[...unanswered].sort().join(', ')} (a build asks no server)`);
+    }
+    return JSON.parse(result.value as string) as Snapshot;
+  } finally {
+    await tab.close();
+  }
+};
+
+/** Runs `job` over `items`, a few at a time, and gives the results in the items' order */
+const inTurns = async <T, R>(items: T[], atOnce: number, job: (item: T) => Promise<R>): Promise<R[]> => {
+  const results: R[] = [];
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await job(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
+  return results;
+};
+
+/**
+ * Writes each page of the build with the content the app shows on it. Every page is read before one is written,
+ * so that each is opened as the build left it. A page the app left when it was opened (a guard, a redirect) stays
+ * as it was, and so does one without a `<body>`. The plain page is kept as `200.html`, for a host to serve for
+ * the paths that have no page.
+ *
+ * @throws when the machine has no browser, or the browser cannot be started
+ */
+export const prerender = async (options: PrerenderOptions): Promise<PrerenderResult> => {
+  const { distDir, pages } = options;
+  const basePath = options.base.replace(/\/+$/, '');
+  const executable = findBrowser();
+  if (!executable) throw new Error(NO_BROWSER);
+
+  const plain = new Map(pages.map((page) => [page.file, readFileSync(join(distDir, page.file), 'utf8')]));
+  const notes: string[] = [];
+  const server = await serveFolder(distDir, options.base);
+  let snapshots: Snapshot[];
+  try {
+    const browser = await launchBrowser(executable);
+    try {
+      const isFile = (pathname: string): boolean => fileAt(distDir, options.base, pathname) !== undefined;
+      snapshots = await inTurns(pages, 4, (page) =>
+        readPage(browser, server.origin, basePath + page.route, isFile, notes),
+      );
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server.close();
+  }
+
+  // A stylesheet that goes into a page goes minified, as the build's own output is
+  const sheets = new Map<string, string>();
+  const read = (path: string): string | undefined => {
+    const file = fileAt(distDir, options.base, path);
+    if (!file || !/\.css$/i.test(file)) return undefined;
+    let css = sheets.get(file);
+    if (css === undefined) {
+      css = readFileSync(file, 'utf8');
+      try {
+        css = transformSync(css, { loader: 'css', minify: true }).code.trim();
+      } catch {
+        /* a stylesheet esbuild does not read goes in as it is */
+      }
+      sheets.set(file, css);
+    }
+    return css;
+  };
+  const written: string[] = [];
+  const keptStylesheets = new Set<string>();
+  for (const [index, page] of pages.entries()) {
+    const snapshot = snapshots[index]!;
+    const path = basePath + page.route;
+    if (comparablePath(snapshot.path) !== comparablePath(path)) {
+      notes.push(`${path}: left as it was, as the app went to ${snapshot.path} when the build opened it`);
+      continue;
+    }
+    const result = prerenderedPage(plain.get(page.file)!, snapshot, path, read);
+    if (!result) {
+      notes.push(`${path}: left as it was, as its page has no <head> and <body> to write the content into`);
+      continue;
+    }
+    for (const sheet of result.kept) keptStylesheets.add(sheet);
+    await writeFile(join(distDir, page.file), result.html, 'utf8');
+    written.push(page.file);
+  }
+  for (const sheet of keptStylesheets) {
+    notes.push(`${sheet}: too large to go into each page, so the pages wait for it before they paint`);
+  }
+
+  // The root page as the build wrote it, for the paths without a page of their own
+  const root = plain.get('index.html');
+  const fallback = join(distDir, FALLBACK_PAGE);
+  if (root !== undefined && written.includes('index.html') && !existsSync(fallback)) {
+    await writeFile(fallback, root, 'utf8');
+  }
+  return { written, notes };
+};

@@ -1,0 +1,7 @@
+body {
+  margin: 0;
+}
+.pr-static {
+  background-image: url('dot.svg');
+  letter-spacing: 3px;
+}

@@ -1,0 +1,206 @@
+/**
+ * The page `thane build --prerender` writes from the build's page and what the browser read (page.ts). The
+ * browser's side of it, and the app's, are in e2e/tests/prerender.spec.ts.
+ */
+import { describe, expect, test } from 'bun:test';
+import {
+  comparablePath,
+  inlineStylesheets,
+  INLINE_STYLESHEET_LIMIT,
+  pageScript,
+  prerenderedPage,
+  rebaseCss,
+  type Snapshot,
+} from './page.js';
+
+const PAGE =
+  '<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>About</title>' +
+  '<link rel="stylesheet" href="/assets/site.css" /><script type="module" src="/main-ABC.js"></script></head>' +
+  '<body class="own"><p>Before</p></body></html>';
+
+const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
+  path: '/about',
+  body: '<p>Before</p><!--thane-prerender--><h1>About</h1>',
+  attributes: [['class', 'own shell']],
+  css: '.shell h1{color:red}',
+  ...over,
+});
+
+const files: Record<string, string> = { '/assets/site.css': 'body{margin:0}' };
+const read = (path: string): string | undefined => files[path];
+
+describe('a stylesheet whose text moves into a page', () => {
+  test('a relative address is one from the stylesheet’s folder', () => {
+    const css = 'a{background:url(dot.svg)}b{background:url("../img/b.png")}c{background:url(\'fonts/c.woff2\')}';
+    expect(rebaseCss(css, '/assets/css/site.css')).toBe(
+      'a{background:url("/assets/css/dot.svg")}b{background:url("/assets/img/b.png")}c{background:url("/assets/css/fonts/c.woff2")}',
+    );
+  });
+
+  test('an address that is absolute, another site’s, data or a fragment stays', () => {
+    for (const address of [
+      '/x.png',
+      'https://cdn.test/x.png',
+      '//cdn.test/x.png',
+      'data:image/png;base64,AAAA',
+      '#mask',
+    ]) {
+      expect(rebaseCss(`a{background:url(${address})}`, '/assets/site.css')).toBe(`a{background:url("${address}")}`);
+    }
+  });
+
+  test('an @import by a string is rebased as a url() is', () => {
+    expect(rebaseCss('@import "theme.css";@import url(print.css);', '/assets/site.css')).toBe(
+      '@import "/assets/theme.css";@import url("/assets/print.css");',
+    );
+  });
+});
+
+describe('the site’s own stylesheets go into the page', () => {
+  test('a link to a file of the build becomes a style element with the file’s text', () => {
+    const { html, kept } = inlineStylesheets(PAGE, '/about', read);
+    expect(html).toContain('<title>About</title><style>body{margin:0}</style><script');
+    expect(html).not.toContain('rel="stylesheet"');
+    expect(kept).toEqual([]);
+  });
+
+  test('its media goes with it, and a relative address is read from the route’s path', () => {
+    const page = '<head><link media="print" href="print.css" rel="stylesheet"></head>';
+    const { html } = inlineStylesheets(page, '/docs/intro', (path) =>
+      path === '/docs/print.css' ? 'p{margin:0}' : undefined,
+    );
+    expect(html).toBe('<head><style media="print">p{margin:0}</style></head>');
+  });
+
+  test('a stylesheet of another site, one that is no file, and a link that is no stylesheet stay links', () => {
+    for (const link of [
+      '<link rel="stylesheet" href="https://fonts.test/css?family=Inter">',
+      '<link rel="stylesheet" href="//cdn.test/a.css">',
+      '<link rel="stylesheet" href="/assets/missing.css">',
+      '<link rel="icon" href="/assets/site.css">',
+      '<link rel="preload" as="style" href="/assets/site.css">',
+      '<link rel="alternate stylesheet" title="Dark" href="/assets/site.css">',
+    ]) {
+      expect(inlineStylesheets(link, '/', read).html).toBe(link);
+    }
+  });
+
+  test('a query on the address is not part of the file’s name', () => {
+    expect(inlineStylesheets('<link rel="stylesheet" href="/assets/site.css?v=3">', '/', read).html).toBe(
+      '<style>body{margin:0}</style>',
+    );
+  });
+
+  test('a stylesheet over the limit stays a file, and is named', () => {
+    const large = { '/assets/large.css': `a{color:red}${' '.repeat(INLINE_STYLESHEET_LIMIT)}` };
+    const link = '<link rel="stylesheet" href="/assets/large.css">';
+    expect(inlineStylesheets(link, '/', (path) => large[path as keyof typeof large])).toEqual({
+      html: link,
+      kept: ['/assets/large.css'],
+    });
+  });
+
+  test('a </style in the text does not end the element', () => {
+    const css = 'a::after{content:"</style><script>x</script>"}';
+    const { html } = inlineStylesheets('<link rel="stylesheet" href="/a.css">', '/', () => css);
+    expect(html).toBe('<style>a::after{content:"<\\/style><script>x</script>"}</style>');
+  });
+});
+
+describe('the prerendered page', () => {
+  test('is the build’s page with the content as its body, and the styles and the script in its head', () => {
+    const page = prerenderedPage(PAGE, snapshot(), '/about', read)!;
+    expect(page.html).toBe(
+      '<!doctype html><html lang="en"><head><meta charset="UTF-8" /><title>About</title>' +
+        '<style>body{margin:0}</style><script type="module" src="/main-ABC.js"></script>' +
+        '<style data-thane-prerender>.shell h1{color:red}</style>' +
+        pageScript('/about') +
+        '</head><body class="own shell"><p>Before</p><!--thane-prerender--><h1>About</h1></body></html>',
+    );
+  });
+
+  test('a body attribute is written as markup', () => {
+    const page = prerenderedPage(PAGE, snapshot({ attributes: [['data-note', 'a "b" & c']] }), '/about', read)!;
+    expect(page.html).toContain('<body data-note="a &quot;b&quot; &amp; c">');
+  });
+
+  test('an app without styles still carries the element that marks the page as not taken over yet', () => {
+    expect(prerenderedPage(PAGE, snapshot({ css: '' }), '/about', read)!.html).toContain(
+      '<style data-thane-prerender></style>',
+    );
+  });
+
+  test('a script of the page’s own body that the content no longer holds is kept', () => {
+    // Routes mounted into the body replace all it held, and the scripts with it
+    const own = PAGE.replace(
+      '<p>Before</p>',
+      '<script type="module" src="/main-ABC.js"></script><script>window.a = 1;</script><script src="/kept.js"></script>',
+    );
+    const body = '<h1>About</h1><script src="/kept.js"></script>';
+    expect(prerenderedPage(own, snapshot({ body }), '/about', read)!.html).toContain(
+      `<body class="own shell">${body}<script type="module" src="/main-ABC.js"></script><script>window.a = 1;</script></body>`,
+    );
+  });
+
+  test('a page without a head and a body to write into is left', () => {
+    expect(prerenderedPage('<p>No document</p>', snapshot(), '/about', read)).toBeUndefined();
+    expect(prerenderedPage('<html><body><p>No head</p></body></html>', snapshot(), '/about', read)).toBeUndefined();
+  });
+});
+
+describe('the script of a prerendered page', () => {
+  /** Runs the script as a page at `pathname` would, and gives what it did */
+  const run = (script: string, pathname: string) => {
+    const style: { visibility?: string } = {};
+    const listeners: Array<{ type: string; listener: (event: { preventDefault(): void }) => void; capture: unknown }> =
+      [];
+    let marked = true;
+    const document = { documentElement: { style }, querySelector: () => (marked ? {} : null) };
+    const addEventListener = (type: string, listener: (typeof listeners)[number]['listener'], capture: unknown) =>
+      listeners.push({ type, listener, capture });
+    const code = script.replace(/^<script>/, '').replace(/<\/script>$/, '');
+    new Function('document', 'location', 'addEventListener', code)(document, { pathname }, addEventListener);
+    const submit = (): boolean => {
+      let prevented = false;
+      for (const { listener } of listeners) listener({ preventDefault: () => (prevented = true) });
+      return prevented;
+    };
+    return { style, listeners, submit, takeOver: () => (marked = false) };
+  };
+
+  test('shows the page at its own path, with or without a slash at its end', () => {
+    for (const pathname of ['/about', '/about/', '/about//']) {
+      expect(run(pageScript('/about'), pathname).style.visibility).toBeUndefined();
+    }
+    expect(run(pageScript('/'), '/').style.visibility).toBeUndefined();
+    expect(run(pageScript('/docs/'), '/docs').style.visibility).toBeUndefined();
+  });
+
+  test('hides the page at another path, where a host served it as its fallback', () => {
+    expect(run(pageScript('/'), '/users/7').style.visibility).toBe('hidden');
+    expect(run(pageScript('/about'), '/about/team').style.visibility).toBe('hidden');
+    expect(run(pageScript('/about'), '/').style.visibility).toBe('hidden');
+  });
+
+  test('stops a form from posting itself until the app has taken the page over', () => {
+    const page = run(pageScript('/'), '/');
+    expect(page.listeners.map(({ type, capture }) => [type, capture])).toEqual([['submit', true]]);
+    expect(page.submit()).toBe(true);
+    page.takeOver();
+    expect(page.submit()).toBe(false);
+  });
+
+  test('a path cannot end the script element', () => {
+    expect(pageScript('/a</script><b')).not.toContain('</script><b');
+  });
+
+  test('comparablePath is a path as the script compares it', () => {
+    expect(['/', '', '/about', '/about/', '/docs//'].map(comparablePath)).toEqual([
+      '/',
+      '/',
+      '/about',
+      '/about',
+      '/docs',
+    ]);
+  });
+});
