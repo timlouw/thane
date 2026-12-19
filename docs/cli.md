@@ -84,6 +84,7 @@ Compile the application into the output directory: a development build, or a pro
 ```bash
 thane build
 thane build --prod --gzip --analyze
+thane build --prod --prerender
 ```
 
 Production mode (`--prod`) enables:
@@ -97,13 +98,14 @@ Output file names carry content hashes in every build, unless `--no-hash-file-na
 
 Every build runs the project's type check before it compiles, and **a type error fails the build**: the errors are
 printed, no bundle is written, and the exit status is 1. `--no-strict-type-check`, or `"strictTypeCheck": false` in
-the config file, prints them as warnings and builds anyway. Three things stop a build with or without it, because
+the config file, prints them as warnings and builds anyway. These stop a build with or without it, because
 the compiler follows signals by their types:
 
 - a computed called with an argument ([THANE419](lint-rules.md#thane419));
 - a project without a `tsconfig.json`, or with one that cannot be read ([THANE200](lint-rules.md#thane200));
 - a source of the project that the build compiles and the type check did not read, because `tsconfig.json` does
-  not include it ([THANE203](lint-rules.md#thane203)).
+  not include it ([THANE203](lint-rules.md#thane203));
+- a type check that cannot run.
 
 A build that fails prints each diagnostic once, as [`thane check`](#thane-check) prints it, and ends with one line
 that counts the errors. It exits with status 1:
@@ -117,6 +119,58 @@ Build failed with 1 error.
 
 `thane dev` and `thane serve` print the same after each build that fails, and keep watching.
 
+### Prerendering
+
+`thane build --prod --prerender` writes each page with the content the app shows on it, so a browser paints the
+page from its one file, before the app's script has arrived, and a crawler that runs no JavaScript reads it.
+
+```bash
+thane build --prod --prerender
+```
+
+or, in the config file, `"commands": { "build": { "prod": true, "prerender": true } }`. `thane serve --prod
+--prerender` serves the prerendered build. `--prerender` without `--prod` stops `thane build` and `thane serve` with
+an error, because only a production build writes a page for each route. `thane dev` leaves a config file's
+`prerender` aside.
+
+- **Which pages.** Every page a production build writes: the page of each route without parameters
+  (`about/index.html` for `/about`), or the one page of an app without routes. A route with a parameter has no
+  page of its own. The build writes the page without content as `200.html`: set it as the host's fallback for the
+  paths that have no file. A host that falls back to `index.html` works too: that page holds the content of `/`,
+  and stays hidden at any other path until the app has put the right page there.
+- **How.** When the build is done, it opens each page in a browser of the machine, headless, waits until the
+  page has come to rest, and reads what it shows. It uses Chrome, Edge or Chromium where each is usually
+  installed, or the browser `THANE_BROWSER` names, and fails when it finds none. Thane installs no browser.
+- **A build asks no server.** The pages are served from the output folder on this machine, and the browser
+  reaches nothing else. What the app asks a server for with `fetch()` gets no answer, so a page is written as the
+  app shows it while its data loads (the `loading` template of a `when()`), and the app loads the data in the
+  user's browser as it does today. The build's log names each page that waited, and what for. Another site's
+  script, stylesheet, font or image is not loaded while the page is read.
+- **What a page holds.** The content; the styles of the components on it; each stylesheet of the site that the
+  page links to and that is up to 64 KB, minified, in the place of its `<link>` (a larger one stays a file, and
+  the log says so); and a script of a few lines. Its head is the route's, as in any production build.
+- **What the app does with it.** It mounts as on any page, and its own content takes the place of the page's in
+  one step, so nothing is matched node by node and nothing can disagree. With routes, the shell is the app's own
+  at once: its links, fields and buttons work while the first page's script loads, and what the page showed in
+  the shell's `<router-outlet>` stays there until the first route's page is in. What the user typed, ticked or
+  chose in a field meanwhile goes into the app's field, with the focus and the scroll position; a field the user
+  only clicked into keeps the value the app has for it. A form submitted before the app has started is not posted
+  to the server. A button clicked before then does nothing, as on any page whose script is still loading; a link
+  works as a link.
+- **What is not in the page.** A page the app leaves as it opens (a redirect, a guard that sends the user
+  elsewhere) keeps the page the build wrote, and the log names it. What only the user's browser knows (who is
+  signed in, what `localStorage` holds) is not known to the build: the page shows the app as a first visit sees
+  it, and the app shows the rest when it starts. A site with a Content-Security-Policy has to allow the page's
+  inline script and styles.
+- **What it costs.** An app built without the option holds none of this: its bundle is the same code as before
+  the option existed. With it, the app's script grows by about 0.9 KB gzipped, a build of a site of 14 pages takes
+  about 2 seconds longer, and each page grows by its content.
+
+On a site of 14 pages with a stylesheet of 9 KB, the home page went from 2.3 KB to 22.4 KB (0.5 KB to 5.1 KB as
+brotli), and its first contentful paint, over HTTP/2 from a cold cache, from 176 ms to 144 ms on a desktop and
+from 1,584 ms to 1,084 ms on the slow mobile link and processor Lighthouse measures with
+(`bun run bench:first-paint --app`, 30 and 20 loads of each).
+
 ### `thane serve`
 
 Build the application and serve the output directory, rebuilding on changes. Unlike `dev`, it keeps `--prod`, so it serves a production build when asked to.
@@ -124,7 +178,11 @@ Build the application and serve the output directory, rebuilding on changes. Unl
 ```bash
 thane serve
 thane serve --prod --port 8080
+thane serve --prod --prerender
 ```
+
+`thane serve --prod --prerender` builds, [prerenders](#prerendering) and serves the prerendered pages. `--prerender`
+without `--prod` is an error.
 
 ### `thane check`
 
@@ -196,7 +254,8 @@ thane types
 | Flag                                             | Type            | Default                       | Description                                                   |
 | :----------------------------------------------- | :-------------- | :---------------------------- | :------------------------------------------------------------ |
 | `--prod`, `-p`                                   | boolean         | `false`                       | Production mode                                               |
-| `--gzip`                                         | boolean         | `false`                       | Write a gzip (`.gz`) and a brotli (`.br`) file beside each output file, in any build |
+| `--gzip`                                         | boolean         | `false`                       | Write a gzip (`.gz`) and a brotli (`.br`) file beside each HTML, JavaScript, CSS, JSON, SVG, text and XML file of the output, in any build |
+| `--prerender`                                    | boolean         | `false`                       | With `--prod`: write each page with the content the app shows on it ([Prerendering](#prerendering)) |
 | `--entry <path>`                                 | string          | `./src/main.ts`               | Entry point file                                              |
 | `--out <dir>`                                    | string          | `./dist`                      | Output directory                                              |
 | `--assets <dir>`                                 | string          | `./src/assets`                | Static assets directory copied into the output                |
@@ -275,7 +334,7 @@ A key that is not in the table below prints a warning and is ignored, with the k
 | `publicDir`                                                                                                    | `--public`                                                         |
 | `html`                                                                                                         | `--html`                                                           |
 | `hashFileNames`, `dropConsole`, `dropDebugger`, `strictTypeCheck`, `emptyOutDir`, `legalComments`, `envPrefix` | Same name in kebab-case (`--hash-file-names`, `--drop-console`, …) |
-| `prod`, `gzip`, `port`, `open`, `host`, `base`, `sourcemap`, `analyze`, `splitting`, `target`                  | Same name                                                          |
+| `prod`, `gzip`, `prerender`, `port`, `open`, `host`, `base`, `sourcemap`, `analyze`, `splitting`, `target`     | Same name                                                          |
 | `define`, `lint`                                                                                               | _(config only)_                                                    |
 
 ### Lint Severities
@@ -297,9 +356,12 @@ reads it as a build does: a warning does not fail the check, and an error does.
 }
 ```
 
-A severity other than those three, or a key that is not a code such as `THANE405`, prints a warning and is
-ignored. The compiler's own errors, of a template (THANE006 to THANE018), of an action (THANE425) and of an async computed (THANE426),
-cannot be turned off: what they report would not be compiled correctly.
+The codes `lint` sets are those of the lint rules and THANE419: THANE400, THANE403 to THANE405, THANE408,
+THANE409, THANE411 to THANE415, THANE417 to THANE424 and THANE427 to THANE432. Any other key stops the command with
+an error that names it and lists these codes. The compiler's own errors, of a template (THANE006 to THANE018), of
+an action (THANE425) and of an async computed (THANE426), and the build's (THANE200, THANE202, THANE203) cannot be
+set: what they report would not be compiled correctly. A severity other than those three prints a warning and is
+ignored.
 
 Every rule and error is printed as where it is, what is wrong, what to write instead and a link to its entry:
 see [How a Diagnostic Reads](lint-rules.md#how-a-diagnostic-reads).

@@ -15,7 +15,7 @@
  *   };
  *
  *   const user = computed(async (signal) => api.user(id(), signal));    // ✅ a value that is loaded
- *   const rename = action(async (name: string) => {                     // ✅ a change that is saved
+ *   const rename = action(async (name: string) => {                     // ✅ a change the user makes, saved
  *     await api.rename(name);
  *     saved(name);
  *   });
@@ -50,7 +50,7 @@ const SETTLED = new Set(['then', 'catch', 'finally']);
 
 const WHY = 'outside an action: nothing knows which call was started last, or that one failed.';
 const FIX =
-  'Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.';
+  'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.';
 
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION, 'error');

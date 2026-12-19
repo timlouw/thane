@@ -5,7 +5,8 @@ import ts from 'typescript';
 import type { CLIOptions, BuildConfig, ThaneBuildOptions, ThaneConfigFile } from './types.js';
 import { runBuild } from './build.js';
 import { formatCheck, runCheck } from './check.js';
-import { ReportedFailure } from '../errors.js';
+import { ErrorCode, ReportedFailure } from '../errors.js';
+import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { syncProjectTypes } from '../plugins/router-typegen/router-typegen.js';
 import { logger } from '../utils/index.js';
 import { closestName } from '../utils/closest-name.js';
@@ -52,6 +53,7 @@ const toggle = (key: keyof CLIOptions, name: string): OptionSpec => ({
 const OPTIONS: OptionSpec[] = [
   { key: 'prod', set: { '--prod': true, '-p': true }, config: true },
   { key: 'gzip', set: { '--gzip': true }, config: true },
+  { key: 'prerender', set: { '--prerender': true }, config: true },
   { key: 'entry', flag: '--entry', config: true },
   { key: 'outDir', flag: '--out', config: true },
   { key: 'assetsDir', flag: '--assets', config: true },
@@ -175,12 +177,38 @@ const loadConfigFile = (configPath?: string): { path: string; config: ThaneConfi
 
 const LINT_SEVERITIES: ReadonlySet<string> = new Set(['off', 'warning', 'error']);
 
+/**
+ * The codes `lint` sets: each lint rule's, and THANE419, which the type check reports. The severity of any other
+ * code is read by nothing: the compiler's own errors stay errors.
+ */
+const LINT_CODES: readonly string[] = [
+  ...new Set([...allRules.map((rule) => rule.meta.code), ErrorCode.NO_WRITE_TO_COMPUTED]),
+].sort();
+
+/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE432` */
+const codeList = (codes: readonly string[]): string => {
+  const runs: string[][] = [];
+  for (const code of codes) {
+    const run = runs.at(-1);
+    if (run && Number(code.slice(5)) === Number(run.at(-1)!.slice(5)) + 1) run.push(code);
+    else runs.push([code]);
+  }
+  const parts = runs.map((run) => (run.length > 2 ? `${run[0]} to ${run.at(-1)}` : run.join(', ')));
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts.join('');
+};
+
+/** What a config file says when its `lint` names a code that `lint` does not set */
+const lintCodeError = (code: string, file: string, where: string): string =>
+  `Invalid config file at ${file}: '${code}' in 'lint'${where} is not a code that lint sets. ` +
+  `It sets ${codeList(LINT_CODES)}.`;
+
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
 /**
  * Warn about what a config file holds that nothing reads: a misspelled key (`outdir`), an unknown
  * command in `commands`, or a section that is not an object. Each would otherwise be ignored silently.
+ * A code in `lint` that `lint` does not set stops the command: its author meant a rule to change.
  */
 const warnAboutUnreadConfig = (config: Record<string, unknown>, file: string): void => {
   const name = basename(file);
@@ -193,17 +221,16 @@ const warnAboutUnreadConfig = (config: Record<string, unknown>, file: string): v
       }
     }
   };
-  /** `lint`: an object of codes, each "off", "warning" or "error" */
+  /** `lint`: an object of the codes it sets, each "off", "warning" or "error" */
   const checkLint = (lint: unknown, where: string) => {
     if (lint == null) return;
     if (!isPlainObject(lint)) return warn(`'lint'${where}, which is not an object of codes,`);
     for (const [code, severity] of Object.entries(lint)) {
+      if (!LINT_CODES.includes(code)) throw new Error(lintCodeError(code, file, where));
       if (!LINT_SEVERITIES.has(severity as string)) {
         warn(
           `The severity ${JSON.stringify(severity)} of '${code}' in 'lint'${where} (use "off", "warning" or "error")`,
         );
-      } else if (!/^THANE\d{3}$/.test(code)) {
-        warn(`'${code}' in 'lint'${where}, which is not a code such as THANE405,`);
       }
     }
   };
@@ -315,6 +342,7 @@ Commands:
 Options:
   --prod, -p          Production build (default: development)
   --gzip              Write a .gz and a .br file beside each output file
+  --prerender         With --prod: write each page with the content the app shows on it
   --entry <path>      Custom entry point (default: ./src/main.ts)
   --out <dir>         Output directory (default: ./dist)
   --assets <dir>      Assets directory (default: ./src/assets)
@@ -376,8 +404,16 @@ export function printVersion(): void {
   }
 }
 
+/** What `thane build --prerender` and `thane serve --prerender` say without `--prod`: the build would write no page with content */
+export const PRERENDER_NEEDS_PROD =
+  '--prerender is for a production build, which is the one that writes a page for each route. ' +
+  'Add --prod: thane build --prod --prerender, or thane serve --prod --prerender.';
+
 export function createBuildConfig(options: CLIOptions): BuildConfig {
   const indexHTMLFileName = 'index.html';
+  // `thane dev` is no production build, and leaves a config file's `prerender` aside without a word
+  const prodOnly = options.command === 'build' || options.command === 'serve';
+  if (options.prerender && !options.prod && prodOnly) throw new Error(PRERENDER_NEEDS_PROD);
 
   const distDir = options.outDir ?? './dist';
   const assetsInputDir = options.assetsDir ?? './src/assets';
@@ -409,6 +445,7 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     isProd: options.prod,
     serve: options.serve,
     useGzip: options.gzip,
+    prerender: options.prerender ?? false,
     dropConsole: options.dropConsole ?? options.prod,
     dropDebugger: options.dropDebugger ?? options.prod,
     sourcemap: options.sourcemap ?? !options.prod,

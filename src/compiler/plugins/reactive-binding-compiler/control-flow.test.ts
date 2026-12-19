@@ -216,7 +216,7 @@ describe("when()'s narrowing form", () => {
     ));
 
   test('a function that does not take one named parameter, or whose body is not a template, is THANE014', () => {
-    const fix = "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.";
+    const fix = "Write it `(value) => html`…``: it receives the condition's value while it is truthy.";
     expect(() => compile('<div>${when(user(), (u, v) => html`<p>${u.name}</p>`)}</div>')).toThrow(
       'THANE014: The then-branch of `when(user(), (u, v) => html`<p>${u.name}</p>`)` is a function that does not take one named parameter. ' +
         fix,

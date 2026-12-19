@@ -6,10 +6,9 @@
  * order as well as structure. The two scopes allocate differently: the component template binds
  * its events after every other binding, a sub-template in document order, and a sub-template's
  * first root element takes the parent's id. Degenerate markup (`id=""`, `@=${…}`) and a
- * duplicated property-bound attribute in pre-rendered when() content are included: the golden
- * file pins what the compiler makes of them (a branch's bindings are its conditional's, so the
- * component template lists none of them, and the copy of a duplicated attribute that the branch
- * keeps is the one its pre-rendered markup keeps).
+ * property-bound attribute in pre-rendered when() content are included: the golden file pins what
+ * the compiler makes of them (a branch's bindings are its conditional's, so the component template
+ * lists none of them).
  *
  * To regenerate after an intended change:
  * `UPDATE_GOLDEN=1 bun test ./src/compiler/plugins/reactive-binding-compiler/template-scopes.test.ts`,
@@ -42,22 +41,12 @@ const cases: Record<string, Case> = {
   },
   'component: pre-rendered when() with property-bound attributes, on a void element and inside': {
     scope: 'component',
-    template:
-      '<div>${when(s(), html`<input checked=${c()} checked>`)}${when(s(), html`<p><input value=${v()}></p>`)}</div>',
+    template: '<div>${when(s(), html`<input checked=${c()}>`)}${when(s(), html`<p><input value=${v()}></p>`)}</div>',
     inits: [['s', true]],
   },
-  'component: pre-rendered when() around a non-void element with a duplicated property-bound attribute': {
+  'component: pre-rendered when() around a non-void element with a property-bound attribute': {
     scope: 'component',
-    template: '<div>${when(s(), html`<button disabled disabled=${d()}>B</button>`)}<b>${n()}</b></div>',
-    inits: [
-      ['s', true],
-      ['d', false],
-    ],
-  },
-  // The parser keeps the first of two duplicates, so the bound copy has to come first to be bound
-  'component: pre-rendered when() around a non-void element with a duplicated property-bound attribute, bound first': {
-    scope: 'component',
-    template: '<div>${when(s(), html`<button disabled=${d()} disabled>B</button>`)}<b>${n()}</b></div>',
+    template: '<div>${when(s(), html`<button disabled=${d()}>B</button>`)}<b>${n()}</b></div>',
     inits: [
       ['s', true],
       ['d', false],

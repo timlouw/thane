@@ -17,6 +17,7 @@ Commands:
 Options:
   --prod, -p          Production build (default: development)
   --gzip              Write a .gz and a .br file beside each output file
+  --prerender         With --prod: write each page with the content the app shows on it
   --entry <path>      Custom entry point (default: ./src/main.ts)
   --out <dir>         Output directory (default: ./dist)
   --assets <dir>      Assets directory (default: ./src/assets)

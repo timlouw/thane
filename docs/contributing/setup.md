@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) >= 1.0.0
-- [Node.js](https://nodejs.org/) >= 18 (for Playwright E2E tests only)
+- [Bun](https://bun.sh) >= 1.0.0 (the CLI, the unit tests and the Playwright E2E tests all run under it: Node.js is
+  not needed)
 - Git
 
 ## Clone & Install

@@ -11,6 +11,8 @@ export interface CLIOptions {
   prod: boolean;
   /** Enable gzip/brotli compression */
   gzip: boolean;
+  /** Write each page of a production build with the content the app shows on it */
+  prerender?: boolean | undefined;
   /** Entry point file */
   entry?: string | undefined;
   /** Output directory */
@@ -59,7 +61,7 @@ export interface CLIOptions {
   legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
   /** Write esbuild metafile to dist for bundle analysis (default: false) */
   analyze?: boolean | undefined;
-  /** The severity of each lint rule and compiler warning, by code (config file only) */
+  /** The severity of each lint rule and of THANE419, by code (config file only) */
   lint?: import('../errors.js').LintSeverities | undefined;
   /** `thane check --json`: each diagnostic as one JSON object on a line, and nothing else */
   json?: boolean | undefined;
@@ -75,6 +77,8 @@ export interface ThaneBuildOptions {
   prod?: boolean | undefined;
   /** Enable gzip compression */
   gzip?: boolean | undefined;
+  /** Write each page of a production build with the content the app shows on it */
+  prerender?: boolean | undefined;
   /** Entry point file */
   entry?: string | undefined;
   /** Output directory */
@@ -118,7 +122,7 @@ export interface ThaneBuildOptions {
   /** Write esbuild metafile to dist for bundle analysis (default: false) */
   analyze?: boolean | undefined;
   /**
-   * The severity of lint rules and compiler warnings, by code: `"off"`, `"warning"` or `"error"`,
+   * The severity of the lint rules and of THANE419, by code: `"off"`, `"warning"` or `"error"`,
    * e.g. `{ "THANE405": "off", "THANE411": "error" }`
    */
   lint?: import('../errors.js').LintSeverities | undefined;
@@ -171,6 +175,8 @@ export interface BuildConfig {
   serve: boolean;
   /** Whether to use gzip/brotli compression */
   useGzip: boolean;
+  /** Whether a production build writes its pages with the app's content in them */
+  prerender: boolean;
   /** Whether to strip console.* calls from the bundle */
   dropConsole: boolean;
   /** Whether to strip debugger statements from the bundle */

@@ -204,6 +204,42 @@ describe('THANE421: a failure that is read', () => {
     ).toEqual([]);
   });
 
+  test('an action that waits for another action of the file, whose call never rejects', () => {
+    const both = (
+      body: string,
+      reload = 'action(async () => {\n    try {\n      await api.load();\n    } catch {\n      failed("no");\n    }\n  })',
+    ): string[] =>
+      check(
+        `  const failed = signal('');\n  const reload = ${reload};\n  const save = action(async () => {\n${body}\n  });`,
+        '<p>${failed()}</p>',
+      );
+    // After its own try, in its catch, and returned
+    expect(
+      both(
+        '    try {\n      await api.save();\n    } catch {\n      failed("no");\n      return;\n    }\n    await reload();',
+      ),
+    ).toEqual([]);
+    expect(both('    try {\n      await api.save();\n    } catch {\n      await reload();\n    }')).toEqual([]);
+    expect(
+      both('    try {\n      await api.save();\n    } catch {\n      failed("no");\n    }\n    return reload();'),
+    ).toEqual([]);
+    // Only the action it waits for is asked about its own failure
+    expect(both('    await reload();', 'action(async () => api.load())')).toEqual([`4: ${UNREAD_FAILURE('reload')}`]);
+    // A function that is no action may reject, and so may a parameter that has an action's name
+    expect(
+      both(
+        '    try {\n      await api.save();\n    } catch {\n      failed("no");\n    }\n    await reload();',
+        'async () => api.load()',
+      ),
+    ).toEqual([`5: ${UNREAD_FAILURE('save')}`]);
+    expect(
+      check(
+        "  const failed = signal('');\n  const reload = action(async () => {\n    try {\n      await api.load();\n    } catch {\n      failed('no');\n    }\n  });\n  const save = action(async (reload: () => Promise<void>) => {\n    await reload();\n  });",
+        '<p>${failed()}</p>',
+      ),
+    ).toEqual([`11: ${UNREAD_FAILURE('save')}`]);
+  });
+
   test('near misses, still reported: a failure that can still reach `error()`', () => {
     const reported = (body: string, form = 'async () => {\n__\n  }'): string[] =>
       check(`  const failed = signal('');\n  const save = action(${form.replace('__', body)});`, '<p>${failed()}</p>');
@@ -252,9 +288,12 @@ describe('THANE421: a failure that is read', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const COUNT = '  const count = signal(0);\n  const items = signal<number[]>([]);';
-const STALE = (write: string, signal: string, name: string): string =>
+/** The message, and the fix: the write as it reads the signal again, or else where the read goes */
+const STALE = (write: string, signal: string, name: string, again?: string): string =>
   `\`${write}\` writes \`${signal}\` from \`${name}\`, which was read before the \`await\`: a change made while it waited is lost. ` +
-  'Read the signal again after the `await`, in the write: `count(count() + 1)`.';
+  (again
+    ? `Read the signal again after the \`await\`, in the write: \`${again}\`.`
+    : `Read \`${signal}()\` again after the \`await\`, in the place of \`${name}\`.`);
 
 describe('THANE422: a write after an await, worked out from a value read before it', () => {
   const check = (setup: string): string[] => lint(staleWriteAfterAwait, component(`${COUNT}\n${setup}`));
@@ -264,7 +303,7 @@ describe('THANE422: a write after an await, worked out from a value read before 
       check(
         '  const add = action(async () => {\n    const n = count();\n    await api.save(n);\n    count(n + 1);\n  });',
       ),
-    ).toEqual([`8: ${STALE('count(n + 1)', 'count', 'n')}`]);
+    ).toEqual([`8: ${STALE('count(n + 1)', 'count', 'n', 'count(count() + 1)')}`]);
   });
 
   test('in any async function, with the await in the write itself, and a destructured read', () => {
@@ -283,12 +322,36 @@ describe('THANE422: a write after an await, worked out from a value read before 
       check(
         '  const fill = action(async () => {\n    const seen = items();\n    for await (const n of api.numbers()) items([...seen, n]);\n  });',
       ),
-    ).toEqual([`7: ${STALE('items([...seen, n])', 'items', 'seen')}`]);
+    ).toEqual([`7: ${STALE('items([...seen, n])', 'items', 'seen', 'items([...items(), n])')}`]);
     expect(
       check(
         '  const fill = action(async (all: number[]) => {\n    const n = count();\n    for (const each of all) {\n      count(n + each);\n      await api.save(each);\n    }\n  });',
       ),
-    ).toEqual([`8: ${STALE('count(n + each)', 'count', 'n')}`]);
+    ).toEqual([`8: ${STALE('count(n + each)', 'count', 'n', 'count(count() + each)')}`]);
+  });
+});
+
+describe('THANE422: the fix is the write the file makes, reading the signal again', () => {
+  const check = (setup: string): string[] => lint(staleWriteAfterAwait, component(`${COUNT}\n${setup}`));
+
+  test('of the signal it writes, by its name, with a field and a value worked out from the read', () => {
+    expect(
+      check(
+        "  const text = signal('');\n  const add = action(async (x: string) => {\n    const before = text();\n    await api.save(x);\n    text(before + x);\n  });",
+      ),
+    ).toEqual([`9: ${STALE('text(before + x)', 'text', 'before', 'text(text() + x)')}`]);
+    expect(
+      check(
+        "  const detail = signal({ id: 1, title: 'a' });\n  const rename = action(async (title: string) => {\n    const d = detail();\n    await api.save(title);\n    detail({ id: d.id, title, d });\n  });",
+      ),
+    ).toEqual([
+      `9: ${STALE('detail({ id: d.id, title, d })', 'detail', 'd', 'detail({ id: detail().id, title, d: detail() })')}`,
+    ]);
+    expect(
+      check(
+        '  const add = action(async () => {\n    const twice = count() * 2;\n    await api.save(twice);\n    count(twice / 2 + 1);\n  });',
+      ),
+    ).toEqual([`8: ${STALE('count(twice / 2 + 1)', 'count', 'twice', 'count((count() * 2) / 2 + 1)')}`]);
   });
 });
 
@@ -353,7 +416,7 @@ const STATE =
   '  const user = signal<unknown>(null);\n  const loading = signal(false);\n  const failed = signal<unknown>(null);';
 const WHY = 'outside an action: nothing knows which call was started last, or that one failed.';
 const ACTION_FIX =
-  'Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.';
+  'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.';
 const WRITTEN = (write: string, where: string): string => `\`${write}\` writes a signal ${where}, ${WHY} ${ACTION_FIX}`;
 
 describe('THANE423: a signal written when a promise has settled, outside an action', () => {

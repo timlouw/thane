@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import { defineConfig, devices } from '@playwright/test';
+import { chromium, defineConfig, devices } from '@playwright/test';
 import { resolve } from 'path';
 import process from 'process';
 import { fileURLToPath } from 'url';
@@ -11,7 +11,8 @@ const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 // Every e2e port derives from E2E_PORT_BASE (default 4173), so that several runs can share a machine:
 // contract base+0, router base+1, cart base+2, hardening base+3, meta base+4, findings base+5, scenarios base+6,
-// their production builds base+10 to base+16, and the browser-error and hot-update dev servers base+145 and base+146
+// their production builds base+10 to base+16, the three prerendered apps base+20 to base+22, and the browser-error
+// and hot-update dev servers base+145 and base+146
 // (server.ts and the two specs read the same variable).
 const portBase = process.env.E2E_PORT_BASE ? Number(process.env.E2E_PORT_BASE) : 4173;
 if (!Number.isInteger(portBase) || portBase < 1024 || portBase + 145 > 65535) {
@@ -34,10 +35,33 @@ const apps = [
   { name: 'findings', args: '--entry ./e2e/findings-app/main.ts --html ./e2e/findings-app/index.html' },
   { name: 'scenarios', args: '--entry ./e2e/scenarios-app/main.ts --html ./e2e/scenarios-app/index.html' },
 ];
+// Built with --prod --prerender alone: a site with a shell and routes, an app without routes, and routes mounted
+// alone (server.ts serves the three)
+const prerendered = [
+  {
+    name: 'prerender',
+    args: '--entry ./e2e/prerender-app/main.ts --html ./e2e/prerender-app/index.html --assets ./e2e/prerender-app/assets',
+  },
+  {
+    name: 'prerender-single',
+    args: '--entry ./e2e/prerender-single-app/main.ts --html ./e2e/prerender-single-app/index.html',
+  },
+  {
+    name: 'prerender-routes',
+    args: '--entry ./e2e/prerender-routes-app/main.ts --html ./e2e/prerender-routes-app/index.html',
+  },
+];
+// Not base+17: with the default base that is 4190, a port browsers refuse to open
+const PRERENDER_OFFSET = 20;
 // The suites with a spec and an app of their own, in port order after the contract app
 const suites = ['router', 'cart', 'hardening', 'meta', 'findings', 'scenarios'] as const;
 // The contract projects run every spec that is not another project's
-const otherSpecs = [...suites.map((suite) => `${suite}.spec.ts`), 'browser-error.spec.ts', 'hot-update.spec.ts'];
+const otherSpecs = [
+  ...suites.map((suite) => `${suite}.spec.ts`),
+  'browser-error.spec.ts',
+  'hot-update.spec.ts',
+  'prerender.spec.ts',
+];
 const browsers = [
   ['chromium', 'Desktop Chrome'],
   ['firefox', 'Desktop Firefox'],
@@ -66,9 +90,14 @@ export default defineConfig({
         `bun ./dist/compiler/cli/thane.js build ${app.args} --out ./e2e/.build/${app.name}`,
         `bun ./dist/compiler/cli/thane.js build --prod ${app.args} --out ./e2e/.build-prod/${app.name}`,
       ]),
+      ...prerendered.map(
+        (app) =>
+          `bun ./dist/compiler/cli/thane.js build --prod --prerender ${app.args} --out ./e2e/.build-prod/${app.name}`,
+      ),
       'bun ./e2e/server.ts',
     ].join(' && '),
-    env: { E2E_PORT_BASE: String(portBase) },
+    // The build prerenders with the Chromium these tests run in, so the suite needs no other browser
+    env: { E2E_PORT_BASE: String(portBase), THANE_BROWSER: chromium.executablePath() },
     url: appUrl(0),
     reuseExistingServer: false,
     timeout: 90_000,
@@ -97,6 +126,12 @@ export default defineConfig({
       testMatch: 'hot-update.spec.ts',
       use: { ...devices['Desktop Chrome'] },
     },
+    // A site and an app built with --prerender: what each page holds, and how the app takes it over
+    ...browsers.map(([browser, device]) => ({
+      name: `prerender-${browser}`,
+      testMatch: 'prerender.spec.ts',
+      use: { ...devices[device], baseURL: appUrl(PRERENDER_OFFSET) },
+    })),
     // The same apps built with --prod (minified templates, selectors and JavaScript), in Chromium.
     {
       name: 'contract-prod-chromium',

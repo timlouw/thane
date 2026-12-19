@@ -9,11 +9,13 @@
  *    (the files hold some non-ASCII comment characters); elsewhere it is bytes;
  *  - bundles: esbuild bundles of src/runtime feature sets (ESM, es2022, minified, tree-shaken),
  *    that is, what an app that imports that set pays, built as production builds them (`__THANE_DEV__`
- *    false: no development checks). The router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
+ *    false: no development checks; `__THANE_PRERENDER__` false, as in every build without `--prerender`). The
+ *    router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
  *    `__THANE_LINKS__` as a production build would: false for an app whose routes set nothing but titles,
  *    have no guards or redirects, and whose templates have no plain link; true for each feature's own row. The
  *    list reconciler's `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` are true, as for an app whose lists
- *    use both, except in the row of the reconciler without them;
+ *    use both, except in the row of the reconciler without them. `__THANE_ROW_MOUNTS__` is false, as for an app
+ *    without a list or without an `onMount`, except in the row of a list with a component that has one;
  *  - apps: `thane build --prod` of the apps in the snapshot set (total of the emitted .js files).
  *    example-apps/benchmark is left out: it is the same source as bench/app, built from a tarball.
  *    Minified names can differ between two checkouts of the same commit, which moves gzip by a few
@@ -66,11 +68,16 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
   'lean component + mount (min app)': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponentLean } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponentLean];`,
   'full component + styles + dc': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableComponentStyles, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableComponentStyles, __dc];`,
   'styles with keyframes': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableKeyframeScoping, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableKeyframeScoping, __dc];`,
-  'when/whenElse + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
+  'when() + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
   'keyed reconciler, keys by name, no row index': {
     contents: `import { createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [createKeyedReconciler];`,
-    define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false' },
+    define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false', __THANE_ROW_MOUNTS__: 'false' },
   },
+  'keyed reconciler + full component, a row’s onMount waits for the document': {
+    contents: `import { mountComponent, __registerComponent, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, createKeyedReconciler];`,
+    define: { __THANE_ROW_MOUNTS__: 'true' },
+  },
+  'keyed reconciler + full component': `import { mountComponent, __registerComponent, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, createKeyedReconciler];`,
   'router (defineRoutes+navigate+mount)': {
     contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate } from './src/runtime/router.ts'; export const x = [mount, defineRoutes, navigate];`,
     define: {
@@ -157,8 +164,15 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
     const { contents, define } = typeof set === 'string' ? { contents: set, define: {} } : set;
     const r = await build({
       stdin: { contents, resolveDir: repoRoot, loader: 'ts', sourcefile: 'size-entry.ts' },
-      // as a production build: no development checks
-      define: { __THANE_DEV__: 'false', __THANE_ROW_INDEX__: 'true', __THANE_KEY_FUNCTIONS__: 'true', ...define },
+      // as a production build without --prerender: no development checks, and nothing that takes a page over
+      define: {
+        __THANE_DEV__: 'false',
+        __THANE_PRERENDER__: 'false',
+        __THANE_ROW_INDEX__: 'true',
+        __THANE_KEY_FUNCTIONS__: 'true',
+        __THANE_ROW_MOUNTS__: 'false',
+        ...define,
+      },
       bundle: true,
       minify: true,
       format: 'esm',

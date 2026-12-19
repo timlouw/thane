@@ -55,4 +55,14 @@ for (const { dir, offset } of builds) {
   });
 }
 
+// The three apps built with --prerender, on base+20 to base+22. A path without a page gets index.html, as from a
+// host with a fallback: that page holds the content of `/`.
+['prerender', 'prerender-single', 'prerender-routes'].forEach((app, i) => {
+  const root = resolve(process.cwd(), 'e2e', '.build-prod', app);
+  if (!existsSync(root)) throw new Error(`The ${app} app build output is missing at ${root}.`);
+  const port = portBase + 20 + i;
+  serve({ port, development: false, routes: { '/*': createHandler(root) } });
+  urls.push(`http://localhost:${port} (${app})`);
+});
+
 console.log(`E2E servers running on ${urls.join(', ')}`);

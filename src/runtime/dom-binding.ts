@@ -8,13 +8,47 @@ import type { Signal } from './types.js';
 declare const __THANE_ROW_INDEX__: boolean | undefined;
 /** Defined by a production build: false when every list of the app keys its rows by a property's name. */
 declare const __THANE_KEY_FUNCTIONS__: boolean | undefined;
+/** Defined by a production build: false when the app has no list, or no component with an `onMount`. */
+declare const __THANE_ROW_MOUNTS__: boolean | undefined;
 
 // The keyed reconciler's build constants. They lead the file: esbuild inlines them there, and declared after
-// its other statements they stay variables, and nothing is left out.
+// its other statements they stay variables, and nothing is left out. An import of code is such a statement,
+// wherever it is written: this file imports types alone.
 /** Whether a list may ask for its rows' positions; the reconciler's code for that is left out otherwise. */
 const ROW_INDEX = typeof __THANE_ROW_INDEX__ === 'undefined' || __THANE_ROW_INDEX__;
 /** Whether a list may key its rows by a function (the index, without a key); otherwise every key is a name. */
 const KEY_FUNCTIONS = typeof __THANE_KEY_FUNCTIONS__ === 'undefined' || __THANE_KEY_FUNCTIONS__;
+/** Whether a row may hold a component with an `onMount`, which waits until the row is in the document. */
+const ROW_MOUNTS = typeof __THANE_ROW_MOUNTS__ === 'undefined' || __THANE_ROW_MOUNTS__;
+
+// A list that starts empty creates its rows outside the document (bulkCreate). The `onMount` of a component in
+// one of those rows waits here until the rows are in the document, where an element can be measured and
+// focused. A production build of an app without a list, or without an `onMount`, holds none of this.
+const waitingMounts: [root: Element, run: () => void][] = [];
+let creatingRows = 0;
+
+/** @internal A list starts to create rows outside the document. */
+export const holdMounts = (): void => {
+  creatingRows++;
+};
+
+/**
+ * @internal The list's rows are in the document: what waited runs, in the order it was made. The rows of a list
+ * inside a row that is itself still outside go on waiting.
+ */
+export const runMounts = (): void => {
+  creatingRows--;
+  for (const entry of waitingMounts.splice(0)) {
+    if (creatingRows && !entry[0].isConnected) waitingMounts.push(entry);
+    else entry[1]();
+  }
+};
+
+/** @internal Runs a component's `onMount`: at once, or when the rows that hold the component are in the document. */
+export const whenMounted = (root: Element, run: () => void): void => {
+  if (creatingRows && !root.isConnected) waitingMounts.push([root, run]);
+  else run();
+};
 
 /** Lazy template element for HTML parsing. */
 let tempEl: HTMLTemplateElement | null = null;
@@ -283,7 +317,8 @@ export function createKeyedReconciler<T>(
    * Create rows for `items[from..]` and insert them before the anchor. When the list starts
    * empty the container is detached while the rows go in, so the browser does no style work
    * per insertion; when rows already exist it stays attached, because removing and re-adding
-   * a large subtree costs more than the incremental inserts it would save.
+   * a large subtree costs more than the incremental inserts it would save. The `onMount` of a
+   * component in a row that is created detached runs when the container is back (whenMounted).
    */
   const bulkCreate = (items: T[], from = 0) => {
     const end = items.length;
@@ -295,6 +330,7 @@ export function createKeyedReconciler<T>(
     const parent = base === 0 ? container.parentNode : null;
     const next = container.nextSibling;
     if (parent) container.remove();
+    if (ROW_MOUNTS && parent) holdMounts();
 
     managedItems.length = base + count;
     let write = base;
@@ -309,6 +345,7 @@ export function createKeyedReconciler<T>(
     }
 
     if (parent) parent.insertBefore(container, next);
+    if (ROW_MOUNTS && parent) runMounts();
   };
 
   // Rows are single elements side by side, followed by the list's anchor (a comment). The walk goes

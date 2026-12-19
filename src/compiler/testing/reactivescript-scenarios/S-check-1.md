@@ -94,7 +94,7 @@ export const App = defineComponent('rs-check-1-10', () => {
 
 ```text
 src/main.ts:6:28 - error THANE418: `bump()` writes `n` inside the computed `x`, which only works out its value.
-  fix: Make `n` a `computed` of its own, or write it in an `effect()`.
+  fix: Make `n` a `computed` of its own, or write it in the handler or action that makes the change.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 

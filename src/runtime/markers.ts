@@ -11,7 +11,7 @@
 const compiledAway = (marker: string): never => {
   throw new Error(
     `[thane] ${marker} runs only inside a component's template, which the compiler turns into DOM code. ` +
-      'Use it in the template a defineComponent() setup returns, under its own name.',
+      'Use it in the template a defineComponent() or definePage() setup returns, under its own name.',
   );
 };
 
@@ -73,7 +73,7 @@ export function css(_strings: TemplateStringsArray, ..._values: any[]): string {
 /**
  * A conditional: shows `then` while `value` is truthy and `otherwise` (nothing when left out) while it is not,
  * `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`. A function as `then` receives the value, without
- * `null` and `undefined`: `${when(user(), (u) => html`<p>${u.name}</p>`)}`.
+ * the falsy values (`null`, `undefined`, `false`, `0`, `''`): `${when(user(), (u) => html`<p>${u.name}</p>`)}`.
  *
  * Given an async computed itself, it shows what the computed has to show,
  * `${when(user, (u) => html`<p>${u.name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`:

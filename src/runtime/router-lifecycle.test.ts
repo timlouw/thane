@@ -616,6 +616,30 @@ describe('route context', () => {
       expect(errors[0]).toEqual(['[thane-router] Failed to load route:', failure]);
     });
 
+    test('a loader that gives no page shows the error route, and the error says what to write', async () => {
+      capture();
+      const seen: { route?: any } = {};
+      install('http://app.test/a');
+      startRouter(
+        {
+          // As plain JavaScript, or a cast, lets it be written: the module has no such export
+          routes: { '/a': { component: (() => Promise.resolve(undefined)) as any } },
+          notFound: { component: page('NF') },
+          error: { component: page('ERR', seen) },
+        },
+        new FakeElement('outlet') as any,
+        { scrollRestoration: false },
+      );
+      await settle();
+      await settle();
+      expect(log).toContain('mount ERR into outlet');
+      expect(seen.route.error.message).toBe(
+        '[thane-router] The loader of the route "/a" gave no page. Pick the page from its module: ' +
+          "component: () => import('./about.page.js').then((m) => m.AboutPage).",
+      );
+      expect(errors[0]![0]).toBe('[thane-router] Failed to load route:');
+    });
+
     test('a component that throws while mounting shows the error route too, and the next route is normal again', async () => {
       capture();
       const seen: { route?: any } = {};

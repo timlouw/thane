@@ -1,0 +1,165 @@
+/**
+ * The page `thane build --prerender` writes: the build's own page for a route, with the content the app showed
+ * when the build opened it, and the styles that content needs, so that the browser can paint the page from its
+ * one file.
+ */
+
+import { posix } from 'node:path';
+
+/** What the build's browser read from one opened page */
+export interface Snapshot {
+  /** The path the page was at when it was read: another one than it was opened at when the app left it */
+  path: string;
+  /** What `<body>` holds */
+  body: string;
+  /** The attributes of `<body>` */
+  attributes: Array<[name: string, value: string]>;
+  /** The rules of the stylesheets the app adopted: its components' styles and its global styles */
+  css: string;
+}
+
+/**
+ * Run in the opened page: writes what the user would see of each field into the markup (a binding sets a field's
+ * property, which markup does not hold), and gives the page's content.
+ */
+export const READ_PAGE = `(() => {
+  for (const field of document.querySelectorAll('input,textarea,select')) {
+    if (field.tagName === 'TEXTAREA') field.textContent = field.value;
+    else if (field.tagName === 'SELECT') {
+      for (const option of field.options) option.toggleAttribute('selected', option.selected);
+    } else if (/^(checkbox|radio)$/.test(field.type)) field.toggleAttribute('checked', field.checked);
+    else if (!/^(file|password)$/.test(field.type) && field.value !== (field.getAttribute('value') ?? '')) {
+      field.setAttribute('value', field.value);
+    }
+  }
+  return JSON.stringify({
+    path: location.pathname,
+    body: document.body.innerHTML,
+    attributes: [...document.body.attributes].map((attribute) => [attribute.name, attribute.value]),
+    css: [...document.adoptedStyleSheets]
+      .map((sheet) => sheet.thaneCss ?? [...sheet.cssRules].map((rule) => rule.cssText).join('\\n'))
+      .join('\\n'),
+  });
+})()`;
+
+/** A stylesheet up to this size goes into the page; a larger one stays a file of its own, which a browser caches */
+export const INLINE_STYLESHEET_LIMIT = 64 * 1024;
+
+/** A path as a page compares it with its own: without the slash a host may add to a folder's */
+export const comparablePath = (path: string): string => path.replace(/\/+$/, '') || '/';
+
+const attribute = (tag: string, name: string): string | undefined => {
+  const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
+  return match ? (match[1] ?? match[2] ?? match[3]) : undefined;
+};
+
+const escapeAttribute = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+/** CSS as the text of a `<style>`: a `</style` in it (in a string, a comment) would end the element */
+const styleText = (css: string): string => css.replace(/<\/(style)/gi, '<\\/$1');
+
+/** Whether an address is one of this site's own paths: not another site's, not data, not a fragment */
+const isLocal = (address: string): boolean => !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(address);
+
+/**
+ * A stylesheet's text with each relative address made absolute, as the text moves from the stylesheet's own
+ * address into pages at others.
+ */
+export const rebaseCss = (css: string, sheetPath: string): string => {
+  const folder = posix.dirname(sheetPath);
+  const absolute = (address: string): string =>
+    isLocal(address) && !address.startsWith('/') ? posix.join(folder, address) : address;
+  return css
+    .replace(
+      /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)/gi,
+      (_all, double?: string, single?: string, bare?: string) => {
+        const address = double ?? single ?? bare ?? '';
+        return `url("${absolute(address)}")`;
+      },
+    )
+    .replace(/@import\s+(?:"([^"]*)"|'([^']*)')/gi, (_all, double?: string, single?: string) => {
+      return `@import "${absolute(double ?? single ?? '')}"`;
+    });
+};
+
+/**
+ * The page with each of the site's own stylesheets in it: a `<link rel="stylesheet">` to a file of the build
+ * becomes a `<style>` with the file's text. `read` gives a path's file, or undefined for what is no file of the
+ * build; such a link, one to another site, and one to a stylesheet over the limit, stay as they are.
+ */
+export const inlineStylesheets = (
+  html: string,
+  pagePath: string,
+  read: (path: string) => string | undefined,
+): { html: string; kept: string[] } => {
+  const kept: string[] = [];
+  const result = html.replace(/<link\b[^>]*>/gi, (tag) => {
+    const href = attribute(tag, 'href');
+    if (!href || !/\bstylesheet\b/i.test(attribute(tag, 'rel') ?? '') || !isLocal(href)) return tag;
+    // A print stylesheet, or one that another attribute switches, is not what the first paint waits for
+    if (/\s(disabled|title)\b/i.test(tag)) return tag;
+    // A relative address is read as the browser read it when the build opened the page, at the route's path
+    const path = (href.startsWith('/') ? href : posix.join(posix.dirname(pagePath), href)).replace(/[?#].*$/, '');
+    const css = read(path);
+    if (css === undefined) return tag;
+    if (Buffer.byteLength(css) > INLINE_STYLESHEET_LIMIT) {
+      kept.push(path);
+      return tag;
+    }
+    const media = attribute(tag, 'media');
+    return `<style${media ? ` media="${escapeAttribute(media)}"` : ''}>${styleText(rebaseCss(css, path))}</style>`;
+  });
+  return { html: result, kept };
+};
+
+/**
+ * The script of a prerendered page, which runs before the page's content is parsed. A page that a host serves
+ * for another path than its own (a fallback for the paths it has no file for) holds another page's content: it
+ * stays hidden until the app has put the right page there, as a page without content would be empty until then.
+ * And a form does not post itself to the server while the app, whose handler would have taken the submit, is
+ * still on its way: the style element marks that time, and the app removes it.
+ */
+export const pageScript = (path: string): string =>
+  `<script>(function(d,p){if((location.pathname.replace(/\\/+$/,"")||"/")!==p)d.documentElement.style.visibility="hidden";` +
+  `addEventListener("submit",function(e){d.querySelector("style[data-thane-prerender]")&&e.preventDefault()},!0)})` +
+  `(document,${JSON.stringify(comparablePath(path)).replace(/</g, '\\u003c')})</script>`;
+
+/** The scripts of a page's own `<body>` that the app's content no longer holds, which the page still needs */
+const lostScripts = (ownBody: string, content: string): string => {
+  let lost = '';
+  for (const [script] of ownBody.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)) {
+    const src = attribute(script.slice(0, script.indexOf('>') + 1), 'src');
+    const text = script.slice(script.indexOf('>') + 1, script.lastIndexOf('</'));
+    const held = src ? content.includes(`src="${escapeAttribute(src)}"`) : content.includes(text);
+    if (!held) lost += script;
+  }
+  return lost;
+};
+
+/**
+ * The prerendered page: `html` (the build's page for the route) with the snapshot as its body, the site's
+ * stylesheets and the app's adopted styles in its head, and the page's script. Undefined for a page without a
+ * `<body>` and a `</head>` to write them into.
+ */
+export const prerenderedPage = (
+  html: string,
+  snapshot: Snapshot,
+  pagePath: string,
+  read: (path: string) => string | undefined,
+): { html: string; kept: string[] } | undefined => {
+  const open = /<body\b[^>]*>/i.exec(html);
+  const close = html.toLowerCase().lastIndexOf('</body>');
+  const head = html.toLowerCase().indexOf('</head>');
+  if (!open || close < open.index || head < 0 || head > open.index) return undefined;
+
+  const ownBody = html.slice(open.index + open[0].length, close);
+  const attributes = snapshot.attributes.map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`).join('');
+  const body = `<body${attributes}>${snapshot.body}${lostScripts(ownBody, snapshot.body)}`;
+
+  const inlined = inlineStylesheets(html.slice(0, head), pagePath, read);
+  const styles = `<style data-thane-prerender>${styleText(snapshot.css)}</style>`;
+  return {
+    html: inlined.html + styles + pageScript(pagePath) + html.slice(head, open.index) + body + html.slice(close),
+    kept: inlined.kept,
+  };
+};

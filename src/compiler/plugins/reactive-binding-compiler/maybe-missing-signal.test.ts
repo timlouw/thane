@@ -128,6 +128,10 @@ export const Child = defineComponent<{ label?: ReadonlySignal<string> }>((${para
 
   test('a handler that calls a prop that may be missing is not a binding', () => {
     expect(compileChild('<button @click=${() => props.close?.()}>x</button>')).not.toContain('.subscribe(');
+    // The expression of an event binding is what runs on the event: an optional callback is called if it is there
+    const out = compileChild('<button @click=${props.close?.()}>x</button>');
+    expect(out).not.toContain('.subscribe(');
+    expect(out).toContain("addEventListener('click', () => { props.close?.(); });");
   });
 
   test('when(props.label, (s) => …) subscribes to it inside the branch, which shows only while there is one', () => {

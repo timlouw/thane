@@ -87,6 +87,11 @@
         "gzip": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
+      "--prerender": { "prerender": true },
+      "--prerender stray": {
+        "prerender": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
       "--drop-console": { "dropConsole": true },
       "--drop-console stray": {
         "dropConsole": true,
@@ -250,6 +255,8 @@
       "check --json": { "command": "check", "json": true },
       "dev --prod": { "command": "dev", "serve": true },
       "serve --prod": { "command": "serve", "prod": true, "serve": true },
+      "serve --prerender": { "command": "serve", "serve": true, "prerender": true },
+      "serve --prod --prerender": { "command": "serve", "prod": true, "serve": true, "prerender": true },
       "build dev": {},
       "--entry dev": { "entry": "dev" },
       "--prod serve": { "command": "serve", "prod": true, "serve": true },
@@ -311,6 +318,7 @@
       "open": true,
       "outDir": "<cwd>/cfg-dist",
       "port": 5000,
+      "prerender": true,
       "prod": true,
       "serve": false,
       "sourcemap": true,
@@ -363,6 +371,7 @@
         "open": "<absent>",
         "outDir": "<cwd>/alt-dist",
         "port": 7000,
+        "prerender": "<absent>",
         "sourcemap": "<absent>",
         "splitting": "<absent>",
         "strictTypeCheck": "<absent>",
@@ -417,6 +426,7 @@
         "open": "<absent>",
         "outDir": "<absent>",
         "port": "<absent>",
+        "prerender": "<absent>",
         "prod": false,
         "sourcemap": "<absent>",
         "splitting": "<absent>",
@@ -435,6 +445,10 @@
       "-p stray": { "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."] },
       "--gzip": {},
       "--gzip stray": {
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
+      "--prerender": {},
+      "--prerender stray": {
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--drop-console": {},
@@ -605,6 +619,8 @@
         "serve": true
       },
       "serve --prod": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
+      "serve --prerender": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
+      "serve --prod --prerender": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
       "build dev": {},
       "--entry dev": { "entry": "dev" },
       "--prod serve": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
@@ -671,6 +687,7 @@
       "open": false,
       "outDir": "<cwd>/cfg2-dist",
       "port": 6000,
+      "prerender": false,
       "prod": false,
       "serve": false,
       "sourcemap": true,
@@ -725,6 +742,7 @@
         "open": "<absent>",
         "outDir": "<cwd>/alt-dist",
         "port": 7000,
+        "prerender": "<absent>",
         "prod": true,
         "sourcemap": "<absent>",
         "splitting": "<absent>",
@@ -779,6 +797,7 @@
         "open": "<absent>",
         "outDir": "<absent>",
         "port": "<absent>",
+        "prerender": "<absent>",
         "sourcemap": "<absent>",
         "splitting": "<absent>",
         "strictTypeCheck": "<absent>",
@@ -801,6 +820,11 @@
       "--gzip": { "gzip": true },
       "--gzip stray": {
         "gzip": true,
+        "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
+      },
+      "--prerender": { "prerender": true },
+      "--prerender stray": {
+        "prerender": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--drop-console": { "dropConsole": true },
@@ -957,6 +981,15 @@
       "check --json": { "command": "check", "sourcemap": false, "json": true },
       "dev --prod": { "command": "dev", "serve": true, "sourcemap": false },
       "serve --prod": { "command": "serve", "port": 6001, "prod": true, "serve": true, "sourcemap": false },
+      "serve --prerender": { "command": "serve", "port": 6001, "prerender": true, "serve": true, "sourcemap": false },
+      "serve --prod --prerender": {
+        "command": "serve",
+        "port": 6001,
+        "prerender": true,
+        "prod": true,
+        "serve": true,
+        "sourcemap": false
+      },
       "build dev": {},
       "--entry dev": { "entry": "dev" },
       "--prod serve": { "command": "serve", "port": 6001, "prod": true, "serve": true, "sourcemap": false },

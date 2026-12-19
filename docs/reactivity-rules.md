@@ -127,7 +127,7 @@ export const Counter = defineComponent(() => {
 
 ```text
 src/main.ts:7:5 - error THANE418: `last(count())` writes a signal inside the computed `double`, which only works out its value.
-  fix: Make `last` a `computed` of its own, or write it in an `effect()`.
+  fix: Make `last` a `computed` of its own, or write it in the handler or action that makes the change.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
@@ -186,7 +186,7 @@ export const EditUser = defineComponent(() => {
 
 ```text
 src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the linked signal `name`, which only works out its value.
-  fix: Make `edited` a `computed` of its own, or write it in an `effect()`.
+  fix: Make `edited` a `computed` of its own, or write it in the handler or action that makes the change.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
@@ -1374,31 +1374,31 @@ src/store.ts:6:14 - error THANE420: `user` is shown in a template, and nothing s
 
 ### AC-1. An action is an `async` function given to `action()`: a call never rejects, and `pending()` and `error()` are its state
 
-`rename('Grace')` runs the function, and gives a promise that is `true` when the function finished and `false`
+`send('Hello')` runs the function, and gives a promise that is `true` when the function finished and `false`
 when it threw: there is no `try` to write around a call. `pending()` is `true` from the start of a call until
-every call in flight has ended. `error()` is what a call threw, and a new call clears it.
+every call in flight has ended. `error()` is what a call threw, from its end until another call starts: a call
+that ends well does not clear what an earlier one threw. The function may write a signal after an `await`, as it
+empties the draft here. What the server holds is not copied into one: it stays in the async computed that loaded
+it, and the action shows its change with `optimistic()` (AC-2).
 
 ```ts
 import { action, defineComponent, html, signal, when } from 'thane';
 
-export const Profile = defineComponent(() => {
-  const name = signal('Ada');
+export const Contact = defineComponent(() => {
   const draft = signal('');
-  const rename = action(async (next: string) => {
-    const response = await fetch('/api/name', { method: 'PUT', body: next });
-    if (!response.ok) throw new Error(`Not saved: ${response.status}`);
-    name(next);
+  const send = action(async (message: string) => {
+    const response = await fetch('/api/messages', { method: 'POST', body: message });
+    if (!response.ok) throw new Error(`Not sent: ${response.status}`);
     draft('');
   });
-  const saveAndLeave = async () => {
-    if (await rename(draft())) history.back();
+  const sendAndLeave = async () => {
+    if (await send(draft())) history.back();
   };
   return html`
-    <h1>${name()}</h1>
     <input bind:value=${draft} />
-    <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
-    <button @click=${saveAndLeave} disabled=${rename.pending()}>Save and go back</button>
-    ${when(rename.error(), html`<p>${rename.error()?.message}</p>`)}
+    <button @click=${send(draft())} disabled=${send.pending()}>Send</button>
+    <button @click=${sendAndLeave} disabled=${send.pending()}>Send and go back</button>
+    ${when(send.error(), html`<p>${send.error()?.message}</p>`)}
   `;
 });
 ```
@@ -1429,7 +1429,8 @@ src/main.ts:5:25 - error TS2345: Argument of type '(next: string) => void' is no
 `user.optimistic(next)` in the function of an action shows a value over the async computed `user` at once: the
 value the save is expected to give. When the function throws, the value is removed, and `user()` is what it loaded
 again. When the function returns, `user` reloads, and the value is removed when what that gives is in: the page
-goes from the optimistic value to the loaded one, with no other value between them.
+goes from the optimistic value to the loaded one, with no other value between them. When that reload fails, the
+value stays, with `user.error()`, until a later load gives a value.
 
 ```ts
 import { action, computed, defineComponent, html, signal, when } from 'thane';
@@ -1730,18 +1731,19 @@ src/main.ts:6:9 - error THANE421: `save` is an action whose `error()` nothing re
 
 What a function read from a signal before an `await` is the value of then. While it waits, anything else may
 write the signal, and a write worked out from the old value puts that change back as if it had not happened. The
-signal is read where it is written.
+signal is read where it is written. The count below is the page's own: one that the server holds, such as the
+likes of a post, is an async computed, and a like shows over it with `optimistic()` (AC-2).
 
 ```ts
 import { action, defineComponent, html, signal, when } from 'thane';
 
-export const Likes = defineComponent(() => {
-  const count = signal(0);
-  const like = action(async () => {
-    await fetch('/api/likes', { method: 'POST' });
+export const Feedback = defineComponent(() => {
+  const count = signal(0); // sent from this page
+  const send = action(async () => {
+    await fetch('/api/feedback', { method: 'POST' });
     count(count() + 1);
   });
-  return html`<button @click=${like()}>${count()}</button>${when(like.error(), html`<p>Not saved</p>`)}`;
+  return html`<button @click=${send()}>Sent ${count()}</button>${when(send.error(), html`<p>Not sent</p>`)}`;
 });
 ```
 
@@ -1750,14 +1752,14 @@ Two clicks, one after the other, both read `0`, and both write `1`:
 ```ts
 import { action, defineComponent, html, signal, when } from 'thane';
 
-export const Likes = defineComponent(() => {
-  const count = signal(0);
-  const like = action(async () => {
+export const Feedback = defineComponent(() => {
+  const count = signal(0); // sent from this page
+  const send = action(async () => {
     const n = count();
-    await fetch('/api/likes', { method: 'POST' });
+    await fetch('/api/feedback', { method: 'POST' });
     count(n + 1);
   });
-  return html`<button @click=${like()}>${count()}</button>${when(like.error(), html`<p>Not saved</p>`)}`;
+  return html`<button @click=${send()}>Sent ${count()}</button>${when(send.error(), html`<p>Not sent</p>`)}`;
 });
 ```
 
@@ -1772,7 +1774,8 @@ src/main.ts:8:5 - error THANE422: `count(n + 1)` writes `count` from `n`, which 
 ### AC-6. A signal that is written after an `await`, or in `.then()`, is written by an action
 
 A value that is loaded is an async computed (AS-1), and a change that is saved is an action, which may write a
-signal after an `await` (AC-1). A signal written by hand when a promise settles is written whenever that happens:
+signal after an `await` (AC-1) and shows what it saves over the async computed with `optimistic()` (AC-2). A
+signal written by hand when a promise settles is written whenever that happens:
 of two loads the one that answers last wins, whichever was asked for last (AS-3), and a promise that rejects
 writes nothing, so what said "loading" goes on saying it (AS-8).
 
@@ -1781,18 +1784,18 @@ import { action, computed, defineComponent, html, signal, when } from 'thane';
 
 export const Search = defineComponent(() => {
   const query = signal('');
-  const saved = signal<string[]>([]);
+  const notice = signal('');
   const results = computed(async (signal) => {
     const response = await fetch(`/api/search?q=${encodeURIComponent(query())}`, { signal });
     return (await response.json()) as string[];
   });
   const keep = action(async () => {
     await fetch('/api/searches', { method: 'POST', body: query() });
-    saved([...saved(), query()]);
+    notice('Search kept');
   });
   return html`
-    <input bind:value=${query} /> <button @click=${keep()}>Keep</button>
-    ${when(results, (found) => html`<p>${found.length} found, ${saved().length} kept</p>`, {
+    <input bind:value=${query} /> <button @click=${keep()}>Keep</button> ${notice()}
+    ${when(results, (found) => html`<p>${found.length} found</p>`, {
       loading: html`<p>Searching…</p>`,
       failed: html`<p>Not found: ${results.error()?.message}</p>`,
     })}
@@ -1823,10 +1826,10 @@ export const Search = defineComponent(() => {
 
 ```text
 src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 

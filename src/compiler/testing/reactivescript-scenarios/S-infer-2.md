@@ -23,7 +23,7 @@ export const App = defineComponent('rs-infer-2-1', () => {
 
 ```text
 src/main.ts:9:5 - error THANE423: `status(r)` writes a signal after an `await`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 
@@ -51,6 +51,6 @@ export const App = defineComponent('rs-infer-2-2', () => {
 
 ```text
 src/main.ts:12:5 - error THANE423: `saving(false)` writes a signal after an `await`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```

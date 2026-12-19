@@ -23,7 +23,7 @@ export const App = defineComponent('rs-infer-6-1', () => {
 
 ```text
 src/main.ts:9:5 - error THANE422: `text(before + x)` writes `text` from `before`, which was read before the `await`: a change made while it waited is lost.
-  fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
+  fix: Read the signal again after the `await`, in the write: `text(text() + x)`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
 ```
 
@@ -49,7 +49,7 @@ export const App = defineComponent('rs-infer-6-2', () => {
 
 ```text
 src/main.ts:10:5 - error THANE422: `items([...before, x])` writes `items` from `before`, which was read before the `await`: a change made while it waited is lost.
-  fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
+  fix: Read the signal again after the `await`, in the write: `items([...items(), x])`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
 ```
 
@@ -74,6 +74,6 @@ export const App = defineComponent('rs-infer-6-3', () => {
 
 ```text
 src/main.ts:9:5 - error THANE422: `detail({ id: d.id, title: t })` writes `detail` from `d`, which was read before the `await`: a change made while it waited is lost.
-  fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
+  fix: Read the signal again after the `await`, in the write: `detail({ id: detail().id, title: t })`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
 ```

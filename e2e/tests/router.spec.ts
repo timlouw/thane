@@ -57,7 +57,10 @@ test.describe('2. Client-Side Navigation', () => {
     await expect(page.getByTestId('about-page')).toBeVisible();
     await expect(page.getByTestId('nav-about')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('nav-home')).not.toHaveAttribute('aria-current', 'page');
+    // A link written as the page's folder, as a host serves a prerendered page, is a link to that page
+    await expect(page.getByTestId('nav-slash-about')).toHaveAttribute('aria-current', 'page');
     await page.goBack();
+    await expect(page.getByTestId('nav-slash-about')).not.toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('nav-home')).toHaveAttribute('aria-current', 'page');
   });
 

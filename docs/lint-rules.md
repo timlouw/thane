@@ -11,10 +11,11 @@ The codes that are about what changes on a page (signals, bindings, props, condi
 actions) are also the failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the
 form that builds.
 
-A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
+A project sets the severity of any rule and of THANE419, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)). What the compiler itself reports is
-always an error: the [template errors](#template-errors), and THANE404 for a ternary, an `&&` or a `.map()` of
-templates.
+always an error: the [template errors](#template-errors), the
+[errors of an async computed or an action](#async-computed-and-action-errors), THANE404 for a ternary, an `&&` or a
+`.map()` of templates, and the [build errors](#build-errors). Any other code in `lint` stops the command with an error.
 
 The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
 
@@ -593,8 +594,9 @@ effect(() => {
 });
 ```
 
-It reports a signal called with an argument in the function `computed()` is given, and in a callback that function
-runs (`items().forEach((item) => seen(item.id))`), in every file of the build: a computed of a store module is
+It reports a signal called with an argument in the function `computed()` is given, and in a function that one gives
+to a call, which is read as a callback that runs there (`items().forEach((item) => seen(item.id))`,
+`register(() => picked(id()))`), in every file of the build: a computed of a store module is
 checked like a component's. The signal is one the file declares with `signal()`, a store's, or a signal prop: the
 last two are known by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
@@ -617,7 +619,7 @@ const next = computed(() => bump());
 
 Not reported:
 
-- a function the computed makes and hands on, which writes when it is called
+- a function the computed makes and puts in its value, which writes when it is called
   (`computed(() => ({ label: name(), pick: () => picked(id()) }))`);
 - a write in an `effect()`, an event handler or a setup;
 - in a function the computed calls: a write in a function that one makes or schedules (`setTimeout`), a function
@@ -630,7 +632,7 @@ error when only a binding follows it ([Computed Signals](signals.md#computed-sig
 computed by its function, and by the component whose setup created it:
 
 ```text
-[thane] A signal is written while the computed `() => record(count()) * 2` of the component `price-tag` works out its value. A computed only reads signals: make what is written a computed of its own, or write it in an effect().
+[thane] A signal is written while the computed `() => record(count()) * 2` of the component `price-tag` works out its value. A computed only reads signals: make what is written a computed of its own, or write it in the handler or action that makes the change.
 ```
 
 A production build has no such check.
@@ -851,6 +853,29 @@ A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, a
 the `catch` leave a failure that reaches `error()`, and the action is held to the rule. A function that the `catch`
 calls, and code before the `try` that throws without waiting, are not looked into.
 
+A call of another action of the file never rejects, so an action may wait for one outside its `try`: what that
+one threw is in its own `error()`, and the rule asks about it where it is declared.
+
+```typescript
+// ✅ GOOD — save catches its own failure, and reload's is reload's
+const reload = action(async () => {
+  try {
+    rows(await api.rows());
+  } catch {
+    status('Not loaded');
+  }
+});
+const save = action(async () => {
+  try {
+    await api.rename(name());
+  } catch {
+    status('Not saved');
+    return;
+  }
+  await reload();
+});
+```
+
 ---
 
 <a id="thane422"></a>
@@ -890,6 +915,10 @@ src/stores/likes.ts:9:3 - error THANE422: `count(n + 1)` writes `count` from `n`
   fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
 ```
+
+The fix is the write as the file makes it, with the signal read in the place of the `const`: `text(before + x)`
+gives `text(text() + x)`. For a name taken out of the value (`const [first, ...rest] = items()`), and for a write
+that holds an `await` itself, it says which signal to read again in the place of which name.
 
 It reports a signal called with an argument that names a `const` of the same function, where that `const` was read
 from the same signal and an `await` (or a `for await`) comes between the two. It looks at every `async` function
@@ -951,7 +980,7 @@ export const user = computed(async (signal) => api.user(id(), signal));
 ```
 
 ```typescript
-// ✅ GOOD — a change that is saved: an action may write after an `await`
+// ✅ GOOD — a change the user makes, saved by an action, which may write after an `await`
 const saved = signal('');
 
 export const rename = action(async (name: string) => {
@@ -960,9 +989,13 @@ export const rename = action(async (name: string) => {
 });
 ```
 
+A load written by hand in an `action()` builds, and keeps the first fault: the calls of an action run side by side,
+and the one that answers last writes last. An action is for saving a change the user makes. A value that is loaded
+is an async computed, whose `loading()` and `error()` take the place of the signals the load wrote by hand.
+
 ```text
 src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 
@@ -1315,13 +1348,13 @@ src/store.ts:2:51 - error THANE432: `signal(item)` makes a signal inside the com
 ```
 
 It reports a call of `signal()`, `computed()`, `linked()` or `effect()` in the function a `computed()` or a
-`linked()` is given, and in a callback that function runs (`.map((item) => signal(item))`). A computed made there
-is reported once, and its own function is held to the same.
+`linked()` is given, and in a function that one gives to a call, which is read as a callback that runs there
+(`.map((item) => signal(item))`). A computed made there is reported once, and its own function is held to the same.
 
 Not reported: the function of an async computed, which runs once for a load; a function the computed makes and
-hands on (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared elsewhere that
-the computed calls; and a function of the file's own, or one imported from another module, that has the name of
-one of the four.
+puts in its value (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared
+elsewhere that the computed calls; and a function of the file's own, or one imported from another module, that has
+the name of one of the four.
 
 ---
 
@@ -1335,7 +1368,7 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, or an attribute written twice on one element |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
@@ -1344,7 +1377,7 @@ otherwise.
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
-| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
+| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
 <a id="thane006"></a>
 
@@ -1500,6 +1533,28 @@ html`<!-- the status <p>${status()}</p>`;
 // ✅ GOOD
 html`<p class="note">${status()}</p>`;
 html`<!-- the status --><p>${status()}</p>`;
+```
+
+An attribute written twice on one element is reported too. A browser keeps the first of the two and drops the
+other, and a binding in the one it drops would do nothing. `bind:value` is the `value` binding and
+`bind:checked` the `checked` one, so neither stands beside a `value=…` or a `checked`.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Write one `@click`, with a handler that does both.
+html`<button @click=${save} @click=${close}>Save</button>`;
+```
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Write it once: `bind:value=${signal}` is the `value` binding too.
+html`<input value=${name()} bind:value=${name} />`;
+```
+
+```typescript
+// ✅ GOOD — one handler; and a binding, with the field's own handler for the same event beside it
+html`<button @click=${saveAndClose}>Save</button>`;
+html`<input bind:value=${name} @input=${check} />`;
 ```
 
 <a id="thane010"></a>
@@ -1754,6 +1809,8 @@ export const Badge = defineComponent<{ label?: ReadonlySignal<string> }>(({ prop
 ```
 
 A signal the component declares (`const count = signal(0)`) or imports is always there: `count?.()` binds as `count()`.
+An event binding subscribes to nothing and is not reported: `@click=${props.onClose?.()}`, where
+`onClose?: () => void`, calls the callback on the click when the parent passed one.
 
 ---
 

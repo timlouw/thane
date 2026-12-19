@@ -6,9 +6,9 @@
  * optimistic value bundles `action` alone.
  *
  * A call of an action:
- *   - Runs the function. `pending()` is true until every call has ended, and `error()` is what the latest call
- *     threw; a new call clears it. The call's own promise never rejects: it is `true` when the function finished
- *     and `false` when it threw
+ *   - Runs the function. `pending()` is true until every call has ended, and `error()` is what a call threw,
+ *     until the next call starts: a call that ends well does not clear what another one threw. The call's own
+ *     promise never rejects: it is `true` when the function finished and `false` when it threw
  *   - Is not followed: a signal the function reads is not one of the effect that called the action
  *
  * An optimistic value, `user.optimistic(next)` in the function:
@@ -21,7 +21,8 @@
  *     value to the loaded one in one write, with no other value between them
  *   - A value given with a key, `cart.optimistic(next, { key: id })`, takes the place of the value shown for that
  *     key, whichever call gave it: of two saves of one line in flight the later choice is what shows, in whatever
- *     order they end
+ *     order they end. The earlier value is kept under it until the later call returns: when that call throws, the
+ *     earlier choice, whose save is still in flight, shows again
  */
 import { signal, __failure, __tracking } from './signal.js';
 import type { Action, AsyncComputed } from './types.js';
@@ -45,7 +46,7 @@ let starting: Call | undefined;
  * An action: a function that changes something and saves it. `const rename = action(async (name: string) => { … })`
  * is called as the function is, `rename('Ada')`, and a call never rejects: `await rename('Ada')` is `true` when the
  * function finished and `false` when it threw. `rename.pending()` says a call is in flight, and `rename.error()`
- * is what the latest call threw.
+ * is what a call threw, until the next call starts.
  *
  * In the function, `user.optimistic(next)` shows a value over the async computed `user` at once: the value the
  * save is expected to give. When the function throws, the value is removed. When it returns, `user` reloads, and
@@ -142,7 +143,18 @@ export const __opt = (): Optimistic => {
       // What the computed loaded last: the value of its signal as long as nothing is over it
       let loaded = (write as unknown as { _v: unknown })._v;
       const show = (): void => {
-        if (computed._l) write(entries.reduce((value, entry) => entry[0](value), loaded));
+        if (computed._l) {
+          write(
+            entries.reduce(
+              // A value with a key shows as long as no later value has that key
+              (value, entry, i) =>
+                entry.length > 2 && entries.some((later, j) => j > i && later[2] === entry[2])
+                  ? value
+                  : entry[0](value),
+              loaded,
+            ),
+          );
+        }
       };
       computed._w = (value) => {
         loaded = value;
@@ -154,12 +166,8 @@ export const __opt = (): Optimistic => {
     }
     const entries = computed._o[0];
     const apply = typeof next === 'function' ? (next as Entry[0]) : () => next;
-    if (options) {
-      // The value shown for the key goes: this one is the later choice, whichever of their calls ends first
-      for (let i = entries.length; i--;)
-        if (entries[i]!.length > 2 && entries[i]![2] === options.key) entries.splice(i, 1);
-      entries.push([apply, optimistic, options.key]);
-    } else entries.push([apply, optimistic]);
+    // With a key it is the later choice for that key, and the one that shows (see show)
+    entries.push(options ? [apply, optimistic, options.key] : [apply, optimistic]);
     over.add(computed);
     computed._o[1]();
   }) as Optimistic;
@@ -172,7 +180,22 @@ export const __opt = (): Optimistic => {
         drop(entries, optimistic);
         show();
       } else {
-        for (const entry of entries) if (entry[1] === optimistic) entry[1] = 0;
+        for (let i = entries.length; i--;) {
+          const entry = entries[i]!;
+          if (entry[1] === optimistic) {
+            entry[1] = 0;
+            // A value with a key was the later choice for it, and its save is in: an earlier one, whose call may
+            // still be in flight, is not shown again, whichever of them the computed loads first
+            if (entry.length > 2) {
+              for (let j = i; j--;) {
+                if (entries[j]![2] === entry[2]) {
+                  entries.splice(j, 1);
+                  i--;
+                }
+              }
+            }
+          }
+        }
         computed.reload();
       }
     }

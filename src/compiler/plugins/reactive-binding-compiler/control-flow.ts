@@ -273,7 +273,7 @@ export const narrowing = (
         ? 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
         : loaded
           ? 'Write it `(value) => html`…``: it receives what the async computed has loaded.'
-          : "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
+          : "Write it `(value) => html`…``: it receives the condition's value while it is truthy.",
     ).at(call.getStart(sourceFile));
   };
   if (!param) return fail('that takes no parameter');

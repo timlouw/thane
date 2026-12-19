@@ -125,15 +125,28 @@ describe('attributes', () => {
       '  text "${product.name}" 51-66',
     ],
   );
-  // Of two attributes with one name the first is kept, as browsers do, and the second is reported
-  tree('a duplicated attribute keeps the first', '<input checked=${c()} checked value="a" value=${v()}>', [
-    '<input> tag 0-6 open-end 53 close 53-53 void',
-    '  attr checked="${c()}" 7-21 value 15-21',
-    '  attr value="a" 30-39 value 37-38',
-    'binding attr on <input@0> signalName="c" property="checked" expressionStart=15 expressionEnd=21 fullExpression="${c()}"',
-    'warning @22: Duplicate attribute "checked" on <input>: the first one is kept',
-    'warning @40: Duplicate attribute "value" on <input>: the first one is kept',
-  ]);
+  // A browser keeps the first of two attributes with one name and drops the other: the binding in it would be lost
+  test('an attribute written twice is an error', () => {
+    expect(() => parseHtmlTemplate('<input value="a" value=${v()}>')).toThrow(
+      'THANE009: `value` is written twice on `<input>`: a browser keeps the first and drops the other. ' +
+        'Write it once: `bind:value=${signal}` is the `value` binding too.',
+    );
+    expect(() => parseHtmlTemplate('<p title="a" title="b">x</p>')).toThrow(
+      'THANE009: `title` is written twice on `<p>`: a browser keeps the first and drops the other. Write it once.',
+    );
+  });
+  // The listener a two-way binding writes is beside the element's own handler for the event, under a key of its own
+  tree(
+    "a two-way binding's listener and a handler for the same event are two attributes",
+    '<input @input=${go} @input=${(_e) => name(_e.target.value)}>',
+    [
+      '<input> tag 0-6 open-end 60 close 60-60 void',
+      '  attr @input="${go}" 7-19 value 14-19',
+      '  attr @input bind="${(_e) => name(_e.target.value)}" 20-59 value 27-59',
+      'binding event on <input@0> signalName="" eventName="input" eventModifiers=[] handlerExpression="(_e) => name(_e.target.value)" expressionStart=20 expressionEnd=59 fullExpression="@input=\\"${(_e) => name(_e.target.value)}\\""',
+      'binding event on <input@0> signalName="" eventName="input" eventModifiers=[] handlerExpression="go" expressionStart=7 expressionEnd=19 fullExpression="@input=\\"${go}\\""',
+    ],
+  );
   // A namespaced closing tag matches its opening tag
   tree('namespaced names', '<svg:rect xlink:href="#a"></svg:rect>', [
     '<svg:rect> tag 0-9 open-end 26 close 26-37',

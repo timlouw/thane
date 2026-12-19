@@ -293,7 +293,7 @@ describe('linked: errors and ownership', () => {
     const source = signal(1);
     expect(() => linked(() => other(source()))).toThrow(
       '[thane] A signal is written while the linked signal `() => other(source())` works out its value. ' +
-        "A linked signal's function only reads signals: make what is written a computed of its own, or write it in an effect().",
+        "A linked signal's function only reads signals: make what is written a computed of its own, or write it in the handler or action that makes the change.",
     );
     expect(other()).toBe(0);
   });

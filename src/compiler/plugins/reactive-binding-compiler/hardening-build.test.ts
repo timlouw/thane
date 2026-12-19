@@ -233,48 +233,24 @@ describe('a repeat() row is one element, with nothing beside it', () => {
     expect(js).toMatch(/__bindIf/);
   });
 });
-describe('duplicate attributes', () => {
-  test('the first of two is kept: a bound first keeps its binding, a bound second leaves nothing live', async () => {
-    const js = await buildAndReadJs(
-      app(
-        '  const c = signal(true);\n  const d = signal(false);\n' +
-          '  return { template: html`<div><input class="k" checked=${c()} checked><button disabled disabled=${d()}>b</button></div>` };',
-      ),
-      DEV,
-    );
-    expect(js).toMatch(/\.checked = c\(\)/);
-    expect(js).not.toMatch(/\.disabled = /);
-    const main = cooked(new RegExp(`\\b__tpl = __T\\(${LITERAL}\\)`).exec(js)?.[1]);
-    expect(main).toMatch(/^<div><input class="k" checked><button disabled disabled=\$\{d\(\)\}>b<\/button><\/div>$/);
-  });
+describe('an attribute written twice', () => {
+  const TWICE = (name: string, tag: string): string =>
+    `THANE009: \`${name}\` is written twice on \`<${tag}>\`: a browser keeps the first and drops the other.`;
 
-  test('the duplicate is reported once for every template it is in: component, when() branch and row', async () => {
-    const logged: string[] = [];
-    const capture = (...args: unknown[]) => void logged.push(args.map(String).join(' '));
-    const { info, log, warn } = console;
-    console.info = capture;
-    console.log = capture;
-    console.warn = capture;
-    try {
-      await buildAndReadJs(
-        app(
-          '  const on = signal(true);\n  const rows = signal([1]);\n' +
-            '  return { template: html`<div><p title="a" title="b">c</p>' +
-            '${when(on(), html`<section><i lang="a" lang="b">w</i></section>`)}' +
-            '${when(on(), html`<b dir="a" dir="b">t</b>`, html`<u>e</u>`)}' +
-            '<ul>${repeat(rows(), (r) => html`<li id="a" id="b">${r}</li>`)}</ul></div>` };',
-        ),
-        DEV,
+  // The browser would keep the first and drop the other, and with it the binding the other holds
+  for (const [where, template, name, tag] of [
+    ['the component template', '<div><button disabled disabled=${d()}>b</button></div>', 'disabled', 'button'],
+    ['a when() branch', '<div>${when(c(), html`<section><i lang="a" lang="b">w</i></section>`)}</div>', 'lang', 'i'],
+    ['a row', '<ul>${repeat(rows(), (r) => html`<li id="a" id="b">${r}</li>`)}</ul>', 'id', 'li'],
+  ] as const) {
+    test(`is a build error in ${where}`, async () => {
+      const source = app(
+        '  const c = signal(true);\n  const d = signal(false);\n  const rows = signal([1]);\n' +
+          `  return { template: html\`${template}\` };`,
       );
-    } finally {
-      console.info = info;
-      console.log = log;
-      console.warn = warn;
-    }
-    const duplicates = logged.filter((line) => line.includes('Duplicate attribute'));
-    const count = (name: string) => duplicates.filter((line) => line.includes(`"${name}"`)).length;
-    expect([count('title'), count('lang'), count('dir'), count('id')]).toEqual([1, 1, 1, 1]);
-  });
+      await expect(buildAndReadJs(source, DEV)).rejects.toThrow(TWICE(name, tag));
+    });
+  }
 });
 
 describe('a literal < in template text', () => {

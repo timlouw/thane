@@ -81,7 +81,7 @@ A component's selector is the class of its host element, which scopes its styles
 
 ### One Return Object per Setup
 
-A setup function returns one object (THANE412). The compiler builds one static template per component, so an early `return { template: … }` in a branch cannot work. Choose in the template instead, with `when()`.
+A setup function has one return, of its object or of its template alone (THANE412). The compiler builds one static template per component, from the last return, so an early `return` in a branch cannot work. Choose in the template instead, with `when()`.
 
 ### Hot Updates Keep Signals by Name
 
@@ -205,7 +205,7 @@ A load written by hand, a request started in `onMount` whose `.then()` writes a 
 
 ### Single Router Instance
 
-An app has one router. Calling `mount()` with `routes` while an earlier such mount is still there throws in a development build, before anything is mounted (`[thane] The router is already started: destroy the first mount before mounting routes again.`). A production build leaves the check out, as it does the other development checks: no second router starts, and the first goes on.
+An app has one router. Calling `mount()` with `routes` while an earlier such mount is still there throws in a development build, before anything is mounted (`[thane] The router is already started: destroy the first mount before mounting routes again.`). A production build leaves the check out, as it does the other development checks: no second router starts, and the first goes on; a shell given to the second mount is mounted with nothing in its outlet, and destroying the handle the second mount returned stops the first router.
 
 ### Circular Signal Dependencies
 
@@ -232,7 +232,7 @@ These features are **not currently supported**:
 | Feature                           | Status                                                      |
 | :-------------------------------- | :---------------------------------------------------------- |
 | Shadow DOM                        | By design — Light DOM only                                  |
-| SSR / Server-Side Rendering       | Not supported                                               |
+| SSR / Server-Side Rendering       | Not supported — a build can write its pages with their content ([Prerendering](cli.md#prerendering)) |
 | Context / Provide / Inject        | Not available — use module-level signals for shared state   |
 | Async component setup             | Not supported — load data with an async computed            |
 | Multiple router instances         | Not supported — single-instance only                        |
@@ -277,7 +277,7 @@ A route pattern that starts with `/:param` is refused: the type of `defineRoutes
 
 ### Route Type Generation
 
-Type-safe routing requires running `thane dev`, `thane build`, or `thane types` at least once to generate the `.thane/types/router/` type definitions. Until then, `navigate()` accepts any string, `definePage()` accepts any pattern, and a page's `route.search` has no values. A page's `route.params` is typed from its pattern either way.
+Type-safe routing requires running `thane dev`, `thane build`, `thane check` or `thane types` at least once to generate the `.thane/types/router/` type definitions. Until then, `navigate()` accepts any string, `definePage()` accepts any pattern, and a page's `route.search` has no values. A page's `route.params` is typed from its pattern either way.
 
 ### One Page, One Route
 

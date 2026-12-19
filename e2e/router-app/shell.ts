@@ -27,6 +27,7 @@ export const Shell = defineComponent('router-shell', () => {
           >Ada</a
         >
         <a data-testid="nav-plain-about" href="/about">About (plain link)</a>
+        <a data-testid="nav-slash-about" href="/about/">About (as a folder)</a>
         <a data-testid="nav-file" href="/robots.txt">A file</a>
       </nav>
       <div data-testid="current-path">${currentPath()}</div>

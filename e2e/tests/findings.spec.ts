@@ -247,6 +247,51 @@ test.describe('reactivity findings', () => {
     await expect(page.locator('.kl-row')).toHaveText(['one', 'TWO', 'three']);
     expect(probe.pageErrors).toEqual([]);
   });
+
+  test('a component declared under the name of an element of HTML shows what it holds', async ({ page }) => {
+    const probe = await mountProbe(page, 'namedLikeElements');
+    const texts = page.locator('.nl-text');
+    await expect(texts).toHaveText(['dialog', 'link', 'input', 'select', 'image', 'header', 'first option']);
+    for (let i = 0; i < 7; i++) await expect(texts.nth(i)).toBeVisible();
+    // Each host is an element of its own, with the component's class, which scopes its styles
+    const hosts = await page.evaluate(() =>
+      [...document.querySelectorAll('.nl-text')].map((el) => {
+        const host = el.parentElement!;
+        return `${host.localName}.${host.className}`;
+      }),
+    );
+    expect(hosts).toEqual([
+      'dialog-.dialog',
+      'link-.link',
+      'input-.input',
+      'select-.select',
+      'image-.image',
+      'header-.header',
+      'option-.option',
+    ]);
+    await expect(texts.nth(5)).toHaveCSS('color', 'rgb(21, 22, 23)');
+    expect(await page.locator('dialog, link:not([rel]), input, select, img, header, option').count()).toBe(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('the onMount of a component in a list’s row runs with the row in the document', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowMounts');
+    const taken = (): Promise<string[]> => page.evaluate(() => (window as any).__probe.rowMounts.log.splice(0));
+    // A list that has rows when its component mounts: before the component's own onMount, in the rows' order
+    expect(await taken()).toEqual(['start-1 in focused', 'start-2 in focused', 'list mounted']);
+    // A list that was empty creates its rows at once
+    await setLocal(page, 'rowMounts', 'later', [{ id: 1 }, { id: 2 }, { id: 3 }]);
+    expect(await taken()).toEqual(['later-1 in focused', 'later-2 in focused', 'later-3 in focused']);
+    await setLocal(page, 'rowMounts', 'later', [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+    expect(await taken()).toEqual(['later-4 in focused']);
+    // And a list inside each of those rows
+    await setLocal(page, 'rowMounts', 'groups', [
+      { id: 1, cells: [1, 2] },
+      { id: 2, cells: [3] },
+    ]);
+    expect(await taken()).toEqual(['cell-1 in focused', 'cell-2 in focused', 'cell-3 in focused']);
+    expect(probe.pageErrors).toEqual([]);
+  });
 });
 
 test.describe('when() over an async computed', () => {

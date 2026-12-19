@@ -202,6 +202,17 @@ export const like = action(async () => {
   ${'total'.repeat(20)}(${'before'.repeat(10)} + ${LONG_CALL});
 });`,
   ],
+  // The same, from a name a destructuring gave, which the fix cannot quote in the write
+  [
+    ErrorCode.STALE_WRITE_AFTER_AWAIT,
+    `import { action, signal } from 'thane';
+const ${'items'.repeat(20)} = signal([0]);
+export const drop = action(async () => {
+  const [first, ...${'rest'.repeat(20)}] = ${'items'.repeat(20)}();
+  await send(first);
+  ${'items'.repeat(20)}(${'rest'.repeat(20)});
+});`,
+  ],
   // A signal written when a promise settles, in each wording: in the function given to `.then()`, given to it
   // as the function, and after an `await`
   [
@@ -298,6 +309,9 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<col /><div title=${open()}>x</div>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<button @click=${go} @click=${go}>x</button>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<input value="x" value=${open()} />'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<p title="a" title=${open()}>x</p>'],
   // A template that ends inside a quoted value, a tag and a comment
   [ErrorCode.TEMPLATE_STRUCTURE, `<p ${'data-label'.repeat(8)}="one>\${open()}</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><section class="${'wide '.repeat(40)}" @click=\${go}`],
@@ -823,9 +837,9 @@ describe('every place the compiler reports from', () => {
     // The 20 rules, the template errors of the parser and the binding compiler, the async computed's, the
     // selector check and the type check
     expect(places.length).toBeGreaterThan(62);
-    // THANE202: a file the compiler failed on, three lost positions in a template, and a list that needs what the
-    // build's read of the lists left out
-    expect(places.filter((place) => place.own)).toHaveLength(5);
+    // THANE202: a file the compiler failed on, three lost positions in a template, a list that needs what the
+    // build's read of the lists left out, and a list or an onMount that the read did not find
+    expect(places.filter((place) => place.own)).toHaveLength(7);
   });
 
   test('is reached by a fixture, in each wording it has', () => {

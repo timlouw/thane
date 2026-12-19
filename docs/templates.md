@@ -142,7 +142,7 @@ depth. In a row it follows the row's item and index too.
 Such a binding is an [effect](signals.md#effects): it runs again after the write that caused it has notified its
 subscribers, and once for a `batch()`. An error its function throws does not stop the component from mounting:
 it is reported as an uncaught error, and the binding runs again at the next change. The first one in an app adds the
-effect code to the bundle (about 0.6 KB, 0.3 KB gzipped), unless the app calls `effect()` already.
+effect code to the bundle (about 0.5 KB, 0.2 KB gzipped), unless the app calls `effect()` already.
 
 Every other binding subscribes to the signals it names. A function of the language or the browser
 (`String(count())`, `price().toFixed(2)`, `item.name.trim()`) and thane's own functions read no signal the compiler
@@ -162,19 +162,30 @@ html`
 `;
 ```
 
-Static text around an expression is kept: `class="btn ${kind()}"` writes `btn primary`. Most
-attributes are written with `setAttribute`. Form and state attributes are written as DOM
-properties, so their values keep their JavaScript meaning: `value`, `checked`, `selected`,
-`disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate` and `muted`
-(`checked=${false}` unchecks; `value=${name()}` moves the field's live value). A prefix on the
-name means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are
-written `src`, `value` and `disabled`.
+Static text around an expression is kept: `class="btn ${kind()}"` writes `btn primary`. Such a
+value is text, so a `null` or `undefined` in it is written as that word (`btn null`): give `''`
+where it adds nothing. Most attributes are written with `setAttribute`. Form and state attributes
+of an HTML element are written as DOM properties, so their values keep their JavaScript meaning:
+`value`, `checked`, `selected`, `disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`,
+`indeterminate` and `muted` (`checked=${false}` unchecks; `value=${name()}` moves the field's live
+value). Inside an `<svg>` every attribute is written with `setAttribute`. A prefix on the name
+means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are written
+`src`, `value` and `disabled`.
 
 A binding that gives `null` or `undefined` leaves its attribute out, and writes it again when it gives a value:
 `aria-current=${id === selected() ? 'page' : undefined}` is on the selected row and on no other. `true` and
 `false` are written as those words, which is what `aria-pressed`, `aria-expanded` and `draggable` take. For
 `class` and `value`, `null` and `undefined` are no class and an empty field: `value=${user()?.name}` is empty
-until the user has loaded.
+until the user has loaded. The other properties take the value for its truthiness: `null`, `undefined`,
+`false`, `0` and `''` turn `disabled` off, and any other value turns it on, the string `'false'` too.
+
+A binding writes its element when its signal changes, and at no other time, so what the user does to a field
+stays on screen until then. After a tick on `<input type="checkbox" checked=${done()} />`, the box is ticked
+while `done()` is still `false`; a handler that declines the change and leaves `done` as it was (or writes
+`false` to it again, which is no change) leaves the tick on screen. Bind the box to the signal, and write the
+signal back where the change is declined: in `<input type="checkbox" bind:checked=${done} @change=${save} />`
+the tick writes `true` to `done`, and `done(false)` in `save` unticks the box
+([Two-Way Bindings](#two-way-bindings)).
 
 ### Class Toggles
 
@@ -213,6 +224,12 @@ Each is the property's binding (`value=${email()}`) and the listener that writes
 textarea, `change` for a select and a checkbox. The type check takes a writable signal of a string for `bind:value` and
 of a boolean for `bind:checked`: a `computed()` or a `Signal<number>` there is a type error. Any other `bind:` is a
 build error (THANE017).
+
+A handler for the same event may be written beside a binding. It runs after the binding has written the signal,
+wherever in the tag it stands: in `<input bind:value=${email} @input=${check} />`, `check` reads what was typed
+from `email()`. A field's `value` is bound once: `bind:value` beside a `value=${…}` is a build error
+([THANE009](lint-rules.md#thane009)), as any attribute written twice is. In a `repeat()` row, a signal the
+row's item holds is bound the same way: `bind:value=${todo.title}` shows it and writes what is typed into it.
 
 A field that starts from other state, such as the name of a loaded user, is bound to a
 [linked signal](signals.md#linked-signals): `const name = linked(() => user()?.name ?? '')` shows the loaded name,
@@ -411,7 +428,7 @@ html`
 | `c ? A : null`              | `when(c, A)`                             |
 | `c ? null : B`              | `when(!c, B)`                            |
 | `c && A`                    | `when(c, A)`                             |
-| `a ? A : b ? B : C`         | `` when(a, A, html`${when(b, B, C)}`) `` |
+| `a ? A : b ? B : C`         | `when(a, A, when(b, B, C))`              |
 | `items.map((item, i) => A)` | `repeat(items, (item, i) => A)`          |
 
 `A`, `B` and `C` are templates: an `html` template, a fragment or a child component call. A ternary or an `&&` of

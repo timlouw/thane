@@ -125,8 +125,8 @@ fullName(); // 'Jane Doe'
 
 Computed signals:
 
-- **Pull-on-read** — re-evaluation only happens when you read the value after a dependency changed. If nobody reads, no work is done.
-- **Dirty-marking** — a dependency that notifies marks the computed dirty; re-evaluation is deferred until the next read. A computed over two computeds that share a source (a diamond) notifies its own subscribers once, with the final value.
+- **First value at once** — the function runs as the computed is made.
+- **Pull-on-read** — a dependency that notifies marks the computed dirty. A computed that nothing subscribes to computes again at its next read, and if nobody reads it, no work is done. One with subscribers (a template binding is one) computes again when the notification is over, and notifies them when its value has changed. A computed over two computeds that share a source (a diamond) notifies its own subscribers once, with the final value.
 - **Differential tracking** — if a re-evaluation reads different signals than before, subscriptions are updated automatically. New deps are added, old deps are removed.
 - **Subscribe** — computeds expose `.subscribe()` just like regular signals.
 - **Errors** — when the function throws, a read of the computed throws that error, at each read until a dependency changes. A subscriber is given values, so it keeps the last one: a template binding goes on showing it, and the error is reported once the notification is over (asynchronously, via `queueMicrotask`), unless something that reads the computed was given it.
@@ -283,7 +283,8 @@ const chosen = linked(() => tabs()[0]?.id);
 
 It takes the place of an effect that copies one signal into another. That effect holds two values that agree only
 after it has run, and it is a write a reader has to find; a linked signal says where its value comes from in its
-declaration:
+declaration. In a component's setup the build refuses the effect, and a signal whose first value is read from
+another, `signal(user().name)`, which never follows it ([THANE417](lint-rules.md#thane417)):
 
 ```typescript
 // ❌ a signal, and an effect that writes it

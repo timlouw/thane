@@ -565,25 +565,79 @@ describe('an optimistic value given with a key takes the place of the one shown 
     expect(quantities()).toEqual([3, 5]);
   });
 
-  test('a later save that throws takes its value away, and the earlier choice is not shown again', async () => {
+  test('a later save that throws takes its value away, and the earlier choice, still being saved, shows again', async () => {
     const { requests, saves, change, quantities } = await cart();
     const first = change(1, 2);
     const second = change(1, 3);
 
     saves[1]!.reject(new Error('declined'));
     expect(await second).toBe(false);
-    // What the server last gave
-    expect(quantities()).toEqual([1, 5]);
+    // What the save in flight is expected to give, and not what the server gave before both
+    expect(quantities()).toEqual([2, 5]);
     expect(change.error()?.message).toBe('declined');
 
     saves[0]!.resolve();
     await first;
+    expect(quantities()).toEqual([2, 5]);
     requests[1]!.resolve([
       { id: 1, quantity: 2 },
       { id: 2, quantity: 5 },
     ]);
     await settled();
     expect(quantities()).toEqual([2, 5]);
+  });
+
+  test('both saves throw: the line is what the cart loaded, whichever throws first', async () => {
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const { saves, change, quantities } = await cart();
+      const calls = [change(1, 2), change(1, 3)];
+      for (const i of order) {
+        saves[i]!.reject(new Error('declined'));
+        expect(await calls[i]).toBe(false);
+      }
+      expect(quantities()).toEqual([1, 5]);
+    }
+  });
+
+  test('an earlier save that throws while the later one is in flight changes nothing that shows', async () => {
+    const { requests, saves, change, quantities } = await cart();
+    const first = change(1, 2);
+    const second = change(1, 3);
+    saves[0]!.reject(new Error('declined'));
+    expect(await first).toBe(false);
+    expect(quantities()).toEqual([3, 5]);
+    saves[1]!.resolve();
+    await second;
+    requests[1]!.resolve([
+      { id: 1, quantity: 3 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([3, 5]);
+  });
+
+  test('three saves of one line: the latest that has not thrown is what shows', async () => {
+    const { requests, saves, change, quantities } = await cart();
+    const calls = [change(1, 2), change(1, 3), change(1, 4)];
+    expect(quantities()).toEqual([4, 5]);
+    saves[2]!.reject(new Error('declined'));
+    await calls[2];
+    expect(quantities()).toEqual([3, 5]);
+    // The second save is in: the first choice, still in flight, is not shown again
+    saves[1]!.resolve();
+    await calls[1];
+    requests[1]!.resolve([
+      { id: 1, quantity: 3 },
+      { id: 2, quantity: 5 },
+    ]);
+    await settled();
+    expect(quantities()).toEqual([3, 5]);
+    saves[0]!.reject(new Error('declined'));
+    await calls[0];
+    expect(quantities()).toEqual([3, 5]);
   });
 
   test('a value with another key, and a value without one, stay', async () => {

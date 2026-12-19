@@ -56,9 +56,10 @@ export type Action<A extends unknown[] = []> = {
   /** Whether a call is in flight */
   pending: ReadonlySignal<boolean>;
   /**
-   * What the latest call threw, and `undefined` when it did not: a new call clears it. It is an `Error`; anything
-   * else that was thrown is the message of one, and its `cause`. Something reads it (THANE421), unless the action
-   * catches its own failures: every `await` in a `try` whose `catch` and `finally` throw nothing
+   * What a call threw, until the next call starts: a new call clears it, and a call that ends well leaves what
+   * another one threw. It is an `Error`; anything else that was thrown is the message of one, and its `cause`.
+   * Something reads it (THANE421), unless the action catches its own failures: every `await` in a `try` whose
+   * `catch` and `finally` throw nothing
    */
   error: ReadonlySignal<Error | undefined>;
 };

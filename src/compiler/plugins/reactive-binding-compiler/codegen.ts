@@ -33,6 +33,7 @@ import {
 import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, hasTextContent, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
+import { hostTag } from './child-hosts.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import { keyProperty } from './list-features.js';
 import type { ImportInfo } from '../../types.js';
@@ -61,10 +62,17 @@ const ROW_BATCH_SIZE = 16;
  * reads one, see keyProperty; otherwise the key function, or the index), the batch helper, and `true` for a list
  * whose bindings read the row's index. A production build leaves the reconciler's code for key functions, or for
  * the index, out of the runtime when its read of the app's lists found none (list-features.ts): a list that needs
- * what was left out stops the build.
+ * what was left out, or that the read did not find, stops the build.
  */
 const reconcilerArgs = (rep: RepeatBlock, usesIndex: boolean, emit: EmitOptions, batch?: string): string => {
   const keyProp = rep.trackByFn ? keyProperty(rep.trackByFn) : null;
+  if (emit.lists && !emit.lists.lists) {
+    throw new TemplateError(
+      ErrorCode.PLUGIN_ERROR,
+      "Internal compiler error: the build's read of the app's lists did not find this `repeat()`.",
+      REPORT_IT,
+    );
+  }
   const lacks = !emit.lists
     ? undefined
     : !keyProp && !emit.lists.keyFunctions
@@ -587,6 +595,9 @@ const inlineRowHandler = (handlerExpr: string): string => {
     const body = arrow.isBlockBody ? arrow.body.slice(1, -1).trim() : arrow.body;
     const param = arrow.params.replace(/^\(|\)$/g, '').trim();
     if (param === '') return body;
+    // A parameter that has the listener's own name is the event already: `const _e = _e` reads itself before it
+    // is set. The listener of a `bind:value` is written with that name.
+    if (param === '_e') return `{ ${body}; }`;
     if (/^[A-Za-z_$][\w$]*$/.test(param)) return `{ const ${param} = _e; ${body}; }`;
     return `(${handlerExpr})(_e)`;
   }
@@ -1057,7 +1068,7 @@ export const generateInitBindingsFunction = (
     else {
       const anchor = scope.at(`${cm.anchorId}.`, `_cma${globalIndex}`);
       setup.push(
-        `${indent}const ${varName} = document.createElement('${emit.selector(cm.selector)}');`,
+        `${indent}const ${varName} = document.createElement('${hostTag(emit.selector(cm.selector))}');`,
         `${indent}${anchor}.replaceWith(${varName});`,
       );
       host = varName;

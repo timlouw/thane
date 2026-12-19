@@ -62,7 +62,7 @@ person or a coding agent runs after every change.
 
 The evidence, and what each piece of it shows:
 
-- **[The rules are numbered, and run](docs/reactivity-rules.md).** 30 rules of what an app has to get right for
+- **[The rules are numbered, and run](docs/reactivity-rules.md).** 32 rules of what an app has to get right for
   the page to follow its state, each with an example that builds and one the build refuses. The test suite builds
   every example, so the page cannot say what the compiler does not do.
 - **[Another checker's list of mistakes](docs/benchmarks/reactivescript-scenarios.md).** ReactiveScript's
@@ -210,6 +210,10 @@ mount(MyCounter);
 ```
 
 The compiler derives the selector from the export name (`MyCounter` → `my-counter`) and compiles the template to DOM operations at build time. A component's CSS is scoped to it when the component is first used.
+
+For a site, `thane build --prod --prerender` writes each page with the content the app shows on it: the browser
+paints the page from its one file, and the app takes it over when its script has arrived. An app built without
+the option pays nothing for it. See [Prerendering](docs/cli.md#prerendering).
 
 **→ [Full Getting Started Guide](docs/getting-started.md)**
 

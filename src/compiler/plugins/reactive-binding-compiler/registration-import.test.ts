@@ -33,6 +33,22 @@ const expectImportsFollowCalls = (r: ReturnType<typeof compile>) => {
   expect(r.imported.has('__enableComponentStyles')).toBe(r.stylesCalled);
 };
 
+describe('styles are switched on before the module’s own statements', () => {
+  test('a mount() in the component’s file comes after the switch', () => {
+    const source = `import { css, defineComponent, html, mount } from 'thane';
+const App = defineComponent(() => ({ template: html\`<p>a</p>\`, styles: css\`p { color: red; }\` }));
+mount(App);
+`;
+    const out = transformDefineComponentSource(source, `/virtual/registration-${fileId++}.ts`);
+    if (out === null) throw new Error('not compiled');
+    const on = out.indexOf('__enableComponentStyles();');
+    expect(on).toBeGreaterThan(out.indexOf("from 'thane/runtime'"));
+    expect(on).toBeLessThan(out.indexOf('const App'));
+    expect(on).toBeLessThan(out.indexOf('mount(App)'));
+    expect(out.split('__enableComponentStyles();')).toHaveLength(2);
+  });
+});
+
 describe('registration import follows the registration call', () => {
   test('lean: no styles, no lifecycle', () => {
     const r = compile('() => ({ template: html`<p>a</p>` })');

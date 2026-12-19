@@ -11,6 +11,20 @@ import { BIND_PROPERTIES } from '../../contracts/index.js';
  */
 export const BIND_ATTRIBUTE = new RegExp(`\\sbind:(${BIND_PROPERTIES.join('|')})=(["']?)$`);
 
+/** The listener a two-way binding adds to its element: it writes the signal from the element's property */
+export const boundWrite = (signal: string, property: string): string => `(_e) => ${signal}(_e.target.${property})`;
+
+/**
+ * The key an element's attributes hold a two-way binding's listener under. No attribute can be written with a
+ * space in its name, so the element's own handler for the same event (`bind:value=${name} @input=${check}`) is
+ * another attribute, and both run.
+ */
+export const boundListenerKey = (event: string): string => `${event} bind`;
+
+/** Whether an event attribute's value is the listener of a two-way binding */
+export const isBoundWrite = (value: string): boolean =>
+  new RegExp(`^\\$\\{\\(_e\\) => [\\s\\S]+\\(_e\\.target\\.(${BIND_PROPERTIES.join('|')})\\)\\}$`).test(value);
+
 /** Whether `markup` (a template's text so far) ends inside an element's tag */
 export const inTag = (markup: string): boolean => /<[a-zA-Z][\w-]*[^<>]*$/.test(markup);
 

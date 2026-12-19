@@ -498,7 +498,8 @@ expressed using the target's own lazy-loading primitive" [TSRX-F].
   In Thane each component shows its own async state, or its parent waits and passes loaded data down.
 - **Solid 2.0 also has** `<Reveal>`, which orders several loading regions; stores and projections; context; an
   async iterable in a memo; and rendering on a server, with streaming, hydration and server functions. Thane has
-  none of these: it renders nothing on a server, and shared state is a module's signals.
+  none of these: it renders nothing on a server (a build can write each page with its content, see
+  [Prerendering](cli.md#prerendering)), and shared state is a module's signals.
 - **ReactiveScript checks more.** Of 75 programs that its checker refuses, Thane's build refuses 39 and 17 are
   correct as Thane runs them; 3 build and misbehave, and 16 have nothing in Thane to be written with
   ([ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)).

@@ -160,7 +160,7 @@ describe('thane check', () => {
     const shown = stdout.trimEnd().split('\n');
     expect(shown.slice(shown.findIndex((line) => line.startsWith('src/main.ts')))).toEqual([
       'src/main.ts:7:5 - error THANE418: `other(count() + 1)` writes a signal inside the computed `twice`, which only works out its value.',
-      '  fix: Make `other` a `computed` of its own, or write it in an `effect()`.',
+      '  fix: Make `other` a `computed` of its own, or write it in the handler or action that makes the change.',
       `  docs: ${DOCS}#thane418`,
       'src/main.ts:10:3 - error THANE419: `twice` is a computed and cannot be written.',
       '  fix: Write the signal it reads (`count`) instead.',

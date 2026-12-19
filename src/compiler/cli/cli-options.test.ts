@@ -301,11 +301,11 @@ describe('config file keys nothing reads are reported', () => {
     ]);
   });
 
-  test('lint: severities by code; a bad severity, a key that is not a code and a lint that is not an object', () => {
+  test('lint: severities by code; a bad severity and a lint that is not an object', () => {
     const { result, warnings } = resolveWith(
       {
         'thane.config.json': JSON.stringify({
-          lint: { THANE405: 'off', THANE411: 'error', THANE404: 'warning', THANE403: 'loud', thane403: 'off' },
+          lint: { THANE405: 'off', THANE411: 'error', THANE404: 'warning', THANE403: 'loud' },
           commands: { build: { lint: { THANE403: 'off' } } },
         }),
       },
@@ -314,16 +314,30 @@ describe('config file keys nothing reads are reported', () => {
     expect(result.lint).toEqual({ THANE403: 'off' });
     expect(warnings).toEqual([
       'Warning: The severity "loud" of \'THANE403\' in \'lint\' (use "off", "warning" or "error") in thane.config.json is ignored.',
-      "Warning: 'thane403' in 'lint', which is not a code such as THANE405, in thane.config.json is ignored.",
     ]);
     const top = resolveWith(
-      { 'thane.config.json': JSON.stringify({ lint: { THANE405: 'off', THANE411: 'error', x: 'loud' } }) },
+      { 'thane.config.json': JSON.stringify({ lint: { THANE405: 'off', THANE411: 'error', THANE419: 'loud' } }) },
       [],
     );
     expect(createBuildConfig(top.result).lint).toEqual({ THANE405: 'off', THANE411: 'error' });
     expect(
       resolveWith({ 'thane.config.json': JSON.stringify({ commands: { dev: { lint: [1] } } }) }, []).warnings,
     ).toEqual(["Warning: 'lint' in 'commands.dev', which is not an object of codes, in thane.config.json is ignored."]);
+  });
+
+  test('lint: a code that no rule reports, or a key that is no code, stops the command and names the codes', () => {
+    const settable =
+      'It sets THANE400, THANE403 to THANE405, THANE408, THANE409, THANE411 to THANE415, THANE417 to THANE424 ' +
+      'and THANE427 to THANE432.';
+    // The compiler's own codes, the build's, and a code that is not there: no severity of theirs is read
+    for (const code of ['THANE013', 'THANE200', 'THANE202', 'THANE203', 'THANE425', 'THANE426', 'THANE499']) {
+      const config = { 'thane.config.json': JSON.stringify({ lint: { [code]: 'off' } }) };
+      expect(() => resolveWith(config, [])).toThrow(`'${code}' in 'lint' is not a code that lint sets. ${settable}`);
+    }
+    const nested = { 'thane.config.json': JSON.stringify({ commands: { build: { lint: { thane403: 'off' } } } }) };
+    expect(() => resolveWith(nested, [])).toThrow(
+      `thane.config.json: 'thane403' in 'lint' in 'commands.build' is not a code that lint sets. ${settable}`,
+    );
   });
 
   test('$schema and every option are read without a warning', () => {
