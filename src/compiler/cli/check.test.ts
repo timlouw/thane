@@ -351,8 +351,19 @@ describe('formatCheck', () => {
         .split('\n')
         .at(-1);
     expect(ending()).toBe('Check passed.');
-    expect(ending('warning')).toBe('Check passed with 1 warning.');
-    expect(ending('warning', 'warning')).toBe('Check passed with 2 warnings.');
+    // One last line for every check without an error; the count of its warnings is the line before
+    expect(ending('warning')).toBe('Check passed.');
+    expect(ending('warning', 'warning')).toBe('Check passed.');
+    expect(
+      formatCheck([diagnostic({ severity: 'warning' })])
+        .split('\n')
+        .slice(-2),
+    ).toEqual(['1 warning.', 'Check passed.']);
+    expect(
+      formatCheck([diagnostic({ severity: 'warning' }), diagnostic({ severity: 'warning' })])
+        .split('\n')
+        .at(-2),
+    ).toBe('2 warnings.');
     expect(ending('error')).toBe('Check failed with 1 error.');
     expect(ending('error', 'warning')).toBe('Check failed with 1 error and 1 warning.');
     expect(ending('error', 'error', 'warning', 'warning')).toBe('Check failed with 2 errors and 2 warnings.');

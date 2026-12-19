@@ -167,6 +167,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 
 ### Fixed
 
+- **`thane check` ends with `Check passed.` whenever it found no error.** With warnings and no error its last line was `Check passed with 1 warning.`, which a script or an agent that waits for `Check passed.` did not match. The count of the warnings is now the line before it (`1 warning.`).
 - **Events in a `repeat()` row run as they would on their own elements.** A row's handlers go through one listener on the list's container, and that listener did not do what listeners on the elements do:
   - `@keydown.enter.prevent` in a row prevented the default of every key, so nothing could be typed in the row's input: `.prevent` ran before the key was checked. The key is checked first now, as outside a row.
   - Two keys on one element (`@keydown.enter=${save} @keydown.esc=${cancel}`), or a key on the row's own element and another on an element inside it, ran the first handler only: a key that did not match ended the listener.

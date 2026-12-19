@@ -84,8 +84,8 @@ Check failed with 1 error.
 ```
 
 The agent does what the `fix:` line says and runs it again. The work is done when the last line is `Check passed.`
-and the exit status is 0. (With warnings and no error the line is `Check passed with 1 warning.`, and the status is 0
-as well.) A harness or a CI step reads the same diagnostics as JSON, one object on a line for each,
+and the exit status is 0. (With warnings and no error the last line is the same, the line before it counts the
+warnings, `1 warning.`, and the status is 0 as well.) A harness or a CI step reads the same diagnostics as JSON, one object on a line for each,
 from [`thane check --json`](cli.md#--json).
 
 Three things keep that loop short:
