@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { type Arm, FACTS, HARNESS, ROOT, type Spec, isArm, isSpec, specDir, toolchain } from './arms.ts';
+import { ARMS, type Arm, FACTS, HARNESS, ROOT, SPECS, type Spec, isArm, isSpec, specDir, toolchain } from './arms.ts';
 import { linkPackages } from './build.ts';
 
 const RUNS_ALLOWED = 15;
@@ -121,9 +121,7 @@ export function removeRun(dir: string): void {
 if (import.meta.main) {
   const [spec, arm, dir] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
   if (spec === undefined || arm === undefined || dir === undefined || !isSpec(spec) || !isArm(arm)) {
-    console.error(
-      'usage: scaffold.ts <catalogue|cart|stock> <react|solid|rx|thane|angular> <dir> [--reference | --naive]',
-    );
+    console.error(`usage: scaffold.ts <${SPECS.join('|')}> <${ARMS.join('|')}> <dir> [--reference | --naive]`);
     process.exit(2);
   }
   const source = process.argv.includes('--reference')
