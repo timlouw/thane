@@ -1,8 +1,9 @@
 /**
  * `thane build --prerender`: after the build, each page it wrote is opened in a browser, and written again with
  * the content the app showed on it (page.ts). The pages are served from the output folder on this machine alone,
- * and the browser reaches nothing else: what the app asks a server for (its API, another site) is left without
- * an answer, so a page is written as the app shows it while its data loads, and a build calls no backend.
+ * and the browser reaches nothing else: what the app asks a server for (its API, another site, a WebSocket) is
+ * left without an answer, so a page is written as the app shows it while its data loads, and a build calls no
+ * backend.
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -44,6 +45,32 @@ export const FALLBACK_PAGE = '200.html';
 const SETTLE_TIMEOUT = 20_000;
 const QUIET = 300;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Run in each opened page before its own scripts: a `WebSocket` that never opens, as a request left without an
+ * answer. A socket is no request the browser lets the build hold, and would reach the server it names.
+ */
+export const NO_WEBSOCKET = `(() => {
+  class WebSocket extends EventTarget {
+    constructor(url) {
+      super();
+      this.url = String(url);
+      this.readyState = 0;
+      this.protocol = '';
+      this.extensions = '';
+      this.bufferedAmount = 0;
+      this.binaryType = 'blob';
+      this.onopen = this.onmessage = this.onerror = this.onclose = null;
+    }
+    send() {}
+    close() {}
+  }
+  ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach((name, value) => {
+    Object.defineProperty(WebSocket, name, { value, enumerable: true });
+    Object.defineProperty(WebSocket.prototype, name, { value, enumerable: true });
+  });
+  Object.defineProperty(globalThis, 'WebSocket', { value: WebSocket, writable: true, configurable: true });
+})()`;
 
 /** The file of the output folder a path of the site is, or undefined: `/about` is `about/index.html` */
 export const fileAt = (distDir: string, base: string, pathname: string): string | undefined => {
@@ -152,6 +179,7 @@ const readPage = async (
     await tab.send('Runtime.enable');
     await tab.send('Network.enable');
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_WEBSOCKET });
     await tab.send('Page.navigate', { url: origin + path });
 
     const started = Date.now();

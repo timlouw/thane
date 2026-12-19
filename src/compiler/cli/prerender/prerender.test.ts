@@ -328,3 +328,33 @@ await prerender(${JSON.stringify({ distDir: dist, base: '/', pages })}).then(
     });
   }, 60_000);
 });
+
+describe.skipIf(!findBrowser())('a page that opens a WebSocket', () => {
+  test('is written while its socket connects, and the socket reaches no server', async () => {
+    const connected: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response('no socket', { status: 400 })),
+      websocket: {
+        open: (socket) => void connected.push(socket.remoteAddress),
+        message: () => undefined,
+      },
+    });
+    try {
+      const main = `const socket = new WebSocket('ws://127.0.0.1:${server.port}/live');
+socket.addEventListener('open', () => (document.body.dataset.socket = 'open'));
+document.body.dataset.socket = String(socket.readyState) + (socket.readyState === WebSocket.CONNECTING ? ' connecting' : '');`;
+      await withApp(main, ['/'], async ({ dist, pages }) => {
+        const { written } = await prerender({ distDir: dist, base: '/', pages });
+        expect(written).toEqual(['index.html']);
+        const page = await readFile(join(dist, 'index.html'), 'utf8');
+        expect(page).toContain('<body data-socket="0 connecting"');
+        expect(page).toContain('<h1 class="page">home</h1>');
+      });
+      expect(connected).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
+});
