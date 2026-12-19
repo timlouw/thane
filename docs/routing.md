@@ -339,7 +339,7 @@ A page's setup receives its route, `definePage('/users/:id', ({ route }) => …)
 
 | Property       | Type                     | Description                                |
 | :------------- | :----------------------- | :----------------------------------------- |
-| `path`         | `string`                 | Current URL pathname                       |
+| `path`         | `string`                 | The path as the address has it (`/about/` when reached with the slash) |
 | `pattern`      | the page's pattern       | Matched route pattern (e.g., `/users/:id`) |
 | `params`       | typed from the pattern   | The route's parameters, each a string      |
 | `searchParams` | `URLSearchParams`        | URL query parameters                       |

@@ -1545,7 +1545,8 @@ export const Todos = defineComponent(() => {
 A value for one item of the list is given with the item's key. Two clicks on one line start two saves, and without
 a key both values are kept: when the later save is the first to end, the earlier choice shows again. A value given
 with a key takes the place of the one shown for that key, so the line shows the latest choice in whatever order
-the saves end.
+the saves end. When the later save throws while the earlier one is still in flight, the earlier choice shows
+again.
 
 ```ts
 import { action, computed, defineComponent, html, repeat, when } from 'thane';

@@ -413,9 +413,10 @@ interface ScrollRestorationConfig {
 
 ### Route Context
 
-What a page reads as `route`. Its `pattern`, `path` and `params` are typed from the pattern `definePage()` is given:
-for `'/users/:id'`, `params` is `{ readonly id: string }`, and `path` is `` `/users/${string}` ``. `search` is typed
-from the route's `search` schema, and `error` is there on the page of the `error` route only. A guard, a redirect
+What a page reads as `route`. Its `pattern` and `params` are typed from the pattern `definePage()` is given: for
+`'/users/:id'`, `params` is `{ readonly id: string }`. `path` is the path as the address has it, a `string`
+(`/about/` when the page was reached with the slash). `search` is typed from the route's `search` schema, and
+`error` is there on the page of the `error` route only. A guard, a redirect
 function and a `meta` function of the route table receive this untyped form:
 
 ```typescript

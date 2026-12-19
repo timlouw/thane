@@ -303,7 +303,7 @@ export type RoutesMap<T extends string = string> = Record<T, Route>;
  */
 export type RoutesConfig = Record<string, Route> & {
   notFound: Route;
-  /** Shown when a page's chunk fails to load or its component throws while mounting, given the error */
+  /** Shown when a page's chunk fails to load, its loader gives no page or its component throws while mounting, given the error */
   error?: Route;
 };
 type RouteRecordFromKeys<K extends string> = Record<Exclude<K, 'notFound' | 'error'>, Route> & {
