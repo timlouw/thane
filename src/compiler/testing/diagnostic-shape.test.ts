@@ -191,6 +191,16 @@ export const App = defineComponent(() => {
   return html\`<p>\${user()} \${${'profile'.repeat(20)}()}</p>\`;
 });`,
   ],
+  // One that is read again, with a `failed` template for all its failures
+  [
+    ErrorCode.UNHANDLED_ASYNC_FAILURE,
+    `import { computed, defineComponent, html, when } from 'thane';
+export const App = defineComponent(() => {
+  const ${'profile'.repeat(20)} = computed(async () => 2);
+  const again = () => ${'profile'.repeat(20)}.reload();
+  return html\`\${when(${'profile'.repeat(20)}, html\`<p>in</p>\`, { failed: html\`<p>no</p>\` })}<p @click=\${again}>x</p>\`;
+});`,
+  ],
   [
     ErrorCode.UNHANDLED_ACTION_FAILURE,
     `import { action } from 'thane';
@@ -233,7 +243,13 @@ load().then(user).finally(${'profile'.repeat(20)});
 const reload = async () => {
   user(await load());
   ${'profile'.repeat(20)}(${LONG_CALL});
-};`,
+};
+// The fix that quotes the load: by the signal's name, without one, with a long name, and with a long promise
+const keep = (found: number) => user(found);
+load().then((found) => keep(found));
+load().then((found) => ${'profile'.repeat(20)}(found));
+${LONG_CALL}.then((found) => user(found));
+const refill = async () => keep(await ${LONG_CALL});`,
   ],
   // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
   [

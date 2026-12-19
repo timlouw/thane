@@ -25,6 +25,7 @@ export {
   isDefineComponentCall,
   isSignalCall,
   isAsyncComputedCall,
+  underOwnLoading,
   constSignalDeclarations,
   hotSignalEdits,
   extractComponentDefinitions,

@@ -47,7 +47,10 @@ export type Truthy<T> = Exclude<T, null | undefined | false | 0 | 0n | ''>;
 interface AsyncStates {
   /** Shown until the first value is in */
   loading?: DirectiveTemplate;
-  /** Shown while the latest run has failed: its `error()` is what the run threw, and `reload()` runs it again */
+  /**
+   * Shown while the latest run has failed and nothing that loaded answers what it asked: a first load, or one a
+   * changed signal asked for. Its `error()` is what the run threw, and `reload()` runs it again
+   */
   failed?: DirectiveTemplate;
 }
 
@@ -77,8 +80,9 @@ export function css(_strings: TemplateStringsArray, ..._values: any[]): string {
  *
  * Given an async computed itself, it shows what the computed has to show,
  * `${when(user, (u) => html`<p>${u.name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`:
- * `then` once a value has loaded, whatever the value is, and on through every reload; `loading` until then; `failed`
- * while the latest run has failed. A function as `then` receives what the computed has loaded.
+ * `then` once a value has loaded, whatever the value is, on through every reload, and through one that fails;
+ * `loading` until then; `failed` while the latest run has failed with nothing loaded for what it asked. A function
+ * as `then` receives what the computed has loaded.
  */
 export function when<T>(
   _value: Condition<T>,

@@ -258,7 +258,7 @@ export const ask = action(async (question: string) => {
 | [THANE420](lint-rules.md#thane420)   | An async computed that a template shows, with no `failed` template and no read of its `error()`   | `when(user, ready, { loading, failed })`              |
 | [THANE421](lint-rules.md#thane421)   | An action whose `error()` nothing reads                                                           | `` when(save.error(), html`<p>Not saved</p>`) ``      |
 | [THANE422](lint-rules.md#thane422)   | `count(n + 1)` after an `await`, where `n` was read from `count` before it                        | `count(count() + 1)`                                  |
-| [THANE423](lint-rules.md#thane423)   | A signal written in `.then()`, or after an `await` outside an action                              | An async computed for a load, an action for a save    |
+| [THANE423](lint-rules.md#thane423)   | A signal written in `.then()`, or after an `await`, by what is no action                          | An async computed for a load, an action for a save    |
 | [THANE424](lint-rules.md#thane424)   | A warning: a `fetch()` in an async computed without the run's `signal`                            | `fetch(url, { signal })`                              |
 | [THANE425](lint-rules.md#thane425)   | `user.optimistic()` outside the function of an action                                             | The call in the function given to `action()`          |
 | [THANE426](lint-rules.md#thane426)   | `for await`, a generator or `await using` in an async computed                                    | A signal that an effect's connection writes           |

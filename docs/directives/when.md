@@ -172,11 +172,11 @@ export const Profile = defineComponent(() => {
 
 One of the three shows at a time:
 
-| What shows          | While                                                                               |
-| :------------------ | :---------------------------------------------------------------------------------- |
-| `loading`           | No run has given a value yet, and the latest run has not failed                     |
-| The second argument | A run has given a value, and the latest run has not failed: also while it loads again |
-| `failed`            | The latest run has failed; a new run clears it                                      |
+| What shows          | While                                                                                                                              |
+| :------------------ | :--------------------------------------------------------------------------------------------------------------------------------- |
+| `loading`           | No run has given a value yet, and the latest run has not failed                                                                    |
+| The second argument | A run has given a value, and the latest run has not failed (also while it loads again), or failed reading the same thing again     |
+| `failed`            | The latest run has failed, and nothing that loaded answers what it asked: a first load, or one a changed signal asked for          |
 
 - **Whether a value has loaded comes from the run, not from the value.** A computed that loads `null`, `0` or
   `''` shows the second argument with that value, and not `loading`.
@@ -184,6 +184,13 @@ One of the three shows at a time:
   value they have until the next one is in. `loading()` is `true` meanwhile, which is how the example dims the
   heading. After a failure, a reload shows what loaded before again while it runs. A first load that fails has no
   value: a reload after it shows `loading`.
+- **And when reading the same thing again fails.** `user.reload()`, and the reload that follows an action's
+  `user.optimistic()`, ask for what is on screen once more. When that fails, what loaded is still the latest
+  answer there is: it stays, `failed` does not show, and `user.error()` is what the read threw until the next
+  run. The page says so by reading `user.error()` outside the `failed` template, and the build asks for that
+  where a computed is read again ([THANE420](../lint-rules.md#thane420)). A run that a changed signal asked for
+  is another matter: what loaded answers something else (the user before, in the example), and when that run
+  fails `failed` takes its place.
 - **A function as the second argument receives what the computed loaded,** as the narrowing function receives
   its condition's value. In it `u` is a `User`, where `user()` is a `User | undefined` anywhere else; the
   computed's `loading()`, `error()` and `reload()` are read from the computed itself, `user.loading()`. Like the
@@ -211,10 +218,28 @@ html`
 ```
 
 While a run is in flight this shows `Loading…` and nothing else, and when it has ended, the value or the failure.
+Nothing of the computed was on screen through the run, so a reload that fails has nothing to leave there: in a
+branch of a condition on the computed's own `loading()`, `failed` shows for every failure.
 
-**What loaded kept when a reload fails.** `failed` takes the place of what loaded whenever the latest run has
-failed, a reload among them. Where the page has to keep what it shows and say beside it that the reload failed, the
-condition is the value, and the failure and the first load are its else-branch:
+**Saying that a reload failed.** A page with a refresh button, or with a change that is saved, reads the
+computed again, and shows a failure of that beside what it keeps on screen:
+
+```typescript
+html`
+  ${when(user, (u) => html`<h1>${u.name}</h1>`, {
+    loading: html`<p>Loading…</p>`,
+    failed: html`<p>No user <button @click=${user.reload()}>Try again</button></p>`,
+  })}
+  <button @click=${user.reload()}>Refresh</button>
+  ${when(user.error(), (error) => html`<p>${error.message}</p>`)}
+`;
+```
+
+A refresh that fails leaves the heading and shows the message; a first load that fails shows `No user` and the
+message. `user.error()` is the failure of the latest run, whichever it was.
+
+**What loaded kept whatever was asked for after it.** A condition on the value keeps it through every failure,
+that of a run a changed signal asked for too, and the failure and the first load are its else-branch:
 
 ```typescript
 html`
@@ -231,9 +256,10 @@ html`
 `;
 ```
 
-The value stays through a run that fails, so the heading stays; a first load that fails has no value, and shows
-the failure. This is a condition on the value, read for its truthiness: for a computed that can load `0`, `''` or
-`false`, the condition is `user() !== undefined`, and the branch a template that reads `user()`.
+The value stays through a run that fails, so the heading stays, with the user that loaded last under whatever id is
+asked for now; a first load that fails has no value, and shows the failure. This is a condition on the value, read
+for its truthiness: for a computed that can load `0`, `''` or `false`, the condition is `user() !== undefined`, and
+the branch a template that reads `user()`.
 
 The computed can be a store's, a member of an object, a prop (`when(props.user, …)`) or a row's
 (`when(row.user, …)`): whatever has the type `AsyncComputed`. Given its value, `when(user(), …)` is a conditional

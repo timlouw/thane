@@ -26,12 +26,17 @@
  *
  *   ${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}
  *   →  ${when(user.error() === undefined && user.loading() && !user._l, html`<p>Loading…</p>`)}
- *      ${when(user.error() === undefined && (!user.loading() || user._l), html`<h1>${user().name}</h1>`)}
- *      ${when(user.error() !== undefined, html`<p>Failed</p>`)}
+ *      ${when((user.error() === undefined || user._l > 1) && (!user.loading() || user._l), html`<h1>${user().name}</h1>`)}
+ *      ${when(user.error() !== undefined && !(user._l > 1), html`<p>Failed</p>`)}
  *
  * `_l` is what the runtime sets on an async computed once a run has given a value (ASYNC_LOADED): whether it has
  * loaded comes from the run, not from the value, so a loaded `null`, `0` or `''` is shown, and stays on screen
- * through every reload. An option that is left out is a conditional that is not written.
+ * through every reload. It is above 1 (ASYNC_KEPT) while that value answers what the computed asks: reading the
+ * same thing again and failing leaves it on screen, and `failed` is for a value that could not be shown at all,
+ * or for one that was asked for after a signal changed. In a branch of a condition on the computed's `loading()`
+ * (`when(user.loading(), A, when(user, ready, { failed }))`, loading on every run) nothing of it was on screen
+ * through the run, and the conditions are the plain ones: `ready` without a failure, `failed` with one
+ * (underOwnLoading). An option that is left out is a conditional that is not written.
  */
 import ts from 'typescript';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';

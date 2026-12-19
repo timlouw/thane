@@ -4,6 +4,7 @@ import ts from 'typescript';
 import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
 import { snippet } from '../../../errors.js';
 import type { CalleeKinds } from '../../../utils/callee-kinds.js';
+import { underOwnLoading } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { declaredSignal, type DeclaredFunction } from './lint-utils.js';
 
@@ -219,10 +220,14 @@ export const between = (read: ts.Node, wait: ts.Node, write: ts.Node, fn: ts.Nod
 
 /** What a reference does with the async computed or the action it names */
 export type Use =
-  /** Its `error` is read: `user.error()` */
+  /** Its `error` is read, `user.error()`, anywhere but in the `failed` template of its own `when()` */
   | 'error'
-  /** It is given to a `when()` with a `failed` template */
+  /** It is read again: `user.reload()` outside that `failed` template, or `user.optimistic()`, which an action reloads after */
+  | 'reread'
+  /** It is given to a `when()` with a `failed` template, in a branch of a condition on its `loading()`: shown for every failure */
   | 'failed'
+  /** It is given to a `when()` with a `failed` template anywhere else, which keeps `ready` when a reload fails */
+  | 'kept'
   /** Its `load()` is called, which rejects with what it threw */
   | 'load'
   /** It is given to something else, which may do any of these: a prop, an argument, a member of an object */
@@ -237,12 +242,39 @@ const inTemplate = (node: ts.Node): boolean => {
   return false;
 };
 
+/** The `failed` template of a `when()` that is given `id`'s computed itself, when `id` is written in it */
+const inOwnFailed = (id: ts.Identifier): boolean => {
+  for (let outer: ts.Node = id; outer.parent; outer = outer.parent) {
+    const options = outer.parent.parent;
+    const call = options?.parent;
+    if (
+      ts.isPropertyAssignment(outer.parent) &&
+      outer.parent.initializer === outer &&
+      ts.isIdentifier(outer.parent.name) &&
+      outer.parent.name.text === 'failed' &&
+      call &&
+      ts.isCallExpression(call) &&
+      ts.isIdentifier(call.expression) &&
+      call.expression.text === FN.WHEN &&
+      call.arguments[2] !== undefined &&
+      bare(call.arguments[2]) === options
+    ) {
+      const shown = call.arguments[0] && bare(call.arguments[0]);
+      if (shown && ts.isIdentifier(shown) && shown.text === id.text) return true;
+    }
+  }
+  return false;
+};
+
 const useOf = (id: ts.Identifier): Use | undefined => {
   const named = wrapped(id);
   const parent = named.parent;
   if (ts.isPropertyAccessExpression(parent) && parent.expression === named) {
     const member = parent.name.text;
-    return member === 'error' ? 'error' : member === 'load' ? 'load' : undefined;
+    // In its own `failed` template: shown when nothing it loaded can be, where a retry is no second read
+    if (member === 'error') return inOwnFailed(id) ? undefined : 'error';
+    if (member === 'reload') return inOwnFailed(id) ? undefined : 'reread';
+    return member === 'optimistic' ? 'reread' : member === 'load' ? 'load' : undefined;
   }
   if (ts.isCallExpression(parent)) {
     // `user()`, `save(1)`
@@ -255,7 +287,7 @@ const useOf = (id: ts.Identifier): Use | undefined => {
         options.properties.some(
           (property) => !!property.name && ts.isIdentifier(property.name) && property.name.text === 'failed',
         );
-      return failed ? 'failed' : undefined;
+      return failed ? (underOwnLoading(parent, parent.getSourceFile()) ? 'failed' : 'kept') : undefined;
     }
     return 'passed';
   }

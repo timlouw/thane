@@ -763,7 +763,8 @@ An async computed is a computed, and a write to one is reported the same way
 
 A load can fail. A page that shows only what an async computed loaded then stays as it was: empty or on its loading
 text when the first load fails, on the old value when a reload does. The build refuses an async computed that a
-template shows while nothing shows that it failed ([AS-8](reactivity-rules.md#as-8)).
+template shows while nothing shows that it failed ([AS-8](reactivity-rules.md#as-8)), and one that is read again
+with a `failed` template for all its failures.
 
 <!-- fails: THANE420 -->
 ```typescript
@@ -818,6 +819,47 @@ with it:
 
 The build looks at every file it reads: a store's async computed that a page shows is reported in the store, and a
 `failed` template on any page is enough for it.
+
+**One that is read again.** `user.reload()`, and the reload that follows an action's `user.optimistic()`, read
+what is on screen once more. When that fails, what loaded stays, and the `failed` template does not show: it is
+for a value there is none for ([An Async Computed](directives/when.md#an-async-computed)). So a computed that is
+read again has its `error()` read outside that template too:
+
+<!-- fails: THANE420 -->
+```typescript
+// ❌ BAD — a refresh that fails changes nothing on the page
+const user = computed(async (signal) => api.user(id(), signal));
+
+export const Profile = defineComponent(
+  () => html`
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Not loaded</p>` })}
+    <button @click=${user.reload()}>Refresh</button>
+  `,
+);
+```
+
+```typescript
+// ✅ GOOD — the failure of the latest run, whichever it was
+const user = computed(async (signal) => api.user(id(), signal));
+
+export const Profile = defineComponent(
+  () => html`
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Not loaded</p>` })}
+    <button @click=${user.reload()}>Refresh</button>
+    ${when(user.error(), (error) => html`<p>${error.message}</p>`)}
+  `,
+);
+```
+
+```text
+src/pages/profile.ts:6:7 - error THANE420: `user` is read again while it is shown, and a read that fails then keeps what loaded on screen: nothing says that it failed.
+  fix: Show `user.error()` outside the `failed` template: `${when(user.error(), (error) => html`<p>${error.message}</p>`)}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+```
+
+A `reload()` in the `failed` template itself is a retry of a load that gave nothing, and is no second read. A
+`when()` that shows loading on every run, `when(user.loading(), A, when(user, ready, { failed }))`, shows `failed`
+for every failure, and asks for nothing more.
 
 Not reported:
 
@@ -1041,10 +1083,15 @@ and the one that answers last writes last. An action is for saving a change the 
 is an async computed, whose `loading()` and `error()` take the place of the signals the load wrote by hand.
 
 ```text
-src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, and nothing knows which call was started last, or that one failed.
+  fix: A load is `const user = computed(async () => api.user(id()))`; a change the user makes is saved in an `action()`, which loads nothing.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
+
+Where a write is given what the promise gave, as `user(found)` is, the fix quotes that promise as the async computed
+to declare, under the signal's name where the write is the signal's own. A promise too long for the sentence is
+written `…`, and a `fetch()` is not quoted: in an async computed it takes the run's `signal`
+([THANE424](#thane424)). A function that writes nothing of what it waited for gets the general fix.
 
 It reports a signal called with an argument, in every file of the build:
 
@@ -1079,7 +1126,7 @@ call deep, as THANE418 does: `.then((found) => keep(found))`, or `finish()` afte
 call when that function writes a signal as it runs.
 
 ```text
-`finish()` writes `loading` after an `await`, outside an action: nothing knows which call was started last, or that one failed.
+`finish()` writes `loading` after an `await`, and nothing knows which call was started last, or that one failed.
 ```
 
 A function of another module, an `async` function and a function that one calls in turn are not followed, and the

@@ -99,7 +99,7 @@ type Entry = [apply: (current: unknown) => unknown, by: unknown, key?: string | 
 type Layer = [entries: Entry[], show: () => void];
 
 /** An async computed as its own module and this one know it (async-computed.ts) */
-type Layered = AsyncComputed<unknown> & { _l?: 1; _w: (loaded: unknown) => void; _o?: Layer };
+type Layered = AsyncComputed<unknown> & { _l?: 1 | 2; _w: (loaded: unknown) => void; _o?: Layer };
 
 /** `x.optimistic(next, options)` as the function of an action is compiled to call it: `_o(x, next, options)` */
 export type Optimistic = <T>(

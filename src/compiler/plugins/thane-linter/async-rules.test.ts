@@ -88,6 +88,79 @@ export const App = defineComponent(() => html\`<p>\${user()?.name}</p>\`);
   });
 });
 
+describe('THANE420: an async computed that is read again, with a `failed` template for all its failures', () => {
+  const check = (setup: string, template: string): string[] => lint(unhandledAsyncFailure, component(setup, template));
+  const SHOWN = '${when(user, html`<p>in</p>`, { failed: html`<p>${user.error()?.message}</p>` })}';
+  const SILENT =
+    '3: `user` is read again while it is shown, and a read that fails then keeps what loaded on screen: nothing says that it failed. Show `user.error()` outside the `failed` template: `${when(user.error(), (error) => html`<p>${error.message}</p>`)}`.';
+
+  test('a `reload()` outside the `failed` template, in a handler or in the setup', () => {
+    expect(check(USER, `${SHOWN}<button @click=\${user.reload()}>Refresh</button>`)).toEqual([SILENT]);
+    expect(check(`${USER}\n  const refresh = () => user.reload();`, SHOWN)).toEqual([SILENT]);
+  });
+
+  test('an action that puts an optimistic value over it, which reloads it', () => {
+    const setup = `${USER}\n  const rename = action(async (name: string) => {\n    user.optimistic({ name });\n    await api.rename(name);\n  });`;
+    expect(check(setup, SHOWN)).toEqual([SILENT]);
+  });
+
+  test('with its `error()` shown outside the `failed` template, it builds', () => {
+    expect(
+      check(
+        USER,
+        `${SHOWN}<button @click=\${user.reload()}>Refresh</button>\${when(user.error(), (error) => html\`<p>\${error.message}</p>\`)}`,
+      ),
+    ).toEqual([]);
+    expect(
+      check(
+        `${USER}\n  const note = computed(() => user.error()?.message ?? '');`,
+        `${SHOWN}<p @click=\${user.reload()}>\${note()}</p>`,
+      ),
+    ).toEqual([]);
+  });
+
+  test('a retry in the `failed` template is no second read, and neither is a signal it follows', () => {
+    expect(
+      check(
+        USER,
+        '${when(user, html`<p>in</p>`, { failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Retry</button></p>` })}',
+      ),
+    ).toEqual([]);
+    expect(
+      check(
+        '  const id = signal(1);\n  const user = computed(async () => api.user(id()));',
+        `${SHOWN}<button @click=\${id(id() + 1)}>Next</button>`,
+      ),
+    ).toEqual([]);
+  });
+
+  test('loading on every run: a `when()` in a branch of a condition on its `loading()` shows every failure', () => {
+    expect(
+      check(
+        USER,
+        '${when(user.loading(), html`<p>…</p>`, when(user, html`<p>in</p>`, { failed: html`<p>no</p>` }))}<button @click=${user.reload()}>Again</button>',
+      ),
+    ).toEqual([]);
+    // A condition on something else is no such branch
+    expect(
+      check(
+        USER,
+        '${when(props.open, when(user, html`<p>in</p>`, { failed: html`<p>no</p>` }))}<button @click=${user.reload()}>Again</button>',
+      ),
+    ).toEqual([SILENT]);
+  });
+
+  test('the `failed` template of another computed’s `when()` is outside its own', () => {
+    const setup = `${USER}\n  const team = computed(async () => api.team());`;
+    expect(
+      check(
+        setup,
+        `${SHOWN}<button @click=\${user.reload()}>Refresh</button>\${when(team, html\`<p>in</p>\`, { failed: html\`<p>\${team.error()?.message ?? user.error()?.message}</p>\` })}`,
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('THANE420: a failure that has somewhere to go', () => {
   const check = (setup: string, template: string): string[] => lint(unhandledAsyncFailure, component(setup, template));
 
@@ -414,10 +487,17 @@ describe('THANE422: what is not a stale write', () => {
 
 const STATE =
   '  const user = signal<unknown>(null);\n  const loading = signal(false);\n  const failed = signal<unknown>(null);';
-const WHY = 'outside an action: nothing knows which call was started last, or that one failed.';
+const WHY = 'and nothing knows which call was started last, or that one failed.';
 const ACTION_FIX =
   'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.';
-const WRITTEN = (write: string, where: string): string => `\`${write}\` writes a signal ${where}, ${WHY} ${ACTION_FIX}`;
+const NO_LOAD = 'a change the user makes is saved in an `action()`, which loads nothing.';
+/** The fix that quotes the load: with the signal's name where a write of it is given what was loaded */
+const LOADS = (from: string, name?: string): string =>
+  name
+    ? `A load is \`const ${name} = computed(async () => ${from})\`; ${NO_LOAD}`
+    : `A load is \`computed(async () => ${from})\` in its signal's place; ${NO_LOAD}`;
+const WRITTEN = (write: string, where: string, fix = ACTION_FIX): string =>
+  `\`${write}\` writes a signal ${where}, ${WHY} ${fix}`;
 
 describe('THANE423: a signal written when a promise has settled, outside an action', () => {
   const check = (setup: string): string[] => lint(asyncWriteOutsideAction, component(`${STATE}\n${setup}`));
@@ -430,23 +510,54 @@ describe('THANE423: a signal written when a promise has settled, outside an acti
     ).toEqual([
       `9: ${WRITTEN('loading(false)', 'in `.finally()`')}`,
       `8: ${WRITTEN('failed(error)', 'in `.catch()`')}`,
-      `7: ${WRITTEN('user(found)', 'in `.then()`')}`,
+      `7: ${WRITTEN('user(found)', 'in `.then()`', LOADS('api.user()', 'user'))}`,
     ]);
   });
 
   test('a signal given as the callback', () => {
     expect(check('  api.user().then(user, failed);')).toEqual([
-      `6: \`user\` is given to \`.then()\`, which writes it ${WHY} ${ACTION_FIX}`,
-      `6: \`failed\` is given to \`.then()\`, which writes it ${WHY} ${ACTION_FIX}`,
+      `6: \`user\` is given to \`.then()\`, which writes it, ${WHY} ${LOADS('api.user()', 'user')}`,
+      `6: \`failed\` is given to \`.then()\`, which writes it, ${WHY} ${ACTION_FIX}`,
     ]);
+  });
+
+  test('the fix quotes the load: what the write is given, from `.then()`, an `await` or a variable one filled', () => {
+    // Every write of the function has the fix of its load, the flags too
+    expect(
+      check(
+        '  const load = async (id: number) => {\n    loading(true);\n    try {\n      const found = await api.user(id);\n      user({ ...found, id });\n    } finally {\n      loading(false);\n    }\n  };',
+      ),
+    ).toEqual([
+      `10: ${WRITTEN('user({ ...found, id })', 'after an `await`', LOADS('api.user(id)', 'user'))}`,
+      `12: ${WRITTEN('loading(false)', 'after an `await`', LOADS('api.user(id)', 'user'))}`,
+    ]);
+    // A variable that is assigned, and a write the function leaves to another: no name to give
+    expect(
+      check(
+        '  const keep = (found: unknown) => user(found);\n  const load = async () => {\n    let found: unknown;\n    found = await api.user();\n    keep(found);\n  };',
+      ),
+    ).toEqual([`10: ${CALLED('keep', 'user', 'after an `await`', LOADS('api.user()'))}`]);
+    // A promise too long to quote, and a `fetch()`, which takes the computed's `signal`
+    expect(
+      check(
+        '  api.user(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20).then((found) => user(found));',
+      ),
+    ).toEqual([`6: ${WRITTEN('user(found)', 'in `.then()`', LOADS('…', 'user'))}`]);
+    expect(check("  const load = async () => {\n    user(await fetch('/api/user'));\n  };")).toEqual([
+      `7: ${WRITTEN("user(await fetch('/api/user'))", 'after an `await`')}`,
+    ]);
+    // A function that writes nothing of what it waited for may be a save
+    expect(
+      check('  const save = async () => {\n    loading(true);\n    await api.save(user());\n    loading(false);\n  };'),
+    ).toEqual([`9: ${WRITTEN('loading(false)', 'after an `await`')}`]);
   });
 
   test('after an `await` of an async function: a handler, a hook, a function of the module', () => {
     expect(
       check('  const load = async () => {\n    loading(true);\n    user(await api.user());\n    loading(false);\n  };'),
     ).toEqual([
-      `8: ${WRITTEN('user(await api.user())', 'after an `await`')}`,
-      `9: ${WRITTEN('loading(false)', 'after an `await`')}`,
+      `8: ${WRITTEN('user(await api.user())', 'after an `await`', LOADS('api.user()', 'user'))}`,
+      `9: ${WRITTEN('loading(false)', 'after an `await`', LOADS('api.user()', 'user'))}`,
     ]);
     const source = `${IMPORTS}const user = signal<unknown>(null);
 export async function load() {
@@ -454,7 +565,9 @@ export async function load() {
   user(found);
 }
 `;
-    expect(lint(asyncWriteOutsideAction, source)).toEqual([`5: ${WRITTEN('user(found)', 'after an `await`')}`]);
+    expect(lint(asyncWriteOutsideAction, source)).toEqual([
+      `5: ${WRITTEN('user(found)', 'after an `await`', LOADS('api.user()', 'user'))}`,
+    ]);
   });
 
   test('in a `catch` and a `finally` after the await, and on each turn of a `for await`', () => {
@@ -473,14 +586,15 @@ export async function load() {
 
   test('a write in a `.then()` callback that awaits is reported once', () => {
     expect(check('  api.user().then(async (found) => {\n    await api.log();\n    user(found);\n  });')).toEqual([
-      `8: ${WRITTEN('user(found)', 'in `.then()`')}`,
+      `8: ${WRITTEN('user(found)', 'in `.then()`', LOADS('api.user()', 'user'))}`,
     ]);
   });
 });
 
 /** What is reported for a call of `fn`, a function of the file that writes `signal`, in `where` */
-const CALLED = (fn: string, signal: string, where: string): string =>
-  `\`${fn}()\` writes \`${signal}\` ${where}, ${WHY} ${ACTION_FIX}`;
+function CALLED(fn: string, signal: string, where: string, fix = ACTION_FIX): string {
+  return `\`${fn}()\` writes \`${signal}\` ${where}, ${WHY} ${fix}`;
+}
 
 describe('THANE423: a function of the file that writes, called when a promise has settled', () => {
   const check = (setup: string, before = ''): string[] =>
@@ -494,9 +608,9 @@ describe('THANE423: a function of the file that writes, called when a promise ha
           '  api.user().then((found) => keep(found));',
       ),
     ).toEqual([
-      `9: ${CALLED('keep', 'user', 'after an `await`')}`,
-      `10: ${CALLED('finish', 'loading', 'after an `await`')}`,
-      `12: ${CALLED('keep', 'user', 'in `.then()`')}`,
+      `9: ${CALLED('keep', 'user', 'after an `await`', LOADS('api.user()'))}`,
+      `10: ${CALLED('finish', 'loading', 'after an `await`', LOADS('api.user()'))}`,
+      `12: ${CALLED('keep', 'user', 'in `.then()`', LOADS('api.user()'))}`,
     ]);
   });
 
@@ -507,7 +621,9 @@ export async function load() {
   keep(await api.rows());
 }
 `;
-    expect(lint(asyncWriteOutsideAction, source)).toEqual([`5: ${CALLED('keep', 'user', 'after an `await`')}`]);
+    expect(lint(asyncWriteOutsideAction, source)).toEqual([
+      `5: ${CALLED('keep', 'user', 'after an `await`', LOADS('api.rows()'))}`,
+    ]);
   });
 
   describe('near misses, which build', () => {
@@ -812,7 +928,7 @@ describe('with the type check: what a name of another file is', () => {
   test('THANE423 knows a store’s signal: written after an await, and given to `.then()`', () => {
     expect(lintFile(asyncWriteOutsideAction, 'loads.ts')).toEqual([
       `7: ${WRITTEN('saving(false)', 'after an `await`')}`,
-      `9: \`id\` is given to \`.then()\`, which writes it ${WHY} ${ACTION_FIX}`,
+      `9: \`id\` is given to \`.then()\`, which writes it, ${WHY} ${LOADS('Promise.resolve(2)', 'id')}`,
     ]);
   });
 

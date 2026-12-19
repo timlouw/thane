@@ -21,7 +21,7 @@ export const App = defineComponent(() => {
   });
   return html`
     <p @click=${placeOrder()}>
-      ${when(cart, (loaded) => html`<b>${loaded.length}</b>`, { failed: html`<b>failed</b>` })} items / ${status()}
+      ${when(cart, (loaded) => html`<b>${loaded.length}</b>`, { failed: html`<b>failed</b>` })} items / ${status()} ${cart.error()?.message}
     </p>
   `;
 });

@@ -149,7 +149,7 @@ export const App = defineComponent(() => {
     name();
     shown.optimistic('Zed');
   });
-  return html`${when(shown, (loaded) => html`<p>${loaded}</p>`, { failed: html`<p>failed</p>` })}`;
+  return html`${when(shown, (loaded) => html`<p>${loaded}</p>`)}<p>${shown.error()?.message}</p>`;
 });
 ```
 

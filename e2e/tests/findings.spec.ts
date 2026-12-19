@@ -309,7 +309,7 @@ test.describe('reactivity findings', () => {
 
 test.describe('when() over an async computed', () => {
   /** Calls what the probe exposed under `window.__probe.whenStates`, without waiting for anything after it */
-  const call = (page: Page, name: 'id' | 'fail', value: unknown): Promise<void> =>
+  const call = (page: Page, name: 'id' | 'fail' | 'reload', value?: unknown): Promise<void> =>
     page.evaluate(([key, next]) => void (window as any).__probe.whenStates[key as string](next), [
       name,
       value,
@@ -410,6 +410,50 @@ test.describe('when() over an async computed', () => {
     await expect(page.locator('.ws-failed')).toHaveCount(0);
     await expect(page.locator('.ws-card-ready')).toHaveText('user 2');
     // Each failure was shown, so none was reported as an error nothing caught
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('reading the same thing again and failing keeps ready on screen, and error() says it failed', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'whenStates');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await mark(page);
+
+    await call(page, 'fail', true);
+    await call(page, 'reload');
+    await expect(page.locator('.ws-told')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveText('user 1');
+    await expect(page.locator('.ws-ready')).not.toHaveClass(/stale/);
+    expect(await sameElement(page)).toBe(true);
+    await expect(page.locator('.ws-failed')).toHaveCount(0);
+    // A child that was given the computed keeps it too
+    await expect(page.locator('.ws-card-ready')).toHaveText('user 1');
+    await expect(page.locator('.ws-card-failed')).toHaveCount(0);
+
+    // Asked for another user while that failure stands: no failure shows on the way, and this one's does
+    const during = await page.evaluate(async () => {
+      (window as any).__probe.whenStates.id(2);
+      await Promise.resolve();
+      return {
+        ready: document.querySelector('.ws-ready')?.textContent,
+        failed: document.querySelectorAll('.ws-failed').length,
+      };
+    });
+    expect(during).toEqual({ ready: 'user 1', failed: 0 });
+    await expect(page.locator('.ws-error')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveCount(0);
+
+    // A read that loads takes the failure away, and what it loaded is kept from then on
+    await call(page, 'fail', false);
+    await call(page, 'reload');
+    await expect(page.locator('.ws-ready')).toHaveText('user 2');
+    await expect(page.locator('.ws-told')).toHaveText('');
+    await call(page, 'fail', true);
+    await call(page, 'reload');
+    await expect(page.locator('.ws-told')).toHaveText('Error: user is down');
+    await expect(page.locator('.ws-ready')).toHaveText('user 2');
+    await expect(page.locator('.ws-failed')).toHaveCount(0);
     expect(probe.pageErrors).toEqual([]);
   });
 

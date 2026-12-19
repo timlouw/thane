@@ -3042,6 +3042,14 @@ test.describe("a signal's literal first value", () => {
     await expect(page.locator('.wc-async')).toHaveText('two 2');
     expect(await html('.wc-async')).toBe('<b>two 2</b>');
     expect(await html('.wc-kept')).toBe('<b>two 2</b>');
+    // Reading the same thing again and failing. Loading on every run had nothing of it on screen through the
+    // run, and shows the failure; the condition on the value keeps what loaded
+    await call('reload');
+    await expect(page.locator('.wc-async')).toHaveText('loading 2');
+    await call('fail', 'again');
+    await expect(page.locator('.wc-note')).toHaveText('not refreshed: again');
+    expect(await html('.wc-async')).toBe('<u>again</u>');
+    expect(await html('.wc-kept')).toBe('<b>two 2</b>');
     expect(probe.pageErrors).toEqual([]);
   });
 });

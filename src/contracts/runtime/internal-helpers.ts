@@ -50,8 +50,12 @@ export const HOT_RUNTIME_HELPER = {
 export type HotRuntimeHelperName = (typeof HOT_RUNTIME_HELPER)[keyof typeof HOT_RUNTIME_HELPER];
 
 /**
- * The property of an async computed that its runtime sets once a run has given a value (runtime/async-computed.ts).
- * The compiled `when(user, ready, { loading, failed })` reads it: `ready` shows for a value that has loaded,
- * whatever the value is
+ * The property of an async computed that its runtime sets once a run has given a value (runtime/async-computed.ts):
+ * 2 while that value answers what the computed asks, 1 once a signal it read has changed. The compiled
+ * `when(user, ready, { loading, failed })` reads it: `ready` shows for a value that has loaded, whatever the value
+ * is, and stays when reading the same thing again fails (ASYNC_KEPT)
  */
 export const ASYNC_LOADED = '_l';
+
+/** What ASYNC_LOADED is above while the value that loaded still answers what the computed asks */
+export const ASYNC_KEPT = 1;

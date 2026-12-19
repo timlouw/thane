@@ -24,6 +24,11 @@
  * `when(user, ready, { loading, failed })` reads it: `ready` is shown for a value that has loaded, whatever the
  * value is (`null`, `0` and `''` are values), and `loading` until then.
  *
+ * `_l` is 2 while the value answers what the computed asks, and 1 from the moment a signal it read changes until
+ * the next value. A run that fails while it is 2 read the same thing again (`reload()`, or the reload after an
+ * action): what is on screen is still the latest answer there is, so `ready` stays and `error()` says that the
+ * read failed. A run that fails while it is 1 was asked for something else, and `failed` takes `ready`'s place.
+ *
  * A value that loaded is written through `_w` on the computed, which is the value's signal. An action that puts an
  * optimistic value over the computed replaces it (action.ts), so that what loaded is shown with those values over
  * it, in one write.
@@ -99,6 +104,8 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
   const stale = (): void => {
     if (state) {
       renew(__writeNow);
+      // After the writes: the error is cleared by now, so nothing on the page changes with this
+      if (computed._l) computed._l = 1;
       queueMicrotask(() => {
         if (
           !state &&
@@ -125,7 +132,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     const awaited = waiters.length;
     if (failed) error(outcome as Error);
     else {
-      computed._l = 1;
+      computed._l = 2;
       computed._w(outcome as T);
     }
     loading(false);
@@ -194,7 +201,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     return read;
   };
 
-  const computed = reader(value) as AsyncComputed<T> & { _l?: 1; _w: (loaded: T) => void };
+  const computed = reader(value) as AsyncComputed<T> & { _l?: 1 | 2; _w: (loaded: T) => void };
   computed._w = value;
   computed.loading = reader(loading);
   computed.error = reader(error);
