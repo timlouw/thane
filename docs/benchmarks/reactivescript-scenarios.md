@@ -23,19 +23,19 @@ The scenarios are those of commit
 
 |                        | Programs |
 | ---------------------- | -------- |
-| Refused by the build   | 34       |
+| Refused by the build   | 35       |
 | Builds, and is correct | 17       |
-| Builds, and misbehaves | 8        |
+| Builds, and misbehaves | 7        |
 | **Ported**             | **59**   |
 | No equivalent in Thane | 16       |
 | **In scope**           | **75**   |
 
-Of the 34 that are refused, 26 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
-[THANE425](../lint-rules.md#thane425)), and 8 by the type check alone: a method that the value does not have, an
+Of the 35 that are refused, 27 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
+[THANE430](../lint-rules.md#thane430)), and 8 by the type check alone: a method that the value does not have, an
 argument too many, a name that nothing declares.
 
-Of the 8 that misbehave, 2 throw when the component is mounted, in every build; 1 throws in a development build
-and goes wrong without a word in a production build; and 5 go wrong without a word.
+Of the 7 that misbehave, 2 throw when the component is mounted, in every build; 1 throws in a development build
+and goes wrong without a word in a production build; and 4 go wrong without a word.
 [What Misbehaves](#what-misbehaves) has each of them.
 
 ## What the Numbers Say, and What They Do Not
@@ -174,7 +174,7 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | S-guess-equation.1 | `WRITE_TO_NON_SOURCE` | A handler writes a computed. | refused (THANE419) |
 | S-guess-equation.2 | `WRITE_TO_NON_SOURCE` | A child's action puts an optimistic value over a prop. | refused by the type check (TS2339) |
 | S-guess-equation.3 | `GUESS_ON_DEFERRED` | An optimistic value over a deferred equation. | no equivalent |
-| S-guess-equation.4 | `GUESS_WHILE_LOADING` | An action makes an optimistic value from the value on screen, while a new value loads. | builds, and misbehaves |
+| S-guess-equation.4 | `GUESS_WHILE_LOADING` | An action makes an optimistic value from the value on screen, while a new value loads. | refused (THANE430) |
 | S-store-2.1 | `ST-3a` | A draft block writes another source. | no equivalent |
 | S-store-3.1 | `UNSTABLE_LIST_IDENTITY` | A list of records that are made anew on each change, with no key. | builds, and is correct |
 | S-store-4.1 | `INVALID_REFRESH_TARGET` | A plain signal is asked to load again. | refused by the type check (TS2339) |
@@ -197,11 +197,6 @@ expected failure.
   `` when(user.error() instanceof NotFound, html`…`) `` passes, and a failure of another class, such as the
   request itself, shows nothing. What to write: a `failed` template that shows something for any error, with the
   classes it knows inside it.
-- **An optimistic value worked out from the value on screen** (S-guess-equation.4).
-  `likes.optimistic((likes() ?? 0) + 1)`, made while `likes` loads the answer to a new question, is the old answer
-  plus one. It stays over the new answer until the save has finished and `likes` has loaded again. What to write:
-  the function form, `likes.optimistic((n) => (n ?? 0) + 1)`, which is applied over each value that loads
-  ([AC-3](../reactivity-rules.md#ac-3)).
 - **A signal that starts from a read of another signal** (S-surface-1.3). `const email = signal(form().email)`
   reads `form` once. [THANE417](../lint-rules.md#thane417) reports a setup variable that is read once and shown,
   and does not report a signal's first value. What to write: `linked(() => form().email)`

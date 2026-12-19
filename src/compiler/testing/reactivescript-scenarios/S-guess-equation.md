@@ -49,8 +49,31 @@ src/main.ts:6:17 - error TS2339: Property 'optimistic' does not exist on type 's
 
 An optimistic value over a deferred equation. Thane has no deferred values.
 
-## 4. GUESS_WHILE_LOADING: misbehaves
+## 4. GUESS_WHILE_LOADING: refused (THANE430)
 
-An action makes an optimistic value from the value on screen, while a new value loads. The value given is `6`, worked out from the old answer `5`. It stays over the new answer `40` until the save has finished and the value has loaded again. An optimistic value given as a function is applied over each value that loads (AC-3), and nothing refuses the other form here.
+An action makes an optimistic value from the value on screen, while a new value loads. The value given would be `6`, worked out from the old answer `5`, and it would stay over the new answer `40` until the save had finished and the value had loaded again. An optimistic value is a function of the value it covers, which is applied over each value that loads (AC-3).
 
-Port: `e2e/scenarios-app/ports/guess-equation-4.ts`
+```ts
+import { action, computed, defineComponent, html, signal, when } from 'thane';
+import { ask } from './prelude.js';
+
+export const App = defineComponent('rs-guess-equation-4', () => {
+  const id = signal(1);
+  const likes = computed(async (signal) => ask<number>(`likes:${id()}`, signal).catch(() => 0));
+  const send = action(async () => {
+    likes.optimistic((likes() ?? 0) + 1);
+    await ask(`like:${id()}`).catch(() => null);
+  });
+  return html`
+    <button class="next" @click=${id(id() + 1)}>next</button>
+    <button class="send" @click=${send()}>${likes()}</button>
+    ${when(likes.error() || send.error(), html`<p>failed</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:8:5 - error THANE430: `likes.optimistic()` is worked out from `likes()`, and covers any value that loads before the save ends.
+  fix: Give it a function of the value it covers: `likes.optimistic((shown) => (shown ?? 0) + 1)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
+```

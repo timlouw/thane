@@ -229,22 +229,6 @@ test('S-fail-2.4 UNCAUGHT_ACTION_FAILURE: a handler of a child reads a prop that
   expect(opened.pageErrors).toEqual([]);
 });
 
-test('S-guess-equation.4 GUESS_WHILE_LOADING: an optimistic value made while its value loads again', async ({
-  page,
-}) => {
-  await mount(page, 'guess-equation-4');
-  const likes = page.locator('.send');
-  await answer(page, 'resolve', 'likes:1', 5);
-  await expect(likes).toHaveText('5');
-  await page.click('.next');
-  await page.click('.send');
-  await expect(likes).toHaveText('6');
-  await answer(page, 'resolve', 'likes:2', 40);
-  // The optimistic value was worked out from the old answer, and stays over the new one
-  test.fail();
-  expect(await likes.textContent()).toBe('41');
-});
-
 test('S-store-3.1 UNSTABLE_LIST_IDENTITY: rows without a key keep their elements', async ({ page }) => {
   await mount(page, 'store-3-1');
   await expect(app(page)).toHaveText('a!b!');

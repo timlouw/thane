@@ -63,10 +63,6 @@ right and is marked as an expected failure:
   shows nothing for a failure of another class. [THANE420](lint-rules.md#thane420) asks that a failure is shown,
   and does not know which failures a template has a place for. Show something for any error, and the classes the
   template knows inside that.
-- `likes.optimistic((likes() ?? 0) + 1)`: an optimistic value that is worked out from a read of the computed is
-  one value, and it stays over a newer value that loads while the action waits. The function form,
-  `likes.optimistic((n) => (n ?? 0) + 1)`, is applied over each value that loads
-  ([AC-3](reactivity-rules.md#ac-3)).
 - `const email = signal(form().email)` reads `form` once, and nothing says so. `linked(() => form().email)` follows
   it ([SG-4](reactivity-rules.md#sg-4)), and `untrack()` around the read says that once is meant.
 - Two computeds that read each other, with their types written (the type check refuses them without), throw

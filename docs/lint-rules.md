@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 21 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 22 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE430; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -71,6 +71,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE427 | [plain-read-in-async-computed](#thane427)    | Error    |
 | THANE428 | [no-returned-cleanup](#thane428)             | Error    |
 | THANE429 | [async-computed-by-name](#thane429)          | Warning  |
+| THANE430 | [optimistic-reads-its-computed](#thane430)   | Error    |
 
 ---
 
@@ -1122,6 +1123,55 @@ It reports a `computed()` whose argument is not a function written in the call, 
 gives a promise, in every file of the build. The rest of an async computed holds for it: the newest run wins, and
 `signal` is aborted when a run is overtaken. Code that several async computeds share is a function that each calls
 from its own body: `computed(async (signal) => format(await loadUser(id(), signal), shout()))`.
+
+---
+
+<a id="thane430"></a>
+
+## THANE430 — optimistic-reads-its-computed
+
+**Severity:** Error
+
+An optimistic value is applied over each value its async computed loads until the save has ended
+([AC-3](reactivity-rules.md#ac-3)). One that is worked out from a read of the computed is the value that was on
+screen when the action started: when a newer value loads while the save waits (another id, a reload), the old one
+plus the change covers it, until the save has ended and the computed has loaded again.
+
+<!-- fails: THANE430 -->
+```typescript
+// ❌ BAD — the count of before the click, over any count that loads while the save waits
+const likes = computed(async (signal) => api.likes(id(), signal));
+
+export const like = action(async () => {
+  likes.optimistic((likes() ?? 0) + 1);
+  await api.like(id());
+});
+```
+
+```typescript
+// ✅ GOOD — a function of the value it covers, applied over each value that loads
+const likes = computed(async (signal) => api.likes(id(), signal));
+
+export const like = action(async () => {
+  likes.optimistic((shown) => (shown ?? 0) + 1);
+  await api.like(id());
+});
+```
+
+```text
+src/pages/likes.ts:5:3 - error THANE430: `likes.optimistic()` is worked out from `likes()`, and covers any value that loads before the save ends.
+  fix: Give it a function of the value it covers: `likes.optimistic((shown) => (shown ?? 0) + 1)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
+```
+
+It reports an `optimistic()` of an async computed whose first argument calls that same computed: a value worked out
+from it, as above, or a function that reads it in place of the value it is given
+(`cart.optimistic((lines) => [...cart(), line])`), whose fix is to read `lines`. The async computed is one the file
+declares with `computed(async …)`, or a store's, which is known by its type.
+
+Not reported: a value that reads other signals (`likes.optimistic(id() + 1)`), and the computed's `loading()` and
+`error()`. A value given with a key ([Actions](api-reference.md#actions)) is held to the same, and the fix keeps
+the key.
 
 ---
 

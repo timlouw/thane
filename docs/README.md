@@ -241,7 +241,7 @@ alone, and two more sets of 15 on Thane alone.
 
 ## Lint Rules
 
-The lint rules (THANE400–THANE429) and the compiler's build errors (THANE006–THANE018) that catch silent failures
+The lint rules (THANE400–THANE430) and the compiler's build errors (THANE006–THANE018) that catch silent failures
 before they reach the browser.
 
 **→ [Lint Rules](lint-rules.md)**

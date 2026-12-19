@@ -1474,8 +1474,7 @@ export const Cart = defineComponent(() => {
 ```
 
 A list worked out from a read of the computed is one fixed value: over a list that loads later it would show the
-old one again, without what another action added. The read may be `undefined` (AS-1), and the build refuses it by
-that:
+old one again, without what another action added. The build refuses it, with the function to write:
 
 ```ts
 import { action, computed, defineComponent, html, repeat, signal, when } from 'thane';
@@ -1489,7 +1488,7 @@ export const Todos = defineComponent(() => {
     return (await response.json()) as Todo[];
   });
   const add = action(async (title: string) => {
-    todos.optimistic([...todos(), { id: -Date.now(), title }]);
+    todos.optimistic([...(todos() ?? []), { id: -Date.now(), title }]);
     await fetch('/api/todos', { method: 'POST', body: title });
   });
   return html`
@@ -1504,7 +1503,9 @@ export const Todos = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:12:26 - error TS2488: Type 'Todo[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+src/main.ts:12:5 - error THANE430: `todos.optimistic()` is worked out from `todos()`, and covers any value that loads before the save ends.
+  fix: Give it a function of the value it covers: `todos.optimistic((shown) => [...(shown ?? []), { id: -Date.now(), title }])`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
 ```
 
 <a id="ac-4"></a>

@@ -51,7 +51,7 @@ const EFFECT_RULES = new Set(['THANE428']);
 const hasEffectCall = (source: string): boolean => source.includes('effect(');
 
 /** Rule codes about an action itself, which apply to every file that creates one */
-const ACTION_RULES = new Set(['THANE421']);
+const ACTION_RULES = new Set(['THANE421', 'THANE430']);
 
 /** Quick string check for files that contain action() calls */
 const hasActionCall = (source: string): boolean => source.includes('action(');

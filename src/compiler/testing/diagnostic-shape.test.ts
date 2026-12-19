@@ -202,6 +202,19 @@ const ${'profile'.repeat(20)} = computed(async () => 2);
 const team = computed(async () => user() + ${'profile'.repeat(20)}());
 const list = [computed(async () => user())];`,
   ],
+  // An optimistic value worked out from a read of its computed, in each wording: a value, with a key and without
+  // one, and a function that reads the computed in place of the value it is given
+  [
+    ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,
+    `import { action, computed } from 'thane';
+const ${'profile'.repeat(20)} = computed(async () => 1);
+const list = computed(async () => [1]);
+export const save = action(async (id: number) => {
+  ${'profile'.repeat(20)}.optimistic(${'profile'.repeat(20)}() + ${LONG_CALL});
+  list.optimistic([...list(), id], { key: id });
+  list.optimistic((rows) => [...list(), ...rows]);
+});`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */

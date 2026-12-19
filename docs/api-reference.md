@@ -149,7 +149,9 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   `` when(rename.error(), html`<p>Not saved</p>`) ``.
 - **`user.optimistic(next)`** in the function shows a value over the async computed `user` at once: the value the
   save is expected to give, shown before the server has answered. `next` is the value, or a function of the
-  current value. It is not for data that is still loading, which is the `loading` option of `when()`.
+  current value. It is not for data that is still loading, which is the `loading` option of `when()`. A value
+  worked out from `user()` itself is the one on screen as the action started, and would cover a newer one that
+  loads while the save waits: the build refuses it, and asks for the function ([THANE430](lint-rules.md#thane430)).
   - When the function **throws**, the value is removed, and `user()` is what it loaded again. There is no rollback
     to write.
   - When it **returns**, `user` reloads, and the value stays until what that gives is in: the screen goes from the

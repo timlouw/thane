@@ -23,7 +23,6 @@ import { Fail1V1 } from './ports/fail-1-1.js';
 import { Fail1V2 } from './ports/fail-1-2.js';
 import { Fail2V3 } from './ports/fail-2-3.js';
 import { Fail2V4 } from './ports/fail-2-4.js';
-import { GuessEquationV4 } from './ports/guess-equation-4.js';
 import { Infer5V1 } from './ports/infer-5-1.js';
 import { Infer5V2 } from './ports/infer-5-2.js';
 import { Infer5V3 } from './ports/infer-5-3.js';
@@ -50,7 +49,6 @@ const ports: Record<string, Component<any>> = {
   'fail-1-2': Fail1V2,
   'fail-2-3': Fail2V3,
   'fail-2-4': Fail2V4,
-  'guess-equation-4': GuessEquationV4,
   'infer-5-1': Infer5V1,
   'infer-5-2': Infer5V2,
   'infer-5-3': Infer5V3,

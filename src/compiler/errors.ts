@@ -65,6 +65,7 @@ export enum ErrorCode {
   PLAIN_READ_IN_ASYNC_COMPUTED = 'THANE427',
   NO_RETURNED_CLEANUP = 'THANE428',
   ASYNC_COMPUTED_BY_NAME = 'THANE429',
+  OPTIMISTIC_READS_ITS_COMPUTED = 'THANE430',
 }
 
 /** What `lint` in thane.config.json sets a code to: left out, or reported as a warning or an error */

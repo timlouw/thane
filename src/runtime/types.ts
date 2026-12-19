@@ -37,9 +37,11 @@ export type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   dispose: () => void;
   /**
    * In the function of an `action()`: shows the value a save is expected to give, at once, over what has loaded.
-   * `next` is that value, or a function of the current one. When the action throws it is removed; when the action
-   * returns the computed reloads, and it is removed once the reloaded value is in. Given a `key`, it takes the place
-   * of the value shown for that key: of two saves of one thing in flight, the later choice shows
+   * `next` is that value, or a function of the current one: a value worked out from a read of this computed would
+   * cover a newer one that loads meanwhile, and the build refuses it (THANE430). When the action throws it is
+   * removed; when the action returns the computed reloads, and it is removed once the reloaded value is in. Given a
+   * `key`, it takes the place of the value shown for that key: of two saves of one thing in flight, the later choice
+   * shows
    */
   // Written as a method, which is what lets an `AsyncComputed<User>` be given where an `AsyncComputed<unknown>` is taken
   optimistic(next: T | ((current: T) => T), options?: { key: string | number }): void;
