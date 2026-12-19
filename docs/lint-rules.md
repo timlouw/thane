@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 22 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE430; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 23 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE431; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -72,6 +72,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE428 | [no-returned-cleanup](#thane428)             | Error    |
 | THANE429 | [async-computed-by-name](#thane429)          | Warning  |
 | THANE430 | [optimistic-reads-its-computed](#thane430)   | Error    |
+| THANE431 | [computed-reads-later-declaration](#thane431) | Error    |
 
 ---
 
@@ -1172,6 +1173,54 @@ declares with `computed(async …)`, or a store's, which is known by its type.
 Not reported: a value that reads other signals (`likes.optimistic(id() + 1)`), and the computed's `loading()` and
 `error()`. A value given with a key ([Actions](api-reference.md#actions)) is held to the same, and the fix keeps
 the key.
+
+---
+
+<a id="thane431"></a>
+
+## THANE431 — computed-reads-later-declaration
+
+**Severity:** Error
+
+A `computed()` works out its first value as it is made, and so does a `linked()` signal
+([SG-6](reactivity-rules.md#sg-6)). A name it reads that is declared further down does not exist yet: the read throws
+`ReferenceError: Cannot access 'total' before initialization`, and the computed keeps that error for every read.
+
+<!-- fails: THANE431 -->
+```typescript
+// ❌ BAD — `total` does not exist yet when `label` works out its first value
+const price = signal(10);
+const quantity = signal(2);
+const label = computed(() => `Total: ${total()}`);
+const total = computed(() => price() * quantity());
+```
+
+```typescript
+// ✅ GOOD — declared in the order they are worked out
+const price = signal(10);
+const quantity = signal(2);
+const total = computed(() => price() * quantity());
+const label = computed(() => `Total: ${total()}`);
+```
+
+```text
+src/store.ts:3:40 - error THANE431: The computed `label` reads `total` as it is made, and `total` is declared after it, so the read throws.
+  fix: Declare `total` above it; if `total` reads it as well, work one of the two out from the signals both read.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+```
+
+Two computeds that read each other cannot be put in order: whichever comes first reads the other before it exists,
+and once both exist, each would be worked out from the other. The fix is to work one of the two out from the
+signals both read. A read in a branch that may not run is reported as well, as the order is wrong either way.
+
+It reports a read, in the function of a `computed()` or `linked()`, of a `const` or `let` declared after the call in
+the same scope or one around it, where the function runs before that line: in its body, and in the callback of an
+array method it calls (`.map()`, `.filter()`, `.find()`, `.reduce()`, `.sort()` and the like).
+
+Not reported: an async computed, which starts on its first read; a read inside a function the computed only makes
+(`() => total()`); a function declaration, which exists from the start of its scope; and a computed made inside a
+function that is called later, such as a setup or a factory, reading a name of the module declared after that
+function.
 
 ---
 

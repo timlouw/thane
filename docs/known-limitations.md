@@ -65,9 +65,6 @@ right and is marked as an expected failure:
   template knows inside that.
 - `const email = signal(form().email)` reads `form` once, and nothing says so. `linked(() => form().email)` follows
   it ([SG-4](reactivity-rules.md#sg-4)), and `untrack()` around the read says that once is meant.
-- Two computeds that read each other, with their types written (the type check refuses them without), throw
-  `ReferenceError: Cannot access 'b' before initialization` when the component is mounted. The message is
-  JavaScript's, and does not say that the two read each other.
 - A computed that calls a function which writes a signal builds. [THANE418](lint-rules.md#thane418) reads the
   computed's own function, and not the functions it calls. A development build throws when the computed runs, with
   a message that names the computed; a production build makes the write.

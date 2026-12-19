@@ -208,6 +208,29 @@ export const loaded = computed(async (abort) => (await api.items(abort)).map((it
 The same holds for anything else whose identity matters, such as an object that a later write changes in place: a
 computed gives values, worked out from signals.
 
+### A Computed Reads What Is Declared Before It
+
+A computed works out its first value as it is made, and so does a [linked signal](#linked-signals). A `const` or a
+`let` declared after it does not exist yet, so a read of one throws JavaScript's
+`ReferenceError: Cannot access 'b' before initialization`. The build refuses the read, with both names
+([THANE431](lint-rules.md#thane431)), also in a branch that the first run might not take:
+
+<!-- fails: THANE431 -->
+```typescript
+// ❌ `b` does not exist when `a` works out its value
+const a = computed(() => b() + 1);
+const b = computed(() => count() * 2);
+```
+
+```typescript
+// ✅ declared in the order they are read
+const b = computed(() => count() * 2);
+const a = computed(() => b() + 1);
+```
+
+Two computeds that read each other are refused whichever comes first: they are a cycle, and one of them is worked
+out from the signals both read instead.
+
 ### Disposing a Computed
 
 ```typescript

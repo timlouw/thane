@@ -58,21 +58,6 @@ test('S-core-1.2 W-2: a write in the setup is there when the view is made', asyn
   await expect(app(page)).toHaveText('1');
 });
 
-test('S-core-1.3 C-1: two computeds that each read the other', async ({ page }) => {
-  const opened = await open(page, 'core-1-3');
-  // Mounting throws: the first computed reads the second before it exists
-  test.fail();
-  expect(opened.mountErrors).toEqual([]);
-});
-
-test('S-check-1.2 CYCLE: two computeds that read each other in branches no run takes together', async ({ page }) => {
-  const opened = await open(page, 'check-1-2');
-  // Mounting throws, as in S-core-1.3, though no run would close the cycle
-  test.fail();
-  expect(opened.mountErrors).toEqual([]);
-  expect(await frame(page)).toBe('2 2');
-});
-
 test('S-check-1.10 ACTION_CALLED_IN_OWNED_SCOPE: a computed that calls a function which writes', async ({ page }) => {
   const opened = await open(page, 'check-1-10');
   // A development build throws when the computed runs, and a production build writes: `n` is 2

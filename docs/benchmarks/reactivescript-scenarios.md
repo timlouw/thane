@@ -23,19 +23,19 @@ The scenarios are those of commit
 
 |                        | Programs |
 | ---------------------- | -------- |
-| Refused by the build   | 35       |
+| Refused by the build   | 37       |
 | Builds, and is correct | 17       |
-| Builds, and misbehaves | 7        |
+| Builds, and misbehaves | 5        |
 | **Ported**             | **59**   |
 | No equivalent in Thane | 16       |
 | **In scope**           | **75**   |
 
-Of the 35 that are refused, 27 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
-[THANE430](../lint-rules.md#thane430)), and 8 by the type check alone: a method that the value does not have, an
+Of the 37 that are refused, 29 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
+[THANE431](../lint-rules.md#thane431)), and 8 by the type check alone: a method that the value does not have, an
 argument too many, a name that nothing declares.
 
-Of the 7 that misbehave, 2 throw when the component is mounted, in every build; 1 throws in a development build
-and goes wrong without a word in a production build; and 4 go wrong without a word.
+Of the 5 that misbehave, 1 throws in a development build and goes wrong without a word in a production build, and
+4 go wrong without a word.
 [What Misbehaves](#what-misbehaves) has each of them.
 
 ## What the Numbers Say, and What They Do Not
@@ -111,8 +111,8 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | --- | --- | --- | --- |
 | S-core-1.1 | `W-1` | An effect writes a computed. | refused (THANE419) |
 | S-core-1.2 | `W-2` | A signal is written as a statement of the component's body. | builds, and is correct |
-| S-core-1.3 | `C-1` | Two computeds each read the other. | builds, and misbehaves |
-| S-check-1.2 | `CYCLE` | Two computeds read each other in branches that no run takes together. | builds, and misbehaves |
+| S-core-1.3 | `C-1` | Two computeds each read the other. | refused (THANE431) |
+| S-check-1.2 | `CYCLE` | Two computeds read each other in branches that no run takes together. | refused (THANE431) |
 | S-check-1.3 | `CYCLE` | A cycle through `pre` of another equation. | no equivalent |
 | S-check-1.4 | `PRE_OF_NON_REACTIVE` | `pre` of a function. | no equivalent |
 | S-check-1.5 | `ROW_NARROWER_THAN_INFERRED` | An async value is declared with a type that leaves out that it may still be loading. | refused by the type check (TS2322) |
@@ -205,12 +205,6 @@ expected failure.
   a write that is written in the computed's own function. One that a called function makes throws in a development
   build, with a message that names the computed, and happens in a production build
   ([A Computed Writes No Signal](../signals.md#a-computed-writes-no-signal)).
-- **Two computeds that read each other** (S-core-1.3, S-check-1.2). Written without types, both fail the type
-  check, which cannot work out either type (TS7022). With the types written they build, and mounting throws
-  `ReferenceError: Cannot access 'b' before initialization`, because a computed works out its value when it is
-  made. The failure is at once and in every build, and its message is JavaScript's: it does not say that two
-  computeds read each other. S-check-1.2 reads the second computed in a branch that only the first run takes, so
-  it runs when the second is declared first; ReactiveScript refuses it in either order.
 
 ## What Has No Equivalent
 

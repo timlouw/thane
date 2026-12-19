@@ -442,6 +442,7 @@ export function computed<T>(derivation: (signal: AbortSignal) => Promise<T>): As
  * disposed with the component, and one created in an effect's run before the effect runs again.
  * The function reads signals and writes none: a write in it fails the build (THANE418), and a write that a
  * function it calls makes throws in a development build. Write in an `effect()`.
+ * Its first value is worked out as it is made, so what the function reads is declared above it (THANE431).
  * When the function throws, a read throws its error; a subscriber, such as a template binding, keeps the last
  * value, and the error is reported after the notification unless a read was given it.
  *

@@ -215,6 +215,16 @@ export const save = action(async (id: number) => {
   list.optimistic((rows) => [...list(), ...rows]);
 });`,
   ],
+  // A computed that reads a name declared after it, in each wording: a computed and a linked signal that have a
+  // name, and a computed that has none
+  [
+    ErrorCode.COMPUTED_READS_LATER_DECLARATION,
+    `import { computed, linked, signal } from 'thane';
+const ${'profile'.repeat(20)} = computed(() => ${'total'.repeat(20)}() * 2);
+const draft = linked(() => ${'total'.repeat(20)}());
+const list = [computed(() => ${'total'.repeat(20)}())];
+const ${'total'.repeat(20)} = signal(1);`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -629,6 +639,7 @@ describe('every diagnostic', () => {
         ErrorCode.ASYNC_COMPUTED_STREAM,
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.NO_RETURNED_CLEANUP,
+        ErrorCode.COMPUTED_READS_LATER_DECLARATION,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,

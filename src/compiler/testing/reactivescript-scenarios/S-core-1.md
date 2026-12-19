@@ -32,8 +32,22 @@ A signal is written as a statement of the component's body. A setup is a functio
 
 Port: `e2e/scenarios-app/ports/core-1-2.ts`
 
-## 3. C-1: misbehaves
+## 3. C-1: refused (THANE431)
 
-Two computeds each read the other. Written without types, the type check refuses it (TS7022: neither computed's type can be worked out). With the types written it builds, and mounting throws `ReferenceError: Cannot access 'b' before initialization`: a computed works out its value when it is made, and the first reads the second before that exists. Loud, in every build, but the message is JavaScript's and does not name the cycle.
+Two computeds each read the other. Written without types, the type check refuses it (TS7022: neither computed's type can be worked out). With the types written, the build refuses the first computed, which reads the second before that exists: a computed works out its value when it is made, and the read would throw JavaScript's `ReferenceError: Cannot access 'b' before initialization`.
 
-Port: `e2e/scenarios-app/ports/core-1-3.ts`
+```ts
+import { computed, defineComponent, html, type ReadonlySignal } from 'thane';
+
+export const App = defineComponent('rs-core-1-3', () => {
+  const a: ReadonlySignal<number> = computed(() => b() + 1);
+  const b: ReadonlySignal<number> = computed(() => a() + 1);
+  return html`<p>${a()}</p>`;
+});
+```
+
+```text
+src/main.ts:4:52 - error THANE431: The computed `a` reads `b` as it is made, and `b` is declared after it, so the read throws.
+  fix: Declare `b` above it; if `b` reads it as well, work one of the two out from the signals both read.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+```

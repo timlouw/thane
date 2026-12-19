@@ -253,6 +253,46 @@ src/main.ts:6:16 - error THANE428: `delay.subscribe((ms) => seen(ms))` is return
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
 ```
 
+<a id="sg-6"></a>
+
+### SG-6. A computed reads what is declared before it
+
+A computed works out its first value as it is made, and so does a linked signal: what its function reads has to
+exist by then. Two computeds that read each other are a cycle, whichever comes first.
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+export const Cart = defineComponent(() => {
+  const price = signal(10);
+  const quantity = signal(2);
+  const total = computed(() => price() * quantity());
+  const label = computed(() => `Total: ${total()}`);
+  return html`<p>${label()}</p>`;
+});
+```
+
+A computed that reads one declared after it, which would throw `ReferenceError: Cannot access 'total' before
+initialization` as the component is made:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+export const Cart = defineComponent(() => {
+  const price = signal(10);
+  const quantity = signal(2);
+  const label = computed(() => `Total: ${total()}`);
+  const total = computed(() => price() * quantity());
+  return html`<p>${label()}</p>`;
+});
+```
+
+```text
+src/main.ts:6:42 - error THANE431: The computed `label` reads `total` as it is made, and `total` is declared after it, so the read throws.
+  fix: Declare `total` above it; if `total` reads it as well, work one of the two out from the signals both read.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+```
+
 ## Templates
 
 <a id="tm-1"></a>

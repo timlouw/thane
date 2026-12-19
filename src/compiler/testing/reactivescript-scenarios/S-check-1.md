@@ -2,11 +2,26 @@
 
 The programs that ReactiveScript's scenario [S-check-1](https://github.com/solidjs/reactivescript/blob/bbe2a189aff1a36589d45a4d5b49c00e25757e6a/scenarios/S-check-1.md) refuses, written in Thane. A program's number is its place among the scenario's rejected variants.
 
-## 2. CYCLE: misbehaves
+## 2. CYCLE: refused (THANE431)
 
-Two computeds read each other in branches that no run takes together. ReactiveScript refuses the cycle though no run closes it. Thane builds it once the types are written (TS7022 without them), and mounting throws the same `ReferenceError`: the first computed reads the second when it is made. With the second declared first, the program runs and never meets the cycle.
+Two computeds read each other in branches that no run takes together. ReactiveScript refuses the cycle though no run closes it. Thane refuses the first computed once the types are written (TS7022 without them), as in S-core-1.3: it reads the second as it is made, in a branch, before the second exists. Declared the other way round, the program would run, and the build refuses it all the same: the computed declared first reads the other in a branch, and a read in a branch is reported whichever run takes it. So Thane refuses it in either order, as ReactiveScript does.
 
-Port: `e2e/scenarios-app/ports/check-1-2.ts`
+```ts
+import { computed, defineComponent, html, signal, type ReadonlySignal } from 'thane';
+
+export const App = defineComponent('rs-check-1-2', () => {
+  const m = signal(true);
+  const a: ReadonlySignal<number> = computed(() => (m() ? b() : 1));
+  const b: ReadonlySignal<number> = computed(() => (m() ? 2 : a()));
+  return html`<p @click=${m(!m())}>${a()} ${b()}</p>`;
+});
+```
+
+```text
+src/main.ts:5:59 - error THANE431: The computed `a` reads `b` as it is made, and `b` is declared after it, so the read throws.
+  fix: Declare `b` above it; if `b` reads it as well, work one of the two out from the signals both read.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+```
 
 ## 3. CYCLE: no equivalent
 

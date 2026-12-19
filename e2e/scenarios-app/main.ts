@@ -13,12 +13,10 @@ import { Await1V1 } from './ports/await-1-1.js';
 import { Check1V10 } from './ports/check-1-10.js';
 import { Check1V11 } from './ports/check-1-11.js';
 import { Check1V12 } from './ports/check-1-12.js';
-import { Check1V2 } from './ports/check-1-2.js';
 import { Check2V1 } from './ports/check-2-1.js';
 import { Check2V2 } from './ports/check-2-2.js';
 import { Check2V3 } from './ports/check-2-3.js';
 import { Core1V2 } from './ports/core-1-2.js';
-import { Core1V3 } from './ports/core-1-3.js';
 import { Fail1V1 } from './ports/fail-1-1.js';
 import { Fail1V2 } from './ports/fail-1-2.js';
 import { Fail2V3 } from './ports/fail-2-3.js';
@@ -39,12 +37,10 @@ const ports: Record<string, Component<any>> = {
   'check-1-10': Check1V10,
   'check-1-11': Check1V11,
   'check-1-12': Check1V12,
-  'check-1-2': Check1V2,
   'check-2-1': Check2V1,
   'check-2-2': Check2V2,
   'check-2-3': Check2V3,
   'core-1-2': Core1V2,
-  'core-1-3': Core1V3,
   'fail-1-1': Fail1V1,
   'fail-1-2': Fail1V2,
   'fail-2-3': Fail2V3,
