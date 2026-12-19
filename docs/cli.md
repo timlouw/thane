@@ -47,7 +47,7 @@ thane dev --port 3000 --open
 thane dev --host 0.0.0.0
 ```
 
-Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 23 lint rules are active. `console.*` calls are preserved.
+Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 24 lint rules are active. `console.*` calls are preserved.
 
 When the port is taken, `thane dev` and `thane serve` ask for another one in a terminal. Started without a terminal, by a script or an agent, they print `Port 4200 is already in use.` and `Start it on a free port: --port <number>.`, and exit with status 1.
 

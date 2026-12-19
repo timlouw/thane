@@ -225,6 +225,16 @@ const draft = linked(() => ${'total'.repeat(20)}());
 const list = [computed(() => ${'total'.repeat(20)}())];
 const ${'total'.repeat(20)} = signal(1);`,
   ],
+  // What a computed makes, in each wording: a signal and an effect, in a computed and a linked signal that have a
+  // long name, and in a computed that has none
+  [
+    ErrorCode.NO_SIGNAL_IN_COMPUTED,
+    `import { computed, effect, linked, signal } from 'thane';
+const items = signal([1]);
+const ${'profile'.repeat(20)} = computed(() => items().map((item) => signal(${LONG_CALL})));
+const draft = linked(() => { effect(() => items()); return items(); });
+const list = [computed(() => signal(1))];`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -640,6 +650,7 @@ describe('every diagnostic', () => {
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.NO_RETURNED_CLEANUP,
         ErrorCode.COMPUTED_READS_LATER_DECLARATION,
+        ErrorCode.NO_SIGNAL_IN_COMPUTED,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,

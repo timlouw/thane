@@ -36,6 +36,7 @@ import { asyncComputedByName } from './async-computed-by-name.js';
 import { noReturnedCleanup } from './no-returned-cleanup.js';
 import { optimisticReadsItsComputed } from './optimistic-reads-its-computed.js';
 import { computedReadsLaterDeclaration } from './computed-reads-later-declaration.js';
+import { noSignalInComputed } from './no-signal-in-computed.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -61,6 +62,7 @@ export { asyncComputedByName } from './async-computed-by-name.js';
 export { noReturnedCleanup } from './no-returned-cleanup.js';
 export { optimisticReadsItsComputed } from './optimistic-reads-its-computed.js';
 export { computedReadsLaterDeclaration } from './computed-reads-later-declaration.js';
+export { noSignalInComputed } from './no-signal-in-computed.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -90,4 +92,5 @@ export const allRules: readonly LintRuleDefinition[] = [
   noReturnedCleanup,
   optimisticReadsItsComputed,
   computedReadsLaterDeclaration,
+  noSignalInComputed,
 ];

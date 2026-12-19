@@ -215,14 +215,15 @@ An app has one router. Calling `mount()` with `routes` while an earlier such mou
 
 Cycles are detected in development builds only: when subscribers keep setting each other's signals, a development build stops the cycle with an error after 500 rounds. A production build has no check, so there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and afterwards later writes may never be notified. See [Signals](signals.md#circular-dependencies).
 
-### Signals Made in a Computed Are Made Again
+### Signals Made in a Function a Computed Calls Are Made Again
 
 A computed's function can run again without a change in what it reads: a read while subscribers run computes
 again when any signal was written since. A signal made in that function is then made again with its first value,
-and a write to the one before it is lost, with nothing reported:
-`computed(() => items().map((item) => signal(item)))` is the form to avoid. Signals are made once, where their
-values arrive: in a setup, in a store module, or in the function of the async computed that loads them. See
-[A Computed Makes No Signals](signals.md#a-computed-makes-no-signals).
+and a write to the one before it is lost. The build refuses one made in the computed's own function and in the
+callbacks it runs ([THANE432](lint-rules.md#thane432)), but not one made in a function the computed calls:
+`computed(() => items().map(toRow))`, where `toRow` makes a signal, builds without a word. Signals are made once,
+where their values arrive: in a setup, in a store module, or in the function of the async computed that loads them.
+See [A Computed Makes No Signals](signals.md#a-computed-makes-no-signals).
 
 ### A Signal Notified Twice in One Cascade
 

@@ -186,10 +186,13 @@ effect(() => {
 A computed's function can run more often than the signals it reads change: a read while subscribers run computes
 again when any signal was written since ([above](#computed-signals)). For the same signals it gives an equal value
 each time, so nothing shows, unless it makes something that is meant to be kept. A signal made in the function is
-made again, with its first value, and what was written to the one before it is lost:
+made again, with its first value, and what was written to the one before it is lost. So the build refuses a
+`signal()`, `computed()`, `linked()` or `effect()` made in the function of a computed or a linked signal, and in a
+callback that function runs ([THANE432](lint-rules.md#thane432)):
 
+<!-- fails: THANE432 -->
 ```typescript
-// ❌ a write to a row's signal is lost when `rows` computes again, which nothing reports
+// ❌ a write to a row's signal would be lost when `rows` computes again
 const items = signal([{ id: 1, done: false }]);
 const rows = computed(() => items().map((item) => signal(item)));
 ```
@@ -206,7 +209,8 @@ export const loaded = computed(async (abort) => (await api.items(abort)).map((it
 ```
 
 The same holds for anything else whose identity matters, such as an object that a later write changes in place: a
-computed gives values, worked out from signals.
+computed gives values, worked out from signals. The build reads the computed's own function: a signal made in a
+function that it calls is made again all the same, and is not reported.
 
 ### A Computed Reads What Is Declared Before It
 

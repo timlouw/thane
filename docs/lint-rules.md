@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 23 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE431; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 24 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE432; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -73,6 +73,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE429 | [async-computed-by-name](#thane429)          | Warning  |
 | THANE430 | [optimistic-reads-its-computed](#thane430)   | Error    |
 | THANE431 | [computed-reads-later-declaration](#thane431) | Error    |
+| THANE432 | [no-signal-in-computed](#thane432)           | Error    |
 
 ---
 
@@ -1221,6 +1222,48 @@ Not reported: an async computed, which starts on its first read; a read inside a
 (`() => total()`); a function declaration, which exists from the start of its scope; and a computed made inside a
 function that is called later, such as a setup or a factory, reading a name of the module declared after that
 function.
+
+---
+
+<a id="thane432"></a>
+
+## THANE432 — no-signal-in-computed
+
+**Severity:** Error
+
+A computed's function can run again without a change in what it reads: a read while subscribers run computes again
+when any signal was written since ([A Computed Makes No Signals](signals.md#a-computed-makes-no-signals)). What
+the function makes is made again. A signal or a linked signal starts over from its first value, and what was
+written to the one before is lost; a computed or an effect is one more on each run, and the ones before are not
+disposed.
+
+<!-- fails: THANE432 -->
+```typescript
+// ❌ BAD — a row's signal is made again when `rows` runs again, and a write to it is lost
+const items = signal([{ id: 1, done: false }]);
+const rows = computed(() => items().map((item) => signal(item)));
+```
+
+```typescript
+// ✅ GOOD — made once: in the setup or the store, or in the run of an async computed, once for each load
+const rows = signal([{ id: 1, done: false }].map((item) => signal(item)));
+export const loaded = computed(async (abort) => (await api.items(abort)).map((item) => signal(item)));
+```
+
+```text
+src/store.ts:2:51 - error THANE432: `signal(item)` makes a signal inside the computed `rows`: each run makes it anew, and what was written to it is lost.
+  fix: Make it once, in the setup or the store, or in the function of an async computed, which runs once for each load.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane432
+```
+
+It reports a call of `signal()`, `computed()`, `linked()` or `effect()` in the function a `computed()` or a
+`linked()` is given, and in a callback that function runs (`.map((item) => signal(item))`). A computed made there
+is reported once, and its own function is held to the same.
+
+Not reported: the function of an async computed, which runs once for a load; a function the computed makes and
+hands on (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared elsewhere that
+the computed calls; and a function of the file's own, or one imported from another module, that has the name of
+one of the four.
 
 ---
 

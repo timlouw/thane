@@ -293,6 +293,41 @@ src/main.ts:6:42 - error THANE431: The computed `label` reads `total` as it is m
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
 ```
 
+<a id="sg-7"></a>
+
+### SG-7. Signals are made once, in a setup, a store or an async computed, and not in a computed
+
+A computed's function can run again without a change in what it reads, and what it makes is made again. Signals
+are made where their values arrive: in the setup, or in the run of the async computed that loads them.
+
+```ts
+import { defineComponent, signal, html, repeat } from 'thane';
+
+export const Todos = defineComponent(() => {
+  const rows = signal([{ id: 1, title: 'Milk' }].map((item) => ({ id: item.id, title: signal(item.title) })));
+  return html`<ul>${repeat(rows(), (row) => html`<li @click=${() => row.title(row.title() + '!')}>${row.title()}</li>`, { key: 'id' })}</ul>`;
+});
+```
+
+A signal for each row made in a computed, which starts over from its first title, and loses the write, when the
+computed runs again:
+
+```ts
+import { defineComponent, signal, computed, html, repeat } from 'thane';
+
+export const Todos = defineComponent(() => {
+  const items = signal([{ id: 1, title: 'Milk' }]);
+  const rows = computed(() => items().map((item) => ({ id: item.id, title: signal(item.title) })));
+  return html`<ul>${repeat(rows(), (row) => html`<li @click=${() => row.title(row.title() + '!')}>${row.title()}</li>`, { key: 'id' })}</ul>`;
+});
+```
+
+```text
+src/main.ts:5:76 - error THANE432: `signal(item.title)` makes a signal inside the computed `rows`: each run makes it anew, and what was written to it is lost.
+  fix: Make it once, in the setup or the store, or in the function of an async computed, which runs once for each load.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane432
+```
+
 ## Templates
 
 <a id="tm-1"></a>
