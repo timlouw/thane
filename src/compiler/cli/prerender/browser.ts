@@ -69,6 +69,13 @@ export interface Browser {
 }
 
 const START_TIMEOUT = 20_000;
+
+/** How long the browser gets to answer a command: a page busy with a script that does not end answers none */
+export const ANSWER_TIMEOUT = 10_000;
+
+/** A command the browser did not answer in time */
+export class NoAnswer extends Error {}
+
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** The browser's DevTools address, which it writes into its profile folder once it listens */
@@ -187,7 +194,20 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<any> =>
     new Promise((done, failed) => {
       const id = ++nextId;
-      waiting.set(id, { done, failed });
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        failed(new NoAnswer(`the browser did not answer ${method} in ${ANSWER_TIMEOUT / 1000} s`));
+      }, ANSWER_TIMEOUT);
+      waiting.set(id, {
+        done: (result) => {
+          clearTimeout(timer);
+          done(result);
+        },
+        failed: (error) => {
+          clearTimeout(timer);
+          failed(error);
+        },
+      });
       socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
 

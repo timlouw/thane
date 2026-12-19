@@ -1,16 +1,18 @@
 /**
- * The parts of `thane build --prerender` that need no browser: which browser it uses, which file of the output a
- * path is, and that a build fails with a message when its browser cannot be started. A build that prerenders,
- * and what its pages do in a browser, are e2e/tests/prerender.spec.ts.
+ * `thane build --prerender` on the build's side: which browser it uses, which file of the output a path is, that a
+ * build fails with a message when its browser cannot be started, and what the build does with a page that would
+ * stop it or reach past it (these open the machine's browser, and are skipped where there is none). What the
+ * prerendered pages do in a browser is e2e/tests/prerender.spec.ts.
  */
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BROWSER_VARIABLE, findBrowser, NO_BROWSER } from './browser.js';
-import { fileAt, prerender } from './prerender.js';
+import { fileAt, prerender, type PrerenderPage } from './prerender.js';
 import { readFile } from 'node:fs/promises';
 import { runBuild } from '../build.js';
+import type { BuildConfig } from '../types.js';
 import {
   createTempProject,
   createTestBuildConfig,
@@ -62,12 +64,15 @@ describe('the browser a prerender uses', () => {
 });
 
 describe('the file of the output folder a path is', () => {
-  const dist = mkdtempSync(join(tmpdir(), 'thane-prerender-test-'));
-  mkdirSync(join(dist, 'about'), { recursive: true });
-  mkdirSync(join(dist, 'assets'), { recursive: true });
-  writeFileSync(join(dist, 'index.html'), 'root');
-  writeFileSync(join(dist, 'about', 'index.html'), 'about');
-  writeFileSync(join(dist, 'assets', 'my logo.svg'), 'logo');
+  // Made when the tests run, and not when they are collected: a run that filters them out would leave it
+  const dist = join(tmpdir(), `thane-prerender-test-${process.pid}-${Date.now()}`);
+  beforeAll(() => {
+    mkdirSync(join(dist, 'about'), { recursive: true });
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    writeFileSync(join(dist, 'index.html'), 'root');
+    writeFileSync(join(dist, 'about', 'index.html'), 'about');
+    writeFileSync(join(dist, 'assets', 'my logo.svg'), 'logo');
+  });
   afterAll(() => rmSync(dist, { recursive: true, force: true }));
 
   test('a file by its path, and a route by its folder’s index.html', () => {
@@ -154,4 +159,76 @@ export const App = defineComponent(() => {
       expect(page).toContain('<script type="module" src="/main-');
     },
   );
+});
+
+/**
+ * An app of a few routes, built for production without --prerender (unless `build` says otherwise), so that a
+ * test opens its pages with prerender() itself and reads the notes. `main` runs before the app mounts; each route
+ * shows `<h1>` with its name. The system's temporary folder is one of the test's own while the test runs, so
+ * that what the browser leaves there is seen.
+ */
+const withApp = async (
+  main: string,
+  routes: string[],
+  test: (app: { dist: string; temp: string; pages: PrerenderPage[] }) => Promise<void>,
+  build: Partial<BuildConfig> = {},
+): Promise<void> => {
+  const name = (route: string): string => route.replace(/[^a-z]/gi, '') || 'home';
+  const component = (route: string): string => `Page_${name(route)}`;
+  const app = `import { defineComponent, html } from 'thane';
+import { defineRoutes } from 'thane/router';
+${[...routes, '/missing']
+  .map(
+    (route) =>
+      `const ${component(route)} = defineComponent('t-${name(route)}', () => ({ template: html\`<h1 class="page">${name(route)}</h1>\` }));`,
+  )
+  .join('\n')}
+export const Routes = defineRoutes({
+${routes.map((route) => `  '${route}': { component: ${component(route)} },`).join('\n')}
+  notFound: { component: ${component('/missing')} },
+});
+export const Shell = defineComponent('t-shell', () => ({ template: html\`<router-outlet></router-outlet>\` }));
+`;
+  const entry = `import { mount } from 'thane';
+import { Routes, Shell } from './app';
+${main}
+mount(Shell, { routes: Routes });
+`;
+  const project = await createTempProject(entry, { 'src/app.ts': app });
+  const temp = mkdtempSync(join(tmpdir(), 'thane-prerender-test-'));
+  const saved = { TEMP: process.env['TEMP'], TMP: process.env['TMP'], TMPDIR: process.env['TMPDIR'] };
+  try {
+    for (const key of Object.keys(saved)) process.env[key] = temp;
+    await runBuild(createTestBuildConfig(project, { isProd: true, sourcemap: false, ...build }));
+    const pages = routes.map((route) => ({
+      route,
+      file: route === '/' ? 'index.html' : `${route.slice(1)}/index.html`,
+    }));
+    await test({ dist: project.outDir, temp, pages });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(temp, { recursive: true, force: true });
+    await removeTempProject(project);
+  }
+};
+
+describe.skipIf(!findBrowser())('pages that stop the build’s browser', () => {
+  test('a dialog is closed at once, and a page that never comes to rest is left as it was, and the rest written', async () => {
+    const main = `if (location.pathname === '/alert') alert('Welcome');
+if (location.pathname === '/loop') for (;;) Math.random();`;
+    await withApp(main, ['/', '/alert', '/loop'], async ({ dist, temp, pages }) => {
+      const plain = await readFile(join(dist, 'loop', 'index.html'), 'utf8');
+      const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+      expect(written.sort()).toEqual(['alert/index.html', 'index.html']);
+      expect(await readFile(join(dist, 'alert', 'index.html'), 'utf8')).toContain('<h1 class="page">alert</h1>');
+      expect(await readFile(join(dist, 'loop', 'index.html'), 'utf8')).toBe(plain);
+      expect(notes).toContain('/alert: the page opened a dialog (alert "Welcome"), which the build closed');
+      expect(notes.some((note) => note.startsWith('/loop: left as it was, as the page stopped answering'))).toBe(true);
+      // The browser and its profile are gone with the build
+      expect(readdirSync(temp)).toEqual([]);
+    });
+  }, 90_000);
 });

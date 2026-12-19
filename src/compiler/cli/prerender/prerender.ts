@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import { transformSync } from 'esbuild';
 import { getContentType } from '../../utils/index.js';
-import { findBrowser, launchBrowser, NO_BROWSER, type Browser } from './browser.js';
+import { findBrowser, launchBrowser, NO_BROWSER, NoAnswer, type Browser } from './browser.js';
 import { comparablePath, prerenderedPage, READ_PAGE, type Snapshot } from './page.js';
 
 /** One page of the build: a route without parameters, or the one page of an app without routes */
@@ -86,14 +86,18 @@ const serveFolder = async (distDir: string, base: string): Promise<{ origin: str
   };
 };
 
-/** Opens one page in the browser, waits until it has come to rest, and reads it */
+/**
+ * Opens one page in the browser, waits until it has come to rest, and reads it. A dialog the page opens is closed
+ * at once. A page that stops answering the browser (a script that does not end, a request it waits for without
+ * going on) gives no snapshot: it stays as the build wrote it, and a note says so.
+ */
 const readPage = async (
   browser: Browser,
   origin: string,
   path: string,
   isFile: (pathname: string) => boolean,
   notes: string[],
-): Promise<Snapshot> => {
+): Promise<Snapshot | undefined> => {
   const tab = await browser.newTab();
   try {
     /** The requests that were let through and have not ended */
@@ -114,6 +118,13 @@ const readPage = async (
     tab.on('Runtime.exceptionThrown', ({ exceptionDetails }: { exceptionDetails: any }) => {
       const text = exceptionDetails?.exception?.description ?? exceptionDetails?.text ?? 'an error';
       notes.push(`${path}: the page threw while the build had it open: ${String(text).split('\n')[0]}`);
+    });
+    // A dialog stops the page until it is answered: no one is there to answer it but the build
+    tab.on('Page.javascriptDialogOpening', ({ type, message }: { type: string; message: string }) => {
+      if (type !== 'beforeunload') {
+        notes.push(`${path}: the page opened a dialog (${type} ${JSON.stringify(message)}), which the build closed`);
+      }
+      void tab.send('Page.handleJavaScriptDialog', { accept: type === 'beforeunload' }).catch(() => undefined);
     });
     tab.on(
       'Fetch.requestPaused',
@@ -161,6 +172,13 @@ const readPage = async (
       notes.push(`${path}: written while it waits for ${[...unanswered].sort().join(', ')} (a build asks no server)`);
     }
     return JSON.parse(result.value as string) as Snapshot;
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error;
+    notes.push(
+      `${path}: left as it was, as the page stopped answering (${error.message}): a script that does not end, ` +
+        `or one that waits for a request without going on`,
+    );
+    return undefined;
   } finally {
     await tab.close();
   }
@@ -197,7 +215,7 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
   const plain = new Map(pages.map((page) => [page.file, readFileSync(join(distDir, page.file), 'utf8')]));
   const notes: string[] = [];
   const server = await serveFolder(distDir, options.base);
-  let snapshots: Snapshot[];
+  let snapshots: Array<Snapshot | undefined>;
   try {
     const browser = await launchBrowser(executable);
     try {
@@ -232,8 +250,9 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
   const written: string[] = [];
   const keptStylesheets = new Set<string>();
   for (const [index, page] of pages.entries()) {
-    const snapshot = snapshots[index]!;
+    const snapshot = snapshots[index];
     const path = basePath + page.route;
+    if (!snapshot) continue;
     if (comparablePath(snapshot.path) !== comparablePath(path)) {
       notes.push(`${path}: left as it was, as the app went to ${snapshot.path} when the build opened it`);
       continue;
