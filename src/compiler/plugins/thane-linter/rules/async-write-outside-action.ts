@@ -24,7 +24,9 @@
  * `user(await api.user(id()))`, a variable an `await` filled), the promise is the load, and the fix of every
  * write of that function is the computed to declare, `const user = computed(async () => api.user(id()))`, with
  * `…` for a promise too long for the sentence. A function that writes what it waited for may still be a save
- * that writes its answer, so the fix says where each of the two goes, and that an action loads nothing.
+ * that writes its answer, so the fix says where each of the two goes: a save is an action, and an action is where
+ * a write after an `await` is allowed. Told only that the write is an error, a writer of the code takes it that
+ * no signal is written after an `await` anywhere, and writes its saves as async computeds.
  *
  * Reported for a signal called with an argument:
  * - in a function given to `.then()`, `.catch()` or `.finally()`, and for a signal given to one as its callback,
@@ -54,10 +56,10 @@ import { bare, callAround, isAsync, isThanes, ownNodes, reaches, signalWrites, w
 /** The methods of a promise that are given what runs when it has settled */
 const SETTLED = new Set(['then', 'catch', 'finally']);
 
-const WHY = 'and nothing knows which call was started last, or that one failed.';
-const FIX =
-  'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.';
-const NO_LOAD = 'a change the user makes is saved in an `action()`, which loads nothing.';
+const WHY = 'outside an `action()`: nothing knows which call started last, or that one failed.';
+/** Where the other of the two goes: a function that writes what it waited for may be a save that writes its answer */
+const SAVE = 'a save is `action(async () => …)`, which may write signals after its `await`.';
+const FIX = `A load is \`computed(async (signal) => …)\` in its signal's place; ${SAVE}`;
 /** The longest a diagnostic's sentence may be */
 const MAX = 160;
 
@@ -74,8 +76,8 @@ const fixOf = (load: Load | undefined): string => {
   const name = load.name && snippet(load.name, 20);
   const sentence = (from: string): string =>
     name
-      ? `A load is \`const ${name} = computed(async () => ${from})\`; ${NO_LOAD}`
-      : `A load is \`computed(async () => ${from})\` in its signal's place; ${NO_LOAD}`;
+      ? `A load is \`const ${name} = computed(async () => ${from})\`; ${SAVE}`
+      : `A load is \`computed(async () => ${from})\` in its signal's place; ${SAVE}`;
   const whole = sentence(load.from);
   return whole.length > MAX ? sentence('…') : whole;
 };
@@ -124,7 +126,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   const write = (node: ts.CallExpression, where: string, load?: Load): void => {
     if (reported.has(node)) return;
     reported.add(node);
-    report(node, `\`${snippet(text(node), 40)}\` writes a signal ${where}, ${WHY}`, fixOf(load));
+    report(node, `\`${snippet(text(node), 40)}\` writes a signal ${where} ${WHY}`, fixOf(load));
   };
 
   /** The load of a write or a call that is given `value`: its promise, and for a write the signal's name */
@@ -144,7 +146,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     if (reported.has(node)) return;
     reported.add(node);
     const fn = snippet(text(node.expression), 20);
-    report(node, `\`${fn}()\` writes \`${snippet(text(written.expression), 20)}\` ${where}, ${WHY}`, fixOf(load));
+    report(node, `\`${fn}()\` writes \`${snippet(text(written.expression), 20)}\` ${where} ${WHY}`, fixOf(load));
   };
 
   const visit = (node: ts.Node): void => {
@@ -186,7 +188,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         } else if (isSignal(given)) {
           const load: Load | undefined =
             loads && index === 0 && ts.isIdentifier(given) ? { from: quoted(promise), name: given.text } : undefined;
-          report(given, `\`${snippet(text(given), 32)}\` is given to ${method}, which writes it, ${WHY}`, fixOf(load));
+          report(given, `\`${snippet(text(given), 32)}\` is given to ${method}, which writes it ${WHY}`, fixOf(load));
         }
       });
     }

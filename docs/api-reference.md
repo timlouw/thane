@@ -79,7 +79,9 @@ await user.load(); // the value, for other async code
   `error()` that is not `undefined` is a run that failed, and a template shows `user.error()?.message`, with no
   check of what was thrown. A failure that no binding,
   effect or computed follows through `error()`, and no `load()` waits for, is reported as an uncaught error, so
-  that none is lost. A branch that the end of loading puts on the page follows it in time: `when(user.loading(),
+  that none is lost: the failure of a computed that something follows, by its value or its `loading()`. One that
+  nothing follows at all, of a page that was left while it loaded or of a cache's entry that is not on screen, is
+  not reported: it stays in `error()` for what reads it next. A branch that the end of loading puts on the page follows it in time: `when(user.loading(),
   …, …)` may show `user.error()` in its second template.
 - **In a template** it is shown by its state: `when(user, ready, { loading, failed })` is given the computed
   itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`

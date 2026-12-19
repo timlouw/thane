@@ -139,8 +139,10 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     for (const waiter of waiters.splice(0)) waiter[failed ? 1 : 0](outcome as never);
     // A failure that nothing shows and nothing waits for is reported, as an error nothing catches is. What shows
     // it may be put on the page by the writes above (a branch that the end of loading opens), so it is looked
-    // for after them
-    if (failed && !awaited && !followed(error)) {
+    // for after them. It is the failure of a computed that something follows, its value or its loading. One that
+    // nothing follows at all misleads nobody: a page that was left while it loaded, an entry of a cache that is
+    // not on screen. Its failure stays in `error()` for what follows it next
+    if (failed && !awaited && !followed(error) && (followed(value) || followed(loading))) {
       queueMicrotask(() => {
         throw outcome;
       });

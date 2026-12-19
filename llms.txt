@@ -4,18 +4,18 @@ Thane is a TypeScript UI framework compiled at build time: signals for state, an
 turns into DOM updates. Nothing re-renders: a component's setup runs once. Write what this page shows, and run
 `thane check` after every change.
 
-The examples are one app, in every form the compiler accepts: another form is most likely a build error.
+The examples are one app, in every form the compiler accepts: another form is likely a build error.
 
 ```ts
 // app/todos.store.ts
-// A store is a module that exports signals
+// A store: a module that exports signals
 import { action, computed, effect, signal, untrack } from 'thane';
 
 export type Todo = { id: number; title: string; done: boolean };
 
 export const openOnly = signal(false); // openOnly() reads, openOnly(next) writes, and notifies when the value differs (Object.is)
 // An async computed loads its value: todos() is undefined until then; todos.loading(), todos.error() (an Error),
-// todos.reload(), await todos.load(). Reads are followed across each await; when(todos, …) shows each state
+// todos.reload(), await todos.load(). Reads are followed across each await
 export const todos = computed(async (signal) => {
   const response = await fetch(`/api/todos?open=${openOnly()}`, { signal }); // aborted when a newer run starts
   return (await response.json()) as Todo[];
@@ -25,9 +25,9 @@ export const shown = computed(() => todos() ?? []);
 export const left = computed(() => shown().filter((todo) => !todo.done).length);
 
 // An action saves a change. A call never rejects: toggle.pending() while one runs, toggle.error() until the next
-// call. Loaded data stays in its async computed, not a signal: todos.optimistic(…) shows the user's choice over
-// it until the save throws, or returns and todos has loaded again (it reloads todos). The key names what the
-// choice sets: its latest choice shows, whichever save answers first
+// call. todos.optimistic(…) shows the user's choice over what todos loaded until the save throws, or returns and
+// todos has loaded again (it reloads todos). The key names what the choice sets: its latest choice shows,
+// whichever save answers first
 export const toggle = action(async (todo: Todo) => {
   const done = !todo.done;
   todos.optimistic((rows) => rows.map((row) => (row.id === todo.id ? { ...row, done } : row)), {
@@ -35,8 +35,10 @@ export const toggle = action(async (todo: Todo) => {
   });
   await fetch(`/api/todos/${todo.id}`, { method: 'PUT', body: `${done}` });
 });
+export const added = signal('');
 export const add = action(async (title: string) => {
   await fetch('/api/todos', { method: 'POST', body: title });
+  added(title); // after an await: only in an action
   todos.reload();
 });
 
@@ -47,7 +49,7 @@ effect(() => localStorage.setItem('todos', `${left()} left of ${untrack(() => sh
 ```ts
 // app/todo-list.component.ts
 import { batch, defineComponent, html, onCleanup, ref, repeat, signal, when, type Fragment, type ReadonlySignal } from 'thane';
-import { add, left, openOnly, shown, todos, toggle } from './todos.store.js';
+import { add, added, left, openOnly, shown, todos, toggle } from './todos.store.js';
 import styles from './todo-list.component.css'; // or styles: css`…`; both are scoped
 
 // A signal prop is typed Signal or ReadonlySignal
@@ -73,7 +75,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       <h1 title="${props.heading}: ${left()} left">${props.heading} ${Badge({ count: left })}</h1>
       <form @submit.prevent=${save}>
         <input ${input} bind:value=${draft} @keydown.esc=${draft('')} />
-        <button disabled=${draft().trim() === ''}>Add</button>
+        <button disabled=${draft().trim() === ''}>Add</button> ${added()}
         <label><input type="checkbox" bind:checked=${openOnly} /> Open</label>
       </form>
       ${when(
@@ -230,7 +232,7 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 ## `thane check`
 
 `thane check` (`bun run check` after `thane init`) prints what a build would, type errors included, and builds
-nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says. Each code and its fix:
+nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says:
 
 - THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`, `className`: no prefix, `src=${…}`; `class`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
@@ -264,7 +266,7 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE420 an async computed shown without its failure: a `failed` template, and `todos.error()` outside it when it reloads.
 - THANE421 an action whose `error()` nothing reads: show `toggle.error()`, or `catch` in the action.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
-- THANE423 a signal written in `.then()` or after an `await`: load in `computed(async …)`; `action()` only saves.
+- THANE423 a signal written in `.then()` or after an `await` outside an `action()`: load in `computed(async …)`, save in `action(async …)`.
 - THANE424 a `fetch()` in an async computed without its `signal`: `fetch(url, { signal })`.
 - THANE425 `todos.optimistic()` outside an action: in the function given to `action()`.
 - THANE426 `for await` or a generator in an async computed: a `signal()` an `effect()` writes.

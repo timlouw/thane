@@ -1831,11 +1831,11 @@ export const Search = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()`, and nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
-src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()`, and nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 

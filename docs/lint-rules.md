@@ -1083,8 +1083,8 @@ and the one that answers last writes last. An action is for saving a change the 
 is an async computed, whose `loading()` and `error()` take the place of the signals the load wrote by hand.
 
 ```text
-src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, and nothing knows which call was started last, or that one failed.
-  fix: A load is `const user = computed(async () => api.user(id()))`; a change the user makes is saved in an `action()`, which loads nothing.
+src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `const user = computed(async () => api.user(id()))`; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 
@@ -1126,7 +1126,7 @@ call deep, as THANE418 does: `.then((found) => keep(found))`, or `finish()` afte
 call when that function writes a signal as it runs.
 
 ```text
-`finish()` writes `loading` after an `await`, and nothing knows which call was started last, or that one failed.
+`finish()` writes `loading` after an `await` outside an `action()`: nothing knows which call started last, or that one failed.
 ```
 
 A function of another module, an `async` function and a function that one calls in turn are not followed, and the

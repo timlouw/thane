@@ -487,17 +487,17 @@ describe('THANE422: what is not a stale write', () => {
 
 const STATE =
   '  const user = signal<unknown>(null);\n  const loading = signal(false);\n  const failed = signal<unknown>(null);';
-const WHY = 'and nothing knows which call was started last, or that one failed.';
+const WHY = 'outside an `action()`: nothing knows which call started last, or that one failed.';
 const ACTION_FIX =
-  'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.';
-const NO_LOAD = 'a change the user makes is saved in an `action()`, which loads nothing.';
+  "A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.";
+const NO_LOAD = 'a save is `action(async () => …)`, which may write signals after its `await`.';
 /** The fix that quotes the load: with the signal's name where a write of it is given what was loaded */
 const LOADS = (from: string, name?: string): string =>
   name
     ? `A load is \`const ${name} = computed(async () => ${from})\`; ${NO_LOAD}`
     : `A load is \`computed(async () => ${from})\` in its signal's place; ${NO_LOAD}`;
 const WRITTEN = (write: string, where: string, fix = ACTION_FIX): string =>
-  `\`${write}\` writes a signal ${where}, ${WHY} ${fix}`;
+  `\`${write}\` writes a signal ${where} ${WHY} ${fix}`;
 
 describe('THANE423: a signal written when a promise has settled, outside an action', () => {
   const check = (setup: string): string[] => lint(asyncWriteOutsideAction, component(`${STATE}\n${setup}`));
@@ -516,8 +516,8 @@ describe('THANE423: a signal written when a promise has settled, outside an acti
 
   test('a signal given as the callback', () => {
     expect(check('  api.user().then(user, failed);')).toEqual([
-      `6: \`user\` is given to \`.then()\`, which writes it, ${WHY} ${LOADS('api.user()', 'user')}`,
-      `6: \`failed\` is given to \`.then()\`, which writes it, ${WHY} ${ACTION_FIX}`,
+      `6: \`user\` is given to \`.then()\`, which writes it ${WHY} ${LOADS('api.user()', 'user')}`,
+      `6: \`failed\` is given to \`.then()\`, which writes it ${WHY} ${ACTION_FIX}`,
     ]);
   });
 
@@ -593,7 +593,7 @@ export async function load() {
 
 /** What is reported for a call of `fn`, a function of the file that writes `signal`, in `where` */
 function CALLED(fn: string, signal: string, where: string, fix = ACTION_FIX): string {
-  return `\`${fn}()\` writes \`${signal}\` ${where}, ${WHY} ${fix}`;
+  return `\`${fn}()\` writes \`${signal}\` ${where} ${WHY} ${fix}`;
 }
 
 describe('THANE423: a function of the file that writes, called when a promise has settled', () => {
@@ -928,7 +928,7 @@ describe('with the type check: what a name of another file is', () => {
   test('THANE423 knows a store’s signal: written after an await, and given to `.then()`', () => {
     expect(lintFile(asyncWriteOutsideAction, 'loads.ts')).toEqual([
       `7: ${WRITTEN('saving(false)', 'after an `await`')}`,
-      `9: \`id\` is given to \`.then()\`, which writes it, ${WHY} ${LOADS('Promise.resolve(2)', 'id')}`,
+      `9: \`id\` is given to \`.then()\`, which writes it ${WHY} ${LOADS('Promise.resolve(2)', 'id')}`,
     ]);
   });
 

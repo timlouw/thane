@@ -469,15 +469,27 @@ describe('an async computed that fails', () => {
     expect(await waited).toBe(user.error());
   });
 
-  test('a failure that nothing follows is reported as an error nothing caught, and one that is followed is not', async () => {
+  test('a failure whose value is followed and whose error is not is reported as an error nothing caught', async () => {
     const unseen = await reported(async () => {
       const user = __ac(() => async (): Promise<string> => {
         throw new Error('nobody watches');
       });
+      user.subscribe(() => {}, true);
       user();
       await settled();
     });
     expect(unseen.map(String)).toEqual(['Error: nobody watches']);
+
+    // An effect that reads the value follows it
+    const read = await reported(async () => {
+      const user = __ac(() => async (): Promise<string> => {
+        throw new Error('read by an effect');
+      });
+      const stop = effect(() => void user());
+      await settled();
+      stop();
+    });
+    expect(read.map(String)).toEqual(['Error: read by an effect']);
 
     const followed = await reported(async () => {
       const user = __ac(() => async (): Promise<string> => {
@@ -496,6 +508,24 @@ describe('an async computed that fails', () => {
       await settled();
     });
     expect(awaited).toEqual([]);
+  });
+
+  test('the failure of a computed that nothing follows at all is kept, not reported', async () => {
+    // A page that was left while it loaded, an entry of a cache that is not on screen: nothing shows its value
+    // without its failure, and what follows it next reads the failure
+    let user!: ReturnType<typeof __ac<string>>;
+    const left = await reported(async () => {
+      user = __ac(() => async (): Promise<string> => {
+        throw new Error('left');
+      });
+      const leave = user.subscribe(() => {}, true);
+      user();
+      leave();
+      await settled();
+    });
+    expect(left).toEqual([]);
+    expect(user.error()?.message).toBe('left');
+    expect(user.loading()).toBe(false);
   });
 
   test('a failure first followed by what the end of loading puts on the page is not reported', async () => {
