@@ -1,0 +1,7 @@
+I built the Tasks app in `src/app/tasks.store.ts` and `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass, so the failure paths (declined saves, out-of-order answers, a sixth change, undo of delete, `could not reload`) are untested here.
+
+- **Design:** a log of changes (rename, done, delete, restore, each with its before values) sits on top of the last list read from the server. The rows are that list with every change not yet declined or covered by a later read applied, so a task shows its latest choice whatever order answers arrive in. The undo stack is replayed from the non-declined log, so a declined save or a declined undo puts Undo (n) back as it would have been. Saves and reads run inside `action()` because `thane check` (THANE423) rejects signal writes after an await outside one.
+- **Unsure about:**
+  - A delete or an edit opened on one row is handled per row, and several editors can be open at once.
+  - After a declined change, I take "before" values from what the row showed when the change was made, not from a recomputation.
+  - I assumed the `value=` and `checked=` attribute bindings behave as properties in the browser.

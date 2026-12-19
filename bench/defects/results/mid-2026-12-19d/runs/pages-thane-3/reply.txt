@@ -1,0 +1,3 @@
+I built the orders app in `src/app/orders.store.ts` (signals, a page cache, one in-flight token per page and search, and an `action` for archive) and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass, using 5 of the 15 runs.
+
+I haven't tested the rest of the brief beyond that, including answers arriving out of order, `refresh` dropping the cache, and a declined archive. An answer for a page and search is kept only if its request is the latest one made for that page and search, and `refresh` makes every answer still in the air be ignored. The one choice I'm unsure of is that `next` stays disabled while the page shown has no kept answer.

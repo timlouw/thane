@@ -77,7 +77,9 @@ The evidence, and what each piece of it shows:
   and after a change the first of them pointed to: 13 and then 15 runs of 15 with no defect. A sixth set is the
   suite made larger, seven features in five frameworks with Angular 22 among them, 105 sessions: React, Solid
   2.0, Angular and Thane are level on six of the seven, a task list with undo is where every framework's runs
-  fail the same two tests, and four more bugs were found in Thane, fixed since.
+  fail the same two tests, and four more bugs were found in Thane, fixed since. A seventh ran the 21 Thane
+  sessions again: 16 runs with no defect against 17, and one attribute that built and did nothing, a type error
+  since.
 - **[Thane beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](docs/comparison.md).** The same code in
   each, what a browser downloads, which mistakes each one reports and when, and what the others have that
   Thane does not.

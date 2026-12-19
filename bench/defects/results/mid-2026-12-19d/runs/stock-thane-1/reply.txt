@@ -1,0 +1,5 @@
+I built the stock watcher in `src/app/app.component.ts`, with its state in `src/app/stock.store.ts`. `./check` passes and the 4 visible tests pass. I used 2 of the 15 runs.
+
+An async computed loads the products and handles the loading, error and retry states. The store opens the single feed through one effect that reads the picked product and the paused flag, and the effect's cleanup closes the feed. A guard flag also drops any figure that arrives after its feed is closed.
+
+I couldn't check the retry button, pause/resume, switching products or the low-stock badge, since the visible tests don't cover them. Retry, for example, relies on `products.reload()` showing `loading products` again.

@@ -1,0 +1,8 @@
+I built the app in `src/app/tasks.store.ts` (state and logic) and `src/app/app.component.ts` (template). `./check` passes and all 4 visible tests pass, using 3 of the 15 runs.
+
+The store is one change log, and everything shown is derived from it:
+- **Rows:** the last list read from the server, with every change that is not yet covered by a later read applied on top. A declined change simply drops out of that log.
+- **Undo:** its count is replayed from the log, with at most the five latest changes, declined ones skipped. An undo is saved as a change of its own and cannot itself be undone.
+- **Saving:** every save and every reload runs inside an `action()`. Thane's check (rule THANE423) rejects a signal written after an `await` or in `.then()` outside an action, even through a helper.
+
+What I could not check: only the visible tests ran, so declines, out-of-order answers, the failed-reload message and the sixth-change drop are untested. I also did not confirm that a `done` checkbox goes back to unchecked when its save is declined, because I bound it with `checked=${…}` instead of `bind:checked`. If the editor input is rebuilt when a row's data changes, the text typed into it could be lost.

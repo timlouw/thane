@@ -1,0 +1,6 @@
+I built the profile form in `src/app/app.component.ts`. It has a people list with refresh, retry and refresh-failure messages, and a profile form with per-field checks, unsaved-changes, save, reset and status. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+I could only check the visible tests, so these are unverified:
+- Whether the list keeps its rows after a failed refresh. This depends on the async computed keeping its last value after an error, so the "could not refresh" case is a guess.
+- Out-of-order `fetchPerson` answers rely on Thane's async computed discarding older runs.
+- A save that answers after another person was picked is dropped by comparing the profile object captured when the save started.

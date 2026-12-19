@@ -1,0 +1,8 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass. The hidden-test behaviours are untested, because the visible tests don't cover them.
+
+The cart is an async `computed` over `fetchCart`. Saves are an `action` that calls `cart.optimistic(..., { key: id })` and then `setQuantity`. I took the keyed optimistic update, the reload after a save and the revert on a declined save from the guide, not from tests. Status, total and count are computed from the lines shown.
+
+I'm unsure about three things:
+- **Races:** I haven't confirmed that several saves in the air on one line show the latest choice whatever order they answer in.
+- **Status:** a signal records whether the last attempt was a save or a refresh, so a save error clears when a refresh starts. That depends on how `save.pending()`, `save.error()` and `cart.error()` behave with overlapping calls.
+- **Failed refresh:** I'm assuming the old lines stay on screen while the reload runs and after it fails.

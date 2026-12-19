@@ -1,0 +1,8 @@
+I built the profile form in `src/app/app.component.ts` and `src/app/profile.store.ts`. `./check` passes and all 4 visible tests pass; I used 3 of the 15 runs.
+
+The people list and the profile are async computeds. The fields and the saved profile are `linked` signals. Save is an `action` that ignores its answer if another person was picked meanwhile, but still asks for the list again when the server took it.
+
+I could not check these against the brief, because the visible tests don't cover them:
+- **Failed refresh:** I assume the people list keeps its old rows when a reload fails, and I did not confirm it.
+- **Stale answers:** the "latest pick wins" behaviour relies on Thane dropping answers from superseded runs.
+- **Loading flags:** I assume `profile.loading()` is true as soon as another person is picked.

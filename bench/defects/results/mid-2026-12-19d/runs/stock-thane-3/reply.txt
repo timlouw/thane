@@ -1,0 +1,5 @@
+I built the stock watcher in `src/app/app.component.ts`, with the state and the feed in `src/app/stock.store.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+An `effect` keeps one feed open for the picked product while it isn't paused. It closes the feed on pick, pause or close, and a closed-flag guard drops any figure that arrives late. The products load through an async `computed`, with `reload()` behind the retry button.
+
+I did not test most of the brief: switching products, pause and resume, and retry after a failure. I also haven't confirmed that an empty product list renders as an empty list rather than being treated as falsy.

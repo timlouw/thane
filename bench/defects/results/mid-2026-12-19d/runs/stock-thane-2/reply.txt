@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 6 of the 15 runs.
+
+It has a product list that loads through an async `computed` and offers retry on error. The panel shows the stock figure, the update count, the low-stock badge, pause/resume and close. One `effect` opens the single feed and closes it in `onCleanup`, and a listener ignores figures that arrive after its feed closes.
+
+I'm unsure about two things the visible tests don't cover. The first is whether the feed and the title switch cleanly when you pick a second product. The second is whether the `loading products` text appears again after retry (I rely on `products.loading()` after `reload()`).
