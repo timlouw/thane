@@ -263,6 +263,23 @@ describe.skipIf(!findBrowser())('a page that starts a worker', () => {
   }, 60_000);
 });
 
+describe.skipIf(!findBrowser())('a page that asks another origin for data', () => {
+  test('comes to rest though the request is held at its preflight, which is a request of its own', async () => {
+    const main = `fetch('https://api.example.com/items', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: '{}',
+}).catch(() => undefined);`;
+    await withApp(main, ['/'], async ({ dist, pages }) => {
+      const started = Date.now();
+      const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(written).toEqual(['index.html']);
+      expect(notes).toEqual(['/: written while it waits for https://api.example.com (a build asks no server)']);
+    });
+  }, 60_000);
+});
+
 describe.skipIf(!findBrowser())('each page the build opens', () => {
   test('is a first visit: it meets nothing another page stored', async () => {
     const main = `const visits = Number(localStorage.getItem('visits') ?? 0);

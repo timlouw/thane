@@ -141,7 +141,8 @@ an error, because only a production build writes a page for each route. `thane d
 - **How.** When the build is done, it opens each page in a browser of the machine, headless, waits until the
   page has come to rest, and reads what it shows. It uses Chrome, Edge or Chromium where each is usually
   installed, or the browser `THANE_BROWSER` names, and fails when it finds none. Thane installs no browser.
-  A page gets up to 20 seconds to come to rest; one that is still busy then is read as it is. A dialog it opens
+  A page gets up to 20 seconds to come to rest; one that is still busy then is read as it is, and the log names
+  what it was still loading. A dialog it opens
   (`alert()`, `confirm()`, `prompt()`) is closed at once, as Cancel would, and the log names it. A page that
   stops answering (a script that never ends) keeps the page the build wrote, the log says why, and the other
   pages are written.
@@ -176,11 +177,11 @@ an error, because only a production build writes a page for each route. `thane d
   inline script and styles.
 - **What it costs.** An app built without the option holds none of this: its bundle is the same code as before
   the option existed. With it, the app's script grows by about 1.2 KB gzipped with routes and about 1 KB without,
-  a build of a site of 14 pages takes about 2 seconds longer, and each page grows by its content.
+  a build of a site of 14 pages takes 2 to 3 seconds longer, and each page grows by its content.
 
-On a site of 14 pages with a stylesheet of 9 KB, the home page went from 2.3 KB to 22.4 KB (0.5 KB to 5.1 KB as
-brotli), and its first contentful paint, over HTTP/2 from a cold cache, from 176 ms to 144 ms on a desktop and
-from 1,584 ms to 1,084 ms on the slow mobile link and processor Lighthouse measures with
+On a site of 14 pages with a stylesheet of 9 KB, the home page went from 2.3 KB to 22.5 KB (0.5 KB to 5.2 KB as
+brotli), and its first contentful paint, over HTTP/2 from a cold cache, from 180 ms to 144 ms on a desktop and
+from 1,592 ms to 1,024 ms on the slow mobile link and processor Lighthouse measures with
 (`bun run bench:first-paint --app`, 30 and 20 loads of each).
 
 ### `thane serve`
