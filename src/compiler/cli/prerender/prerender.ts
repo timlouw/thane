@@ -370,10 +370,11 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
     notes.push(`${sheet}: too large to go into each page, so the pages wait for it before they paint`);
   }
 
-  // The root page as the build wrote it, for the paths without a page of their own
+  // The root page as the build wrote it, for the paths without a page of their own. It is written also when the
+  // root page stays as it was (a redirect from `/`): a host is told to serve it, so it is always there
   const root = plain.get('index.html');
   const fallback = join(distDir, FALLBACK_PAGE);
-  if (root !== undefined && written.includes('index.html') && !existsSync(fallback)) {
+  if (root !== undefined && !existsSync(fallback)) {
     await writeFile(fallback, root, 'utf8');
   }
   return { written, notes };

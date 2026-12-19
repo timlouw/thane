@@ -26,10 +26,8 @@ describe('thane generate component', () => {
   test('a component in a folder of its name: name.component.ts and .css, exported in PascalCase', () => {
     const dir = fresh();
     const written = generateComponent('ui/user-card', dir);
-    expect(written.map((f) => f.replaceAll('\\', '/'))).toEqual([
-      'ui/user-card/user-card.component.ts',
-      'ui/user-card/user-card.component.css',
-    ]);
+    // With `/` on every system, as the command prints them
+    expect(written).toEqual(['ui/user-card/user-card.component.ts', 'ui/user-card/user-card.component.css']);
     expect(readFileSync(join(dir, 'ui/user-card/user-card.component.ts'), 'utf8')).toBe(
       [
         "import { defineComponent, html } from 'thane';",
@@ -56,7 +54,7 @@ describe('thane generate component', () => {
     mkdirSync(join(dir, 'card'));
     writeFileSync(join(dir, 'card/card.component.css'), 'mine');
     expect(() => generateComponent('card', dir)).toThrow(
-      '[thane] These files exist already, and are left as they are: ',
+      '[thane] These files exist already, and are left as they are: card/card.component.css',
     );
     expect(readFileSync(join(dir, 'card/card.component.css'), 'utf8')).toBe('mine');
     expect(existsSync(join(dir, 'card/card.component.ts'))).toBe(false);
@@ -66,7 +64,7 @@ describe('thane generate component', () => {
 describe('thane init', () => {
   test("a project's files, its name from its folder", () => {
     const dir = join(fresh(), 'My App');
-    const written = initProject(dir).map((f) => f.replaceAll('\\', '/'));
+    const written = initProject(dir);
     expect(written).toEqual([
       'package.json',
       'tsconfig.json',

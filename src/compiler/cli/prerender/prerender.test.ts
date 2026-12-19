@@ -235,6 +235,19 @@ if (location.pathname === '/loop') for (;;) Math.random();`;
   }, 90_000);
 });
 
+describe.skipIf(!findBrowser())('200.html, the page without content', () => {
+  test('is written also when the app leaves `/` and the root page stays as it was', async () => {
+    const main = `if (location.pathname === '/') history.replaceState(null, '', '/start');`;
+    await withApp(main, ['/', '/start'], async ({ dist, pages }) => {
+      const plain = await readFile(join(dist, 'index.html'), 'utf8');
+      const { written } = await prerender({ distDir: dist, base: '/', pages });
+      expect(written).toEqual(['start/index.html']);
+      expect(await readFile(join(dist, 'index.html'), 'utf8')).toBe(plain);
+      expect(await readFile(join(dist, '200.html'), 'utf8')).toBe(plain);
+    });
+  }, 60_000);
+});
+
 describe.skipIf(!findBrowser())('a page that starts a worker', () => {
   test('comes to rest as any page does, and what the worker asks a server for gets no answer', async () => {
     const main = `new Worker('/worker.js').addEventListener('message', ({ data }) => (document.body.dataset.worker = data));`;

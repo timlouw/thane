@@ -256,6 +256,14 @@ describe('a build without the types stops, with --no-strict-type-check too', () 
   }, 60_000);
 });
 
+describe('an option the command cannot read', () => {
+  test('is one line that says what is wrong, without the CLI’s source or a stack', async () => {
+    const { status, errors } = await build("import 'thane';", ['--port', 'abc']);
+    expect(status).toBe(1);
+    expect(errors).toEqual(["CLI Error: Invalid --port value 'abc': expected a number, e.g. --port 4200."]);
+  });
+});
+
 describe('what a failure carries for whoever called', () => {
   test('a reported diagnostic counts one; a failure counts what it was given', () => {
     const message = toBuildMessage({

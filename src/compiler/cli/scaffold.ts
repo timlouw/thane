@@ -51,17 +51,21 @@ export const projectGuide = (): string => {
   );
 };
 
-/** Writes `files` under `root`: none may exist yet. Returns the paths written, relative to `root` */
+/**
+ * Writes `files` under `root`: none may exist yet. Returns the paths written, relative to `root` and with `/`
+ * between their parts on every system, as they are printed
+ */
 const writeNew = (root: string, files: Record<string, string>): string[] => {
+  const shown = (file: string): string => file.replaceAll('\\', '/');
   const existing = Object.keys(files).filter((file) => existsSync(join(root, file)));
   if (existing.length > 0) {
-    throw new Error(`[thane] These files exist already, and are left as they are: ${existing.join(', ')}`);
+    throw new Error(`[thane] These files exist already, and are left as they are: ${existing.map(shown).join(', ')}`);
   }
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   }
-  return Object.keys(files);
+  return Object.keys(files).map(shown);
 };
 
 /** A component's two files, in `dir`: `name.component.ts` and `name.component.css` */
