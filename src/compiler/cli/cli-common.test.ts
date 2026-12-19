@@ -267,6 +267,13 @@ describe('createBuildConfig', () => {
     expect(createBuildConfig({ ...baseOptions, prod: true, prerender: true }).prerender).toBe(true);
     // `thane build --prerender` without --prod would write no page with content: it says so
     expect(() => createBuildConfig({ ...baseOptions, prerender: true })).toThrow(PRERENDER_NEEDS_PROD);
+    // So does `thane serve --prerender`, and `thane serve --prod --prerender` serves the prerendered build
+    expect(() => createBuildConfig({ ...baseOptions, command: 'serve', serve: true, prerender: true })).toThrow(
+      PRERENDER_NEEDS_PROD,
+    );
+    const served = createBuildConfig({ ...baseOptions, command: 'serve', serve: true, prod: true, prerender: true });
+    expect(served.prerender).toBe(true);
+    expect(served.isProd).toBe(true);
     // A config file's `prerender` reaches `thane dev` too, which builds as it always does
     expect(createBuildConfig({ ...baseOptions, command: 'dev', serve: true, prerender: true }).isProd).toBe(false);
   });

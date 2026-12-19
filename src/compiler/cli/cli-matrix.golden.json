@@ -255,6 +255,8 @@
       "check --json": { "command": "check", "json": true },
       "dev --prod": { "command": "dev", "serve": true },
       "serve --prod": { "command": "serve", "prod": true, "serve": true },
+      "serve --prerender": { "command": "serve", "serve": true, "prerender": true },
+      "serve --prod --prerender": { "command": "serve", "prod": true, "serve": true, "prerender": true },
       "build dev": {},
       "--entry dev": { "entry": "dev" },
       "--prod serve": { "command": "serve", "prod": true, "serve": true },
@@ -617,6 +619,8 @@
         "serve": true
       },
       "serve --prod": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
+      "serve --prerender": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
+      "serve --prod --prerender": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
       "build dev": {},
       "--entry dev": { "entry": "dev" },
       "--prod serve": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
@@ -977,6 +981,15 @@
       "check --json": { "command": "check", "sourcemap": false, "json": true },
       "dev --prod": { "command": "dev", "serve": true, "sourcemap": false },
       "serve --prod": { "command": "serve", "port": 6001, "prod": true, "serve": true, "sourcemap": false },
+      "serve --prerender": { "command": "serve", "port": 6001, "prerender": true, "serve": true, "sourcemap": false },
+      "serve --prod --prerender": {
+        "command": "serve",
+        "port": 6001,
+        "prerender": true,
+        "prod": true,
+        "serve": true,
+        "sourcemap": false
+      },
       "build dev": {},
       "--entry dev": { "entry": "dev" },
       "--prod serve": { "command": "serve", "port": 6001, "prod": true, "serve": true, "sourcemap": false },

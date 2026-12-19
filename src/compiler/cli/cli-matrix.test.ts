@@ -173,6 +173,8 @@ const rows = (): string[][] => {
     ['check', '--json'],
     ['dev', '--prod'],
     ['serve', '--prod'],
+    ['serve', '--prerender'],
+    ['serve', '--prod', '--prerender'],
     ['build', 'dev'],
     ['--entry', 'dev'],
     ['--prod', 'serve'],

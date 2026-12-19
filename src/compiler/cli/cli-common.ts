@@ -378,14 +378,16 @@ export function printVersion(): void {
   }
 }
 
-/** What `thane build --prerender` says without `--prod`: the build would write no page with content */
+/** What `thane build --prerender` and `thane serve --prerender` say without `--prod`: the build would write no page with content */
 export const PRERENDER_NEEDS_PROD =
-  '--prerender is for a production build, which is the one that writes a page for each route: thane build --prod --prerender.';
+  '--prerender is for a production build, which is the one that writes a page for each route. ' +
+  'Add --prod: thane build --prod --prerender, or thane serve --prod --prerender.';
 
 export function createBuildConfig(options: CLIOptions): BuildConfig {
   const indexHTMLFileName = 'index.html';
   // `thane dev` is no production build, and leaves a config file's `prerender` aside without a word
-  if (options.prerender && !options.prod && options.command === 'build') throw new Error(PRERENDER_NEEDS_PROD);
+  const prodOnly = options.command === 'build' || options.command === 'serve';
+  if (options.prerender && !options.prod && prodOnly) throw new Error(PRERENDER_NEEDS_PROD);
 
   const distDir = options.outDir ?? './dist';
   const assetsInputDir = options.assetsDir ?? './src/assets';

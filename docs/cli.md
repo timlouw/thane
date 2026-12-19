@@ -128,7 +128,10 @@ page from its one file, before the app's script has arrived, and a crawler that 
 thane build --prod --prerender
 ```
 
-or, in the config file, `"commands": { "build": { "prod": true, "prerender": true } }`.
+or, in the config file, `"commands": { "build": { "prod": true, "prerender": true } }`. `thane serve --prod
+--prerender` serves the prerendered build. `--prerender` without `--prod` stops `thane build` and `thane serve` with
+an error, because only a production build writes a page for each route. `thane dev` leaves a config file's
+`prerender` aside.
 
 - **Which pages.** Every page a production build writes: the page of each route without parameters
   (`about/index.html` for `/about`), or the one page of an app without routes. A route with a parameter has no
@@ -175,7 +178,11 @@ Build the application and serve the output directory, rebuilding on changes. Unl
 ```bash
 thane serve
 thane serve --prod --port 8080
+thane serve --prod --prerender
 ```
+
+`thane serve --prod --prerender` builds, [prerenders](#prerendering) and serves the prerendered pages. `--prerender`
+without `--prod` is an error.
 
 ### `thane check`
 
