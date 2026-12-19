@@ -370,8 +370,8 @@ interface MountOptions {
   target?: HTMLElement; // Default: document.body
   props?: Record<string, any>; // The component's props
   routes?: RoutesConfig; // From defineRoutes(): the component is the shell, pages go into its <router-outlet>
-  scrollRestoration?: boolean | ScrollRestorationConfig; // With routes. Default: enabled
-  transition?: RouteTransition; // With routes: viewTransition, from thane/router. Default: the pages are swapped at once
+  scrollRestoration?: boolean | ScrollRestorationConfig; // Only with routes (a type error without). Default: enabled
+  transition?: RouteTransition; // Only with routes: viewTransition, from thane/router. Default: the pages are swapped at once
 }
 ```
 
@@ -380,7 +380,7 @@ interface MountOptions {
 ```typescript
 // A route that shows a page
 interface PageRoute {
-  component: Component<any> | Page | (() => Promise<any>); // A component or a page, given or loaded lazily
+  component: Component<any> | Page | (() => Promise<Component<any> | Page>); // Given, or loaded: () => import('./home.js').then((m) => m.HomePage)
   meta?: RouteMeta | ((route: UntypedRouteContext) => RouteMeta); // The document head (routing.md, Route Heads)
   canEnter?: (route: UntypedRouteContext) => boolean | RoutePaths | Promise<boolean | RoutePaths>; // routing.md, Redirects and Guards
   search?: SearchSchema; // The query parameters the page reads, each with its parser (routing.md, Search Parameters)

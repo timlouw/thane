@@ -668,6 +668,15 @@ export interface MountOptions {
   transition?: import('./router.js').RouteTransition | undefined;
 }
 
+/** What the type checker shows for one of the router's options on a mount that has no routes */
+type NeedsRoutes = "This option is the router's: it is read only when `routes` is given too.";
+/** `mount(App, options)`, a component alone: the router's options are refused, with that message */
+type ComponentMountOptions = Pick<MountOptions, 'target' | 'props'> & {
+  routes?: undefined;
+  scrollRestoration?: NeedsRoutes;
+  transition?: NeedsRoutes;
+};
+
 /** The router's mount: a shell (or none) and the routes, into the target. @internal */
 type RouterMount = (
   shell: Component<any> | undefined,
@@ -698,18 +707,25 @@ export function __setRouterMount(fn: RouterMount): void {
  * - `mount(Shell, { routes })`: a shell component, whose `<router-outlet>` the pages go into.
  * - `mount(Routes)`: the routes alone; pages go into the target.
  *
+ * `transition` and `scrollRestoration` are the router's options: they go with `routes`, or with the routes
+ * mounted alone, and are a type error on a component without routes.
+ *
  * Routes come from `defineRoutes()` (`thane/router`).
  *
  * @returns A MountHandle with a `destroy()` method.
  */
-export function mount(component: Component<any>, options?: MountOptions): MountHandle;
+export function mount(component: Component<any>, options?: ComponentMountOptions): MountHandle;
+export function mount(
+  shell: Component<any>,
+  options: MountOptions & { routes: import('./router.js').RoutesConfig },
+): MountHandle;
 export function mount(
   routes: import('./router.js').RoutesConfig,
   options?: Omit<MountOptions, 'props' | 'routes'>,
 ): MountHandle;
 export function mount(
   app: Component<any> | import('./router.js').RoutesConfig,
-  options: MountOptions = {},
+  options: MountOptions | ComponentMountOptions = {},
 ): MountHandle {
   const target = options.target ?? document.body;
   const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as Component<any>) : undefined;
@@ -718,7 +734,7 @@ export function mount(
   const routes = shell ? options.routes : alone;
   if (routes) {
     if (!_routerMount) throw new Error('Import defineRoutes from thane/router to use routing');
-    return _routerMount(shell, routes, options, target);
+    return _routerMount(shell, routes, options as MountOptions, target);
   }
   // Neither a component nor routes: mountComponent reports it
   return mountComponent(shell ?? (app as Component<any>), target, options.props);

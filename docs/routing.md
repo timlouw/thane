@@ -600,6 +600,10 @@ Disable scroll restoration entirely:
 mount(App, { routes: Routes, scrollRestoration: false });
 ```
 
+`scrollRestoration` and `transition` are the router's options: `mount()` takes them with `routes`, or with the
+routes mounted alone (`mount(Routes, { transition: viewTransition })`). On a component without routes they are a
+type error, since nothing would read them.
+
 ## Route Transitions
 
 The router swaps one page for the next in one step. `viewTransition` makes the change a

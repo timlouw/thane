@@ -29,6 +29,9 @@ const VALID: Record<string, string> = {
     "defineRoutes({\n    '/': { component: plain },\n    '/about': { component: aboutPage },\n    '/users/:id': { component: () => Promise.resolve(userPage) },\n    '/users/:id/posts/:post': { component: () => Promise.resolve({ postPage }).then((m) => m.postPage) },\n    notFound: { component: missingPage },\n    error: { component: () => Promise.resolve(errorPage) },\n  });",
   'a component that is no page, at any route, given or loaded':
     "defineRoutes({\n    '/': { component: plain },\n    '/about': { component: () => Promise.resolve(plain) },\n    notFound: { component: plain },\n  });",
+  "the router's options, on a shell with routes and on the routes alone":
+    "const routes = defineRoutes({ notFound: { component: plain } });\n  mount(plain, { routes, transition: viewTransition, scrollRestoration: false });\n  mount(routes, { transition: viewTransition, scrollRestoration: { behavior: 'smooth' } });",
+  'a component alone, with a target and props': 'mount(plain, { target: document.body, props: {} });\n  mount(plain);',
   'a loader whose module is not typed':
     "defineRoutes({ '/': { component: untyped }, notFound: { component: plain } });",
 };
@@ -87,6 +90,14 @@ const INVALID: Record<string, [string, RegExp]> = {
   ],
   'a page called in a template': ['const shown = html`${userPage()}`;\n  void shown;', /not callable/],
   'a page given to mount()': ['mount(userPage);', /No overload matches this call/],
+  'a transition on a mount without routes': [
+    'mount(plain, { transition: viewTransition });',
+    /This option is the router's: it is read only when `routes` is given too\./,
+  ],
+  'scroll restoration on a mount without routes': [
+    'mount(plain, { scrollRestoration: false });',
+    /This option is the router's: it is read only when `routes` is given too\./,
+  ],
 };
 
 const dir = import.meta.dir.replaceAll('\\', '/');
@@ -111,7 +122,7 @@ const register = [
 const cases = Object.entries({ ...VALID, ...Object.fromEntries(Object.entries(INVALID).map(([k, [c]]) => [k, c])) });
 const usage = [
   `import { defineComponent, definePage, html, mount } from '${dir}/index.js';`,
-  `import { defineRoutes } from '${dir}/router-exports.js';`,
+  `import { defineRoutes, viewTransition } from '${dir}/router-exports.js';`,
   'const plain = defineComponent(() => html`<p></p>`);',
   "const aboutPage = definePage('/about', () => html`<p></p>`);",
   "const userPage = definePage('/users/:id', ({ route }) => html`${route.params.id}`);",
