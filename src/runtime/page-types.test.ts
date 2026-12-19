@@ -15,9 +15,9 @@ const VALID: Record<string, string> = {
   'two parameters':
     "definePage('/users/:id/posts/:post', ({ route }) => html`${route.params.id} ${route.params.post}`);",
   'the pattern and the path, as literals':
-    "definePage('/about', ({ route }) => {\n    const pattern: '/about' = route.pattern;\n    const path: '/about' = route.path;\n    return html`${pattern} ${path}`;\n  });",
+    "definePage('/about', ({ route }) => {\n    const pattern: '/about' = route.pattern;\n    const path: string = route.path;\n    return html`${pattern} ${path}`;\n  });",
   "the path of a route with parameters, and the route's other fields":
-    "definePage('/users/:id', ({ route, root }) => {\n    const path: `/users/${string}` = route.path;\n    const host: HTMLElement = root;\n    return html`${path} ${route.hash} ${route.title} ${route.searchParams.get('q')} ${host.id}`;\n  });",
+    "definePage('/users/:id', ({ route, root }) => {\n    const path: string = route.path;\n    const host: HTMLElement = root;\n    return html`${path} ${route.hash} ${route.title} ${route.searchParams.get('q')} ${host.id}`;\n  });",
   "search values, from the route's schema":
     "definePage('/users/:id', ({ route }) => {\n    const tab: string = route.search.tab;\n    const page: number = route.search.page;\n    return html`${tab} ${page}`;\n  });",
   'what failed, on the page of the error route':
