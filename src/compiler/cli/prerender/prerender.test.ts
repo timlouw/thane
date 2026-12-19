@@ -4,7 +4,7 @@
  * stop it or reach past it (these open the machine's browser, and are skipped where there is none). What the
  * prerendered pages do in a browser is e2e/tests/prerender.spec.ts.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ import { fileAt, prerender, type PrerenderPage } from './prerender.js';
 import { readFile } from 'node:fs/promises';
 import { runBuild } from '../build.js';
 import type { BuildConfig } from '../types.js';
+import { logger } from '../../utils/index.js';
 import {
   createTempProject,
   createTestBuildConfig,
@@ -264,5 +265,39 @@ describe.skipIf(!findBrowser())('a route whose path is not ASCII', () => {
       },
       { prerender: true },
     );
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('the route the app showed', () => {
+  test('is read from the page: its notFound page stays, a page still waiting is written if the app shows a shell', async () => {
+    // The router marks the route on <html>; here each page marks it itself once it has loaded, after the router
+    const main = `const marks: Record<string, string> = { '/gone': 'notFound', '/wait': '', '/blank': '' };
+if (location.pathname === '/blank') document.head.append(Object.assign(document.createElement('style'), { textContent: 'router-outlet{display:none}' }));
+addEventListener('load', () => setTimeout(() => {
+  const mark = marks[location.pathname];
+  if (mark !== undefined) document.documentElement.setAttribute('data-thane-route', mark);
+}));`;
+    const warned = spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      await withApp(
+        main,
+        ['/', '/gone', '/wait', '/blank'],
+        async ({ dist }) => {
+          const notes = warned.mock.calls.map(([, message]) => String(message).replace(/^Prerender: /, ''));
+          expect(notes.sort()).toEqual([
+            '/blank: left as it was, as no page was mounted on the route when the build read it (a guard or a lazy page still waiting), and the app showed nothing',
+            '/gone: left as it was, as the app showed its notFound page there',
+            '/wait: written with what the app showed around the route, as no page was mounted on the route when the build read it (a guard or a lazy page still waiting)',
+          ]);
+          expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain('<h1 class="page">home</h1>');
+          expect(await readFile(join(dist, 'wait', 'index.html'), 'utf8')).toContain('<h1 class="page">wait</h1>');
+          expect(await readFile(join(dist, 'gone', 'index.html'), 'utf8')).not.toContain('thane-prerender');
+          expect(await readFile(join(dist, 'blank', 'index.html'), 'utf8')).not.toContain('thane-prerender');
+        },
+        { prerender: true },
+      );
+    } finally {
+      warned.mockRestore();
+    }
   }, 60_000);
 });

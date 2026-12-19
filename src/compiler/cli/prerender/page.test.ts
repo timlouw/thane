@@ -10,6 +10,7 @@ import {
   pageScript,
   prerenderedPage,
   rebaseCss,
+  verdict,
   type Snapshot,
 } from './page.js';
 
@@ -23,6 +24,8 @@ const snapshot = (over: Partial<Snapshot> = {}): Snapshot => ({
   body: '<p>Before</p><!--thane-prerender--><h1>About</h1>',
   attributes: [['class', 'own shell']],
   css: '.shell h1{color:red}',
+  route: '/about',
+  shown: true,
   ...over,
 });
 
@@ -145,6 +148,47 @@ describe('the prerendered page', () => {
   test('a page without a head and a body to write into is left', () => {
     expect(prerenderedPage('<p>No document</p>', snapshot(), '/about', read)).toBeUndefined();
     expect(prerenderedPage('<html><body><p>No head</p></body></html>', snapshot(), '/about', read)).toBeUndefined();
+  });
+});
+
+describe('whether a page is written with what the app showed', () => {
+  test('the route’s own page, or an app without a router: written, and nothing to say', () => {
+    expect(verdict(snapshot(), '/about')).toEqual({ write: true });
+    expect(verdict(snapshot({ route: null }), '/about')).toEqual({ write: true });
+    expect(verdict(snapshot({ path: '/about/', route: '/about' }), '/about')).toEqual({ write: true });
+  });
+
+  test('a page the app left for another path stays', () => {
+    expect(verdict(snapshot({ path: '/login', route: '/login' }), '/about')).toEqual({
+      write: false,
+      note: '/about: left as it was, as the app went to /login when the build opened it',
+    });
+  });
+
+  test('the notFound or the error page at the route’s own path stays (a guard that said no)', () => {
+    expect(verdict(snapshot({ route: 'notFound' }), '/about')).toEqual({
+      write: false,
+      note: '/about: left as it was, as the app showed its notFound page there',
+    });
+    expect(verdict(snapshot({ route: 'error' }), '/about')).toEqual({
+      write: false,
+      note: '/about: left as it was, as the app showed its error page there',
+    });
+  });
+
+  test('no page mounted yet: written with the shell the app showed, and left when it showed nothing', () => {
+    expect(verdict(snapshot({ route: '' }), '/about')).toEqual({
+      write: true,
+      note:
+        '/about: written with what the app showed around the route, as no page was mounted on the route when ' +
+        'the build read it (a guard or a lazy page still waiting)',
+    });
+    expect(verdict(snapshot({ route: '', shown: false }), '/about')).toEqual({
+      write: false,
+      note:
+        '/about: left as it was, as no page was mounted on the route when the build read it (a guard or a lazy ' +
+        'page still waiting), and the app showed nothing',
+    });
   });
 });
 

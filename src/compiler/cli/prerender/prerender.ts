@@ -13,7 +13,7 @@ import { join, resolve, sep } from 'node:path';
 import { transformSync } from 'esbuild';
 import { getContentType } from '../../utils/index.js';
 import { findBrowser, launchBrowser, NO_BROWSER, NoAnswer, type Browser } from './browser.js';
-import { comparablePath, prerenderedPage, READ_PAGE, type Snapshot } from './page.js';
+import { prerenderedPage, READ_PAGE, verdict, type Snapshot } from './page.js';
 
 /** One page of the build: a route without parameters, or the one page of an app without routes */
 export interface PrerenderPage {
@@ -200,9 +200,9 @@ const inTurns = async <T, R>(items: T[], atOnce: number, job: (item: T) => Promi
 
 /**
  * Writes each page of the build with the content the app shows on it. Every page is read before one is written,
- * so that each is opened as the build left it. A page the app left when it was opened (a guard, a redirect) stays
- * as it was, and so does one without a `<body>`. The plain page is kept as `200.html`, for a host to serve for
- * the paths that have no page.
+ * so that each is opened as the build left it. A page the app left when it was opened (a guard, a redirect), or
+ * on which it showed its notFound or error page, stays as it was (see verdict), and so does one without a
+ * `<body>`. The plain page is kept as `200.html`, for a host to serve for the paths that have no page.
  *
  * @throws when the machine has no browser, or the browser cannot be started
  */
@@ -253,10 +253,9 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
     const snapshot = snapshots[index];
     const path = basePath + page.route;
     if (!snapshot) continue;
-    if (comparablePath(snapshot.path) !== comparablePath(path)) {
-      notes.push(`${path}: left as it was, as the app went to ${snapshot.path} when the build opened it`);
-      continue;
-    }
+    const { write, note } = verdict(snapshot, path);
+    if (note) notes.push(note);
+    if (!write) continue;
     const result = prerenderedPage(plain.get(page.file)!, snapshot, path, read);
     if (!result) {
       notes.push(`${path}: left as it was, as its page has no <head> and <body> to write the content into`);

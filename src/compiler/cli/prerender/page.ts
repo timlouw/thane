@@ -16,6 +16,14 @@ export interface Snapshot {
   attributes: Array<[name: string, value: string]>;
   /** The rules of the stylesheets the app adopted: its components' styles and its global styles */
   css: string;
+  /**
+   * The route whose page the app had mounted, as the router marks it on `<html data-thane-route>`: its pattern
+   * (`/users/:id`), `notFound` or `error`, and `""` while no page is mounted yet. Null in an app without a
+   * router.
+   */
+  route: string | null;
+  /** Whether the content the app mounted (what follows the marker its content starts at) takes room on the page */
+  shown: boolean;
 }
 
 /**
@@ -32,8 +40,20 @@ export const READ_PAGE = `(() => {
       field.setAttribute('value', field.value);
     }
   }
+  let shown = false;
+  const comments = document.createTreeWalker(document.body, NodeFilter.SHOW_COMMENT);
+  for (let marker; !shown && (marker = comments.nextNode()); ) {
+    const last = marker.parentNode.lastChild;
+    if (marker.data !== 'thane-prerender' || last === marker) continue;
+    const content = document.createRange();
+    content.setStartAfter(marker);
+    content.setEndAfter(last);
+    shown = [...content.getClientRects()].some((box) => box.width > 0 && box.height > 0);
+  }
   return JSON.stringify({
     path: location.pathname,
+    route: document.documentElement.getAttribute('data-thane-route'),
+    shown,
     body: document.body.innerHTML,
     attributes: [...document.body.attributes].map((attribute) => [attribute.name, attribute.value]),
     css: [...document.adoptedStyleSheets]
@@ -58,6 +78,32 @@ export const comparablePath = (path: string): string => {
     /* a `%` that starts no escape: the browser keeps it as it is too */
   }
   return decoded.replace(/\/+$/, '') || '/';
+};
+
+/**
+ * Whether a page is written with what the app showed on it, and what the build's log says about it. A page stays
+ * as the build wrote it when the app left it for another path, or showed its notFound or error page there (a
+ * guard that said no shows the notFound page at the route's own path). A page on which the router had mounted
+ * no page yet (a guard or a lazy page still waiting) is written with what the app showed around it, if it
+ * showed anything.
+ */
+export const verdict = (snapshot: Snapshot, path: string): { write: boolean; note?: string } => {
+  if (comparablePath(snapshot.path) !== comparablePath(path)) {
+    return {
+      write: false,
+      note: `${path}: left as it was, as the app went to ${snapshot.path} when the build opened it`,
+    };
+  }
+  if (snapshot.route === 'notFound' || snapshot.route === 'error') {
+    return { write: false, note: `${path}: left as it was, as the app showed its ${snapshot.route} page there` };
+  }
+  if (snapshot.route === '') {
+    const waiting = 'no page was mounted on the route when the build read it (a guard or a lazy page still waiting)';
+    return snapshot.shown
+      ? { write: true, note: `${path}: written with what the app showed around the route, as ${waiting}` }
+      : { write: false, note: `${path}: left as it was, as ${waiting}, and the app showed nothing` };
+  }
+  return { write: true };
 };
 
 const attribute = (tag: string, name: string): string | undefined => {
