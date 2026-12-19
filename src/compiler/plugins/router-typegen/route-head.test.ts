@@ -427,4 +427,25 @@ describe('routePages', () => {
     expect(pages[1]!.html).toContain('<meta property="og:url" content="https://example.com/about/team">');
     expect(pages[1]!.html).toContain('<meta name="author" content="Ada">');
   });
+
+  test('a route that no folder can be named after gets no page, and nothing is written outside the output', async () => {
+    const table = await read(
+      [
+        "import { defineRoutes } from 'thane/router';",
+        'export default defineRoutes({',
+        `  '/': { ${PAGE} },`,
+        `  '/../outside': { ${PAGE} },`,
+        `  '/a/./b': { ${PAGE} },`,
+        `  '/files/*': { ${PAGE} },`,
+        `  '/what?': { ${PAGE} },`,
+        `  '/über/uns': { ${PAGE} },`,
+        `  notFound: { ${PAGE} },`,
+        '});',
+      ].join('\n'),
+    );
+    expect(routePages('<html><head></head><body></body></html>', table).map((page) => page.file)).toEqual([
+      'index.html',
+      'über/uns/index.html',
+    ]);
+  });
 });
