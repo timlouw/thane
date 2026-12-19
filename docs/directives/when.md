@@ -9,7 +9,7 @@ html`${when(open(), html`<p>Open</p>`)}`;
 // And another while it is not
 html`${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`;
 
-// Narrowing: the branch is a function of the condition's value, typed without null
+// Narrowing: the branch is a function of the condition's value, typed without null and the other falsy types
 html`${when(user(), (u) => html`<p>${u.name}</p>`)}`;
 
 // An async computed, given itself: what it loaded, and what shows until then and when it fails

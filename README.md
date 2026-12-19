@@ -79,7 +79,7 @@ The evidence, and what each piece of it shows:
   each, what a browser downloads, which mistakes each one reports and when, and what the others have that
   Thane does not.
 
-What the build does not promise is written down as well: the 8 programs above, and the rest of
+What the build does not promise is written down as well: the 3 programs above, and the rest of
 [Known Limitations](docs/known-limitations.md). [Thane for Agents](docs/thane-for-agents.md) is the page for
 whoever puts an agent to work on a Thane app.
 

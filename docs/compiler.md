@@ -216,6 +216,9 @@ The compiler is designed for aggressive tree-shaking:
   (`key: 'id'`, or `(item) => item.id`, which is read as one). The build reads the lists of the modules the entry
   reaches before it starts. A production build that `thane serve` rebuilds keeps both, since a change may add a list
   that needs them
+- What lets the `onMount` of a component in a list's row wait until the row is in the document is left out of a
+  production build of an app without a `repeat()` or without an `onMount`, by the same read. `thane serve --prod`
+  keeps it
 - The parts of the router an app's routes do not use are left out of a production build the same way: the guard
   and redirect step without a `canEnter` or a `redirectTo`, the head renderer when the routes set no head field but
   `title`, typed search values without a `search` schema, link handling without a plain `<a href>`, and the wait

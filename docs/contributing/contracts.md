@@ -76,7 +76,11 @@ components must be rebuilt with the matching version.
   again, one of a list row whose props read the row, or one whose props spread a value that reads a signal:
   `u(props)` mounts it again when one of them is not the value it has (`Object.is`), `d()` destroys it;
   `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
-  `mountComponent(component, target?, props?)`.
+  `mountComponent(component, target?, props?)`. The two style calls stand before the module's own statements, so
+  a `mount()` in the same file finds the styles on.
+- A component's `onMount` runs when its factory has bound the copy. In a row that a list creates outside the
+  document (a list that was empty), it waits until the rows are in the document, and runs in the rows' order. A
+  production build of an app without a list or without an `onMount` holds none of that (`__THANE_ROW_MOUNTS__`).
 - `__track(fn) → dispose`: the update of a binding that is followed as it runs: one whose expression calls a
   function the compiler cannot read (one of another module, a function prop, a value the setup was given), or
   reads a signal through a value that changes. It is an `effect` that no setup and no running effect owns: `fn`
