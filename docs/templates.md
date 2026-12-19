@@ -371,7 +371,7 @@ export const Orders = defineComponent(() => {
   const empty = html`<li>No orders</li>`;
   const failed = html`<p>The orders did not load.</p>`;
   return html`
-    ${when(orders, (list) => html`<ul>${repeat(list(), (o) => html`<li>${o.name}</li>`, { empty })}</ul>`, {
+    ${when(orders, (list) => html`<ul>${repeat(list, (o) => html`<li>${o.name}</li>`, { empty })}</ul>`, {
       loading: spinner,
       failed,
     })}

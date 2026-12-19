@@ -30,7 +30,7 @@ export const App = defineComponent('rs-fail-1-4', () => {
   const id = signal(1);
   const user = computed(async (signal) => ask(`u:${id()}`, signal));
   const failed = html`${when(user.error() instanceof Missing, html`<p>missing</p>`)}`;
-  return html`${when(user, (loaded) => html`<p>${loaded()}</p>`, { failed })}`;
+  return html`${when(user, (loaded) => html`<p>${loaded}</p>`, { failed })}`;
 });
 ```
 

@@ -13,7 +13,7 @@ html`${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`;
 html`${when(user(), (u) => html`<p>${u.name}</p>`)}`;
 
 // An async computed, given itself: what it loaded, and what shows until then and when it fails
-html`${when(profile, (p) => html`<p>${p().name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
+html`${when(profile, (p) => html`<p>${p.name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
 ```
 
 Hidden content is not in the DOM: its nodes are removed and its bindings disposed. Showing it again creates
@@ -118,6 +118,11 @@ parameter replaced by the condition, `user()`. Each binding of the branch theref
 signals, and a handler reads the value when it runs. The condition is evaluated once for each use, so keep it a
 signal read or a short expression of one; give a long one a `computed()`.
 
+The function's body is a template, or a `when()` that goes on from the value:
+`` when(user(), (u) => when(u.admin, html`<b>Admin</b>`, html`<i>Member</i>`)) ``. A branch that reads nothing of
+the value is the template itself: a function that takes no parameter, `` () => html`…` ``, is a build error
+(THANE014).
+
 A signal that may be missing is a condition too: for `const found = products().find((p) => p().id === id)`, a
 `Signal<Product> | undefined`, the branch reads the signal while there is one, and follows it:
 
@@ -154,7 +159,7 @@ export const Profile = defineComponent(() => {
     return (await response.json()) as User;
   });
   return html`
-    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1 class:stale=${user.loading()}>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
@@ -176,11 +181,12 @@ One of the three shows at a time:
   value they have until the next one is in. `loading()` is `true` meanwhile, which is how the example dims the
   heading. After a failure, a reload shows what loaded before again while it runs. A first load that fails has no
   value: a reload after it shows `loading`.
-- **A function as the second argument receives the computed with its value loaded.** In it `u()` is a `User`,
-  where `user()` is a `User | undefined` anywhere else; `u.loading()`, `u.error()` and `u.reload()` are the
-  computed's own. Like the narrowing function, it is not called at run time: the compiler reads its body as the
-  template, with each use of the parameter replaced by the computed. A template works as well, and reads
-  `user()` as any other template does.
+- **A function as the second argument receives what the computed loaded,** as the narrowing function receives
+  its condition's value. In it `u` is a `User`, where `user()` is a `User | undefined` anywhere else; the
+  computed's `loading()`, `error()` and `reload()` are read from the computed itself, `user.loading()`. Like the
+  narrowing function, it is not called at run time: the compiler reads its body as the template, with each use
+  of the parameter replaced by a read of the computed. A template works as well, and reads `user()` as any
+  other template does.
 - **Either option can be left out, and shows nothing then.** Each is an `html` template, a fragment or a child
   component call, as a branch is; `{ loading }` names a fragment `const loading = html`…``. A `when()` without a
   `failed` template shows nothing while the latest run has failed, so the build asks that something else shows
@@ -194,7 +200,7 @@ html`
   ${when(
     user.loading(),
     html`<p>Loading…</p>`,
-    when(user, (u) => html`<h1>${u().name}</h1>`, {
+    when(user, (u) => html`<h1>${u.name}</h1>`, {
       failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     }),
   )}
@@ -202,6 +208,29 @@ html`
 ```
 
 While a run is in flight this shows `Loading…` and nothing else, and when it has ended, the value or the failure.
+
+**What loaded kept when a reload fails.** `failed` takes the place of what loaded whenever the latest run has
+failed, a reload among them. Where the page has to keep what it shows and say beside it that the reload failed, the
+condition is the value, and the failure and the first load are its else-branch:
+
+```typescript
+html`
+  ${when(
+    user(),
+    (u) => html`<h1>${u.name}</h1>`,
+    when(
+      user.error(),
+      (error) => html`<p>${error.message} <button @click=${user.reload()}>Try again</button></p>`,
+      html`<p>Loading…</p>`,
+    ),
+  )}
+  ${when(user() && user.error(), (error) => html`<p>Not refreshed: ${error.message}</p>`)}
+`;
+```
+
+The value stays through a run that fails, so the heading stays; a first load that fails has no value, and shows
+the failure. This is a condition on the value, read for its truthiness: for a computed that can load `0`, `''` or
+`false`, the condition is `user() !== undefined`, and the branch a template that reads `user()`.
 
 The computed can be a store's, a member of an object, a prop (`when(props.user, …)`) or a row's
 (`when(row.user, …)`): whatever has the type `AsyncComputed`. Given its value, `when(user(), …)` is a conditional

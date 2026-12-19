@@ -1138,7 +1138,7 @@ src/store.ts:12:46 - error THANE427: `user()` in the async computed `team` does 
 
 `when(user, ready, { loading, failed })` shows what the computed has to show. `loading` shows until the first value
 is in. `ready` shows from then on, whatever the value is, and stays on screen through every reload: it is a
-template, or a function of the computed, `(u) => …`, in which `u()` is the value without the `undefined` of AS-1.
+template, or a function of what it loaded, `(u) => …`, in which `u` is the value without the `undefined` of AS-1.
 `failed` shows while the latest run has failed (AS-4). Either option can be left out, and shows nothing then.
 
 ```ts
@@ -1154,7 +1154,7 @@ export const Profile = defineComponent(() => {
     return (await response.json()) as User;
   });
   return html`
-    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1 class:stale=${user.loading()}>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
@@ -1218,7 +1218,7 @@ import { user } from './store.js';
 
 export const Profile = defineComponent(
   () => html`
-    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
@@ -1246,7 +1246,7 @@ import { defineComponent, html, when } from 'thane';
 import { user } from './store.js';
 
 export const Profile = defineComponent(
-  () => html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
+  () => html`${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
 );
 ```
 
@@ -1336,7 +1336,7 @@ export const Profile = defineComponent(() => {
     if (!response.ok) throw new Error(`Not saved: ${response.status}`);
   });
   return html`
-    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>${user.error()?.message}</p>`,
     })}
@@ -1418,7 +1418,7 @@ export const Todos = defineComponent(() => {
       todos,
       (list) => html`
         <ul>
-          ${repeat(list(), (todo) => html`<li @click=${remove(todo.id)}>${todo.title}</li>`, { key: 'id' })}
+          ${repeat(list, (todo) => html`<li @click=${remove(todo.id)}>${todo.title}</li>`, { key: 'id' })}
         </ul>
       `,
       { loading: html`<p>Loading…</p>`, failed: html`<p>${todos.error()?.message}</p>` },
@@ -1455,7 +1455,7 @@ export const Cart = defineComponent(() => {
       (lines) => html`
         <ul>
           ${repeat(
-            lines(),
+            lines,
             (line) => html`
               <li>
                 ${line.title} x${line.quantity}
@@ -1623,7 +1623,7 @@ export const Search = defineComponent(() => {
   });
   return html`
     <input bind:value=${query} /> <button @click=${keep()}>Keep</button>
-    ${when(results, (found) => html`<p>${found().length} found, ${saved().length} kept</p>`, {
+    ${when(results, (found) => html`<p>${found.length} found, ${saved().length} kept</p>`, {
       loading: html`<p>Searching…</p>`,
       failed: html`<p>Not found: ${results.error()?.message}</p>`,
     })}

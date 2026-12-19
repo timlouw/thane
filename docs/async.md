@@ -39,7 +39,7 @@ export const Profile = defineComponent(() => {
 
   return html`
     <button @click=${id(id() + 1)}>Next</button>
-    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1 class:stale=${user.loading()}>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
@@ -91,15 +91,15 @@ what shows when it failed ([An Async Computed](directives/when.md#an-async-compu
 
 ```typescript
 html`
-  ${when(session, (s) => html`<p>Signed in as ${s().name}</p>`, {
+  ${when(session, (s) => html`<p>Signed in as ${s.name}</p>`, {
     loading: html`<p>Loading…</p>`,
     failed: html`<p>Not signed in. <button @click=${session.reload()}>Try again</button></p>`,
   })}
 `;
 ```
 
-In the function, `s()` is a `Session`, without the `undefined`. What loaded stays on screen while the computed
-loads again, and `s.loading()` is `true` meanwhile.
+The function receives what the computed loaded: `s` is a `Session`, without the `undefined`. What loaded stays on
+screen while the computed loads again, and `session.loading()` is `true` meanwhile.
 
 A binding can also read the computed as it reads any signal, where one of its states is all that is wanted:
 
@@ -291,7 +291,7 @@ export const Profile = defineComponent(() => {
   });
 
   return html`
-    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>${user.error()?.message}</p>`,
     })}

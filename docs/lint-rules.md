@@ -681,7 +681,7 @@ template shows while nothing shows that it failed ([AS-8](reactivity-rules.md#as
 const user = computed(async (signal) => api.user(id(), signal));
 
 export const Profile = defineComponent(
-  () => html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
+  () => html`${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
 );
 ```
 
@@ -691,7 +691,7 @@ const user = computed(async (signal) => api.user(id(), signal));
 
 export const Profile = defineComponent(
   () => html`
-    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>Not loaded <button @click=${user.reload()}>Try again</button></p>`,
     })}
@@ -1404,18 +1404,18 @@ written in the call ([An Async Computed](directives/when.md#an-async-computed)):
 const user = computed(async (signal) => api.user(id(), signal));
 
 // ❌ BAD — an option `when()` does not have. fix: Write `{ loading: html`…`, failed: html`…` }`: either can be left out, and shows nothing then.
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, { pending: html`<p>Loading…</p>` })}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, { pending: html`<p>Loading…</p>` })}`;
 // ❌ BAD — an else-branch, where an async computed has options
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, html`<p>Loading…</p>`)}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, html`<p>Loading…</p>`)}`;
 // ❌ BAD — a state that is not a template
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, { failed: () => html`<p>Failed</p>` })}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, { failed: () => html`<p>Failed</p>` })}`;
 ```
 
 ```typescript
 const user = computed(async (signal) => api.user(id(), signal));
 
 // ✅ GOOD
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
 ```
 
 Options given with a condition are the same error, which the type of the condition tells:

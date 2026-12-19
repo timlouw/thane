@@ -18,5 +18,5 @@ const name = computed(async () => {
 
 export const Fail1V2 = defineComponent('rs-fail-1-2', () => {
   const failed = html`${when(name.error() instanceof BadId, html`<p>bad id</p>`)}`;
-  return html`${when(name, (loaded) => html`<p>${loaded()}</p>`, { failed })}`;
+  return html`${when(name, (loaded) => html`<p>${loaded}</p>`, { failed })}`;
 });

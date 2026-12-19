@@ -251,6 +251,18 @@ describe('a when() written as a branch of a when()', () => {
       '<div>${when(open(), html`<b>A</b>`, html`${when(ready(), spinner, html`${when(n() > 1, Card({}), html`<u>D</u>`)}`)}`)}</div>',
     ));
 
+  test('as the body of a branch function, where it reads the value the function is given', () =>
+    same(
+      '<div>${when(user(), (u) => when(u.tags.length, html`<b>${u.name}</b>`, html`<i>no tags</i>`))}</div>',
+      '<div>${when(user(), html`${when(user().tags.length, html`<b>${user().name}</b>`, html`<i>no tags</i>`)}`)}</div>',
+    ));
+
+  test('and a branch function in that body reads its own value', () =>
+    same(
+      '<div>${when(open(), html`<b>A</b>`, when(user(), (u) => when(u.tags[0], (tag) => html`<i>${u.name}: ${tag}</i>`)))}</div>',
+      '<div>${when(open(), html`<b>A</b>`, html`${when(user(), html`${when(user().tags[0], html`<i>${user().name}: ${user().tags[0]}</i>`)}`)}`)}</div>',
+    ));
+
   test('a function that takes nothing is THANE014, and its fix is the template itself', () => {
     const error = refused('<div>${when(open(), () => html`<b>A</b>`)}</div>');
     expect(error.code).toBe(ErrorCode.WHEN_ARGUMENTS);

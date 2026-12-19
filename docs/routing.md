@@ -432,7 +432,7 @@ export const ProductPage = definePage('/products/:id', ({ route }) => {
   });
 
   return html`
-    ${when(product, (p) => html`<h1>${p().name}</h1>`, {
+    ${when(product, (p) => html`<h1>${p.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>The product could not be loaded.</p>`,
     })}

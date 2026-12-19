@@ -17,7 +17,7 @@ export const App = defineComponent('rs-infer-1-1', () => {
     await ask('like');
   });
   return html`
-    <button @click=${like()}>${when(liked, (loaded) => html`<b>${loaded()}</b>`, { failed: html`<b>failed</b>` })}</button>
+    <button @click=${like()}>${when(liked, (loaded) => html`<b>${loaded}</b>`, { failed: html`<b>failed</b>` })}</button>
   `;
 });
 ```
@@ -42,7 +42,7 @@ export const App = defineComponent('rs-infer-1-2', () => {
   effect(() => {
     saved.optimistic(draft());
   });
-  return html`${when(saved, (loaded) => html`<p>${loaded()}</p>`, { failed: html`<p>failed</p>` })}`;
+  return html`${when(saved, (loaded) => html`<p>${loaded}</p>`, { failed: html`<p>failed</p>` })}`;
 });
 ```
 

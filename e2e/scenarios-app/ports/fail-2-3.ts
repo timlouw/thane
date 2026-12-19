@@ -12,7 +12,7 @@ const value = computed(async (signal) => {
 
 const Line = defineComponent<{ text: AsyncComputed<string> }>('rs-fail-2-3-line', ({ props }) => {
   const failed = html`${when(props.text.error() instanceof Missing, html`<p>-</p>`)}`;
-  return html`${when(props.text, (loaded) => html`<p>${loaded()}</p>`, { failed })}`;
+  return html`${when(props.text, (loaded) => html`<p>${loaded}</p>`, { failed })}`;
 });
 
 export const Fail2V3 = defineComponent('rs-fail-2-3', () => html`${Line({ text: value })}`);

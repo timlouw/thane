@@ -569,19 +569,22 @@ const extractAndInlineFragment = (
 
 /**
  * The branch that the function a `when()` takes means, `(value) => html\`…\``: its template, which reads the value
- * again wherever the function reads its parameter, and so do the props of the children in it. `loaded` is for the
- * function an async computed's `when()` takes.
+ * again wherever the function reads its parameter, and so do the props of the children in it. A function whose
+ * body is a `when()` means the template that holds it. `loaded` is for the function an async computed's `when()`
+ * takes, whose value is what the computed has loaded.
  */
 const narrowedBranch = (
   call: ts.CallExpression,
   fn: ts.ArrowFunction | ts.FunctionExpression,
+  fragment: (name: ts.Identifier) => string | null,
   template: (node: ts.TaggedTemplateExpression) => string,
   scope: InlineScope,
   loaded = false,
 ): string => {
   const { param, value, body } = narrowing(call, fn, scope.sourceFile, loaded);
   const before = scope.mounts.length;
-  const text = substituteInTemplate(template(body), param, value);
+  const held = ts.isTaggedTemplateExpression(body) ? template(body) : heldWhen(body, fragment, template, scope);
+  const text = substituteInTemplate(held, param, value);
   for (const mount of scope.mounts.slice(before)) {
     mount.cm.propsExpression = replaceReferences(mount.cm.propsExpression, param, value);
   }
@@ -638,7 +641,8 @@ const heldWhen = (
 /**
  * `${when(user, ready, { loading, failed })}`, the form `when()` has for an async computed (control-flow.ts), as the
  * conditionals it means, each between anchors of its own; null for any other expression. A function as `ready`
- * reads the computed wherever it reads its parameter. Throws THANE014 for what is not a template where one goes.
+ * reads the computed's value wherever it reads its parameter. Throws THANE014 for what is not a template where one
+ * goes.
  */
 const asyncStates = (
   expr: ts.Expression,
@@ -679,13 +683,13 @@ const asyncStates = (
   const loading = state('loading');
   const loaded =
     ts.isArrowFunction(ready) || ts.isFunctionExpression(ready)
-      ? narrowedBranch(expr, ready, template, scope, true)
+      ? narrowedBranch(expr, ready, fragment, template, scope, true)
       : templateOf(ready);
   if (loaded === null) {
     throw new TemplateError(
       ErrorCode.WHEN_ARGUMENTS,
       `\`when()\`'s second argument, \`${snippet(ready.getText(sourceFile))}\`, is not a template.`,
-      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the computed.',
+      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of what it loaded.',
     ).at(ready.getStart(sourceFile));
   }
   const failed = state('failed');
@@ -749,7 +753,7 @@ const inlineInExpression = (
         edits.push({
           start: fn.getStart(sourceFile) - start,
           end: fn.getEnd() - start,
-          replacement: `html\`${narrowedBranch(node, fn, template, scope)}\``,
+          replacement: `html\`${narrowedBranch(node, fn, fragment, template, scope)}\``,
         });
         for (const arg of node.arguments) if (arg !== fn) visit(arg);
         return;

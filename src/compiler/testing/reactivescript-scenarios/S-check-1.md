@@ -119,7 +119,7 @@ export const App = defineComponent('rs-check-1-15', () => {
     name();
     shown.optimistic('Zed');
   });
-  return html`${when(shown, (loaded) => html`<p>${loaded()}</p>`, { failed: html`<p>failed</p>` })}`;
+  return html`${when(shown, (loaded) => html`<p>${loaded}</p>`, { failed: html`<p>failed</p>` })}`;
 });
 ```
 

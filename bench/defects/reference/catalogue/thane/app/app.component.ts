@@ -41,10 +41,10 @@ export const App = defineComponent(() => {
         when(
           list,
           (loaded) => html`
-            ${when(loaded().length === 0, html`<p>no products</p>`)}
+            ${when(loaded.length === 0, html`<p>no products</p>`)}
             <ul>
               ${repeat(
-                loaded(),
+                loaded,
                 (product) => html`
                   <li
                     data-testid="product"

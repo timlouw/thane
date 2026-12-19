@@ -568,7 +568,7 @@ const TYPED: Record<string, string> = {
   'src/page.ts': `${HEAD}
 const Child = defineComponent<{ shown: AsyncComputed<number>; send: typeof send }>(({ props }) => html\`<i>\${props.shown()}</i>\`);
 export const Page = defineComponent(() => html\`
-  \${when(user, (u) => html\`<h1>\${u().name}</h1>\`, { loading: html\`<p>…</p>\`, failed: html\`<p>no</p>\` })}
+  \${when(user, (u) => html\`<h1>\${u.name}</h1>\`, { loading: html\`<p>…</p>\`, failed: html\`<p>no</p>\` })}
   <p>\${lost()} \${other()} \${String(other.error())}</p>
   \${Child({ shown: handed, send })}
   <button @click=\${save()}>Save</button><button @click=\${drop()}>Drop</button>

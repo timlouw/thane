@@ -21,9 +21,10 @@
  * condition's signals.
  *
  * And the form `when()` has for an async computed, which is given itself, is read as the conditionals it means,
- * each between anchors of its own (`asyncWhen` reads it, the template inliner writes them):
+ * each between anchors of its own (`asyncWhen` reads it, the template inliner writes them). Its function receives
+ * the value too, which here is what the computed has loaded:
  *
- *   ${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}
+ *   ${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}
  *   →  ${when(user.error() === undefined && user.loading() && !user._l, html`<p>Loading…</p>`)}
  *      ${when(user.error() === undefined && (!user.loading() || user._l), html`<h1>${user().name}</h1>`)}
  *      ${when(user.error() !== undefined, html`<p>Failed</p>`)}
@@ -64,6 +65,10 @@ const isNothing = (node: ts.Expression): boolean =>
 
 const isHtml = (node: ts.Expression): node is ts.TaggedTemplateExpression =>
   ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node);
+
+/** A call of `when()`, which goes where a template goes */
+const isWhen = (node: ts.Expression): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === FN.WHEN;
 
 /** A `.map()` whose callback's concise body is a template or a call, which may be a child's */
 const mapCall = (node: ts.Expression): { items: ts.Expression; row: ts.ArrowFunction; body: ts.Expression } | null => {
@@ -245,15 +250,16 @@ const isSimple = (expr: ts.Expression): boolean => {
 /**
  * The narrowing form's then-branch, `(value) => html\`…\``: the parameter's name, the text that reads the value
  * again (the condition, in parentheses unless it is a name, a call or a member of one), and the body template.
- * Throws THANE014 for a function that does not take one named parameter, or whose body is not an html template.
- * `loaded` is for the function an async computed's `when()` takes, which receives the computed.
+ * Throws THANE014 for a function that does not take one named parameter, or whose body is not an html template or
+ * a `when()`. `loaded` is for the function an async computed's `when()` takes, which receives what the computed has
+ * loaded: the value it reads again is a read of the computed.
  */
 export const narrowing = (
   call: ts.CallExpression,
   fn: ts.ArrowFunction | ts.FunctionExpression,
   sourceFile: ts.SourceFile,
   loaded = false,
-): { param: string; value: string; body: ts.TaggedTemplateExpression } => {
+): { param: string; value: string; body: ts.TaggedTemplateExpression | ts.CallExpression } => {
   const written = call.getText(sourceFile);
   const [param, ...rest] = fn.parameters;
   const fail = (what: string): never => {
@@ -264,15 +270,16 @@ export const narrowing = (
       !param
         ? 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
         : loaded
-          ? 'Write it `(value) => html`…``: it receives the async computed, and `value()` is what it has loaded.'
+          ? 'Write it `(value) => html`…``: it receives what the async computed has loaded.'
           : "Write it `(value) => html`…``: it receives the condition's value without `null` and `undefined`.",
     ).at(call.getStart(sourceFile));
   };
   if (!param) return fail('that takes no parameter');
   if (rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that does not take one named parameter');
   const body = ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrap(fn.body) : undefined;
-  if (!body || !isHtml(body)) return fail('whose body is not an `html` template');
-  return { param: (param.name as ts.Identifier).text, value: again(call.arguments[0]!, sourceFile), body };
+  if (!body || !(isHtml(body) || isWhen(body))) return fail('whose body is not an `html` template');
+  const read = again(call.arguments[0]!, sourceFile);
+  return { param: (param.name as ts.Identifier).text, value: loaded ? `${read}()` : read, body };
 };
 
 /** The text that reads an expression again: as written, in parentheses unless it is a name, a call or a member of one */
@@ -283,7 +290,7 @@ const again = (expr: ts.Expression, sourceFile: ts.SourceFile): string =>
 export interface AsyncWhen {
   /** The text that reads the computed again */
   value: string;
-  /** What shows once a value has loaded: a template, or a function of the computed */
+  /** What shows once a value has loaded: a template, or a function of the value */
   ready: ts.Expression;
   /** The `loading` option's value, when it is given */
   loading?: ts.Expression;

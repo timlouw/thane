@@ -12,6 +12,6 @@ export const Fail2V4 = defineComponent('rs-fail-2-4', () => {
   const value = computed(async (signal) => ask(`v:${key()}`, signal));
   return html`
     <i @click=${key('b')}>next</i>
-    ${when(value, (loaded) => html`${Btn({ v: loaded() })}`, { failed: html`<p>${String(value.error())}</p>` })}
+    ${when(value, (loaded) => html`${Btn({ v: loaded })}`, { failed: html`<p>${String(value.error())}</p>` })}
   `;
 });

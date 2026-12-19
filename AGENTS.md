@@ -44,7 +44,7 @@ export const clearDone = () =>
     openOnly(false);
   });
 
-// effect: runs now, and again when a signal it read changes; untrack() reads without following
+// effect: runs now and when a signal it read changes; untrack() reads without following
 effect(() => localStorage.setItem('todos', `${left()} left of ${untrack(() => todos().length)}`));
 ```
 
@@ -89,7 +89,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       </ul>
       ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} left</p>`)}
       ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" too</button>`)}
-      ${when(tip, (loaded) => html`<p class:busy=${loaded.loading()} @click=${rate(5)}>${loaded()}</p>`, {
+      ${when(tip, (text) => html`<p class:busy=${tip.loading()} @click=${rate(5)}>${text}</p>`, {
         loading: html`<p>Loading</p>`,
         failed: html`<p>${tip.error()?.message} <button @click=${tip.reload()}>Retry</button></p>`,
       })}
@@ -101,7 +101,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       const focus = () => input.el.focus(); // a ref's element exists from onMount
       focus();
       window.addEventListener('focus', focus);
-      onCleanup(() => window.removeEventListener('focus', focus)); // on destroy, like the object's onDestroy
+      onCleanup(() => window.removeEventListener('focus', focus)); // runs on destroy
     },
   };
 });
@@ -125,9 +125,10 @@ In a template:
   keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
 - A `repeat()` row is one element or one child component call, written in the call; `key` is a property's name or
   `(item) => id`; `empty` is one static element.
-- In `` when(value, (v) => html`…`) `` the branch reads the value without `null`, or the async computed, loaded.
-- `when(tip, ready, { loading, failed })` keeps `ready` on screen while `tip` reloads. Loading on every run:
-  `` when(tip.loading(), html`…`, when(tip, ready, { failed })) ``.
+- In `` when(value, (v) => html`…`) `` `v` is the value without `null`; given `tip` itself, what it loaded.
+- `when(tip, ready, { loading, failed })` keeps `ready` on screen while `tip` reloads; a failed reload shows
+  `failed` instead. Loading on every run: `` when(tip.loading(), html`…`, when(tip, ready, { failed })) ``. To keep
+  `ready` then: `` when(tip(), ready, when(tip.error(), failed, html`…`)) ``.
 
 ```ts
 // app/routes.ts
@@ -178,7 +179,7 @@ export const TodoPage = definePage('/todos/:id', ({ route }) => {
 import { css, defineComponent, html } from 'thane';
 import { currentPath, href, isActive, navigate } from 'thane/router';
 
-// A plain <a href> to a route navigates in the app; pages go into <router-outlet>
+// An <a href> to a route navigates in the app; pages go into <router-outlet>
 export const Shell = defineComponent(() => ({
   template: html`
     <nav>
@@ -211,7 +212,7 @@ registerGlobalStyles(css`
     margin: 0;
   }
 `);
-markActiveLinks(); // aria-current="page" on links to the current path
+markActiveLinks(); // aria-current="page" on the current links
 // mount(App) without a router, mount(routes) without a shell; optional: transition, target, props
 mount(Shell, { routes, transition: viewTransition });
 ```
@@ -224,9 +225,8 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 ## `thane check`
 
 `thane check` (`bun run check` in an app `thane init` made) prints everything a build would, type errors included,
-and builds nothing. Work is done when it ends with `Check passed.` A diagnostic is
-`file:line:col - error CODE: what is wrong`, a THANE code with a `fix:` line: do what it says. `thane dev` serves
-the app and `thane build --prod` builds it. Each code and its fix:
+and builds nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says.
+`thane dev` serves the app, `thane build --prod` builds it. Each code and its fix:
 
 - THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
@@ -235,7 +235,7 @@ the app and `thane build --prod` builds it. Each code and its fix:
 - THANE011 `empty` with a `${…}` or two roots: one static element.
 - THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
 - THANE013 two components with one selector: rename one.
-- THANE014 a `when()` branch that is missing or no template, or options without an async computed: `` when(c, html`…`) ``.
+- THANE014 a `when()` branch that is missing, no template or `` () => html`…` ``, or options without an async computed: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
 - THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; in a row, `e.target`.
 - THANE017 `bind:text`, or `class:name` without a condition: only `bind:value`, `bind:checked` and `class:name=${…}` exist.

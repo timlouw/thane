@@ -84,8 +84,8 @@ await user.load(); // the value, for other async code
 - **In a template** it is shown by its state: `when(user, ready, { loading, failed })` is given the computed
   itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`
   until then, and `failed` while the latest run has failed
-  ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, reads `u()` as
-  a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
+  ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, receives what
+  it loaded: `u` is a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
   template or by a read of its `error()`: the build refuses one that has neither
   ([THANE420](lint-rules.md#thane420)).
 - **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
@@ -205,7 +205,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | `html`     | `(strings: TemplateStringsArray, ...values: any[]) => Fragment`                                                                                                                   | Tagged template for HTML content             |
 | `css`      | `(strings: TemplateStringsArray, ...values: any[]) => string`                                                                                                                     | Tagged template for CSS content              |
 | `when`     | `<T>(value: T, then: Fragment \| ((value: Truthy<T>) => Fragment), otherwise?: Fragment) => Fragment`                                                                             | Show `then` while the value is truthy, `otherwise` (or nothing) while it is not |
-| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: AsyncComputed<T>) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed |
+| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: T) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed |
 | `repeat`   | `<T>(items: readonly T[], row: (item: T, index: number) => Fragment, options?: { key?: keyof T \| ((item: T, index: number) => string \| number); empty?: Fragment }) => Fragment` | List rendering with keyed reconciliation     |
 
 A condition is not a value that is always a function: pass a signal's value, `when(open(), …)`, not the signal. A value that
