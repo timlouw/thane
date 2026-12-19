@@ -10,7 +10,6 @@
  */
 import { mount, type Component } from 'thane';
 import { Await1V1 } from './ports/await-1-1.js';
-import { Check1V10 } from './ports/check-1-10.js';
 import { Check1V11 } from './ports/check-1-11.js';
 import { Check1V12 } from './ports/check-1-12.js';
 import { Check2V1 } from './ports/check-2-1.js';
@@ -33,7 +32,6 @@ import { Surface1V1 } from './ports/surface-1-1.js';
 
 const ports: Record<string, Component<any>> = {
   'await-1-1': Await1V1,
-  'check-1-10': Check1V10,
   'check-1-11': Check1V11,
   'check-1-12': Check1V12,
   'check-2-1': Check2V1,

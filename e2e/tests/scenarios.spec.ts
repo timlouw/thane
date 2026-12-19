@@ -58,14 +58,6 @@ test('S-core-1.2 W-2: a write in the setup is there when the view is made', asyn
   await expect(app(page)).toHaveText('1');
 });
 
-test('S-check-1.10 ACTION_CALLED_IN_OWNED_SCOPE: a computed that calls a function which writes', async ({ page }) => {
-  const opened = await open(page, 'check-1-10');
-  // A development build throws when the computed runs, and a production build writes: `n` is 2
-  test.fail();
-  expect(opened.mountErrors).toEqual([]);
-  expect(await frame(page)).toMatch(/ 1$/);
-});
-
 test('S-check-1.11 IO_IN_FN: a function the view calls logs once for each value', async ({ page }) => {
   await mount(page, 'check-1-11');
   expect(await logged(page)).toEqual(['1']);

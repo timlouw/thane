@@ -47,10 +47,11 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
   names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)), and every other type
   error fails the build too ([`thane build`](cli.md#thane-build)).
 - Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
-  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)). A write that a
-  function the computed calls makes is an error in a development build
+  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and so is a write
+  that a function of the same file makes when the computed calls it. A write that a function of another module
+  makes, or one that function calls in turn, is not seen by the build: it is an error in a development build
   ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)), and is still made in a production
-  build: it is the last of the open mistakes below.
+  build.
 
 ### Mistakes the Build Does Not Report
 
@@ -63,9 +64,6 @@ right and is marked as an expected failure:
   shows nothing for a failure of another class. [THANE420](lint-rules.md#thane420) asks that a failure is shown,
   and does not know which failures a template has a place for. Show something for any error, and the classes the
   template knows inside that.
-- A computed that calls a function which writes a signal builds. [THANE418](lint-rules.md#thane418) reads the
-  computed's own function, and not the functions it calls. A development build throws when the computed runs, with
-  a message that names the computed; a production build makes the write.
 
 ## Compiler Constraints
 

@@ -121,6 +121,54 @@ export const declaredSignal = (id: ts.Identifier): DeclaredSignal | undefined =>
   }
 };
 
+/** A function the file writes out: a declaration, or what a `const` holds */
+export type DeclaredFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+/**
+ * The function a call of `id` runs, when the file declares it in a scope around the call: `function name() {…}`,
+ * or `const name = () => …` (or a function expression). A parameter, a `let`, an import and any other
+ * declaration are not: what they hold is not known here.
+ */
+export const declaredFunction = (id: ts.Identifier): DeclaredFunction | undefined => {
+  const name = id.text;
+  for (let node: ts.Node = id.parent; ; node = node.parent) {
+    if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {
+      return undefined;
+    }
+    if (
+      (ts.isForOfStatement(node) || ts.isForInStatement(node) || ts.isForStatement(node)) &&
+      node.initializer &&
+      ts.isVariableDeclarationList(node.initializer) &&
+      node.initializer.declarations.some((declaration) => bindsName(declaration.name, name))
+    ) {
+      return undefined;
+    }
+    if (ts.isCatchClause(node) && node.variableDeclaration && bindsName(node.variableDeclaration.name, name)) {
+      return undefined;
+    }
+    if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isModuleBlock(node)) {
+      for (const statement of node.statements) {
+        if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) {
+          return statement.body ? statement : undefined;
+        }
+        if (ts.isVariableStatement(statement)) {
+          const declaration = statement.declarationList.declarations.find((d) => bindsName(d.name, name));
+          if (!declaration) continue;
+          const init = unwrapInitializer(declaration.initializer);
+          const held =
+            declarationKeyword(statement.declarationList) === 'const' &&
+            ts.isIdentifier(declaration.name) &&
+            init &&
+            (ts.isArrowFunction(init) || ts.isFunctionExpression(init));
+          return held ? (init as ts.ArrowFunction | ts.FunctionExpression) : undefined;
+        }
+        if (declaredIn([statement], name)) return undefined;
+      }
+    }
+    if (ts.isSourceFile(node)) return undefined;
+  }
+};
+
 /** Whether `id`, a read of a name, reads a signal or a computed the file declares (see declaredSignal) */
 export const readsDeclaredSignal = (id: ts.Identifier): boolean => declaredSignal(id) !== undefined;
 

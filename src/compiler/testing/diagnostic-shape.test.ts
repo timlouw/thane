@@ -146,6 +146,24 @@ const list = [computed(() => count(1))];
 const draft = linked(() => count(2));
 const drafts = [linked(() => count(3))];`,
   ],
+  // A function of the file that writes, called in a computed and after an `await`, with long names
+  [
+    ErrorCode.NO_WRITE_IN_COMPUTED,
+    `import { signal, computed } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+const ${'bump'.repeat(20)} = () => ${'total'.repeat(20)}(${LONG_CALL});
+const ${'double'.repeat(20)} = computed(() => ${'bump'.repeat(20)}());`,
+  ],
+  [
+    ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+    `import { signal } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+function ${'finish'.repeat(20)}() { ${'total'.repeat(20)}(${LONG_CALL}); }
+export const load = async () => {
+  await fetch('/api');
+  ${'finish'.repeat(20)}();
+};`,
+  ],
   // A function an effect returns: written in a return, and as a branch of a condition
   [
     ErrorCode.NO_RETURNED_CLEANUP,

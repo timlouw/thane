@@ -1779,8 +1779,9 @@ src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finall
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without
 `--prod`) reports each as it happens, with an error that starts with `[thane]`:
 
-- a signal written by a function that a computed calls, which is SG-3 where the build cannot read it
-  ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal));
+- a signal written by a function of another module that a computed calls, which is SG-3 where the build cannot
+  read it (a function of the same file is followed one call deep, and refused:
+  [THANE418](lint-rules.md#thane418)); see [A Computed Writes No Signal](signals.md#a-computed-writes-no-signal);
 - `${label()}` where `label` has a type the build cannot read and turns out to be no signal
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types));
 - signals that keep setting each other ([Circular Dependencies](signals.md#circular-dependencies));

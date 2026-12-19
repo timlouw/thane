@@ -252,8 +252,8 @@ What is open:
   value for one line is given with the line's key, `cart.optimistic(next, { key: id })`, the reference cart is
   written with it, and so are all ten carts of the [fourth and fifth sets](#two-more-sets-thane-alone).
 - **Two rules can be met without what they ask for.** THANE421 is satisfied by an element that reads `error()`
-  and shows nothing, and THANE423 does not see a signal that is written after an `await` by a function the
-  code calls.
+  and shows nothing, and THANE423 did not see a signal that is written after an `await` by a function the
+  code calls. Since then it follows a function of the same file, one call deep.
 
 ## A Third Set: ReactiveScript and Thane
 

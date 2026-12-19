@@ -599,13 +599,31 @@ checked like a component's. The signal is one the file declares with `signal()`,
 last two are known by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
 
+It also follows a function of the same file that the computed calls, one call deep: a function declaration, or an
+arrow or function expression that a `const` holds. A write in its body, or in a callback it hands to a method of an
+array, `untrack()` or `batch()`, is reported at the call:
+
+<!-- fails: THANE418 -->
+```typescript
+// ❌ BAD — reading `next` writes `count`, through `bump`
+const count = signal(0);
+const bump = () => count(count() + 1);
+const next = computed(() => bump());
+```
+
+```text
+`bump()` writes `count` inside the computed `next`, which only works out its value.
+```
+
 Not reported:
 
 - a function the computed makes and hands on, which writes when it is called
   (`computed(() => ({ label: name(), pick: () => picked(id()) }))`);
-- a write in an `effect()`, an event handler or a setup.
+- a write in an `effect()`, an event handler or a setup;
+- in a function the computed calls: a write in a function that one makes or schedules (`setTimeout`), a function
+  that one calls in turn, and an `async` function, a `let`, a parameter or an import.
 
-A write that a function the computed calls makes is not in the computed's own text, so the build does not see it. A
+The build does not see a write that it does not follow, such as one that a function of another module makes. A
 development build (`thane dev`, and `thane build` without `--prod`) reports it as it runs: the write throws, and
 the computed gives that error the way it gives any error of its function, to whatever reads it, or as a reported
 error when only a binding follows it ([Computed Signals](signals.md#computed-signals)). The error names the
@@ -954,8 +972,16 @@ effect(() => {
 });
 ```
 
-A write made by a function that the code calls (`.then((found) => setUser(found))`) is not in the code's own text,
-and the build does not see it.
+A function of the same file that is called there, a function declaration or what a `const` holds, is followed one
+call deep, as THANE418 does: `.then((found) => keep(found))`, or `finish()` after an `await`, is reported at the
+call when that function writes a signal as it runs.
+
+```text
+`finish()` writes `loading` after an `await`, outside an action: nothing knows which call was started last, or that one failed.
+```
+
+A function of another module, an `async` function and a function that one calls in turn are not followed, and the
+build does not see what they write.
 
 A project with loads written by hand can move them over one at a time: `"lint": { "THANE423": "warning" }` in
 `thane.config.json` shows each of them and lets the build go on ([Lint Severities](cli.md#lint-severities)).

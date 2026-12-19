@@ -23,19 +23,18 @@ The scenarios are those of commit
 
 |                        | Programs |
 | ---------------------- | -------- |
-| Refused by the build   | 38       |
+| Refused by the build   | 39       |
 | Builds, and is correct | 17       |
-| Builds, and misbehaves | 4        |
+| Builds, and misbehaves | 3        |
 | **Ported**             | **59**   |
 | No equivalent in Thane | 16       |
 | **In scope**           | **75**   |
 
-Of the 38 that are refused, 30 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
+Of the 39 that are refused, 31 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
 [THANE431](../lint-rules.md#thane431)), and 8 by the type check alone: a method that the value does not have, an
 argument too many, a name that nothing declares.
 
-Of the 4 that misbehave, 1 throws in a development build and goes wrong without a word in a production build, and
-3 go wrong without a word.
+The 3 that misbehave go wrong without a word.
 [What Misbehaves](#what-misbehaves) has each of them.
 
 ## What the Numbers Say, and What They Do Not
@@ -117,7 +116,7 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | S-check-1.4 | `PRE_OF_NON_REACTIVE` | `pre` of a function. | no equivalent |
 | S-check-1.5 | `ROW_NARROWER_THAN_INFERRED` | An async value is declared with a type that leaves out that it may still be loading. | refused by the type check (TS2322) |
 | S-check-1.8 | `ARGUMENT_COUNT` | A function that takes one argument is called with two. | refused by the type check (TS2554) |
-| S-check-1.10 | `ACTION_CALLED_IN_OWNED_SCOPE` | A computed calls a function that writes a signal. | builds, and misbehaves |
+| S-check-1.10 | `ACTION_CALLED_IN_OWNED_SCOPE` | A computed calls a function that writes a signal. | refused (THANE418) |
 | S-check-1.11 | `IO_IN_FN` | A function that the view calls also logs. | builds, and is correct |
 | S-check-1.12 | `REACTIVE_WRITE_IN_OWNED_SCOPE` | A function made in the component's body writes a signal. | builds, and is correct |
 | S-check-1.13 | `ASYNC_STORE_SETTER` | A draft block asks its question again. | no equivalent |
@@ -197,10 +196,6 @@ expected failure.
   `` when(user.error() instanceof NotFound, html`…`) `` passes, and a failure of another class, such as the
   request itself, shows nothing. What to write: a `failed` template that shows something for any error, with the
   classes it knows inside it.
-- **A computed that calls a function which writes** (S-check-1.10). [THANE418](../lint-rules.md#thane418) refuses
-  a write that is written in the computed's own function. One that a called function makes throws in a development
-  build, with a message that names the computed, and happens in a production build
-  ([A Computed Writes No Signal](../signals.md#a-computed-writes-no-signal)).
 
 ## What Has No Equivalent
 

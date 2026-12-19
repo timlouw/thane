@@ -362,6 +362,71 @@ export async function load() {
   });
 });
 
+/** What is reported for a call of `fn`, a function of the file that writes `signal`, in `where` */
+const CALLED = (fn: string, signal: string, where: string): string =>
+  `\`${fn}()\` writes \`${signal}\` ${where}, ${WHY} ${ACTION_FIX}`;
+
+describe('THANE423: a function of the file that writes, called when a promise has settled', () => {
+  const check = (setup: string, before = ''): string[] =>
+    lint(asyncWriteOutsideAction, `${before}${component(`${STATE}\n${setup}`)}`);
+
+  test('after an `await`, and in `.then()`: an arrow held by a `const`, and a function declaration', () => {
+    expect(
+      check(
+        '  const finish = () => loading(false);\n  function keep(found: unknown) { user(found); }\n' +
+          '  const load = async () => {\n    keep(await api.user());\n    finish();\n  };\n' +
+          '  api.user().then((found) => keep(found));',
+      ),
+    ).toEqual([
+      `9: ${CALLED('keep', 'user', 'after an `await`')}`,
+      `10: ${CALLED('finish', 'loading', 'after an `await`')}`,
+      `12: ${CALLED('keep', 'user', 'in `.then()`')}`,
+    ]);
+  });
+
+  test('a function of the module, whose write is in a callback it runs', () => {
+    const source = `${IMPORTS}const user = signal<unknown[]>([]);
+const keep = (rows: unknown[]) => { rows.forEach((row) => user([row])); };
+export async function load() {
+  keep(await api.rows());
+}
+`;
+    expect(lint(asyncWriteOutsideAction, source)).toEqual([`5: ${CALLED('keep', 'user', 'after an `await`')}`]);
+  });
+
+  describe('near misses, which build', () => {
+    test('before the first `await`, and a function that only reads', () => {
+      expect(
+        check(
+          '  const start = () => loading(true);\n  const busy = () => loading();\n' +
+            '  const load = async () => {\n    start();\n    await api.user();\n    busy();\n  };',
+        ),
+      ).toEqual([]);
+    });
+
+    test('in an action, and in a function that the async function makes or hands on', () => {
+      expect(
+        check(
+          '  const finish = () => loading(false);\n' +
+            '  const save = action(async () => {\n    await api.save();\n    finish();\n  });\n' +
+            '  const listen = async () => {\n    const socket = await api.open();\n    socket.onmessage = () => finish();\n  };',
+        ),
+      ).toEqual([]);
+    });
+
+    test('one call deep, an async function it calls, a write it schedules, and a name that is no function of the file', () => {
+      expect(
+        check(
+          '  const finish = () => loading(false);\n  const done = () => finish();\n' +
+            '  const reload = async () => { await api.user(); };\n  const later = () => setTimeout(() => loading(false), 0);\n' +
+            '  const load = async (report: () => void) => {\n    await api.user();\n    done();\n    void reload();\n    later();\n    report();\n    imported();\n  };',
+          "import { imported } from './imported.js';\n",
+        ),
+      ).toEqual([]);
+    });
+  });
+});
+
 describe('THANE423: what it leaves alone', () => {
   const check = (setup: string): string[] => lint(asyncWriteOutsideAction, component(`${STATE}\n${setup}`));
 

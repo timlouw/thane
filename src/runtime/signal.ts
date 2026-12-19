@@ -75,8 +75,9 @@ const _deriving: [derivation: () => unknown, component: string | undefined, link
 /**
  * Development builds: a signal is being written. While a computed works out its value that is an error, which
  * names the computed by its function and by its component: a write there happens whenever something reads the
- * computed, as often and in whatever order that is. The build reports the write it can see in the function
- * (THANE418); this one is reached through a function the computed calls.
+ * computed, as often and in whatever order that is. The build reports the write it can see in the function and
+ * in a function of its file that it calls (THANE418); this one is reached through a function the build did not
+ * follow.
  */
 function _refuseInComputed(): void {
   const deriving = _deriving[_deriving.length - 1];
@@ -443,8 +444,9 @@ export function computed<T>(derivation: (signal: AbortSignal) => Promise<T>): As
  * notifies the join once, with the final value.
  * Returned value is a ReadonlySignal with `.dispose()` to unsubscribe. One created in a component's setup is
  * disposed with the component, and one created in an effect's run before the effect runs again.
- * The function reads signals and writes none: a write in it fails the build (THANE418), and a write that a
- * function it calls makes throws in a development build. Write in an `effect()`.
+ * The function reads signals and writes none: a write in it, or in a function of its file that it calls, fails
+ * the build (THANE418), and a write that a function of another module makes throws in a development build.
+ * Write in an `effect()`.
  * Its first value is worked out as it is made, so what the function reads is declared above it (THANE431).
  * The function can run again without a change in what it reads, so it makes no signal, computed or effect
  * (THANE432): those are made once, in the setup, a store or the run of an async computed.

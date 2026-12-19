@@ -77,11 +77,26 @@ export const App = defineComponent('rs-check-1-8', () => {
 src/main.ts:6:38 - error TS2554: Expected 1 arguments, but got 2.
 ```
 
-## 10. ACTION_CALLED_IN_OWNED_SCOPE: misbehaves
+## 10. ACTION_CALLED_IN_OWNED_SCOPE: refused (THANE418)
 
-A computed calls a function that writes a signal. THANE418 refuses a write that is written in the computed's own function, and does not follow a function the computed calls. A development build throws when the computed runs, and names it: `A signal is written while the computed … works out its value`. A production build writes, and the view shows `2 2`.
+A computed calls a function that writes a signal. A computed works out its value and writes no signal (SG-3), and the build follows a function of the file that the computed calls, one call deep. A function of another module is not followed: a development build throws when the computed runs it, and names the computed.
 
-Port: `e2e/scenarios-app/ports/check-1-10.ts`
+```ts
+import { computed, defineComponent, html, signal } from 'thane';
+
+export const App = defineComponent('rs-check-1-10', () => {
+  const n = signal(1);
+  const bump = () => n(n() + 1);
+  const x = computed(() => bump());
+  return html`<p>${x()} ${n()}</p>`;
+});
+```
+
+```text
+src/main.ts:6:28 - error THANE418: `bump()` writes `n` inside the computed `x`, which only works out its value.
+  fix: Make `n` a `computed` of its own, or write it in an `effect()`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
+```
 
 ## 11. IO_IN_FN: correct
 

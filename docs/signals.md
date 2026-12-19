@@ -153,10 +153,10 @@ With an `async` function, `computed()` is an async computed: a value that is loa
 ### A Computed Writes No Signal
 
 A computed works out its value from the signals it reads, and writes none: a write there would happen whenever
-something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and a
-write that a function it calls makes throws in a development build, which makes it an error of the computed's
-function. A value that depends on other signals is a computed of its own, and a side effect is an
-[effect](#effects):
+something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and
+so does one that a function of the same file makes when the computed calls it. A write that a function of another
+module makes throws in a development build, which makes it an error of the computed's function. A value that
+depends on other signals is a computed of its own, and a side effect is an [effect](#effects):
 
 <!-- fails: THANE418 -->
 ```typescript

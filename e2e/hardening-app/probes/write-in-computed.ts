@@ -1,12 +1,14 @@
 import { defineComponent, signal, computed, html } from 'thane';
 import { expose } from '../shared/expose.js';
+import { recordInto } from '../shared/record.js';
 
-// A computed that calls a function which writes a signal. The write is not in the computed's own function, so
-// the build accepts it (a write that is fails it: THANE418). A development build throws at the write, and whatever
-// reads the computed gets the error; a production build has no check, and the write goes through.
+// A computed that calls a function, made by another module, which writes a signal. The build reads the computed's
+// own function and the functions its file writes out (a write there fails it: THANE418), and not this one, so it
+// accepts it. A development build throws at the write, and whatever reads the computed gets the error; a
+// production build has no check, and the write goes through.
 
 const last = signal(0);
-const record = (value: number): number => last(value);
+const record = recordInto(last);
 
 // Its computed writes as soon as it is read: a development build does not mount it
 export const WriteInComputed = defineComponent('hardening-write-in-computed', () => {
