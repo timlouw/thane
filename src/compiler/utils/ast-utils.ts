@@ -245,6 +245,8 @@ export const findExportedFragments = (sourceFile: ts.SourceFile): FragmentDeclar
   for (const statement of sourceFile.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     if (!statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    // A template declared with `let` or `var` is no fragment: it is THANE403, which its module's build reports
+    if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const decl of statement.declarationList.declarations) {
       const init = decl.initializer;
       if (ts.isIdentifier(decl.name) && init && ts.isTaggedTemplateExpression(init) && isHtmlTemplate(init)) {

@@ -19,10 +19,11 @@ templates.
 The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
 
 A rule runs on the files that hold what it is about. The rules about a `computed()`, an `effect()`, an `action()`, a
-`mount()` or a promise run on every file that has one, a store module included. The other rules (THANE400, 403, 404,
-405, 408, 409, 412, 413, 415, 417, and THANE414 for an event handler) are about components, and run on the files
-that define one with `defineComponent()` or `definePage()`: a module that holds only fragments or helper functions
-is not read by them. The compiler and the type check read every file.
+`mount()` or a promise run on every file that has one, a store module included. The rules about a template (THANE403,
+404, 405, and THANE414 for an event handler) run on every file that holds one, so a module of fragments, or of
+functions that return a template, is read as a component's file is; THANE413 runs on every file that imports
+`thane`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
+one with `defineComponent()` or `definePage()`. The compiler and the type check read every file.
 
 ## How a Diagnostic Reads
 
