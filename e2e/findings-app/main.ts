@@ -27,6 +27,7 @@ import { Actions } from './probes/actions.js';
 import { FailureShownLate } from './probes/failure-shown-late.js';
 import { RowMounts } from './probes/row-mounts.js';
 import { NamedLikeElements } from './probes/named-like-elements.js';
+import { OptionalFunctionProp } from './probes/optional-function-prop.js';
 
 const probes: Record<string, Component<any>> = {
   finding1: Finding1,
@@ -49,6 +50,7 @@ const probes: Record<string, Component<any>> = {
   failureShownLate: FailureShownLate,
   rowMounts: RowMounts,
   namedLikeElements: NamedLikeElements,
+  optionalFunctionProp: OptionalFunctionProp,
 };
 
 const win = window as any;

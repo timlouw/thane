@@ -114,7 +114,7 @@ bun run e2e:ui
 bun run e2e:ui:trace
 ```
 
-E2E tests live in `e2e/tests/` and cover rendering, directives, routing, route heads, component lifecycle, the hardening probes (one per fixed defect), the findings probes (one per reactivity finding; an open one is an expected failure), the ports of ReactiveScript's rejected programs that build, the dev server's error relay and hot updates, pages built with `--prerender`, and the cart example app. Each app is built twice, for development and with `--prod`: the development builds run in the three browsers, the production builds in Chromium. The two prerendered apps (a site with routes, and an app without) are built once, with `--prod --prerender`, by the Chromium the tests run in, and run in the three browsers. The hot update and error relay tests run in Chromium only.
+E2E tests live in `e2e/tests/` and cover rendering, directives, routing, route heads, component lifecycle, the hardening probes (one per fixed defect), the findings probes (one per reactivity finding; an open one is an expected failure), the ports of ReactiveScript's rejected programs that build, the dev server's error relay and hot updates, pages built with `--prerender`, and the cart example app. Each app is built twice, for development and with `--prod`: the development builds run in the three browsers, the production builds in Chromium. The three prerendered apps (a site with a shell and routes, an app without routes, and routes mounted alone) are built once, with `--prod --prerender`, by the Chromium the tests run in, and run in the three browsers. The hot update and error relay tests run in Chromium only.
 
 ## Performance Benchmarks
 

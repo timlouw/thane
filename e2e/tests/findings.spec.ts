@@ -274,6 +274,19 @@ test.describe('reactivity findings', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a prop that may not be passed is read as its type says inside when(): a function, or a signal', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'optionalFunctionProp');
+    // A plain function is called and followed as it runs; it has no subscribe() to call
+    await expect(page.locator('.ofp-fn')).toHaveText(['clicks 0', 'none']);
+    await expect(page.locator('.ofp-sig')).toHaveText(['0', 'none']);
+    await page.locator('.ofp-add').click();
+    await expect(page.locator('.ofp-fn')).toHaveText(['clicks 1', 'none']);
+    await expect(page.locator('.ofp-sig')).toHaveText(['1', 'none']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('the onMount of a component in a list’s row runs with the row in the document', async ({ page }) => {
     const probe = await mountProbe(page, 'rowMounts');
     const taken = (): Promise<string[]> => page.evaluate(() => (window as any).__probe.rowMounts.log.splice(0));

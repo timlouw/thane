@@ -142,7 +142,7 @@ depth. In a row it follows the row's item and index too.
 Such a binding is an [effect](signals.md#effects): it runs again after the write that caused it has notified its
 subscribers, and once for a `batch()`. An error its function throws does not stop the component from mounting:
 it is reported as an uncaught error, and the binding runs again at the next change. The first one in an app adds the
-effect code to the bundle (about 0.5 KB, 0.2 KB gzipped), unless the app calls `effect()` already.
+effect code to the bundle (about 0.6 KB, 0.2 KB gzipped), unless the app calls `effect()` already.
 
 Every other binding subscribes to the signals it names. A function of the language or the browser
 (`String(count())`, `price().toFixed(2)`, `item.name.trim()`) and thane's own functions read no signal the compiler

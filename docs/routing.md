@@ -181,6 +181,9 @@ html`
 and a pattern ending in `/*` the route and every path below it (`/work`, `/work/harbour`). A trailing slash on the path
 does not count. Patterns are typed from the routes, like `navigate()`'s.
 
+`currentPath()` is the path as the address bar has it: `/%C3%BCber` on the route `/über`, and `/about/` when the visit
+came with the slash. `isActive()` allows for both, so a path is compared through it.
+
 `navigate`, `navigateBack`, `currentPath` and `isActive` are imported from `thane/router`; none of them is a global.
 
 ### `markActiveLinks()`
@@ -281,7 +284,7 @@ The route's page reads them on `route.params`, typed from its pattern:
 export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User: ${route.params.id}</h1>`);
 ```
 
-Parameters are decoded: `/users/ada%20lovelace` gives `id` the value `ada lovelace`. A segment that is not valid percent-encoding (`/users/100%`) is kept as written.
+Parameters are decoded: `/users/ada%20lovelace` gives `id` the value `ada lovelace`. A segment that is not valid percent-encoding (`/users/100%`) is kept as written. A route's own segments are compared decoded as well: the route `/über` is matched by the address `/%C3%BCber`, which is how a browser writes it.
 
 ## Search Parameters
 
@@ -336,7 +339,7 @@ A page's setup receives its route, `definePage('/users/:id', ({ route }) => …)
 
 | Property       | Type                     | Description                                |
 | :------------- | :----------------------- | :----------------------------------------- |
-| `path`         | `string`                 | Current URL pathname                       |
+| `path`         | `string`                 | The path as the address has it (`/about/` when reached with the slash) |
 | `pattern`      | the page's pattern       | Matched route pattern (e.g., `/users/:id`) |
 | `params`       | typed from the pattern   | The route's parameters, each a string      |
 | `searchParams` | `URLSearchParams`        | URL query parameters                       |
@@ -553,11 +556,11 @@ The URL and `currentPath()` change as soon as a navigation starts, so an active 
 
 - **A newer navigation cancels an older one.** If the user clicks another link while a chunk is still loading, only the latest page mounts; the overtaken one never appears.
 - **Going back to the page on screen keeps it.** If the user returns (back button, or the same link) before the next page has arrived, the load is cancelled and the current page is not re-created, so its state survives.
-- **A chunk that fails to load**, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
+- **A chunk that fails to load**, a loader that gives no page, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
 
 ### The Error Route
 
-An `error` route next to `notFound` is shown when a page's chunk fails to load (the network dropped, a deploy replaced the chunk) or its component throws while mounting. The URL stays the failed page's; the error route's head applies, and its page receives what failed as `route.error`:
+An `error` route next to `notFound` is shown when a page's chunk fails to load (the network dropped, a deploy replaced the chunk), when its loader gives no page (the module itself, or a name the module does not export, written in plain JavaScript or behind a cast), or when its component throws while mounting. The URL stays the failed page's; the error route's head applies, and its page receives what failed as `route.error`:
 
 ```typescript
 // routes.ts, next to notFound

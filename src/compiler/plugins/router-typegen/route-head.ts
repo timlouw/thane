@@ -533,12 +533,17 @@ export const withHead = (html: string, head: { title: string | undefined; tags: 
   return before + title + head.tags.map(headTagHtml).join('') + html.slice(close);
 };
 
+/** What a file name cannot hold on every system a build runs on */
+const NO_FILE_NAME = /[\\*?"<>|\x00-\x1f]/;
+
 const escapeText = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /**
  * The pages a production build writes for a route table: every route without parameters, with its
  * static head. `/` is the root `index.html`; `/about` is `about/index.html`. Each has the file its route's
- * component is loaded from (see RouteTableHead).
+ * component is loaded from (see RouteTableHead). A route that no folder can be named after gets no page: one
+ * with a segment `.` or `..`, which no address reaches and which would be written outside the output folder,
+ * or with a character a file name cannot hold.
  */
 export const routePages = (
   html: string,
@@ -548,6 +553,8 @@ export const routePages = (
   const pages: Array<{ file: string; html: string; component: string | null }> = [];
   for (const route of table.routes) {
     if (route.path.includes(':') || !route.path.startsWith('/')) continue;
+    if (route.path.split('/').some((segment) => segment === '.' || segment === '..' || NO_FILE_NAME.test(segment)))
+      continue;
     const head = resolveHead(table.site as never, (route.meta ?? {}) as never, route.path, custom);
     const file = route.path === '/' ? 'index.html' : `${route.path.replace(/^\/+|\/+$/g, '')}/index.html`;
     pages.push({ file, html: withHead(html, head), component: route.component });

@@ -148,10 +148,11 @@ an error, because only a production build writes a page for each route. `thane d
 - **A build asks no server.** The pages are served from the output folder on this machine, and the browser
   reaches nothing else. What the app asks a server for with `fetch()` gets no answer, so a page is written as the
   app shows it while its data loads (the `loading` template of a `when()`), and the app loads the data in the
-  user's browser as it does today. The build's log names each page that waited, and what for. Another site's
-  script, stylesheet, font or image is not loaded while the page is read. A `WebSocket` that the page or one of
-  its workers opens never connects, a service worker's registration never settles, and a shared worker never
-  starts.
+  user's browser as it does today. The build's log names each page that waited, and what for. A `fetch()` of a
+  file of the output folder (a JSON file in `assets`) is answered, and what the app shows from it is in the
+  page. Another site's script, stylesheet, font or image is not loaded while the page is read. A `WebSocket`
+  that the page or one of its workers opens never connects, a service worker's registration never settles, and a
+  shared worker never starts.
 - **What a page holds.** The content; the styles of the components on it; each stylesheet of the site that the
   page links to and that is up to 64 KB, minified, in the place of its `<link>` (a larger one stays a file, and
   the log says so; so does a link that carries more than its address, such as an `id`, a `title`, a handler or
@@ -167,14 +168,15 @@ an error, because only a production build writes a page for each route. `thane d
 - **What is not in the page.** A page the app leaves as it opens (a redirect, a guard that sends the user
   elsewhere), or on which it shows its `notFound` or `error` page (a guard that says no), keeps the page the
   build wrote, and the log names it. A page whose route had mounted no page yet when the build read it (a guard
-  or a lazy page still waiting) is written with the shell the app shows, and the log says so. What only the
+  or a lazy page still waiting) is written with the shell the app shows, or keeps the page the build wrote when
+  the app shows nothing, and the log says which. What only the
   user's browser knows (who is signed in, what `localStorage` holds) is not known to the build: each page is
   opened in a browser context of its own, with no storage or cookie another page left, so it shows the app as a
   first visit sees it, and the app shows the rest when it starts. A site with a Content-Security-Policy has to allow the page's
   inline script and styles.
 - **What it costs.** An app built without the option holds none of this: its bundle is the same code as before
-  the option existed. With it, the app's script grows by about 0.9 KB gzipped, a build of a site of 14 pages takes
-  about 2 seconds longer, and each page grows by its content.
+  the option existed. With it, the app's script grows by about 1.2 KB gzipped with routes and about 1 KB without,
+  a build of a site of 14 pages takes about 2 seconds longer, and each page grows by its content.
 
 On a site of 14 pages with a stylesheet of 9 KB, the home page went from 2.3 KB to 22.4 KB (0.5 KB to 5.1 KB as
 brotli), and its first contentful paint, over HTTP/2 from a cold cache, from 176 ms to 144 ms on a desktop and
@@ -215,9 +217,9 @@ src/pages/cart.ts:12:9 - error TS2322: Type 'string' is not assignable to type '
 Check failed with 2 errors.
 ```
 
-It exits with status 1 when it found an error (`Check failed with 1 error.`), and with 0 otherwise. A check without
-an error always ends with the line `Check passed.`; when it has warnings, the line before it counts them
-(`1 warning.`).
+It exits with status 1 when it found an error (`Check failed with 1 error.`, or `Check failed with 2 errors and 1
+warning.` when it found warnings too), and with 0 otherwise. A check without an error always ends with the line
+`Check passed.`; when it has warnings, the line before it counts them (`1 warning.`).
 
 The type check reads every file the project's `tsconfig.json` includes. The lint rules and the compiler read the
 files the entry imports (`--entry`), as a development build does, and a file with an error does not hide the
@@ -249,7 +251,8 @@ Every object has the same eight keys:
 | `fix`            | What to write instead. `null` for a type error and for a `BUILD` error                                             |
 | `docs`           | The link to the code's entry in [Lint Rules](lint-rules.md). `null` for a type error and for a `BUILD` error       |
 
-A `BUILD` error is one the bundler reports itself, such as an import of a file that is not there.
+A `BUILD` error is one the bundler reports itself, such as an import of a stylesheet that is not there. A module
+that is not there is one error, the type check's (`TS2307`).
 
 ### `thane types`
 

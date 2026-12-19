@@ -156,7 +156,8 @@ A computed works out its value from the signals it reads, and writes none: a wri
 something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and
 so does one that a function of the same file makes when the computed calls it. A write that a function of another
 module makes throws in a development build, which makes it an error of the computed's function. A value that
-depends on other signals is a computed of its own, and a side effect is an [effect](#effects):
+depends on other signals is a computed of its own, any other signal is written in the handler or action that
+makes the change, and a side effect is an [effect](#effects):
 
 <!-- fails: THANE418 -->
 ```typescript

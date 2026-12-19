@@ -60,7 +60,7 @@ await user.load(); // the value, for other async code
 | `error`     | `ReadonlySignal<Error \| undefined>` | What the latest run threw, as an `Error`, and `undefined` when it threw nothing. A new run clears it |
 | `reload`    | `() => void`              | Runs the function again now. A run in flight is overtaken                                            |
 | `load`      | `() => Promise<T>`        | A promise of the value: it waits for the run in flight, and rejects with what that run threw. One async computed reads another with `await user.load()`, and runs again when `user` does |
-| `optimistic` | `(next: T \| ((current: T) => T)) => void` | In the function of an action, shows a value over the loaded one until the action has saved it: [Actions](#actions) |
+| `optimistic` | `(next: T \| ((current: T) => T), options?: { key: string \| number }) => void` | In the function of an action, shows a value over the loaded one until the action has saved it; with a `key`, in the place of the value shown for that key: [Actions](#actions) |
 | `subscribe` | as a signal's             | Called with each value that loads                                                                   |
 | `dispose`   | `() => void`              | Stops it: the run in flight is aborted, and nothing starts another                                  |
 
@@ -105,7 +105,7 @@ any file of the build, a store module among them. What that leaves out:
 - An `await` in a function written inside the async computed's function (`ids.map(async (id) => …)`) is that
   function's own: what it reads after it is not followed, and an overtaken run does not stop there.
 - `for await`, a generator and `await using` are build errors ([THANE426](lint-rules.md#thane426)). Values that
-  keep arriving are a signal's, written by an effect.
+  keep arriving are a signal's, written by a connection that an effect opens.
 
 #### Actions
 
@@ -131,7 +131,7 @@ if (await rename('Ada')) navigate('/users'); // true when the function finished
 | :---------- | :--------------------------------- | :----------------------------------------------------------------------------------------- |
 | `rename(…)` | `(...args: A) => Promise<boolean>` | Runs the function with these arguments. The promise never rejects: it is `true` when the function finished, and `false` when it threw |
 | `pending`   | `ReadonlySignal<boolean>`          | `true` from the start of a call until every call in flight has ended                       |
-| `error`     | `ReadonlySignal<Error \| undefined>` | What a call threw, as an `Error`, and `undefined` when none has. A new call clears it   |
+| `error`     | `ReadonlySignal<Error \| undefined>` | What a call threw, as an `Error`, and `undefined` when none has. A new call clears it; a call that ends well leaves what another one threw |
 
 The word is `pending()` on an action and `loading()` on a value that is read: a save is not a load.
 
@@ -164,7 +164,8 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   - **A value for one item** is given with the item's key: `cart.optimistic(next, { key: id })`. It takes the place
     of the value that is shown for that key, whichever call gave it. Two saves of one line in flight then show the
     later choice in whatever order they end, where two values without a key show the earlier choice again once
-    the later save has ended first. A key is text or a number, and a value without one is never replaced.
+    the later save has ended first. When the later save throws while the earlier one is still in flight, the
+    earlier choice shows again. A key is text or a number, and a value without one is never replaced.
   - While it is there, the value is what `user()` gives: to a binding, a `when(user, …)`, a computed and an effect.
     `await user.load()` gives what was loaded, without it.
   - A computed that was given no optimistic value is reloaded by hand: `other.reload()` in the function.
@@ -302,7 +303,7 @@ type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
 type Action<A extends unknown[] = []> = {
   (...args: A): Promise<boolean>; // Never rejects: true when the function finished
   pending: ReadonlySignal<boolean>; // A call is in flight
-  error: ReadonlySignal<Error | undefined>; // What the latest call threw
+  error: ReadonlySignal<Error | undefined>; // What a call threw, until the next call starts
 };
 ```
 
@@ -412,9 +413,10 @@ interface ScrollRestorationConfig {
 
 ### Route Context
 
-What a page reads as `route`. Its `pattern`, `path` and `params` are typed from the pattern `definePage()` is given:
-for `'/users/:id'`, `params` is `{ readonly id: string }`, and `path` is `` `/users/${string}` ``. `search` is typed
-from the route's `search` schema, and `error` is there on the page of the `error` route only. A guard, a redirect
+What a page reads as `route`. Its `pattern` and `params` are typed from the pattern `definePage()` is given: for
+`'/users/:id'`, `params` is `{ readonly id: string }`. `path` is the path as the address has it, a `string`
+(`/about/` when the page was reached with the slash). `search` is typed from the route's `search` schema, and
+`error` is there on the page of the `error` route only. A guard, a redirect
 function and a `meta` function of the route table receive this untyped form:
 
 ```typescript

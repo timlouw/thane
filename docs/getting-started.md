@@ -14,8 +14,9 @@ bun run dev
 ```
 
 `thane init` writes the files below: an app component that counts clicks, the store that holds the count, and
-`AGENTS.md`, the guide to Thane that a coding agent reads before it works on the app. `thane generate component user-card`
-adds a component ([CLI](cli.md#thane-init)).
+`AGENTS.md`, the guide to Thane that a coding agent reads before it works on the app.
+`thane generate component src/app/user-card` adds a component in `src/app/user-card/`: the path is from the folder
+the command runs in ([CLI](cli.md#thane-generate-component)).
 
 ## Installation
 

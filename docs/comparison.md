@@ -326,9 +326,9 @@ The lines of each reference app, comments included:
 
 | App       | React 19 | Solid 2.0 | ReactiveScript | Thane |
 | :-------- | -------: | --------: | -------------: | ----: |
-| catalogue |      125 |       103 |             86 |    91 |
-| cart      |      173 |       136 |             92 |    66 |
-| stock     |       89 |        79 |             59 |    79 |
+| catalogue |      125 |       103 |             86 |    97 |
+| cart      |      173 |       136 |             92 |    63 |
+| stock     |       89 |        79 |             59 |    77 |
 
 Thane's author wrote all twelve, so read the table for its order of size and not for its last digit.
 
@@ -353,8 +353,8 @@ or follows something:
 
 | App       | React 19 | Solid 2.0 | ReactiveScript |  Thane |
 | :-------- | -------: | --------: | -------------: | -----: |
-| catalogue |  67.0 KB |   23.4 KB |        50.2 KB | 5.7 KB |
-| cart      |  67.3 KB |   34.9 KB |        50.1 KB | 5.4 KB |
+| catalogue |  67.0 KB |   23.4 KB |        50.2 KB | 5.9 KB |
+| cart      |  67.3 KB |   34.9 KB |        50.1 KB | 5.5 KB |
 | stock     |  66.9 KB |   22.8 KB |        49.9 KB | 5.3 KB |
 
 How they were built, and what is in them:
@@ -380,7 +380,7 @@ What the figures show:
 - **Svelte 5's counter is the size of Solid 2.0's.** Svelte is not an arm of the benchmark, so there is no larger
   app of it here.
 - **Thane ships what the app uses.** A counter is 0.9 KB, and each of the three apps, with its async computeds,
-  its lists and conditionals and its own code, a little over 5 KB. What an app does not import is not in its
+  its lists and conditionals and its own code, between 5 and 6 KB. What an app does not import is not in its
   bundle.
 - **TSRX has no size of its own.** It compiles to another framework, with a runtime package of its own for each
   target (`@tsrx/react-runtime` and the like [TSRX-G]): what ships is the target and that. It was not measured

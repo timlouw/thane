@@ -640,6 +640,29 @@ describe('route context', () => {
       expect(errors[0]![0]).toBe('[thane-router] Failed to load route:');
     });
 
+    test('in a production build the error of a loader that gives no page still has a message', async () => {
+      capture();
+      const seen: { route?: any } = {};
+      install('http://app.test/a');
+      g.__THANE_DEV__ = false;
+      try {
+        startRouter(
+          {
+            routes: { '/a': { component: (() => Promise.resolve(undefined)) as any } },
+            notFound: { component: page('NF') },
+            error: { component: page('ERR', seen) },
+          },
+          new FakeElement('outlet') as any,
+          { scrollRestoration: false },
+        );
+        await settle();
+        await settle();
+      } finally {
+        delete g.__THANE_DEV__;
+      }
+      expect(seen.route.error.message).toBe('The route "/a" gave no page.');
+    });
+
     test('a component that throws while mounting shows the error route too, and the next route is normal again', async () => {
       capture();
       const seen: { route?: any } = {};

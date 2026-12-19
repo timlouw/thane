@@ -164,6 +164,9 @@ const declarationSites = (
     }
   };
   from(sourceFile.statements);
+  // What the setup is given, `props` in `({ props }) => …`: a prop that a template calls is asked for there, since
+  // the branch of a `when()` reads it under the name of its parameter and the file never writes the call
+  for (const parameter of setup?.parameters ?? []) bind(parameter.name);
   if (setup?.body && ts.isBlock(setup.body)) from(setup.body.statements);
   return sites;
 };

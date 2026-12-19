@@ -193,9 +193,10 @@ html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>`;
 
 A branch that shows nothing (`null`, `undefined`, `false`, `''`) is left out, a chain of ternaries becomes a
 `when()` in the else-branch of another, and text beside a template becomes the template that shows it:
-``open() ? html`<b>on</b>` : 'off'`` is written ``when(open(), html`<b>on</b>`, html`off`)``. A ternary, an `&&` or
-a `.map()` of text is a value, and is not reported: `${n > 0 ? 'Positive' : 'None'}` is a text binding. A line too
-long for a message has its templates cut short.
+``open() ? html`<b>on</b>` : 'off'`` is written ``when(open(), html`<b>on</b>`, html`off`)``. A ternary or an `&&`
+of text is a value, and is not reported: `${n > 0 ? 'Positive' : 'None'}` is a text binding. A `.map()` of text is
+not reported under this code either: it is an array, which the type check refuses in content (`TS1360`), so join
+it, `${names().map(label).join(', ')}`. A line too long for a message has its templates cut short.
 
 ---
 
@@ -1466,9 +1467,10 @@ THANE008, which reported a `when()` on a row's root element, is retired: the cod
 The compiler finds every bound node by its place in the template, as the browser's parser builds it. Markup the
 parser moves or rebuilds has no place the compiler can rely on, so it is reported, with the element it is about:
 text or an element directly in a `<table>`, `<tbody>` or `<tr>`, a formatting element (`<b>`, `<i>`) left open
-where the element around it ends, end tags that cross, an `<a>` inside an `<a>`, and anything but `<option>`,
-`<optgroup>` and `<hr>` in a `<select>`. A comment written like one of the compiler's own markers (`<!--b0-->`) is
-reported too: change or remove it.
+where the element around it ends when something follows it (the browser opens it again there), the end tag of a
+formatting element before the end tag of an element opened inside it (`<b><i>…</b></i>`), an `<a>` inside an
+`<a>`, and anything but `<option>`, `<optgroup>` and `<hr>` in a `<select>`. A comment written like one of the
+compiler's own markers (`<!--b0-->`) is reported too: change or remove it.
 
 An element the parser drops is reported when something is bound to it (an attribute, an event, a ref): a table
 part (`<tr>`, `<td>`, `<tbody>`, …) that is not inside a table, `<html>`, `<head>` or `<body>` in a template, and
@@ -1480,8 +1482,8 @@ its own template.
 ```typescript
 // ❌ BAD — the browser moves the <div> out of the table
 html`<table><div>${status()}</div></table>`;
-// ❌ BAD — <b> is still open where the <p> ends
-html`<p><b>${status()}</p>`;
+// ❌ BAD — <b> is still open where the <p> ends, so the browser opens it again in the next <p>
+html`<p><b>${status()}</p><p>Next</p>`;
 // ❌ BAD — the browser drops a <tr> that is not in a table, and the click has no element
 html`<button>Home</button><tr @click=${open}><td>Orders</td></tr>`;
 ```
@@ -1489,7 +1491,7 @@ html`<button>Home</button><tr @click=${open}><td>Orders</td></tr>`;
 ```typescript
 // ✅ GOOD
 html`<table><tr><td>${status()}</td></tr></table>`;
-html`<p><b>${status()}</b></p>`;
+html`<p><b>${status()}</b></p><p>Next</p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
 

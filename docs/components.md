@@ -233,6 +233,10 @@ export const Timer = defineComponent(() => {
 | `onMount`   | After the template is in the DOM and all bindings are initialized | Start intervals, focus an element, attach listeners |
 | `onDestroy` | When the component is removed from the DOM                        | Clean up intervals, remove listeners                |
 
+When a component mounts, the `onMount` of each component in its template runs before its own. In a `repeat()` row
+a component's `onMount` runs once the row is in the document, where an element can be measured and focused, also
+when a list that was empty creates all its rows at once.
+
 Data that a component loads is not requested in `onMount`: it is an async computed created in the setup, which
 loads when the template reads it and is aborted with the component ([Async Data](async.md)).
 
@@ -266,7 +270,8 @@ export const Shell = defineComponent(() => {
 
 A component's `computed()`s, `linked()` signals and `effect()`s are disposed the same way (see
 [Who Disposes a Computed or an Effect](state-management.md#who-disposes-a-computed-or-an-effect)). When it is destroyed,
-`onDestroy` runs first, then the `onCleanup()` functions and disposals, in the order they were made.
+`onDestroy` runs first, then the `onCleanup()` functions and disposals, in the order they were made. The components
+in its template are destroyed before it, each in the same way.
 
 Inside an `effect()`, `onCleanup()` belongs to that run of the effect: `fn` is called before the next run and when the
 effect is disposed ([Cleaning Up Between Runs](signals.md#cleaning-up-between-runs)). Called anywhere else (in an event handler, or a store module),

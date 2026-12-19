@@ -181,14 +181,10 @@ export type RouteParamsObject<T extends string> = [ExtractRouteParams<T>] extend
   ? {}
   : { readonly [K in ExtractRouteParams<T>]: string };
 
-type RouteContextBase<
-  TPattern extends string,
-  TPath extends string,
-  TParams,
-  TSearch = Readonly<Record<string, unknown>>,
-> = Readonly<{
+type RouteContextBase<TPattern extends string, TParams, TSearch = Readonly<Record<string, unknown>>> = Readonly<{
   pattern: TPattern;
-  path: TPath;
+  /** The path as the address has it: `/about/` when the page was reached with the slash, `/%C3%BCber` for `/über` */
+  path: string;
   params: TParams;
   searchParams: URLSearchParams;
   /** The query parameters the route's `search` schema declares, parsed */
@@ -203,16 +199,16 @@ type RouteContextBase<
  * `route.params.id`. The page of the `error` route also reads `route.error`, what failed.
  */
 export type RouteContext<TPattern extends string> = TPattern extends 'notFound'
-  ? RouteContextBase<'notFound', string, {}>
+  ? RouteContextBase<'notFound', {}>
   : TPattern extends 'error'
-    ? RouteContextBase<'error', string, {}> & {
-        /** What failed: the page's chunk did not load, or its component threw while mounting */
+    ? RouteContextBase<'error', {}> & {
+        /** What failed: the page's chunk did not load, its loader gave no page, or its component threw while mounting */
         readonly error: unknown;
       }
-    : RouteContextBase<TPattern, RouteToPath<TPattern>, RouteParamsObject<TPattern>, RouteSearchValues<TPattern>>;
+    : RouteContextBase<TPattern, RouteParamsObject<TPattern>, RouteSearchValues<TPattern>>;
 
 /** The route as a guard, a redirect function or a head function of the route table receives it */
-export interface UntypedRouteContext extends RouteContextBase<string, string, Record<string, string>> {
+export interface UntypedRouteContext extends RouteContextBase<string, Record<string, string>> {
   /** The route's parameters, each a string */
   readonly params: Record<string, string>;
   /** On the error route: what failed */
@@ -307,7 +303,7 @@ export type RoutesMap<T extends string = string> = Record<T, Route>;
  */
 export type RoutesConfig = Record<string, Route> & {
   notFound: Route;
-  /** Shown when a page's chunk fails to load or its component throws while mounting, given the error */
+  /** Shown when a page's chunk fails to load, its loader gives no page or its component throws while mounting, given the error */
   error?: Route;
 };
 type RouteRecordFromKeys<K extends string> = Record<Exclude<K, 'notFound' | 'error'>, Route> & {
@@ -759,7 +755,7 @@ const routeContextFor = (match: MatchResult): UntypedRouteContext => ({
   ...createCurrentRouteContext(),
   pattern: match.pattern,
   params: { ...match.params },
-  search: parseSearch(match.route),
+  search: typeof __THANE_SEARCH__ === 'undefined' || __THANE_SEARCH__ ? parseSearch(match.route) : {},
 });
 
 /** A route's search values, parsed from the query string by its schema (none without one) */
@@ -938,7 +934,7 @@ const loadRoute = async (): Promise<void> => {
             typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__
               ? `[thane-router] The loader of the route "${match!.pattern}" gave no page. Pick the page from its module: ` +
                   "component: () => import('./about.page.js').then((m) => m.AboutPage)."
-              : '',
+              : `The route "${match!.pattern}" gave no page.`,
           );
         }
       } catch (error) {

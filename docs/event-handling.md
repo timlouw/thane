@@ -64,8 +64,8 @@ Version" of TypeScript:
 
 The plugin keeps a second language service over the sources with the template values typed, and answers from it
 for a file with templates (its errors) and for a position inside a `${…}` (hovers, completions, signature help);
-everything else is the editor's own. Without the plugin an untyped parameter is `any` in the editor, and the
-build's type check still reports a wrong one. For a field's value, `bind:value` needs no handler at all
+everything else is the editor's own. Without the plugin an untyped parameter is `any` in the editor, which reports
+it under `strict` (TS7006) although the build accepts it, and the build's type check still reports a wrong one. For a field's value, `bind:value` needs no handler at all
 ([Two-Way Bindings](templates.md#two-way-bindings)). A handler that is declared outside the template names its
 event's type itself, with the element as the `currentTarget`:
 
