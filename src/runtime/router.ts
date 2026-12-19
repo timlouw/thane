@@ -68,12 +68,11 @@ declare const __THANE_TRANSITIONS__: boolean | undefined;
  * `.thane/types` add one entry per route table to `RouteTables`, keyed by the table's file:
  * its paths, its custom head fields, and each route's search values.
  * That makes `navigate()`, `RoutePaths`, `setMeta()`, a page's pattern and its `route.search` type-safe. Two
- * tables in one program (two apps that share a tsconfig) add up. `Register` takes the paths written by hand.
+ * tables in one program (two apps that share a tsconfig) add up.
  */
 declare global {
   namespace ThaneTypeRegistry {
     interface RouteTables {}
-    interface Register {}
   }
 }
 
@@ -110,26 +109,12 @@ type RouteMetadata<T extends Record<string, any>> = {
   readonly [ROUTE_PATHS]?: RouteKeys<T>;
 };
 
-type RegisteredRoutePaths<T extends Record<string, any>> = T extends { readonly [ROUTE_PATHS]?: infer P extends string }
-  ? P
-  : RouteKeys<T>;
-
-type EffectiveRegister = ThaneTypeRegistry.Register;
-
 /** Every generated route table's entry, as a union (never when there is none) */
 type RouteTableEntry = ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables];
 type TablePaths<T> = T extends { routePaths: infer P extends string } ? P : never;
 
-type ExplicitRegisterRoutePaths = EffectiveRegister extends { routePaths: infer P extends string } ? P : never;
-type ExplicitRegisterRouteParamNames = EffectiveRegister extends { routeParamNames: infer P extends string }
-  ? P
-  : never;
-type HandRegisteredRoutePatterns = [ExplicitRegisterRoutePaths] extends [never]
-  ? EffectiveRegister extends { routes: infer R extends Record<string, any> }
-    ? RegisteredRoutePaths<R>
-    : never
-  : ExplicitRegisterRoutePaths;
-type RegisteredRoutePatterns = TablePaths<RouteTableEntry> | HandRegisteredRoutePatterns;
+/** Every pattern of the app's route tables, as the generated files give them (never when there is none) */
+type RegisteredRoutePatterns = TablePaths<RouteTableEntry>;
 
 /**
  * What `definePage()` takes first: one of the app's route patterns, `'notFound'` or `'error'`; any string while
@@ -180,11 +165,9 @@ export type RouteParamValues<P extends string> = {
 } & RouteSearchInput<P>;
 
 /** The name of every parameter of the app's routes, when its route types are generated; `string` until then. */
-export type RouteParamNames = [ExplicitRegisterRouteParamNames] extends [never]
-  ? [RegisteredRoutePatterns] extends [never]
-    ? string
-    : ExtractRouteParams<RegisteredRoutePatterns>
-  : ExplicitRegisterRouteParamNames;
+export type RouteParamNames = [RegisteredRoutePatterns] extends [never]
+  ? string
+  : ExtractRouteParams<RegisteredRoutePatterns>;
 
 /** A pattern's parameters, each a string; a pattern without one has none to read */
 export type RouteParamsObject<T extends string> = [ExtractRouteParams<T>] extends [never]
@@ -1074,7 +1057,7 @@ export function navigateBack(): void {
 /** The app's own head fields, as the generated route types give them (from `customMeta`), every table's together */
 type TableCustomMeta<T> = T extends { customMeta: infer C extends object } ? C : never;
 type IntersectionOf<U> = (U extends unknown ? (u: U) => void : never) extends (i: infer I) => void ? I : never;
-type AllCustomMeta = TableCustomMeta<RouteTableEntry> | TableCustomMeta<EffectiveRegister>;
+type AllCustomMeta = TableCustomMeta<RouteTableEntry>;
 type RegisteredCustomMeta = [AllCustomMeta] extends [never] ? {} : IntersectionOf<AllCustomMeta>;
 
 /** The head fields a page may set: the built-in ones and the app's own */

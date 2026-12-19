@@ -312,6 +312,7 @@ The simplification and hardening round fixed these defects in valid code:
 ### Removed
 
 - The JS output optimizer plugin. Its result was never written to disk (the minification plugin wrote the files before it ran), and a second esbuild pass over esbuild's own output makes a bundle larger, not smaller: +7 KB on a 1.5 MB application when applied by hand.
+- `ThaneTypeRegistry.Register`, the global interface that took an app's route paths written by hand. The route types come from the entries the generated files add to `ThaneTypeRegistry.RouteTables`, and from nothing else.
 - The diagnostic codes THANE001 to THANE005, THANE100 to THANE102, THANE201, THANE300 and THANE301. No build ever reported one of them; the codes that are reported are listed in [Lint Rules](docs/lint-rules.md).
 
 ### Internal

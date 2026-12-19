@@ -46,7 +46,9 @@ const USAGE = '/typed-routes/usage.ts';
 const register = [
   'declare global {',
   '  namespace ThaneTypeRegistry {',
-  "    interface Register { routePaths: '/' | '/about' | '/users/:id' | '/users/:id/posts/:post'; }",
+  '    interface RouteTables {',
+  "      'src/routes.ts': { routePaths: '/' | '/about' | '/users/:id' | '/users/:id/posts/:post'; };",
+  '    }',
   '  }',
   '}',
   'export {};',
@@ -55,7 +57,7 @@ const cases = Object.entries({ ...VALID, ...Object.fromEntries(Object.entries(IN
 const usage = [
   `import type { RoutePaths } from '${dir}/index.js';`,
   `import { defineRoutes, href, navigate } from '${dir}/router-exports.js';`,
-  'const page = () => Promise.resolve({});',
+  `declare const page: import('${dir}/index.js').Component<{}>;`,
   ...cases.map(([, code], i) => `export function case${i}() {\n  ${code}\n}`),
 ].join('\n');
 
