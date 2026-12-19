@@ -279,10 +279,10 @@ A route pattern that starts with `/:param` is refused: the type of `defineRoutes
 
 ```typescript
 // ❌ Rejected
-'/:slug': { component: () => import('./pages/page.js') },
+'/:slug': { component: () => import('./pages/page.js').then((m) => m.ContentPage) },
 
 // ✅ Allowed
-'/pages/:slug': { component: () => import('./pages/page.js') },
+'/pages/:slug': { component: () => import('./pages/page.js').then((m) => m.ContentPage) },
 ```
 
 ### Route Type Generation

@@ -133,9 +133,9 @@ typed parameters and search values, guards, heads, active links and scroll resto
 
 ```typescript
 const Routes = defineRoutes({
-  '/':          { component: () => import('./pages/home.js'), meta: { title: 'Home' } },
-  '/users/:id': { component: () => import('./pages/user.js'), meta: { title: 'User' } },
-  notFound:     { component: () => import('./pages/404.js'), meta: { title: '404' } },
+  '/':          { component: () => import('./pages/home.js').then((m) => m.HomePage), meta: { title: 'Home' } },
+  '/users/:id': { component: () => import('./pages/user.js').then((m) => m.UserPage), meta: { title: 'User' } },
+  notFound:     { component: () => import('./pages/404.js').then((m) => m.NotFound), meta: { title: '404' } },
 });
 ```
 

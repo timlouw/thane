@@ -10,5 +10,3 @@ export const ErrorPage = definePage('error', ({ route }) => {
     </section>
   `;
 });
-
-export default ErrorPage;

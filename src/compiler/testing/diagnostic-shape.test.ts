@@ -85,6 +85,10 @@ const LINT: readonly Fixture[] = [
       "const About = definePage('/about', () => html`<b></b>`);\n" +
       'export { User as UserPage, About };',
   ],
+  [
+    ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
+    "export const UserPage = definePage('/users/:id', () => html`<a></a>`);\nexport default UserPage;",
+  ],
   [ErrorCode.DUPLICATE_MOUNT_TARGET, `mount(App, { target: ${LONG_CALL} });\nmount(Other, { target: ${LONG_CALL} });`],
   [
     ErrorCode.SINGLE_RETURN_OBJECT,

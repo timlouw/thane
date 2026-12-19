@@ -90,10 +90,10 @@ export default defineComponent(() => html`<div>Hello</div>`);
 ```typescript
 // ✅ GOOD — named export, selector derived as "my-counter"
 export const MyCounter = defineComponent(() => html`<div>Hello</div>`);
-
-// ✅ GOOD — a page a lazy route loads may also be its module's default export, by name
-export default MyCounter;
 ```
+
+A component has one export, its name. A default export of a component that is already exported by name is
+[THANE409](#thane409).
 
 ---
 
@@ -264,13 +264,22 @@ export const MyCounter = defineComponent(() => html`<p>0</p>`);
 
 A component is exported where it is declared, under the name it is declared under, and so is a page
 (`definePage()`). The compiler derives the selector from that name, so an export under another name, or a
-separate `export { … }` of a local component, would name it differently from its selector.
+separate `export { … }` of a local component, would name it differently from its selector. A default export of
+it is a second name that nothing reads: an import names the component, and a route's loader picks its page by
+name.
 
 <!-- fails: THANE409 -->
 ```typescript
 // ❌ BAD — aliased export
 const _Internal = defineComponent(() => html`<p>0</p>`);
 export { _Internal as MyCounter };
+```
+
+<!-- fails: THANE409 -->
+```typescript
+// ❌ BAD — a second, default export of a component that has a name
+export const MyCounter = defineComponent(() => html`<p>0</p>`);
+export default MyCounter;
 ```
 
 ```typescript

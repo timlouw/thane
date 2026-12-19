@@ -624,7 +624,7 @@ describe('route context', () => {
         {
           routes: { '/a': { component: throwing('A') }, '/b': { component: page('B', seen) } },
           notFound: { component: page('NF') },
-          error: { component: () => Promise.resolve({ default: page('ERR') }) },
+          error: { component: () => Promise.resolve(page('ERR')) },
         },
         new FakeElement('outlet') as any,
         { scrollRestoration: false },
@@ -862,7 +862,21 @@ describe('route context', () => {
     expect(seen.route.search).toEqual({ page: 4, sort: 'name', sale: false, q: 'x' });
   });
 
-  test('a lazy route: the default export is mounted', async () => {
+  test('a lazy route: the page its loader picks from the module is mounted', async () => {
+    install('http://app.test/a');
+    startRouter(
+      {
+        routes: { '/a': { component: () => Promise.resolve({ LazyA: page('LazyA') }).then((m) => m.LazyA) } },
+        notFound: { component: page('NF') },
+      },
+      new FakeElement('outlet') as any,
+      { scrollRestoration: false },
+    );
+    await settle();
+    expect(log).toContain('mount LazyA into outlet');
+  });
+
+  test('a lazy route whose loader gives the module: its default export is not looked for', async () => {
     install('http://app.test/a');
     startRouter(
       {
@@ -873,7 +887,7 @@ describe('route context', () => {
       { scrollRestoration: false },
     );
     await settle();
-    expect(log).toContain('mount LazyA into outlet');
+    expect(log).not.toContain('mount LazyA into outlet');
   });
 
   /** A component created outside the router gets its route from the provider the router installs. */

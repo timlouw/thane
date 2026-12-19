@@ -8,5 +8,3 @@ export const NotFoundPage = defineComponent('not-found-page', () => {
     </section>
   `;
 });
-
-export default NotFoundPage;

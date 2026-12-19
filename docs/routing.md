@@ -10,10 +10,10 @@ Use `defineRoutes()` from `thane/router` to declare your route map:
 import { defineRoutes } from 'thane/router';
 
 const Routes = defineRoutes({
-  '/': { component: () => import('./pages/home.js'), meta: { title: 'Home' } },
-  '/about': { component: () => import('./pages/about.js'), meta: { title: 'About' } },
-  '/users/:id': { component: () => import('./pages/user.js'), meta: { title: 'User Details' } },
-  'notFound': { component: () => import('./pages/not-found.js'), meta: { title: '404' } },
+  '/': { component: () => import('./pages/home.js').then((m) => m.HomePage), meta: { title: 'Home' } },
+  '/about': { component: () => import('./pages/about.js').then((m) => m.AboutPage), meta: { title: 'About' } },
+  '/users/:id': { component: () => import('./pages/user.js').then((m) => m.UserPage), meta: { title: 'User Details' } },
+  'notFound': { component: () => import('./pages/not-found.js').then((m) => m.NotFound), meta: { title: '404' } },
 });
 
 export default Routes;
@@ -215,8 +215,8 @@ Both run before the page's chunk is fetched.
 const Routes = defineRoutes({
   '/old-about': { redirectTo: '/about' },
   '/members/:id': { redirectTo: (route) => `/users/${route.params.id}` },
-  '/account': { component: () => import('./pages/account.js'), canEnter: () => signedIn() || '/login' },
-  '/admin': { component: () => import('./pages/admin.js'), canEnter: async () => (await session()).isAdmin },
+  '/account': { component: () => import('./pages/account.js').then((m) => m.AccountPage), canEnter: () => signedIn() || '/login' },
+  '/admin': { component: () => import('./pages/admin.js').then((m) => m.AdminPage), canEnter: async () => (await session()).isAdmin },
   // …
 });
 ```
@@ -247,7 +247,6 @@ argument is the route's pattern, written as the route table writes it:
 import { definePage, html } from 'thane';
 
 export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User: ${route.params.id}</h1>`);
-export default UserPage;
 ```
 
 `route` is typed from the pattern: `route.params.id` is a string here, and `route.params.idd` is a type error.
@@ -272,8 +271,8 @@ A route whose page reads nothing of the route takes a plain component, `defineCo
 Define parameters with `:param` syntax:
 
 ```typescript
-'/users/:id':     { component: () => import('./pages/user.js') },
-'/posts/:postId': { component: () => import('./pages/post.js') },
+'/users/:id':     { component: () => import('./pages/user.js').then((m) => m.UserPage) },
+'/posts/:postId': { component: () => import('./pages/post.js').then((m) => m.PostPage) },
 ```
 
 The route's page reads them on `route.params`, typed from its pattern:
@@ -294,7 +293,7 @@ import { defineRoutes, searchFlag, searchNumber, searchOneOf, searchString } fro
 
 const Routes = defineRoutes({
   '/products': {
-    component: () => import('./pages/products.js'),
+    component: () => import('./pages/products.js').then((m) => m.ProductsPage),
     search: {
       page: searchNumber(1), // number: 1 when missing or not a number
       q: searchString(), // string | undefined
@@ -497,14 +496,15 @@ Use dynamic `import()` for lazy-loaded route components. Each page becomes a sep
 
 ```typescript
 const Routes = defineRoutes({
-  '/': { component: () => import('./pages/home.js') },
+  '/': { component: () => import('./pages/home.js').then((m) => m.HomePage) },
   '/settings': { component: () => import('./pages/settings.js').then((m) => m.SettingsPage) },
-  'notFound': { component: () => import('./pages/404.js') },
+  'notFound': { component: () => import('./pages/404.js').then((m) => m.NotFound) },
 });
 ```
 
-The router shows the module's default export (`export default HomePage;`, next to the page's named export), or what
-the loader picks from the module, as `/settings` does.
+A loader picks the page from its module by the name it is exported under: `.then((m) => m.HomePage)`. That is the
+one form. A loader that gives the module itself, `() => import('./pages/home.js')`, is a type error whose message
+shows it, and a page has no default export ([THANE409](lint-rules.md#thane409)).
 
 For eager loading (bundled with the main chunk), pass the page or the component directly:
 
@@ -559,7 +559,7 @@ An `error` route next to `notFound` is shown when a page's chunk fails to load (
 
 ```typescript
 // routes.ts, next to notFound
-error: { component: () => import('./pages/error.js'), meta: { title: 'Something went wrong' } },
+error: { component: () => import('./pages/error.js').then((m) => m.ErrorPage), meta: { title: 'Something went wrong' } },
 ```
 
 ```typescript

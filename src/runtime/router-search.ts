@@ -4,7 +4,7 @@
  *
  * ```ts
  * '/products': {
- *   component: () => import('./pages/products.js'),
+ *   component: () => import('./pages/products.js').then((m) => m.ProductsPage),
  *   search: { page: searchNumber(1), q: searchString(''), sale: searchFlag(), sort: searchOneOf(['price', 'name'], 'name') },
  * },
  * // in the page: route.search.page is a number, route.search.sort 'price' | 'name'

@@ -233,6 +233,7 @@ export interface UntypedRouteContext extends RouteContextBase<string, string, Re
 //  Public types
 // ─────────────────────────────────────────────────────────────
 
+/** A function that loads a route's page: `() => import('./home.page.js').then((m) => m.HomePage)` */
 export type LazyRouteComponent = () => Promise<any>;
 export type EagerRouteComponent = Component<any> | Page;
 export type RouteComponent = LazyRouteComponent | EagerRouteComponent;
@@ -245,8 +246,8 @@ export type RouteMetaInput<M = RouteMeta> = M | ((route: UntypedRouteContext) =>
  *
  * ```ts
  * const Routes = defineRoutes({
- *   '/':      { component: () => import('./pages/home.js'), meta: { title: 'Home' } },
- *   notFound: { component: () => import('./pages/404.js'), meta: { title: 'Not found', robots: 'noindex' } },
+ *   '/':      { component: () => import('./pages/home.js').then((m) => m.HomePage), meta: { title: 'Home' } },
+ *   notFound: { component: () => import('./pages/404.js').then((m) => m.NotFound), meta: { title: 'Not found', robots: 'noindex' } },
  * });
  * ```
  */
@@ -370,20 +371,14 @@ interface RouterConfig {
  */
 type ValidateRoutes<T extends Record<string, Route>, C extends CustomMetaFields> = {
   [K in keyof T]: K extends 'notFound' | 'error'
-    ? CheckRoute<T[K], C> & CheckPage<T[K], K>
+    ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]>
     : K extends `/:${string}`
       ? never
-      : CheckRoute<T[K], C> & CheckPage<T[K], K & string>;
+      : CheckRoute<T[K], C> & CheckPage<T[K], K & string> & CheckLoader<T[K]>;
 };
 
-/** The pattern of the page a value is, or holds as its default export; never for what is no page */
-type PatternOf<X> = 0 extends 1 & X
-  ? never
-  : X extends Page<infer P>
-    ? P
-    : X extends { default: infer D }
-      ? PatternOf<D>
-      : never;
+/** The pattern of the page a value is; never for what is no page */
+type PatternOf<X> = 0 extends 1 & X ? never : X extends Page<infer P> ? P : never;
 /** What a route's `component` gives the router: itself, or what its loader resolves to */
 type Loaded<Comp> = Comp extends () => Promise<infer X> ? X : Comp;
 /** What the type checker shows for a page in the wrong route */
@@ -392,8 +387,21 @@ type WrongRoute<
   K extends string,
 > = `This page is the page of '${P}', and this route is '${K}': a page is mounted at its own pattern.`;
 /** The same value with that message where its page is */
-type Misplaced<X, K extends string> =
-  X extends Page<infer P> ? WrongRoute<P, K> : X extends { default: infer D } ? { default: Misplaced<D, K> } : X;
+type Misplaced<X, K extends string> = X extends Page<infer P> ? WrongRoute<P, K> : X;
+/** What the type checker shows for a loader that gives its module and not the page in it */
+type GivesModule =
+  "A lazy page is picked from its module by name: () => import('./home.page.js').then((m) => m.HomePage)";
+/**
+ * A loader gives the page, picked from its module by the name it is exported under. One that gives the module
+ * itself is an error: a page is a named export, and the router looks for no default one.
+ */
+type CheckLoader<R> = R extends { component: () => Promise<infer X> }
+  ? 0 extends 1 & X
+    ? unknown
+    : X extends EagerRouteComponent
+      ? unknown
+      : { component: () => Promise<GivesModule> }
+  : unknown;
 /**
  * A route whose page was defined for another pattern is an error: the page's `route` is typed from its own
  * pattern, `definePage('/users/:id', …)`, so it is mounted at `'/users/:id'`. A component that is no page
@@ -427,10 +435,13 @@ type CheckRoute<R, C extends CustomMetaFields> = R extends { meta: infer M }
  * ```ts
  * const Routes = defineRoutes(
  *   {
- *     '/':          { component: () => import('./pages/home.js') },
- *     '/about':     { component: () => import('./pages/about.js'), meta: { title: 'About', author: 'Ada' } },
- *     '/users/:id': { component: () => import('./pages/user.js'), meta: (route) => ({ title: `User ${route.params.id}` }) },
- *     notFound:     { component: () => import('./pages/not-found.js'), meta: { title: 'Not found', robots: 'noindex' } },
+ *     '/':          { component: () => import('./pages/home.js').then((m) => m.HomePage) },
+ *     '/about':     { component: () => import('./pages/about.js').then((m) => m.AboutPage), meta: { title: 'About', author: 'Ada' } },
+ *     '/users/:id': {
+ *       component: () => import('./pages/user.js').then((m) => m.UserPage),
+ *       meta: (route) => ({ title: `User ${route.params.id}` }),
+ *     },
+ *     notFound:     { component: () => import('./pages/not-found.js').then((m) => m.NotFound), meta: { title: 'Not found', robots: 'noindex' } },
  *   },
  *   {
  *     meta: { siteUrl: 'https://example.com', title: 'Example', titleTemplate: '%s | Example', description: '…' },
@@ -731,25 +742,10 @@ const isEagerRouteComponent = (value: unknown): value is EagerRouteComponent => 
   return !!value && typeof value === 'object' && '__f' in value;
 };
 
-const normalizeLoadedRouteComponent = (value: unknown): EagerRouteComponent | undefined => {
-  if (isEagerRouteComponent(value)) {
-    return value;
-  }
-
-  if (value && typeof value === 'object' && 'default' in value) {
-    return normalizeLoadedRouteComponent((value as { default?: unknown }).default);
-  }
-
-  return undefined;
-};
-
+/** The route's page: itself, or what its loader picks from the module it loads */
 const resolveRouteComponent = async (route: PageRoute): Promise<EagerRouteComponent | undefined> => {
-  if (isEagerRouteComponent(route.component)) {
-    return route.component;
-  }
-
-  const mod = await route.component();
-  return normalizeLoadedRouteComponent(mod);
+  const component = isEagerRouteComponent(route.component) ? route.component : await route.component();
+  return isEagerRouteComponent(component) ? component : undefined;
 };
 
 /** The context of a route that is about to load, for its guard or its redirect function */
