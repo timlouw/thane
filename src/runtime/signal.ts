@@ -538,6 +538,10 @@ export function computed<T>(
     const subscribers = slots._s;
     const len = subscribers.length;
     slots._nc++;
+    // A subscriber's write waits until every subscriber has run, as it does for a signal's subscribers. Notified
+    // at once, the write ended a notification of its own, and what waited ran inside the subscriber that wrote:
+    // an effect, or this computed again, so that a keyed list was reconciled in the middle of its own update
+    _notificationDepth++;
     for (let i = 0; i < len; i++) {
       const cb = subscribers[i]!;
       if (cb !== null) {
@@ -551,6 +555,7 @@ export function computed<T>(
       }
     }
     if (--slots._nc === 0 && slots._nn > 0) _compact(slots);
+    if (!--_notificationDepth && _pendingSignals.size) _flushPending();
   };
 
   // Deps set populated during evaluation (null outside evaluate)
@@ -562,23 +567,17 @@ export function computed<T>(
   };
 
   /**
-   * Mark dirty and schedule notification.
-   * During a notification cascade, defers to the computed pending queue.
+   * Mark dirty and schedule notification: a source tells it inside a notification (a signal's, or another
+   * computed's), and its own waits on the computed pending queue until that one has ended.
    */
   let pendingNotify = false;
   const markDirty = () => {
     if (disposed) return;
     dirty = true;
-    if (slots._s.length === slots._nn) return;
-    // During a cascade, defer notification
-    if (_notificationDepth > 0) {
-      if (!pendingNotify) {
-        pendingNotify = true;
-        _computedPendingQueue.push(notifyIfChanged);
-      }
-      return;
+    if (slots._s.length !== slots._nn && !pendingNotify) {
+      pendingNotify = true;
+      _computedPendingQueue.push(notifyIfChanged);
     }
-    notifyIfChanged();
   };
 
   /** Re-evaluate, and notify the subscribers when the value is not the one they were last given. */

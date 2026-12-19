@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { createKeyedReconciler } from './dom-binding.js';
+import { computed, effect, signal, untrack } from './signal.js';
 
 let ops: string[] = [];
 
@@ -438,5 +439,73 @@ describe('one row fewer, but not one row removed', () => {
       'update B@0 v0',
     ]);
     expect(order()).toEqual(['B', 'X', 'anchor']);
+  });
+});
+
+describe('a list from a computed, whose rows write their signal as they are updated', () => {
+  // A compiled row with a `when()` in it keeps its item in a signal, and its update writes that signal. The list
+  // is told by a computed, and an effect writes what that computed reads when the loaded list changes
+  test('a row fewer while an effect writes what the list reads: one update after the other', async () => {
+    const host = new FakeNode('host');
+    const list = new FakeNode('list');
+    const anchor = new FakeNode('anchor', false);
+    host.appendChild(list);
+    list.appendChild(anchor);
+    const log: string[] = [];
+    const reconciler = createKeyedReconciler<Row>(
+      list as unknown as ParentNode & Element,
+      anchor as unknown as Element,
+      (item, _index, refNode) => {
+        const el = new FakeNode(item.id);
+        list.insertBefore(el, refNode as unknown as FakeNode);
+        const row = signal(item);
+        row.subscribe((next) => log.push(`${next.id} v${next.v}`), true);
+        return { el: el as unknown as Element, cleanups: [], value: item, update: (next: Row) => void row(next) };
+      },
+      'id',
+    );
+
+    const loaded = signal(rows('A', 'B', 'C'));
+    const settled = signal(0);
+    // New objects on every run, as a list worked out from what was loaded and what is being saved
+    const shown = computed(() => loaded().map((row) => ({ ...row, v: settled() })));
+    effect(() => {
+      loaded();
+      untrack(() => settled(settled() + 1));
+    });
+    reconciler.reconcile(shown());
+    shown.subscribe((items) => {
+      log.push(`list of ${items.length}`);
+      reconciler.reconcile(items);
+      log.push('list done');
+    }, true);
+
+    const errors: unknown[] = [];
+    const original = globalThis.queueMicrotask;
+    globalThis.queueMicrotask = (cb: () => void) => {
+      try {
+        cb();
+      } catch (error) {
+        errors.push(error);
+      }
+    };
+    try {
+      loaded(loaded().slice(0, 2));
+    } finally {
+      globalThis.queueMicrotask = original;
+    }
+
+    expect(errors).toEqual([]);
+    expect(list.childNodes.map((n) => n.name)).toEqual(['A', 'B', 'anchor']);
+    // The effect's write is a second update of the list, which starts when the first has ended
+    expect(log.filter((entry) => entry.startsWith('list'))).toEqual([
+      'list of 2',
+      'list done',
+      'list of 2',
+      'list done',
+    ]);
+    // Each row ends on the item of the second update
+    expect(log.findLast((entry) => entry.startsWith('A'))).toBe('A v2');
+    expect(log.findLast((entry) => entry.startsWith('B'))).toBe('B v2');
   });
 });

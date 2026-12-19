@@ -425,6 +425,33 @@ test.describe('hardening probes', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a list from a computed is not updated again inside its own update', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowWhenComputed');
+    const rows = page.locator('.when-computed-row');
+    await expect(rows).toHaveText(['one 1', 'two 1', 'three 1']);
+
+    // A row fewer: the effect writes what the list reads, which is a second update of the list
+    await page.evaluate(() => {
+      const handles = (window as any).__probe.rowWhenComputed;
+      handles.loaded(handles.loaded().slice(0, 2));
+    });
+    await expect(rows).toHaveText(['one 2', 'two 2']);
+
+    // The same rows again, and one more
+    await page.evaluate(() => {
+      const handles = (window as any).__probe.rowWhenComputed;
+      handles.loaded([...handles.loaded()]);
+      handles.marked(2);
+    });
+    await expect(rows).toHaveText(['one 3', 'two 3 marked']);
+    await page.evaluate(() => {
+      const handles = (window as any).__probe.rowWhenComputed;
+      handles.loaded([...handles.loaded(), { id: 4, label: 'four' }]);
+    });
+    await expect(rows).toHaveText(['one 4', 'two 4 marked', 'four 4']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a row that is a component call may hold a template literal in its props', async ({ page }) => {
     const probe = await mountProbe(page, 'componentRowTemplate');
     await expect(page.locator('.component-row .card')).toHaveText(['x-a', 'x-b']);
