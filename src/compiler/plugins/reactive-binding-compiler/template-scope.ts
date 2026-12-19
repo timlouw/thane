@@ -236,6 +236,11 @@ export const templateScopeOf = (
   const destructured = new Set<string>();
   destructuredFrom(sourceFile.statements, destructured);
   if (setup?.body && ts.isBlock(setup.body)) destructuredFrom(setup.body.statements, destructured);
+  // What the setup takes out of its context: `label` in `({ props: { label } }) => …`
+  const given = new Set<string>();
+  for (const parameter of setup?.parameters ?? []) {
+    if (!ts.isIdentifier(parameter.name)) addBinding(parameter.name, given);
+  }
 
   /** Whether the name is the file's: one it declares, takes out of a value, or imports from another module */
   const ours = (name: string): boolean => declared.has(name) || destructured.has(name) || imported.has(name);
@@ -448,7 +453,13 @@ export const templateScopeOf = (
     },
     isFunction: (name) => declared.get(name)?.kind === 'function' || declared.get(name)?.kind === 'subscribable',
     isRef: (name) => declared.get(name)?.kind === 'ref',
-    isValue: (name) => declared.get(name) === null,
+    isValue: (name) => {
+      if (declared.has(name)) return declared.get(name) === null;
+      if (!destructured.has(name) && !given.has(name)) return false;
+      // Taken out of a value (`const { label } = props`): a value, unless its type says it is a function
+      const kind = kindOfName(name);
+      return kind !== 'function' && kind !== 'builtin';
+    },
     readsOf: (name) => readsOf(name, new Set()),
     readsProp: (node) => readsProp(node),
     propsFollowed: () => void (followsProps = true),

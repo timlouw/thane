@@ -302,6 +302,7 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.DIRECTIVE_ATTRIBUTE, `<input bind:${'text'.repeat(40)}=\${open} />`],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, '<p class:on>x</p>'],
   [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found?.().title}</p>'],
+  [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found && found().title}</p>'],
   [ErrorCode.TEMPLATE_STRUCTURE, `<textarea>\${${LONG_CALL}}</textarea>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<title>\${${LONG_CALL}}</title>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<style>p { color: \${${LONG_CALL}}; }</style>`],

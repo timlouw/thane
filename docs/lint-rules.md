@@ -1540,7 +1540,10 @@ html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>Not f
 ```
 
 A prop that may not be passed is the same case: `props.label?.()` in a binding is the error, and
-`when(props.label, (label) => html`…${label()}…`)` is what to write.
+`when(props.label, (label) => html`…${label()}…`)` is what to write. So is a prop taken out of the props
+(`const { label } = props`, then `label?.()`), and a binding that tests the signal before it reads it:
+`${props.label && props.label()}` and `${found ? found().title : ''}` subscribe to the signal as the component
+mounts, whatever the test finds.
 
 ```typescript
 // ✅ GOOD — a child whose `label` prop is optional
