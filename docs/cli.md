@@ -177,7 +177,7 @@ an error, because only a production build writes a page for each route. `thane d
   inline script and styles.
 - **What it costs.** An app built without the option holds none of this: its bundle is the same code as before
   the option existed. With it, the app's script grows by about 1.2 KB gzipped with routes and about 1 KB without,
-  a build of a site of 14 pages takes about 2 seconds longer, and each page grows by its content.
+  a build of a site of 14 pages takes 2 to 3 seconds longer, and each page grows by its content.
 
 On a site of 14 pages with a stylesheet of 9 KB, the home page went from 2.3 KB to 22.5 KB (0.5 KB to 5.2 KB as
 brotli), and its first contentful paint, over HTTP/2 from a cold cache, from 180 ms to 144 ms on a desktop and
