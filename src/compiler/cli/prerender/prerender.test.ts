@@ -403,3 +403,45 @@ postMessage(String(socket.readyState));`,
     }
   }, 60_000);
 });
+
+describe.skipIf(!findBrowser())('a page that starts a service worker or a shared worker', () => {
+  test('is written at once, and neither reaches a server', async () => {
+    const asked: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => {
+        asked.push(new URL(request.url).pathname);
+        return new Response('{}', { headers: { 'access-control-allow-origin': '*' } });
+      },
+    });
+    try {
+      const main = `navigator.serviceWorker.register('/sw.js').then(() => (document.body.dataset.sw = 'registered'));
+const shared = new SharedWorker('/shared.js');
+shared.port.onmessage = ({ data }) => (document.body.dataset.shared = data);`;
+      await withApp(main, ['/'], async ({ dist, pages }) => {
+        const api = `http://127.0.0.1:${server.port}`;
+        writeFileSync(
+          join(dist, 'sw.js'),
+          `self.addEventListener('install', () => fetch('${api}/from-service-worker'));`,
+        );
+        writeFileSync(
+          join(dist, 'shared.js'),
+          `fetch('${api}/from-shared-worker'); onconnect = ({ ports }) => ports[0].postMessage('hi');`,
+        );
+        const started = Date.now();
+        const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+        expect(Date.now() - started).toBeLessThan(10_000);
+        expect(written).toEqual(['index.html']);
+        expect(notes).toEqual([]);
+        const page = await readFile(join(dist, 'index.html'), 'utf8');
+        expect(page).toContain('<h1 class="page">home</h1>');
+        expect(page).not.toContain('data-sw');
+        expect(page).not.toContain('data-shared');
+      });
+      expect(asked).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
+});

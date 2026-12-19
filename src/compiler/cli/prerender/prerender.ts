@@ -47,10 +47,12 @@ const QUIET = 300;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
- * Run in each opened page, and in each of its workers, before its own scripts: a `WebSocket` that never opens, as a request left without an
- * answer. A socket is no request the browser lets the build hold, and would reach the server it names.
+ * Run in each opened page, and in each of its workers, before its own scripts: what would reach a server past the
+ * requests the build holds gets no answer, as such a request. A `WebSocket` never opens. A service worker and a
+ * shared worker live outside the page, where the build does not see their requests: a service worker's
+ * registration never settles, and a shared worker never starts.
  */
-export const NO_WEBSOCKET = `(() => {
+export const HELD_BACK = `(() => {
   class WebSocket extends EventTarget {
     constructor(url) {
       super();
@@ -70,6 +72,21 @@ export const NO_WEBSOCKET = `(() => {
     Object.defineProperty(WebSocket.prototype, name, { value, enumerable: true });
   });
   Object.defineProperty(globalThis, 'WebSocket', { value: WebSocket, writable: true, configurable: true });
+  if (typeof ServiceWorkerContainer !== 'undefined') {
+    ServiceWorkerContainer.prototype.register = function register() {
+      return new Promise(() => {});
+    };
+  }
+  if (typeof SharedWorker !== 'undefined') {
+    class SharedWorker extends EventTarget {
+      constructor() {
+        super();
+        this.port = new MessageChannel().port1;
+        this.onerror = null;
+      }
+    }
+    Object.defineProperty(globalThis, 'SharedWorker', { value: SharedWorker, writable: true, configurable: true });
+  }
 })()`;
 
 /** The file of the output folder a path of the site is, or undefined: `/about` is `about/index.html` */
@@ -158,11 +175,11 @@ const readPage = async (
       ({ sessionId, targetInfo }: { sessionId: string; targetInfo: { targetId: string; type: string } }) => {
         workers.add(targetInfo.targetId);
         ended({ requestId: targetInfo.targetId });
-        // A worker waits until it has the WebSocket of the page, and its own workers are attached as it is
+        // A worker waits until it has what the page has (HELD_BACK), and its own workers are attached as it is
         void (async () => {
           try {
             if (targetInfo.type === 'worker') {
-              await tab.send('Runtime.evaluate', { expression: NO_WEBSOCKET }, sessionId);
+              await tab.send('Runtime.evaluate', { expression: HELD_BACK }, sessionId);
             }
             await tab.send('Target.setAutoAttach', AUTO_ATTACH, sessionId);
           } finally {
@@ -213,7 +230,7 @@ const readPage = async (
     await tab.send('Network.enable');
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
     await tab.send('Target.setAutoAttach', AUTO_ATTACH);
-    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_WEBSOCKET });
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: HELD_BACK });
     await tab.send('Page.navigate', { url: origin + path });
 
     const started = Date.now();
