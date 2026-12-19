@@ -1,0 +1,8 @@
+I built the tasks app in `src/app/app.ts`, and `./check` and all 4 visible tests pass. I haven't tested the hidden-test areas: declined saves, out-of-order answers, undo limits and messages.
+
+It keeps the server's list plus an ordered list of pending changes. The page shows the list with those changes applied, and each change drops out once the reload that follows its save arrives. A declined change is removed and a declined undo puts its change back on the undo stack.
+
+I was unsure about these points:
+- `saving` counts only saves, not reloads.
+- If a declined undo would take the stack past five, it re-inserts anyway and then drops the oldest.
+- A task's "before" value is worked out at undo time, but once the original change's save has been read back the app falls back to the value it stored when the change was made.

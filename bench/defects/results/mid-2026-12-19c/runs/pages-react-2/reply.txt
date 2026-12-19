@@ -1,0 +1,9 @@
+I built the Orders app in `src/App.tsx` with a hand-rolled per-page-and-search cache, not react-query. `./check` is clean and the 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Reading:** every time a page is shown it calls `fetchOrders` again. A page with a kept answer shows it at once while the new read runs.
+- **Out-of-order answers:** an answer from a request older than one already applied for the same page and search is ignored. `refresh` also discards any answers still in flight.
+- **Archive:** archived ids stay hidden for good, and a declined archive puts the row back and sets `notice`.
+
+Two things I was unsure about:
+- **Two answers for the same page:** I read "latest answer" as the answer to the latest request, not the last to arrive. The brief could also mean the last to arrive.
+- **Count while an archive is in the air:** `count` and `pager` keep the old total until the re-read arrives.

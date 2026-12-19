@@ -1,0 +1,8 @@
+I built the support desk in `src/App.tsx`, using plain React state and not react-query. `./check` is clean and all 4 visible tests pass (2 of 15 runs used).
+
+Server tickets are kept apart from per-ticket "choices" (star, read) that sit on top of them until the post-save refetch answers. Stale answers are ignored by request order. The ticket view is remounted per ticket id, so its messages and reply feed start fresh and close on leaving.
+
+I'm unsure about these edge cases:
+- A declined star or read mark reverts to the server's last answer only once every save for that ticket has settled.
+- If the refetch after an accepted save fails, the ticket falls back to the last server answer.
+- Pressing refresh while the first load has failed behaves like retry.

@@ -1,0 +1,5 @@
+I built the profile form in `src/App.tsx`. It uses plain signals, with a request counter on the people list and a generation counter on the profile and save, so late answers from an earlier pick or request are dropped. `./check` is clean and the 4 visible tests pass (2 of 15 runs used).
+
+I made two judgment calls the brief doesn't settle:
+- Clicking the person already picked does nothing, so it doesn't refetch or drop what was typed.
+- The `status`, `changes`, `save` and `reset` elements are only on the page while the form is showing.

@@ -1,0 +1,5 @@
+I built the profile form in `src/app/app.component.ts`, with all state and logic in `src/app/profile.store.ts`. It covers the people list, refresh and retry, the profile form with live validation, save, reset, status and the unsaved-changes line. `./check` passes and `./test` passes 4/4, using 2 of the 15 runs.
+
+Stale answers are guarded with request counters: the latest request wins for the list, and only the profile picked last can show. A save that answers after another person was picked changes nothing in the form or status, but it still refreshes the list if the server took it.
+
+The visible tests don't cover the out-of-order, failure, refused-save or stale-save paths, so those are untested. I also didn't confirm that the inputs' `value=` binding updates the field after reset or a server-side tidy.

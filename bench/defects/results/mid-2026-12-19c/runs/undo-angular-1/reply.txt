@@ -1,0 +1,8 @@
+I built the tasks app in `src/app/app.ts`, a single standalone component. `./check` is clean and the 4 visible tests pass (2 of 15 runs used).
+
+- **How it works:** it keeps the last list read from the server plus a history of changes. The shown rows are that list with unsettled, non-declined changes laid over it, and a later change to the same field of a task overrides an earlier one. The undo stack is worked out from that history, so a declined change drops out of it and a declined undo puts its target back.
+- **Not covered by the visible tests:** I wrote the hidden-test cases from the brief, so these are the least checked.
+- **Choices the brief left open:**
+  - An older read that arrives after a newer one is ignored.
+  - After a failed reload, accepted changes are folded into the shown list.
+  - A restore message names the task by its title at the time it was deleted.

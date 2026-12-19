@@ -1,0 +1,6 @@
+I built the cart in `src/App.tsx` and `src/store.ts`. `./check` is clean and all 4 visible tests pass, using 2 of the 15 runs. The state sits in a small store that the component reads through `useSyncExternalStore`. Each changed line keeps the quantity the user chose until the cart read that started after its last accepted save arrives. A declined save puts the line back to the server's quantity, and an older cart read that arrives after a newer one is ignored.
+
+I'm unsure about three edge cases the visible tests don't cover:
+- If the cart read after a save fails, the line keeps the user's quantity until a later read succeeds.
+- A failed first load shows only `cart error`, not a status message.
+- To avoid a second `fetchCart` on load under StrictMode, I guard the first load so it runs once.

@@ -1,0 +1,6 @@
+I built the stock watcher in `src/main.rx`. `./check` is ok and all 4 visible tests pass, using 6 of the 15 runs.
+
+- **Products:** the list is loaded inside a `loading on(attempt)` region, with an `errored` region inside it. `retry-products` bumps an `attempt` counter, which re-asks `fetchProducts` and shows `loading products` again until the answer.
+- **Panel:** one `effect (selected, paused)` opens the single feed and returns the function that closes it. Picking another product, pausing or closing therefore closes the old feed. Picking a product resets `stock`, `updates` and `paused`; picking the product already shown does nothing.
+
+I haven't tested pause/resume, close, the badge, switching products or the retry flow, because the visible tests don't cover them. I did not confirm that the `loading products` text shows again after a retry, or that writing `stock` and `updates` from inside the feed listener is accepted by the compiler in every case.

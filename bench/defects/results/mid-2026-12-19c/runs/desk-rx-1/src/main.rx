@@ -1,0 +1,200 @@
+import pure { fetchTickets, fetchMessages } from "./api"
+import { Ticket, Message, setStarred, markRead, watchReplies } from "./api"
+
+type Answer = { ok: boolean; rows: Ticket[]; msg: string }
+type Save = { sid: number; id: number; field: string; value: boolean; accepted: boolean }
+type Reply = { id: number; author: string; text: string; ticket: number }
+
+fn okAnswer(rows: Ticket[]): Answer => ({ ok: true, rows: rows, msg: "" })
+fn badAnswer(msg: string): Answer => ({ ok: false, rows: [], msg: msg })
+
+source tick: number := 0
+answer = tick >= 0 ? (okAnswer(await fetchTickets()) catch (e) => badAnswer(e.message)) : badAnswer("")
+
+source good: Ticket[] := []
+source loaded: boolean := false
+source firstError: string := ""
+source notice: string := ""
+source saves: Save[] := []
+source nextSave: number := 0
+source view: string := "inbox"
+source openId: number := -1
+source filter: string := ""
+
+fn pick(ss: Save[], id: number, field: string, base: boolean): boolean =>
+  ss.reduce((v, s) => s.id == id && s.field == field ? s.value : v, base)
+
+shown key id = good.map(t => ({ ...t, starred: pick(saves, t.id, "star", t.starred), unread: pick(saves, t.id, "unread", t.unread) }))
+unreadCount = shown.filter(t => t.unread).length
+starredCount = shown.filter(t => t.starred).length
+inboxRows key id = shown.filter(t => t.subject.toLowerCase().includes(filter.toLowerCase()))
+starredRows key id = shown.filter(t => t.starred)
+
+effect (answer) {
+  let a = $0
+  if (a.ok) {
+    good := a.rows
+    loaded := true
+    firstError := ""
+    saves := ss => ss.filter(s => !s.accepted)
+  } else {
+    if (loaded) {
+      notice := `could not refresh: ${a.msg}`
+    } else {
+      firstError := a.msg
+    }
+  }
+}
+
+action reload() {
+  onFlush(() => { notice := "" })
+  tick := t => t + 1
+}
+
+action retryTickets() {
+  onFlush(() => { firstError := "" })
+  tick := t => t + 1
+}
+
+action toggleStar(id: number) {
+  let t = shown.find(x => x.id == id)
+  let value = !(t != undefined && t.starred)
+  let sid = nextSave
+  onFlush(() => {
+    notice := ""
+    nextSave := n => n + 1
+    saves := ss => [...ss, { sid: sid, id: id, field: "star", value: value, accepted: false }]
+  })
+  try {
+    await setStarred(id, value)
+    onFlush(() => { saves := ss => ss.map(s => s.sid == sid ? { ...s, accepted: true } : s) })
+    tick := n => n + 1
+  } catch (e) {
+    saves := ss => ss.filter(s => s.sid != sid)
+    notice := `could not save star: ${e.message}`
+  }
+}
+
+action openTicket(id: number) {
+  let t = shown.find(x => x.id == id)
+  let needs = t != undefined && t.unread
+  let sid = nextSave
+  onFlush(() => {
+    view := "ticket"
+    openId := id
+    nextSave := n => needs ? n + 1 : n
+    saves := ss => needs ? [...ss, { sid: sid, id: id, field: "unread", value: false, accepted: false }] : ss
+  })
+  if (needs) {
+    try {
+      await markRead(id)
+      onFlush(() => { saves := ss => ss.map(s => s.sid == sid ? { ...s, accepted: true } : s) })
+      tick := n => n + 1
+    } catch (e) {
+      saves := ss => ss.filter(s => s.sid != sid)
+      notice := `could not mark read: ${e.message}`
+    }
+  }
+}
+
+component Row(props: { t: Ticket }) {
+  <li>
+    <span data-testid="ticket" onClick={() => { openTicket(props.t.id) }}>{props.t.subject}{props.t.unread && props.t.starred ? " (unread, starred)" : props.t.unread ? " (unread)" : props.t.starred ? " (starred)" : ""}</span>
+    <button data-testid="star" onClick={() => { toggleStar(props.t.id) }}>{props.t.starred ? "unstar" : "star"}</button>
+  </li>
+}
+
+component Rows(props: { rows: Ticket[]; empty: string }) {
+  {if !loaded && firstError == "" {
+    <p>loading tickets</p>
+  } else if !loaded {
+    <p>tickets error: {firstError}</p>
+    <button data-testid="retry-tickets" onClick={() => { retryTickets() }}>retry</button>
+  } else if props.rows.length == 0 {
+    <p>{props.empty}</p>
+  } else {
+    <ul>
+      {for t in props.rows {
+        <Row t={t} />
+      }}
+    </ul>
+  }}
+}
+
+component Inbox() {
+  <div data-testid="inbox">
+    <input data-testid="filter" value={filter} onInput={(e) => { filter := e.target.value }} />
+    <Rows rows={inboxRows} empty="no tickets" />
+  </div>
+}
+
+component Starred() {
+  <div data-testid="starred">
+    <Rows rows={starredRows} empty="no starred tickets" />
+  </div>
+}
+
+component Messages(props: { id: number; replies: Reply[] }) {
+  source attempt: number := 0
+  msgs = attempt >= 0 ? await fetchMessages(props.id) : []
+  <div data-testid="messages">
+    {loading on(`${props.id}:${attempt}`) fallback { <p>loading messages</p> } {
+      {errored fallback(e) {
+        <p>messages error: {e.message}</p>
+        <button data-testid="retry-messages" onClick={() => { attempt := attempt + 1 }}>retry</button>
+      } {
+        <div>
+          {for m in msgs {
+            <p data-testid="message">{m.author}: {m.text}</p>
+          }}
+          {for r in props.replies {
+            <p data-testid="message">{r.author}: {r.text}</p>
+          }}
+        </div>
+      }}
+    }}
+  </div>
+}
+
+component Thread(props: { id: number }) {
+  source replies: Reply[] := []
+  effect (props.id) {
+    let id = $0
+    let close = watchReplies(id, (r) => {
+      replies := rs => [...rs, { id: r.id, author: r.author, text: r.text, ticket: id }]
+    })
+    return () => { close() }
+  }
+  mine = replies.filter(r => r.ticket == props.id)
+  cur = shown.find(x => x.id == props.id)
+  idx = shown.findIndex(x => x.id == props.id)
+  nextId = idx >= 0 && idx + 1 < shown.length ? shown[idx + 1].id : -1
+  <div data-testid="ticket-view">
+    <h2 data-testid="subject">{cur?.subject}</h2>
+    <button data-testid="star" onClick={() => { toggleStar(props.id) }}>{cur?.starred ? "unstar" : "star"}</button>
+    {if nextId >= 0 {
+      <button data-testid="next" onClick={() => { openTicket(nextId) }}>next</button>
+    }}
+    <Messages id={props.id} replies={mine} />
+  </div>
+}
+
+export default component App() {
+  <div>
+    <header>
+      <span data-testid="unread-count">{unreadCount} unread</span>{" "}
+      <span data-testid="starred-count">{starredCount} starred</span>{" "}
+      <button data-testid="tab-inbox" onClick={() => { view := "inbox" }}>Inbox</button>
+      <button data-testid="tab-starred" onClick={() => { view := "starred" }}>Starred</button>
+      <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+      <span data-testid="notice">{notice}</span>
+    </header>
+    {if view == "inbox" {
+      <Inbox />
+    } else if view == "starred" {
+      <Starred />
+    } else {
+      <Thread id={openId} />
+    }}
+  </div>
+}

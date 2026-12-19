@@ -1,0 +1,6 @@
+I built the profile form in `src/app/app.component.ts` (template) and `src/app/profile.store.ts` (signals and actions). `./check` passes and all 4 visible tests pass. The store has a counter for each picked person, and old answers are ignored. Server messages are cleared when their field is edited, and a save that answers after another person was picked changes nothing in the form but still refreshes the list.
+
+The hidden-test behaviours I'm least sure of:
+- Re-picking the same person counts as a new pick and drops what was typed.
+- The people list is only guarded against answers arriving out of order. I assumed the latest request wins.
+- The row `aria-current` and name updates after a refresh haven't been tested beyond the visible tests.

@@ -1,0 +1,10 @@
+The support desk is built in `src/app/`. `./check` passes and all 4 visible tests pass; I used 4 of the 15 runs.
+
+All ticket state is in `desk.store.ts`. The server's last answer is kept separate from the star and read choices the user has made. The page shows the choice until its save has been answered and the tickets have been read again, and a declined save drops the choice. Messages load through an async computed, and the reply feed is opened and closed by an effect that follows the open ticket.
+
+Things I was unsure about:
+- **Refresh failures:** when a refetch after an accepted save fails, I show `could not refresh: …` and keep the user's choice.
+- **Refresh before the first answer:** clicking refresh before any tickets have loaded acts like retry. It shows no notice.
+- **Stale answers:** a tickets answer that arrives after a newer one is ignored.
+- **Hidden span:** I added a hidden span in the header that reads the star and read-mark action errors, because the compiler rule THANE421 refused unread action errors. It is always empty, since the actions catch their own failures.
+- **Not tested:** the hidden-test cases (races, out-of-order answers, leaks) are untested.

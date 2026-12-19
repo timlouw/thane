@@ -1,0 +1,7 @@
+I built the tasks app in `src/App.tsx` and `src/store.ts`. `./check` passes and all 4 visible tests pass, using 2 of the 15 runs.
+
+All changes, including undos, are kept in one log. Each change shows on top of the last server list until a reload that started after its save was accepted arrives, and a declined one is dropped. The Undo stack is recomputed from that log (declined events skipped, 5 latest changes). I did not use react-query.
+
+Two spots I'm unsure about, since the visible tests don't cover them:
+- **Undo values:** an undo restores the title or mark the task showed when the original change was made. If an earlier change was declined in between, that value can differ from what the task would show with that change never made.
+- **Reload failure:** after a failed read that follows a save, I show the message and keep the pending changes on screen. They only clear on the next successful read.

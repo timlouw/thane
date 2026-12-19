@@ -1,0 +1,5 @@
+// src/api.js, as .rx sees it. fetchProducts is a loader (safe to ask from an equation). watchStock opens a live
+// feed and returns the function that closes it: it is called from imperative code (an effect, a handler).
+export type Product = { id: number; title: string }
+export pure fn fetchProducts(): Promise<Product[]>
+export fn watchStock(id: number, listener: (stock: number) => void): () => void

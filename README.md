@@ -74,7 +74,10 @@ The evidence, and what each piece of it shows:
   there. The suite is too easy to rank the two, and the page says so. A third set, with a model of the size
   between, ran Thane against ReactiveScript alone: 12 and 10 runs of 15 with no defect, with the Thane sessions
   at 57% of the output tokens, and two bugs found in Thane, fixed since. Two more sets ran Thane alone, before
-  and after a change the first of them pointed to: 13 and then 15 runs of 15 with no defect.
+  and after a change the first of them pointed to: 13 and then 15 runs of 15 with no defect. A sixth set is the
+  suite made larger, seven features in five frameworks with Angular 22 among them, 105 sessions: React, Solid
+  2.0, Angular and Thane are level on six of the seven, a task list with undo is where every framework's runs
+  fail the same two tests, and four more bugs were found in Thane, fixed since.
 - **[Thane beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](docs/comparison.md).** The same code in
   each, what a browser downloads, which mistakes each one reports and when, and what the others have that
   Thane does not.

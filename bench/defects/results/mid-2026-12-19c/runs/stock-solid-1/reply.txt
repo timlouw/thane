@@ -1,0 +1,3 @@
+I built `src/App.tsx` with a product list, a retry button on a failed load, and a panel with stock, update count, a low-stock badge, pause/resume and close. `./check` is clean and the 4 visible tests pass. I ran `./check` and `./test` once each, so 13 runs are left.
+
+The one live feed is opened by a single effect. That effect keys on the picked product's id, or on nothing while paused. A closed-flag guard in the listener drops late figures, so a figure never shows for the wrong product. I could only check the untested brief cases (pause/resume, switching products, close, a repeated pick of the same product) by reading the code, since the visible tests don't cover them.

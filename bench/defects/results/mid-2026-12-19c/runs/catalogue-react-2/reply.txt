@@ -1,0 +1,5 @@
+I built the catalogue in `src/App.tsx`. It has the category filter, the list with its count, the detail view with retry buttons, and `aria-current` on the selected row. `./check` passes and all 4 visible tests pass.
+
+Each fetch is tagged with a sequence number that goes up when the category changes, when a product is selected, or on retry. Only an answer that matches the current number is shown, so stale answers are ignored. The selection is cleared during render once the list has loaded without the selected product.
+
+I was unsure about two things. The `retry-detail` button sits inside the `detail` element, so the detail text also contains the word "retry". Clicking the already-selected row, or the already-active category button, does nothing rather than refetching.

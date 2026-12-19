@@ -1,0 +1,120 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder, Order, OrderPage } from "./api"
+
+type Answer = { key: string; rows: Order[]; total: number }
+type Status = { key: string; reading: boolean; failed: boolean; error: string }
+
+fn put(as: Answer[], k: string, r: OrderPage): Answer[] => [...as.filter(a => a.key != k), { key: k, rows: r.rows, total: r.total }]
+fn mark(ss: Status[], k: string, reading: boolean, failed: boolean, error: string): Status[] => [...ss.filter(s => s.key != k), { key: k, reading: reading, failed: failed, error: error }]
+fn pagesOf(total: number): number => total <= 5 ? 1 : (total - total % 5) / 5 + (total % 5 > 0 ? 1 : 0)
+
+export default component App() {
+  source search: string := ""
+  source page: number := 1
+  source answers: Answer[] := []
+  source status: Status[] := []
+  source gone: number[] := []
+  source notice: string := ""
+
+  key = `${page}:${search}`
+  aidx = answers.findIndex(a => a.key == key)
+  has = aidx >= 0
+  rows = has ? answers[aidx].rows : []
+  total = has ? answers[aidx].total : 0
+  sidx = status.findIndex(s => s.key == key)
+  reading = sidx >= 0 ? status[sidx].reading : false
+  failed = sidx >= 0 ? status[sidx].failed : false
+  error = sidx >= 0 ? status[sidx].error : ""
+  pages = pagesOf(total)
+  visible key id = rows.filter(r => !gone.includes(r.id))
+  countText = has ? (total == 1 ? "1 order" : `${total} orders`) : ""
+  pagerText = has ? `Page ${page} of ${pages}` : `Page ${page}`
+  statusText = has ? (reading ? "refreshing" : failed ? `could not refresh: ${error}` : "") : ""
+
+  action read(p: number, s: string, wipe: boolean) {
+    let k = `${p}:${s}`
+    onFlush(() => {
+      if (wipe) {
+        answers := []
+        notice := ""
+      }
+      status := ss => mark(wipe ? [] : ss, k, true, false, "")
+    })
+    try {
+      let r = await fetchOrders(p, s)
+      answers := as => put(as, k, r)
+      status := ss => mark(ss, k, false, false, "")
+    } catch (e) {
+      status := ss => mark(ss, k, false, true, e.message)
+    }
+  }
+
+  action setSearch(v: string) {
+    onFlush(() => {
+      search := v
+      page := 1
+    })
+    read(1, v, false)
+  }
+
+  action go(p: number) {
+    onFlush(() => {
+      page := p
+    })
+    read(p, search, false)
+  }
+
+  action archive(id: number) {
+    onFlush(() => {
+      gone := gs => [...gs, id]
+      notice := ""
+    })
+    try {
+      await archiveOrder(id)
+      read(page, search, false)
+    } catch (e) {
+      gone := gs => gs.filter(g => g != id)
+      notice := `could not archive #${id}: ${e.message}`
+    }
+  }
+
+  effect (true) {
+    read(1, "", false)
+  }
+
+  <main>
+    <input data-testid="search" value={search} onInput={(e) => { setSearch(e.target.value) }} />
+    <button data-testid="refresh" onClick={() => { read(page, search, true) }}>refresh</button>
+    <div data-testid="orders">
+      {if has {
+        {if visible.length == 0 {
+          <p>no orders</p>
+        } else {
+          <ul>
+            {for o in visible {
+              <li>
+                <span data-testid="order">#{o.id} {o.customer} R{o.amount.toFixed(2)}</span>
+                <button data-testid="archive" onClick={() => { archive(o.id) }}>archive</button>
+              </li>
+            }}
+          </ul>
+        }}
+      } else {
+        {if failed {
+          <p>could not load orders: {error}</p>
+        } else {
+          <p>loading orders</p>
+        }}
+      }}
+    </div>
+    <p data-testid="status">{statusText}</p>
+    <p data-testid="notice">{notice}</p>
+    {if failed {
+      <button data-testid="retry" onClick={() => { read(page, search, false) }}>retry</button>
+    }}
+    <button data-testid="prev" disabled={page == 1} onClick={() => { go(page - 1) }}>prev</button>
+    <button data-testid="next" disabled={!(has && page < pages)} onClick={() => { go(page + 1) }}>next</button>
+    <span data-testid="pager">{pagerText}</span>
+    <span data-testid="count">{countText}</span>
+  </main>
+}

@@ -1,0 +1,10 @@
+I built the orders app in `src/app/app.ts` as a single standalone component. `./check` is clean and all 4 visible tests pass; I ran each command once (13 runs left).
+
+The app has:
+- **Search:** it reads page 1 on every keystroke, with no debounce.
+- **Page cache:** answers are kept per search and page, and a shown page re-reads while it keeps its cached rows.
+- **Request handling:** answers from superseded reads or from before a refresh are ignored.
+- **Status, retry, pager and count:** these follow the brief.
+- **Archive:** the row is hidden at once, the page is re-read on accept, and on decline the row returns with a notice.
+
+I was unsure about the order of answers for the same page and search. If an older request arrives while a newer one is still pending, I keep its data and the status stays `refreshing`. An older request's failure is ignored.

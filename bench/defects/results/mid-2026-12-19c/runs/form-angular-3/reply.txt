@@ -1,0 +1,3 @@
+I built the profile form as a single `App` component in `src/app/app.ts`. It uses signals and hand-written validation, with no forms module. It covers everything in the brief: the people list with loading, error, retry and refresh states, the profile load, the live validation, Save, Reset and the status line. `./check` passes and the 4 visible tests pass, using 2 of the 15 runs.
+
+Stale answers are discarded with counters, so only the last list request and the last person picked can show. A save that answers after another person was picked changes nothing in the form, but the list is still reloaded if the server took it. The hidden race and failure cases are untested by me, since the visible tests don't cover them.

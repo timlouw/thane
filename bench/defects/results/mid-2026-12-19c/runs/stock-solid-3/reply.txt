@@ -1,0 +1,7 @@
+I built the stock watcher in `src/App.tsx`. `./check` is clean and the 4 visible tests pass, using 2 of the 15 runs.
+
+- **Products:** loading, error and retry are signals, and a retry token discards stale answers.
+- **Panel:** one effect owns the feed, keyed on the picked product and the paused flag. Its cleanup closes the feed and drops late figures, so switching, closing and pausing never leave a second feed open.
+- **Reset:** picking a different product, or closing, resets the stock and update count.
+
+I'm unsure about two things the visible tests don't cover. One is whether the unusual cases behave as the brief intends: picking the same product again, pick-while-paused, and resume. The other is the exact text "1 update", which I wrote but haven't seen tested.

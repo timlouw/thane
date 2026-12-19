@@ -1,0 +1,6 @@
+I built the stock watcher in one file, `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Products:** an async computed fetches the list. The loading, error (with `retry-products`) and row states come from `when()`.
+- **Panel:** the picked product, paused state, latest figure and update count are module-level signals. An effect opens one feed for the picked product while it isn't paused and closes it on cleanup. Picking resets the figure and count in one batch, and picking the same product again changes nothing.
+
+I'm unsure about two cases the visible tests don't reach. One is a stale figure from a feed that has just been closed. I guard against it with a closed flag in the listener. The other is the retry button: I didn't test that retrying shows `loading products` before the new answer.

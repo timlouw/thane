@@ -1,0 +1,5 @@
+I built the orders app in Thane. `./check` passes and all 4 visible tests pass; I used 3 of the 15 runs.
+
+- **State:** it lives in `src/app/orders.store.ts`: answers kept per page and search, per-read errors, archived ids, and a refresh epoch. `src/app/app.component.ts` holds the template.
+- **Stale reads:** a read is ignored if a newer read of the same page and search was started, or if `refresh` happened after it began. This is how I took "the latest answer" and "only the page shown may show".
+- **Not covered:** the hidden cases (racing answers, archive decline, refresh failure, retry) are untested, because the visible tests don't reach them.

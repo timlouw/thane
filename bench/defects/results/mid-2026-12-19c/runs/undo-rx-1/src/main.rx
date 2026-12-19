@@ -1,0 +1,167 @@
+import pure { fetchTasks } from "./api"
+import { renameTask, setDone, deleteTask, restoreTask, Task } from "./api"
+
+type Change = { cid: number; kind: string; id: number; title: string; done: boolean; task: Task; name: string; what: string; read: number; isUndo: boolean; target: number; bTitle: string; bDone: boolean; bTask: Task; state: string; by: number }
+
+source base: Task[] := []
+source phase: string := "loading"
+source loadError: string := ""
+source changes: Change[] := []
+source log: Change[] := []
+source inAir: number := 0
+source message: string := ""
+source nextCid: number := 1
+source nextRead: number := 1
+source landed: number := -1
+
+fn applyOne(ts: Task[], c: Change): Task[] => c.kind == "delete" ? ts.filter(t => t.id != c.id) : c.kind == "restore" ? (ts.some(t => t.id == c.id) ? ts : [...ts, c.task].sort((a, b) => a.id - b.id)) : c.kind == "rename" ? ts.map(t => t.id == c.id ? { ...t, title: c.title } : t) : ts.map(t => t.id == c.id ? { ...t, done: c.done } : t)
+
+fn applyAll(b: Task[], cs: Change[]): Task[] => cs.reduce((ts, c) => applyOne(ts, c), b)
+
+shown key id = applyAll(base, changes)
+doneCount = shown.filter(t => t.done).length
+alive = log.filter(c => c.state == "alive")
+undoCount = alive.length
+
+fn dropOld(ls: Change[], al: Change[], by: number): Change[] => ls.map(x => x.state == "alive" && al.findIndex(a => a.cid == x.cid) < al.length - 5 ? { ...x, state: "dropped", by: by } : x)
+fn trim(ls: Change[], by: number): Change[] => dropOld(ls, ls.filter(c => c.state == "alive"), by)
+fn pushLog(ls: Change[], c: Change): Change[] => trim([...ls, c], c.cid)
+fn undoneLog(ls: Change[], target: number, by: number): Change[] => ls.map(x => x.cid == target ? { ...x, state: "undone", by: by } : x)
+fn reviveLog(ls: Change[], cid: number): Change[] => trim(ls.filter(x => x.cid != cid).map(x => x.by == cid && x.state != "alive" ? { ...x, state: "alive", by: -1 } : x), -2)
+
+fn mk(cid: number, kind: string, t: Task, title: string, done: boolean, what: string, isUndo: boolean, target: number, name: string): Change => ({ cid: cid, kind: kind, id: t.id, title: title, done: done, task: t, name: name, what: what, read: -1, isUndo: isUndo, target: target, bTitle: t.title, bDone: t.done, bTask: t, state: "alive", by: -1 })
+
+fn mkRename(t: Task, title: string, cid: number): Change => mk(cid, "rename", t, title, t.done, `rename "${t.title}"`, false, -1, t.title)
+fn mkDone(t: Task, cid: number): Change => mk(cid, "done", t, t.title, !t.done, t.done ? `mark "${t.title}" not done` : `mark "${t.title}" done`, false, -1, t.title)
+fn mkDelete(t: Task, cid: number): Change => mk(cid, "delete", t, t.title, t.done, `delete "${t.title}"`, false, -1, t.title)
+fn mkUndo2(top: Change, now: Task, cid: number): Change => top.kind == "rename" ? mk(cid, "rename", now, top.bTitle, now.done, `rename "${now.title}"`, true, top.cid, now.title) : top.kind == "done" ? mk(cid, "done", now, now.title, top.bDone, top.bDone ? `mark "${now.title}" done` : `mark "${now.title}" not done`, true, top.cid, now.title) : mk(cid, "restore", top.bTask, top.bTask.title, top.bTask.done, `restore "${top.bTask.title}"`, true, top.cid, top.bTask.title)
+fn mkUndo(al: Change[], sh: Task[], cid: number): Change => mkUndo2(al[al.length - 1], sh.find(t => t.id == al[al.length - 1].id) ?? al[al.length - 1].bTask, cid)
+
+action reload(r: number) {
+  try {
+    let rs = await fetchTasks()
+    onFlush(() => {
+      if (r > landed) { base := rs; landed := r }
+      phase := "ok"
+      changes := cs => cs.filter(c => c.read < 0 || c.read > r)
+    })
+  } catch (e) {
+    onFlush(() => {
+      if (phase == "ok") { message := `could not reload: ${e.message}` } else { phase := "error"; loadError := e.message }
+    })
+  }
+}
+
+action retry() {
+  let r = nextRead
+  onFlush(() => { nextRead := n => n + 1; phase := "loading" })
+  reload(r)
+}
+
+action accepted(cid: number) {
+  let r = nextRead
+  onFlush(() => {
+    nextRead := n => n + 1
+    inAir := n => n - 1
+    changes := cs => cs.map(c => c.cid == cid ? { ...c, read: r } : c)
+  })
+  reload(r)
+}
+
+action submit(c: Change) {
+  onFlush(() => {
+    nextCid := n => n + 1
+    inAir := n => n + 1
+    message := ""
+    changes := cs => [...cs, c]
+    log := ls => c.isUndo ? undoneLog(ls, c.target, c.cid) : pushLog(ls, c)
+  })
+  try {
+    if (c.kind == "rename") { await renameTask(c.id, c.title) }
+    else if (c.kind == "done") { await setDone(c.id, c.done) }
+    else if (c.kind == "delete") { await deleteTask(c.id) }
+    else { await restoreTask(c.id) }
+    accepted(c.cid)
+  } catch (e) {
+    onFlush(() => {
+      inAir := n => n - 1
+      message := `could not ${c.what}: ${e.message}`
+      changes := cs => cs.filter(x => x.cid != c.cid)
+      log := ls => c.isUndo ? ls.map(x => x.cid == c.target ? { ...x, state: "alive", by: -1 } : x) : reviveLog(ls, c.cid)
+    })
+  }
+}
+
+action boot() {
+  try {
+    let rs = await fetchTasks()
+    onFlush(() => {
+      if (landed < 0) { base := rs; landed := 0 }
+      phase := "ok"
+    })
+  } catch (e) {
+    onFlush(() => { phase := "error"; loadError := e.message })
+  }
+}
+
+effect () { boot() }
+
+component Row(props: { t: Task; onToggle: () => void; onDelete: () => void; onRename: (title: string) => void }) {
+  source editing := false
+  source draft := ""
+  label = props.t.title + (props.t.done ? " (done)" : "")
+  <li>
+    <span data-testid="task">{label}</span>
+    <input type="checkbox" data-testid="done" checked={props.t.done} onClick={() => { props.onToggle() }} />
+    <button data-testid="edit" onClick={() => { draft := props.t.title; editing := true }}>edit</button>
+    <button data-testid="delete" onClick={() => { props.onDelete() }}>delete</button>
+    {if editing {
+      <span>
+        <input data-testid="title-input" value={draft}
+          onInput={(e) => { draft := e.target.value }}
+          onKeyDown={(e) => {
+            if (e.key == "Enter") {
+              let v = draft.trim()
+              onFlush(() => { editing := false })
+              if (v != "" && v != props.t.title) { props.onRename(v) }
+            } else if (e.key == "Escape") {
+              onFlush(() => { editing := false })
+            }
+          }} />
+        <button data-testid="save" onClick={() => {
+          let v = draft.trim()
+          onFlush(() => { editing := false })
+          if (v != "" && v != props.t.title) { props.onRename(v) }
+        }}>save</button>
+        <button data-testid="cancel" onClick={() => { editing := false }}>cancel</button>
+      </span>
+    }}
+  </li>
+}
+
+export default component App() {
+  <div>
+    <div data-testid="tasks">
+      {if phase == "loading" {
+        <p>loading tasks</p>
+      } else if phase == "error" {
+        <p>tasks error: {loadError} <button data-testid="retry" onClick={() => { retry() }}>retry</button></p>
+      } else if shown.length == 0 {
+        <p>no tasks</p>
+      } else {
+        <ul>
+          {for t in shown {
+            <Row t={t}
+              onToggle={() => { submit(mkDone(t, nextCid)) }}
+              onDelete={() => { submit(mkDelete(t, nextCid)) }}
+              onRename={(title) => { submit(mkRename(t, title, nextCid)) }} />
+          }}
+        </ul>
+      }}
+    </div>
+    <button data-testid="undo" disabled={undoCount == 0} onClick={() => { submit(mkUndo(alive, shown, nextCid)) }}>Undo ({undoCount})</button>
+    <p data-testid="saving">{inAir > 0 ? "saving" : ""}</p>
+    <p data-testid="message">{message}</p>
+    <p data-testid="count">{doneCount} of {shown.length} done</p>
+  </div>
+}

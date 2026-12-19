@@ -1,0 +1,9 @@
+I built the support desk in `src/main.rx`. `./check` is clean and the 4 visible tests pass; I used 2 of the 15 runs. Nothing beyond the visible tests has been run, so the rest of the brief is untested.
+
+- **Tickets and saves:** The ticket list is a question re-asked through a counter. A star or read mark is kept as a pending overlay over the last good list until the re-read after its save arrives. A declined save removes its overlay entry and sets `notice`.
+- **Ticket view:** Messages load per ticket with `loading` and `errored` boundaries. The reply feed is opened and closed by an effect keyed on the ticket id.
+
+I wasn't sure about these:
+- Whether an out-of-order list answer is dropped as stale, as the guide promises.
+- Whether the feed is closed before the next one opens when `next` is used.
+- A refresh that fails before the first load succeeds shows `tickets error:` and not a `could not refresh:` notice.

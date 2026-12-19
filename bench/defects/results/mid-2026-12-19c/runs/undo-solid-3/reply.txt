@@ -1,0 +1,7 @@
+I built the Tasks app in `src/App.tsx`. `./check` is clean and `./test` passes 4/4 visible tests; I haven't exercised the hidden-test scenarios.
+
+I kept the server list, a log of changes and the fetch counters in plain variables, with a version signal to trigger redraws. The displayed list is the last server read with every unsettled, undeclined change replayed on top. Undo is derived from the same log, capped at five.
+
+A change settles only when a fetch started after its save was accepted has arrived, and stale fetch answers are ignored. After a failed reload I leave unsettled changes applied.
+
+I'm least sure about the undo stack when a declined undo restores an older change and the stack would pass five.

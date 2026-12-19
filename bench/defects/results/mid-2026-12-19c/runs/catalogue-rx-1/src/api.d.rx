@@ -1,0 +1,5 @@
+// src/api.js, as .rx sees it. Both functions are loaders: safe to ask from an equation.
+export type Product = { id: number; title: string; price: number }
+export type ProductDetail = { id: number; title: string; price: number; description: string }
+export pure fn fetchProducts(category: string): Promise<Product[]>
+export pure fn fetchProduct(id: number): Promise<ProductDetail | null>

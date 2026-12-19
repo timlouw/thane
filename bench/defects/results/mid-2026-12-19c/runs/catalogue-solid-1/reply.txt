@@ -1,0 +1,5 @@
+I built the catalogue in `src/App.tsx` and `./check` is clean. `./test` passes the 4 visible tests; I used 2 of the 15 runs.
+
+The list and the detail each keep their latest answer tagged with the category and retry count, or the product id and retry count, that asked for it. A stale or out-of-order answer therefore never shows, and the detail shows `loading #<id>` until its own answer arrives. When a list answer arrives and the selected product isn't in it, the selection is cleared.
+
+Nothing beyond the 4 visible tests exercises the fix for out-of-order answers, the `null` detail case or the retry buttons. Clicking the already-selected row does not refetch.

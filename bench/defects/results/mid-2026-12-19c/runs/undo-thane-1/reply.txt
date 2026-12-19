@@ -1,0 +1,8 @@
+I built the tasks app in `src/app/app.component.ts` and `src/app/tasks.store.ts`. `./check` passes and the four visible tests pass (4/4); I used 4 of the 15 runs.
+
+The page shows changes as overlays on the last list read from the server, and an overlay is dropped once a read that started after its save was accepted arrives. A declined save removes its overlay. Undo is replayed from the change history, with a cap of five.
+
+I'm unsure about three behaviours the visible tests don't exercise:
+- **Declines and undo:** how a declined change or declined undo changes what Undo can take back is my own reading of that rule.
+- **Checkbox:** I haven't confirmed the `done` checkbox goes back to its old state when a toggle is declined.
+- **Saving:** `saving` reads `saving` only while saves are in the air, not during the reads that follow them.

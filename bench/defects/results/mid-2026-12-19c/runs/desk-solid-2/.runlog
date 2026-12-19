@@ -1,0 +1,3 @@
+{"at":"2026-12-19T10:53:32.516Z","ms":768,"cmd":"check","ok":true,"out":"./src/App.tsx\n  176:14  warning  The reactive variable 'props.id' should be used within JSX, a tracked scope (like createEffect), or inside an event handler function, or else changes will be ignored  solid/reactivity\n\n✖ 1 problem (0 errors, 1 warning)"}
+{"at":"2026-12-19T10:53:36.593Z","ms":759,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:53:38.006Z","ms":1044,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

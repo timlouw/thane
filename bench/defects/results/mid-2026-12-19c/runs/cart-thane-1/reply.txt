@@ -1,0 +1,10 @@
+I built the cart in `src/app/cart.store.ts` (signals, plus two actions for the fetch and the save) and `src/app/app.component.ts` (the template). `./check` passes and the 4 visible tests pass; I used 4 of the 15 runs.
+
+- **Overrides:** Each changed line keeps the user's chosen quantity over the server's. It is released only once its saves have all answered and the cart read after the last accepted save has arrived. A declined save falls back to the server's last quantity.
+- **Reads:** A read that started earlier than an already-applied one is ignored.
+- **Not covered by the visible tests:** I haven't run stale-answer ordering, multiple in-flight saves on one line, or the `status` rules.
+
+Where the brief was ambiguous, I made these choices:
+- If the read after an accepted save fails, I keep that line at the quantity the server just accepted.
+- Starting any change or read clears the failure message in `status`, including the automatic read after a save.
+- A declined save while later saves on the same line are still open keeps showing the latest choice.

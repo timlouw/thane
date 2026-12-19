@@ -1,0 +1,5 @@
+I built the stock watcher in `src/app/app.component.ts`. It has a product list (loading, error and retry), and a panel with stock, update count, a low-stock badge, pause/resume and close. One effect opens the feed for the picked product while it isn't paused and closes it on cleanup. Stale figures are ignored. `./check` passes and the 4 visible tests pass, using 2 of the 15 runs.
+
+I wasn't sure about two things:
+- **Retry:** `retry-products` calls `products.reload()` on the async computed, and I didn't test it beyond the visible failure case.
+- **Placeholder:** `stock: …` uses the single "…" character.

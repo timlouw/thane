@@ -1,0 +1,5 @@
+I built the profile form in `src/App.tsx`. It covers the people list with refresh and retry, the profile load, validation, save with server errors, reset and status. `./check` is clean and the 4 visible tests pass (2 of 15 runs used). I didn't use react-query, and the other brief rules are untested beyond the visible tests.
+
+Two choices where the brief is unclear:
+- Clicking the person already picked does nothing, so it doesn't reload the profile or drop what was typed.
+- Only the latest answer for the people list or the profile is used.

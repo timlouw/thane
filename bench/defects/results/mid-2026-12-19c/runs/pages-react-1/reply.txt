@@ -1,0 +1,3 @@
+I built the orders app in `src/App.tsx`. It uses react-query with the key `['orders', page, search]`, so kept answers show at once while the page is read again. Search resets to page 1, and refresh uses `resetQueries`. Archived ids are tracked in a hidden set: the row goes at once, an accepted archive refetches the page shown, and a declined one brings the row back and sets the notice. `./check` is clean and the 4 visible tests pass; I used 2 of the 15 runs.
+
+I only tested what the visible tests cover. One thing I'm unsure about: an accepted archive refetches the active query. If that page is already being read, the refetch may reuse the read in the air instead of starting a new one.

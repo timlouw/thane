@@ -1,0 +1,11 @@
+{"at":"2026-12-19T11:00:43.604Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:31  UNBOUND  Math is not declared here (a component sees its declaration site, not its caller — RG-7a)"}
+{"at":"2026-12-19T11:00:46.681Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:00:50.309Z","ms":765,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-19T11:01:16.971Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:01:18.041Z","ms":752,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-19T11:01:23.895Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:01:25.461Z","ms":1252,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-19T11:01:31.623Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:01:33.273Z","ms":1331,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-19T11:01:50.324Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:01:51.909Z","ms":1284,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

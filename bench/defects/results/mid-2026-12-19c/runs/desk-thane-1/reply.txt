@@ -1,0 +1,8 @@
+I built the support desk in Thane. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs. The state is in `src/app/desk.store.ts` and the template is in `src/app/app.component.ts`.
+
+The store holds the server's last answer plus a layer of the user's pending star and read choices. That layer keeps a chosen value on screen until the re-read after its save arrives, or until the save is declined. It also drops tickets answers that arrive out of order.
+
+The hidden-test cases I was least sure of, none of which I could run:
+- **Stacked declines:** when several saves on one ticket are in flight and one is declined, I keep the latest choice on screen unless the declined save is itself the latest.
+- **Failed re-read:** if the re-read after an accepted save fails, I keep the user's choice until a later successful read and show `could not refresh`.
+- **Overlay edge cases:** the star and read overlay logic was only exercised by the visible star test.

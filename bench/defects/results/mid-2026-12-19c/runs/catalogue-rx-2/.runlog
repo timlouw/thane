@@ -1,0 +1,5 @@
+{"at":"2026-12-19T10:50:05.843Z","ms":4,"cmd":"check","ok":false,"out":"./src/main.rx: not compiled: `await` outside an equation's result position is not lowered yet"}
+{"at":"2026-12-19T10:50:09.175Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:50:12.606Z","ms":881,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-19T10:50:22.301Z","ms":787,"cmd":"test","ok":false,"build":true,"passed":1,"total":2}
+{"at":"2026-12-19T10:50:28.161Z","ms":1146,"cmd":"test","ok":true,"build":true,"passed":2,"total":2}

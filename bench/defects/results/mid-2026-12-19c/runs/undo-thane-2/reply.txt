@@ -1,0 +1,5 @@
+I built the task list in `src/app/tasks.store.ts` and `src/app/app.component.ts`. It covers loading, retry, toggle, delete, rename with the editor, undo, the saving, message and count elements, and the optimistic changes. `./check` passes and all 4 visible tests pass (5 of 15 runs used).
+
+The model keeps a change log over the last server read. A change is retired only when a fetch started after its save was accepted arrives, and a declined change is removed. The undo stack is recomputed from the log with declined changes left out.
+
+The hidden cases are untested here: out-of-order answers, declined undos, and a sixth change dropping the oldest. I was also unsure whether the `checked=` attribute binding on the checkbox and several concurrent `action()` calls behave as the brief expects.

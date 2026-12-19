@@ -1,0 +1,6 @@
+{"at":"2026-12-19T10:43:49.745Z","ms":676,"cmd":"check","ok":true,"out":"./src/App.tsx\n  106:3  warning  The reactive variable 'load' should be used within JSX, a tracked scope (like createEffect), or inside an event handler function, or else changes will be ignored  solid/reactivity\n\n✖ 1 problem (0 errors, 1 warning)"}
+{"at":"2026-12-19T10:43:50.489Z","ms":440,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-19T10:43:54.784Z","ms":609,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:43:55.717Z","ms":602,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-19T10:43:59.758Z","ms":705,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:44:01.085Z","ms":998,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

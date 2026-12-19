@@ -1,0 +1,114 @@
+import { fetchOrders, archiveOrder, Order } from "./api"
+
+type Entry = { key: string; rows: Order[]; total: number }
+type Failure = { key: string; message: string }
+
+fn keyOf(p: number, s: string): string => `${p}|${s}`
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+export default component App() {
+  source search: string := ""
+  source page: number := 1
+  source cache: Entry[] := []
+  source failures: Failure[] := []
+  source inflight: string[] := []
+  source gone: number[] := []
+  source notice: string := ""
+
+  key = keyOf(page, search)
+  entry = cache.find(e => e.key == key)
+  failure = failures.find(f => f.key == key)
+  busy = inflight.includes(key)
+  total = entry ? entry.total : 0
+  pages = total <= 5 ? 1 : (total + 4 - (total + 4) % 5) / 5
+  rows = entry ? entry.rows.filter(o => !gone.includes(o.id)) : []
+
+  action load(p: number, s: string) {
+    let k = keyOf(p, s)
+    onFlush(() => {
+      inflight := xs => [...xs, k]
+      failures := xs => xs.filter(f => f.key != k)
+    })
+    try {
+      let r = await fetchOrders(p, s)
+      cache := xs => [...xs.filter(e => e.key != k), { key: k, rows: r.rows, total: r.total }]
+    } catch (e) {
+      failures := xs => [...xs.filter(f => f.key != k), { key: k, message: e.message }]
+    }
+    inflight := xs => {
+      let i = xs.indexOf(k)
+      return xs.filter((x, j) => j != i)
+    }
+  }
+
+  action show(p: number, s: string) {
+    onFlush(() => {
+      page := p
+      search := s
+    })
+    load(p, s)
+  }
+
+  action reload() {
+    let p = page
+    let s = search
+    onFlush(() => {
+      cache := []
+      failures := []
+      notice := ""
+    })
+    load(p, s)
+  }
+
+  action archive(id: number) {
+    onFlush(() => {
+      gone := xs => [...xs, id]
+      notice := ""
+    })
+    try {
+      await archiveOrder(id)
+      load(page, search)
+    } catch (e) {
+      gone := xs => xs.filter(x => x != id)
+      notice := `could not archive #${id}: ${e.message}`
+    }
+  }
+
+  effect () { load(1, "") }
+
+  <div>
+    <input data-testid="search" value={search} onInput={(e) => { show(1, e.target.value) }} />
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+    <p data-testid="status">{entry && failure ? `could not refresh: ${failure.message}` : entry && busy ? "refreshing" : ""}</p>
+    <p data-testid="notice">{notice}</p>
+    {if failure {
+      <button data-testid="retry" onClick={() => { load(page, search) }}>retry</button>
+    }}
+    <div data-testid="orders">
+      {if entry {
+        {if rows.length == 0 {
+          <p>no orders</p>
+        } else {
+          <ul>
+            {for o in rows {
+              <li>
+                <span data-testid="order">{`#${o.id} ${o.customer} ${money(o.amount)}`}</span>
+                <button data-testid="archive" onClick={() => { archive(o.id) }}>archive</button>
+              </li>
+            }}
+          </ul>
+        }}
+      } else {
+        {if failure {
+          <p>{`could not load orders: ${failure.message}`}</p>
+        } else {
+          <p>loading orders</p>
+        }}
+      }}
+    </div>
+    <button data-testid="prev" disabled={page <= 1} onClick={() => { show(page - 1, search) }}>prev</button>
+    <button data-testid="next" disabled={!entry || page >= pages} onClick={() => { show(page + 1, search) }}>next</button>
+    <p data-testid="pager">{entry ? `Page ${page} of ${pages}` : `Page ${page}`}</p>
+    <p data-testid="count">{entry ? (total == 1 ? "1 order" : `${total} orders`) : ""}</p>
+  </div>
+}

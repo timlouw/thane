@@ -1,0 +1,3 @@
+{"at":"2026-12-19T10:56:49.858Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:52  PARSE  expected a declaration or markup near '} {'"}
+{"at":"2026-12-19T10:56:52.938Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:56:56.237Z","ms":839,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

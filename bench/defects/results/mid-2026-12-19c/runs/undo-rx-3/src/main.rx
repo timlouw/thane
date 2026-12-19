@@ -1,0 +1,154 @@
+import pure { fetchTasks } from "./api"
+import { renameTask, setDone, deleteTask, restoreTask, Task } from "./api"
+
+type Op = {
+  seq: number
+  kind: string
+  undo: boolean
+  target: number
+  id: number
+  name: string
+  title: string
+  done: boolean
+  prevTitle: string
+  prevDone: boolean
+  snap: Task
+  status: string
+}
+
+answer: Task[] | null = await fetchTasks() -> null
+loadError = (answer == null ? "" : "") catch (e) => e.message
+source fresh: Task[] | null := null
+source ops: Op[] := []
+over = ops.filter(o => o.status == "pending" || o.status == "saved")
+source message: string := ""
+
+ready = fresh != null || (answer catch (e) => null) != null
+base: Task[] = fresh != null ? fresh : (answer catch (e) => null) == null ? [] : (answer catch (e) => [])
+
+fn applyOp(list: Task[], o: Op): Task[] =>
+  o.kind == "rename" ? list.map(t => t.id == o.id ? { ...t, title: o.title } : t)
+  : o.kind == "done" ? list.map(t => t.id == o.id ? { ...t, done: o.done } : t)
+  : o.kind == "delete" ? list.filter(t => t.id != o.id)
+  : list.some(t => t.id == o.id) ? list : [...list, o.snap].sort((a, b) => a.id - b.id)
+
+rows key id = over.reduce((l, o) => applyOp(l, o), base)
+doneCount = rows.filter(t => t.done).length
+countText = `${doneCount} of ${rows.length} done`
+saving = ops.some(o => o.status == "pending") ? "saving" : ""
+
+fn keep(o: Op, all: Op[]): boolean => o.status != "declined" && !(o.undo && all.some(p => p.seq == o.target && p.status == "declined"))
+fn step(s: Op[], o: Op): Op[] => o.undo ? s.slice(0, s.length - 1) : [...s, o].slice(-5)
+stack = ops.filter(o => keep(o, ops)).reduce((s, o) => step(s, o), ops.slice(0, 0))
+
+fn change(kind: string, t: Task, title: string, done: boolean): Op =>
+  ({ seq: 0, kind: kind, undo: false, target: -1, id: t.id, name: t.title, title: title, done: done,
+     prevTitle: t.title, prevDone: t.done, snap: t, status: "pending" })
+
+fn undoOf(top: Op, name: string): Op =>
+  ({ seq: 0, kind: top.kind == "delete" ? "restore" : top.kind, undo: true, target: top.seq, id: top.id,
+     name: name, title: top.prevTitle, done: top.prevDone, prevTitle: top.title, prevDone: top.done,
+     snap: top.snap, status: "pending" })
+
+fn describe(o: Op, m: string): string =>
+  o.kind == "rename" ? `could not rename "${o.name}": ${m}`
+  : o.kind == "done" ? `could not mark "${o.name}" ${o.done ? "done" : "not done"}: ${m}`
+  : o.kind == "delete" ? `could not delete "${o.name}": ${m}`
+  : `could not restore "${o.name}": ${m}`
+
+action commit(op: Op) {
+  let o = { ...op, seq: ops.length }
+  onFlush(() => { ops := os => [...os, o]; message := "" })
+  try {
+    if (o.kind == "rename") {
+      await renameTask(o.id, o.title)
+    } else if (o.kind == "done") {
+      await setDone(o.id, o.done)
+    } else if (o.kind == "delete") {
+      await deleteTask(o.id)
+    } else {
+      await restoreTask(o.id)
+    }
+  } catch (e) {
+    ops := os => os.map(p => p.seq == o.seq ? { ...p, status: "declined" } : p)
+    message := describe(o, e.message)
+    return
+  }
+  onFlush(() => { ops := os => os.map(p => p.seq == o.seq ? { ...p, status: "saved" } : p) })
+  try {
+    let list = await fetchTasks()
+    fresh := list
+    ops := os => os.map(p => p.seq == o.seq ? { ...p, status: "kept" } : p)
+  } catch (e) {
+    fresh := b => applyOp(base, o)
+    ops := os => os.map(p => p.seq == o.seq ? { ...p, status: "kept" } : p)
+    message := `could not reload: ${e.message}`
+  }
+}
+
+action retry() {
+  refresh answer
+}
+
+action undo() {
+  if (stack.length > 0) {
+    let top = stack[stack.length - 1]
+    let cur = rows.find(t => t.id == top.id)
+    commit(undoOf(top, top.kind == "delete" ? top.snap.title : cur == undefined ? top.name : cur.title))
+  }
+}
+
+component Row(props: { task: Task }) {
+  source editing := false
+  source draft := ""
+  action finish(ok: boolean) {
+    let title = draft.trim()
+    onFlush(() => { editing := false })
+    if (ok && title != "" && title != props.task.title) {
+      commit(change("rename", props.task, title, props.task.done))
+    }
+  }
+  <li>
+    <span data-testid="task">{props.task.done ? `${props.task.title} (done)` : props.task.title}</span>
+    <input type="checkbox" data-testid="done" checked={props.task.done}
+      onClick={() => { commit(change("done", props.task, props.task.title, !props.task.done)) }} />
+    <button data-testid="edit" onClick={() => { draft := props.task.title; editing := true }}>edit</button>
+    <button data-testid="delete" onClick={() => { commit(change("delete", props.task, props.task.title, props.task.done)) }}>delete</button>
+    {if editing {
+      <span>
+        <input data-testid="title-input" value={draft}
+          onInput={(e) => { draft := e.target.value }}
+          onKeyDown={(e) => { if (e.key == "Enter") { finish(true) } else if (e.key == "Escape") { finish(false) } }} />
+        <button data-testid="save" onClick={() => { finish(true) }}>save</button>
+        <button data-testid="cancel" onClick={() => { finish(false) }}>cancel</button>
+      </span>
+    }}
+  </li>
+}
+
+export default component App() {
+  <div>
+    <div data-testid="tasks">
+      {if ready {
+        if rows.length == 0 {
+          <p>no tasks</p>
+        } else {
+          <ul>
+            {for t in rows {
+              <Row task={t} />
+            }}
+          </ul>
+        }
+      } else if loadError != "" && !(pending? answer) {
+        <p>tasks error: {loadError}</p>
+        <button data-testid="retry" onClick={() => { retry() }}>retry</button>
+      } else {
+        <p>loading tasks</p>
+      }}
+    </div>
+    <p data-testid="count">{countText}</p>
+    <button data-testid="undo" disabled={stack.length == 0} onClick={() => { undo() }}>Undo ({stack.length})</button>
+    <p data-testid="saving">{saving}</p>
+    <p data-testid="message">{message}</p>
+  </div>
+}

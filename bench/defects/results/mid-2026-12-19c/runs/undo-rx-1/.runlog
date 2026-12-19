@@ -1,0 +1,4 @@
+{"at":"2026-12-19T10:51:26.514Z","ms":13,"cmd":"check","ok":false,"out":"src/main.rx:31  INSTANTIATION_NOT_BOUND  trim(…) declares state: bind it, `x = trim(…)` (RG-6)\nsrc/main.rx:33  INSTANTIATION_NOT_BOUND  trim(…) declares state: bind it, `x = trim(…)` (RG-6)\nsrc/main.rx:169  INSTANTIATION_NOT_BOUND  mkUndo(…) declares state: bind it, `x = mkUndo(…)` (RG-6)"}
+{"at":"2026-12-19T10:51:36.287Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:31  INSTANTIATION_NOT_BOUND  trim(…) declares state: bind it, `x = trim(…)` (RG-6)\nsrc/main.rx:33  INSTANTIATION_NOT_BOUND  trim(…) declares state: bind it, `x = trim(…)` (RG-6)\nsrc/main.rx:169  INSTANTIATION_NOT_BOUND  mkUndo(…) declares state: bind it, `x = mkUndo(…)` (RG-6)"}
+{"at":"2026-12-19T10:51:43.309Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:51:47.629Z","ms":1522,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

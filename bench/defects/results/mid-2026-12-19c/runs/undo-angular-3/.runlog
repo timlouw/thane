@@ -1,0 +1,4 @@
+{"at":"2026-12-19T11:03:15.475Z","ms":1229,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:03:21.049Z","ms":2232,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-19T11:03:32.096Z","ms":1334,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:03:34.869Z","ms":2440,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

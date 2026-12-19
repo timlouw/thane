@@ -1,0 +1,6 @@
+{"at":"2026-12-19T10:43:30.128Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:18  LOADING_ON_OUTSIDE_HOLD  `list` is read here, outside the `loading on(category + \":\" + listTry)` region that waits on it: when `category + \":\" + listTry` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest list` here"}
+{"at":"2026-12-19T10:43:30.588Z","ms":130,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:43:36.008Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:18  LOADING_ON_OUTSIDE_HOLD  `list` is read here, outside the `loading on(category + \":\" + listTry)` region that waits on it: when `category + \":\" + listTry` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest list` here"}
+{"at":"2026-12-19T10:43:36.478Z","ms":138,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:43:51.286Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:43:52.451Z","ms":857,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

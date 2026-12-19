@@ -1,0 +1,5 @@
+I built `src/main.rx` as a single `App` component. It covers the product list with its loading and error states, retry, the panel, pause/resume, close and the single-feed rule. `./check` is clean and all 4 visible tests pass; I used 4 of the 15 runs.
+
+The feed is opened and closed by an `effect` on the selected product and the paused flag, and its cleanup closes the feed. The stock figure and update count are reset in the click handler when a different product is picked. Clicking the product that is already picked does nothing.
+
+Two things I'm unsure about and could not test. One is whether a write made from the `watchStock` listener callback behaves correctly when picks and pauses happen quickly. The other is whether the panel stays correct when the product list reloads while a product is open. The panel's title is copied at click time, so it doesn't depend on the list.

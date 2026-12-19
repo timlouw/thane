@@ -1,0 +1,7 @@
+I built the catalogue in `src/App.tsx`. `./test` passes all 4 visible tests, and `./check` reports 0 errors and 6 `solid/components-return-once` warnings. I left those warnings in place: they come from the inline `if`/`return` blocks in the list and detail JSX, which are still tracked. I only used 2 of the 15 runs, and the hidden-test areas (races, retry, selection following the list) are untested.
+
+The list and detail load from plain signals. Each fetch carries a token, and `fetchProducts` and `fetchProduct` answers that no longer match the current category or selected product are dropped.
+
+When a list answer arrives and the selected product isn't in it, the selection is cleared, and the detail goes back to `select a product`. While the list is loading or has failed, the selection stays as it is.
+
+I'm unsure how the hidden tests treat a `retry-detail` click or a second row click while the first detail is still loading. I used the same token scheme there, so only the latest answer should show.

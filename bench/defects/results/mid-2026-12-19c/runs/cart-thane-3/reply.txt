@@ -1,0 +1,7 @@
+I built the cart in `src/app/cart.store.ts` (signals plus actions) and `src/app/app.component.ts` (the template). `./check` passes, and the 4 visible tests pass; I ran `./check` and `./test` 5 times in total. A clicked line shows the quantity the user chose until the cart read after its save arrives. A decline reverts only when no newer change to that line is pending. Cart reads that arrive out of order are dropped if an already-applied read started later.
+
+I'm unsure about four things the visible tests don't cover:
+- **Failed refresh after an accepted save:** I treat the saved quantity as the server's and drop the line's pending choice.
+- **Failed first load:** it shows `cart error: <message>` but leaves `status` empty.
+- **Retry:** the retry button calls the same load action.
+- **Races:** the hidden tests may probe this wider ground in ways I haven't exercised.

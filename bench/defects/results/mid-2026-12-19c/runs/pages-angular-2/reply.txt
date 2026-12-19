@@ -1,0 +1,7 @@
+I built the orders app as one standalone component in `src/app/app.ts`. `./check` passes and all 4 visible tests pass (2 of 15 runs used).
+
+It keeps a cache of answers by page and search, and shows a kept answer at once while it reads the page again. An answer that is no longer the latest read for its page and search is dropped, and so is any answer that was in flight when `refresh` was clicked. Archived order ids are filtered out of every answer, and a declined archive puts the row back and sets `notice`.
+
+I was unsure about two things:
+- **"Latest answer":** I read it as the latest read issued, not the latest to arrive.
+- **Archived rows and total:** after an archive, `count` and `pager` keep the old total until the page is read again.

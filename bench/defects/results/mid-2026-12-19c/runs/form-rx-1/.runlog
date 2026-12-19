@@ -1,0 +1,11 @@
+{"at":"2026-12-19T10:46:36.764Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:6  PARSE  expression near '/^[^ @]+@[^ @]+\\.[^ '"}
+{"at":"2026-12-19T10:46:37.199Z","ms":112,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:48:49.304Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:74  STALE_OWN_READ  peopleList is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; peopleList := v`) and read that, or write functionally (`peopleList := v => …`, W-6)\nsrc/main.rx:113  UNCAUGHT_ACTION_FAILURE  action save in <ProfileForm> reads props.profile, which can fail with NoPick here (line 113), and does not catch it\nsrc/main.rx:113  UNCAUGHT_ACTION_FAILURE  action save in <ProfileForm> reads props.profile, which can fail with Error here (line 113), and does not catch it"}
+{"at":"2026-12-19T10:48:49.741Z","ms":114,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:48:53.321Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:114  UNCAUGHT_ACTION_FAILURE  action save in <ProfileForm> reads props.profile, which can fail with NoPick here (line 114), and does not catch it\nsrc/main.rx:114  UNCAUGHT_ACTION_FAILURE  action save in <ProfileForm> reads props.profile, which can fail with Error here (line 114), and does not catch it"}
+{"at":"2026-12-19T10:48:53.736Z","ms":111,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:49:03.241Z","ms":112,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:49:10.101Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:86  PARSE  expected a declaration or markup near '}'"}
+{"at":"2026-12-19T10:49:10.532Z","ms":112,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:49:16.458Z","ms":113,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:49:33.697Z","ms":1193,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

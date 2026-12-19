@@ -1,0 +1,5 @@
+I built the catalogue in `src/App.tsx`. `./check` passes and the 4 visible tests pass, and I used 2 of the 15 runs.
+
+The category list and the selected product's detail each come from a `@tanstack/react-query` query. The query client has retries and caching off, so a repeated fetch shows `loading` again rather than stale data. The selection clears during render when the list shows rows that don't include the selected product. It keeps the selection while the list is loading or has failed.
+
+I only checked the rest of the brief against the visible tests, not against more tests of my own. I'm not sure how the hidden tests count calls to `fetchProducts` and `fetchProduct`. The query library merges the duplicate fetches that `StrictMode` triggers, so the count should be one per request.

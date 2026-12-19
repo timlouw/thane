@@ -1,0 +1,6 @@
+I built the cart in `src/App.tsx`. `./check` is clean and all 4 visible tests pass. It covers the loading and error states, a retry button, optimistic more/less with a save per click, the `status`, `total` and `count` readouts, and refresh. Each changed line keeps the quantity the user chose until a cart read started after its last accepted save arrives. A declined save reverts the line to the server's last quantity, unless an earlier save on that line is still waiting on its refetch. Stale fetch answers older than the last one applied are ignored.
+
+Things I was unsure about:
+- A failed first load shows only the cart error, not a `could not refresh` status.
+- If the refetch after a save fails, I release that line's hold on the chosen quantity.
+- If a decline arrives while an earlier save on the same line is still waiting on its refetch, the line keeps showing the declined choice until that refetch lands.

@@ -1,0 +1,10 @@
+I built the support desk in `src/App.tsx` with Solid 2.0 and plain signals. `./check` passes and the 4 visible tests pass. I used 2 of the 15 runs.
+
+It covers the header, the three views, optimistic stars and read marks, saves with a refetch after each accepted save, and one reply feed that closes whenever the ticket view is left or another ticket opens. A ticket keeps the user's latest choice until the refetch after its save arrives. When a save is declined, the ticket goes back to the server's value.
+
+The hidden tests may disagree with me on a few cases the brief leaves open:
+- If the refetch after an accepted save fails, the override is dropped and the notice reads `could not refresh: <message>`.
+- If `refresh` fails before any tickets have loaded, I update the error text instead of setting a notice.
+- If a decline arrives while the user has more saves of the same kind outstanding for that ticket, it keeps showing the latest choice instead of reverting.
+
+I did not test any of these.

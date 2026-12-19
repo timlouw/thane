@@ -1,0 +1,6 @@
+I built the catalogue as a single component in `src/app/app.component.ts`. It has the three filter buttons, the list with its loading, error and `no products` states, the count and the detail pane. The detail pane has `retry-detail`, and the selected row gets `aria-current`. An effect clears the selection when a loaded list no longer contains the selected product. `./check` passes and the 4 visible tests pass (2 of 15 runs used).
+
+I didn't test the hidden cases, and I'm unsure about three of them:
+- Stale answers rely on Thane's async `computed` dropping superseded results. I didn't write my own guard.
+- A `null` detail answer is wrapped as `{product: null}`, so it isn't mistaken for "no selection".
+- While a retry or category change is loading, I assume `loading()` is true and the old value is hidden. The brief requires that, but I only inferred it from the guide.

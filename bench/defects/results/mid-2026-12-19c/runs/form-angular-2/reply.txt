@@ -1,0 +1,3 @@
+I built the profile form as one standalone component in `src/app/app.ts`. It uses signals, native inputs and request tokens, so only the last pick or list request and its answer can show. `./check` passes, and `./test` passes 4 of 4 visible tests. I did not exercise the stale-save, stale-load or refresh-failure cases that the visible tests don't cover. I was unsure about two rules in the brief:
+- A save that answers after another person was picked is ignored, apart from asking for the list again.
+- Re-picking the same person counts as a new pick, so it reloads the profile and drops what was typed.

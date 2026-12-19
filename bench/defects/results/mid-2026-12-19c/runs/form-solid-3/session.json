@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 40336,
+  "turns": 6,
+  "toolCalls": 6,
+  "tokens": {
+    "input": 12,
+    "cacheWrite": 39381,
+    "cacheRead": 236131,
+    "output": 4591
+  },
+  "usd": 0.168,
+  "outside": [
+    "its own saved output (tool-results/bapv40sew.txt)"
+  ]
+}

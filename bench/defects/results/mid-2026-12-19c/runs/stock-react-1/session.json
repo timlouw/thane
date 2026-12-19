@@ -1,0 +1,14 @@
+{
+  "model": "mid",
+  "ms": 20710,
+  "turns": 3,
+  "toolCalls": 5,
+  "tokens": {
+    "input": 6,
+    "cacheWrite": 38370,
+    "cacheRead": 67131,
+    "output": 2247
+  },
+  "usd": 0.1251,
+  "outside": []
+}

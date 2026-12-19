@@ -1,0 +1,8 @@
+I built the cart in `src/App.tsx`, covering every part of the brief. `./check` passes and all 4 visible tests pass. I used 2 of the 15 runs.
+
+Each changed line holds the user's chosen quantity until every save for that line has resolved and the cart read after it has arrived. Only the newest read is applied, so a stale answer can't overwrite a newer one. A declined save drops the line back to the server's quantity, once no other saves for that line are still open.
+
+I was unsure of three behaviours the brief leaves open, and none of them is covered by the visible tests:
+- **Declined save with other saves open:** the line keeps the user's latest choice until all of its saves settle.
+- **First load or retry fails:** it shows `cart error` only, and nothing in `status`.
+- **Status message:** a failure message stays until the next change or refresh starts, or until the next save is accepted.

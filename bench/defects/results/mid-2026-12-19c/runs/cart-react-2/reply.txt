@@ -1,0 +1,8 @@
+The cart app is built, and `./check` and all 4 visible tests pass. I used 2 of the 15 runs.
+
+It is a small external store (`src/store.ts`) read through `useSyncExternalStore` by `src/App.tsx`, and I didn't use react-query. Each changed line is held at the user's latest quantity until its saves have answered and the cart read after its last accepted save has arrived. A declined save with nothing else pending drops the line back to the server's last quantity. Stale `fetchCart` answers that arrive out of order are ignored.
+
+I am unsure about three things, because the brief doesn't cover them and the visible tests don't either:
+- **Status after a failed first load:** the status stays empty.
+- **A refetch that fails after an accepted save:** it shows `could not refresh: <message>`.
+- **Decline while another save for the same line is in the air:** the line keeps showing the latest choice.

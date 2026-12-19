@@ -1,0 +1,8 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Products:** an async `computed` loads them, with the loading, error and retry states.
+- **Panel:** picking a product opens it with the stock, updates, badge, pause/resume and close. One `effect` owns the feed and closes it on cleanup, which covers switching product, pausing and closing, so at most one feed is open. A closed feed's late callbacks are ignored.
+- **Not covered by the visible tests:** these behaviours follow the brief but I haven't run them.
+  - Retry shows `loading products`, because the markup checks `products.loading()` first.
+  - Picking a product that is already shown does nothing.
+  - Picking a different product resets the stock, the updates, and the pause state.

@@ -1,0 +1,9 @@
+I built the tasks app in `src/main.rx`. `./check` is ok and `./test` passed all 4 visible tests. I also ran one extra test of mine (a declined delete, an undo, a declined undo and the message text), and it passed. I removed that test afterwards, so `tests/visible.ts` is as given.
+
+The app keeps its own change log. Every change, including an undo, is an entry. Rows are the server list with the changes still in the air or awaiting their reload laid over it. A declined change is removed from the log. The Undo count comes from replaying the log with a five-entry cap, so a dropped change stays dropped.
+
+All writes use `onFlush`, so nothing waits for the server. I did not write any further tests, so these were never run:
+- Several saves in flight at once, with answers arriving in different orders.
+- The `could not reload` message.
+- Multiple editors open on different rows.
+- Retry after a failed first load.

@@ -1,0 +1,5 @@
+I built the support desk in `src/app/desk.ts` (a state service), `src/app/views.ts` (Inbox, Starred, Ticket view and a shared ticket list) and `src/app/app.ts` (header and view switch). `./check` passes and all 4 visible tests pass (2 of 15 runs used).
+
+Star and read marks are kept as local overrides on top of the last server answer. An override is dropped only when no saves for that ticket are still waiting and a `fetchTickets()` started after its last accepted save has arrived. Older ticket answers that arrive late are discarded.
+
+I'm least sure about the mixed cases the visible tests don't cover: several quick star changes where some saves are declined, and a failed refetch after an accepted save, which I report as `could not refresh`.

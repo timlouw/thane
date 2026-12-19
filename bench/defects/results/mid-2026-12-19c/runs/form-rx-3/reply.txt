@@ -1,0 +1,7 @@
+I built the profile form in `src/main.rx`: the people list with retry and refresh, the profile loader with retry, live validation, unsaved-changes tracking, save, reset and status. `./check` passes and all 4 visible tests pass (6 of 15 runs used).
+
+The brief's other cases are untested here, and I'm unsure about these:
+- **Stale saves:** a save started for one person is meant to be ignored once another is picked. This is done by tagging every save result with a pick counter instead of checking after the `await`.
+- **Refresh failure:** after a failed refresh, the rows and the `could not refresh` message should behave as the brief says. The message should clear when the list is asked again.
+- **Re-picking the same person:** this reloads the profile and drops what was typed. The brief doesn't say what should happen.
+- **Email check:** `.rx` has no regex literals, so the `<a>@<b>.<c>` rule uses string functions.

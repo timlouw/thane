@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 79807,
+  "turns": 8,
+  "toolCalls": 9,
+  "tokens": {
+    "input": 16,
+    "cacheWrite": 45500,
+    "cacheRead": 369530,
+    "output": 9665
+  },
+  "usd": 0.2474,
+  "outside": [
+    "its own saved output (tool-results/bfxgy7110.txt)"
+  ]
+}

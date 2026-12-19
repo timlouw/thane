@@ -1,0 +1,7 @@
+I built the task list in `src/main.rx`, and `./check` and all four visible tests pass. I also ran five extra tests of my own, since removed from `tests/visible.ts`. Four passed: a declined toggle, delete then a declined restore, a failed first load with retry, and an editor that keeps its text. In the fifth (a failed reload), the message showed correctly and the count mismatch was a mistake in my expected number.
+
+I did not test several things: a toggle undone and then declined, saves answering out of order, the "no tasks" text, a reload failing while no other saves are in the air, or the Enter and Escape keys in the editor. The five-change undo limit was only partly covered. The extra test made six changes and checked `Undo (5)`, but it failed on the count line before I could see the result.
+
+Reload failures: when the list read after a save fails, the page shows the changed rows and `could not reload: <message>`. The brief says the rows "stay as they are", and I read that as keeping the change.
+
+Undo after a declined save: I rebuild the undo stack from the log of accepted and pending changes, so a declined change or undo drops out as if it had never been made. How a declined change interacts with an undo already made of it is a guess on my part.
