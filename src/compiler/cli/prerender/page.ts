@@ -45,8 +45,20 @@ export const READ_PAGE = `(() => {
 /** A stylesheet up to this size goes into the page; a larger one stays a file of its own, which a browser caches */
 export const INLINE_STYLESHEET_LIMIT = 64 * 1024;
 
-/** A path as a page compares it with its own: without the slash a host may add to a folder's */
-export const comparablePath = (path: string): string => path.replace(/\/+$/, '') || '/';
+/**
+ * A path as a page compares it with its own: decoded, as a route is written (`location.pathname` of `/über` is
+ * `/%C3%BCber`), and without the slash a host may add to a folder's. A path that does not decode is compared as
+ * it is.
+ */
+export const comparablePath = (path: string): string => {
+  let decoded = path;
+  try {
+    decoded = decodeURI(path);
+  } catch {
+    /* a `%` that starts no escape: the browser keeps it as it is too */
+  }
+  return decoded.replace(/\/+$/, '') || '/';
+};
 
 const attribute = (tag: string, name: string): string | undefined => {
   const match = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag);
@@ -120,9 +132,11 @@ export const inlineStylesheets = (
  * still on its way: the style element marks that time, and the app removes it.
  */
 export const pageScript = (path: string): string =>
-  `<script>(function(d,p){if((location.pathname.replace(/\\/+$/,"")||"/")!==p)d.documentElement.style.visibility="hidden";` +
+  `<script>(function(d,p){var l=location.pathname;try{l=decodeURI(l)}catch(e){}` +
+  `if((l.replace(/\\/+$/,"")||"/")!==p)d.documentElement.style.visibility="hidden";` +
   `addEventListener("submit",function(e){d.querySelector("style[data-thane-prerender]")&&e.preventDefault()},!0)})` +
-  `(document,${JSON.stringify(comparablePath(path)).replace(/</g, '\\u003c')})</script>`;
+  // The path in ASCII: a `<` cannot end the element, and a page read in another encoding than UTF-8 has it right
+  `(document,${JSON.stringify(comparablePath(path)).replace(/[<\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))})</script>`;
 
 /** The scripts of a page's own `<body>` that the app's content no longer holds, which the page still needs */
 const lostScripts = (ownBody: string, content: string): string => {

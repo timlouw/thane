@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BROWSER_VARIABLE, findBrowser, NO_BROWSER } from './browser.js';
+import { pageScript } from './page.js';
 import { fileAt, prerender, type PrerenderPage } from './prerender.js';
 import { readFile } from 'node:fs/promises';
 import { runBuild } from '../build.js';
@@ -247,5 +248,21 @@ document.body.dataset.visits = visits + ' ' + document.cookie;`;
         expect(await readFile(join(dist, page.file), 'utf8')).toContain(`<body data-visits="0 seen=${page.route}"`);
       }
     });
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('a route whose path is not ASCII', () => {
+  test('is written into the page the build wrote for it', async () => {
+    await withApp(
+      '',
+      ['/', '/über'],
+      async ({ dist }) => {
+        expect(readdirSync(dist)).not.toContain('%C3%BCber');
+        const page = await readFile(join(dist, 'über', 'index.html'), 'utf8');
+        expect(page).toContain('<!--thane-prerender-->');
+        expect(page).toContain(pageScript('/über'));
+      },
+      { prerender: true },
+    );
   }, 60_000);
 });

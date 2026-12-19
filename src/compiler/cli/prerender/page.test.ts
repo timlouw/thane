@@ -190,6 +190,15 @@ describe('the script of a prerendered page', () => {
     expect(page.submit()).toBe(false);
   });
 
+  test('compares the path decoded, as the route is written', () => {
+    expect(run(pageScript('/über'), '/%C3%BCber').style.visibility).toBeUndefined();
+    expect(run(pageScript('/a b'), '/a%20b/').style.visibility).toBeUndefined();
+    expect(run(pageScript('/über'), '/uber').style.visibility).toBe('hidden');
+    // A path that does not decode is compared as it is
+    expect(run(pageScript('/100%'), '/100%').style.visibility).toBeUndefined();
+    expect(pageScript('/über')).toContain('"/\\u00fcber"');
+  });
+
   test('a path cannot end the script element', () => {
     expect(pageScript('/a</script><b')).not.toContain('</script><b');
   });
@@ -201,6 +210,14 @@ describe('the script of a prerendered page', () => {
       '/about',
       '/about',
       '/docs',
+    ]);
+    expect(['/%C3%BCber', '/%C3%BCber/', '/über', '/a%2Fb', '/100%', '/%E0%A4%A'].map(comparablePath)).toEqual([
+      '/über',
+      '/über',
+      '/über',
+      '/a%2Fb',
+      '/100%',
+      '/%E0%A4%A',
     ]);
   });
 });
