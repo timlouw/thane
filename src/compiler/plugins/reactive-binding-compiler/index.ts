@@ -1042,7 +1042,7 @@ const transformComponent = (
     // Without the build's names (a test), the file's own components
     names: names ?? { components: new Map(components.map((c) => [c.name, c])), fragments: new Map() },
     mountCount: 0,
-    moduleSignals: findSignalInitializers(sourceFile, new Set(components.map((component) => component.call))),
+    moduleSignals: findSignalInitializers(sourceFile.statements),
     // Ids count from 0 and do not depend on where the file is
     nextId: 0,
     inlined: new Map(),
@@ -1422,9 +1422,13 @@ const compileComponent = (
   const emittedSelector = options.selectorMap?.get(selector) ?? selector;
 
   const setupArg = getSetupFunction(dcCall);
-  // The initial values of the signals the templates can read: the module's, and the component's own
+  // The initial values of the signals the templates can read: the component's own, over the module's
   const signalInitializers = setupArg
-    ? new Map([...file.moduleSignals, ...findSignalInitializers(setupArg)])
+    ? findSignalInitializers(
+        ts.isBlock(setupArg.body) ? setupArg.body.statements : [],
+        file.moduleSignals,
+        setupArg.parameters,
+      )
     : file.moduleSignals;
   // The signal detector resolves a template's calls in the component's scope
   const scope = setupArg ? templateScopeOf(sourceFile, setupArg, kindsOf(options, file.filePath)) : undefined;

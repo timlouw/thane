@@ -138,3 +138,69 @@ describe("a signal's literal first value in the template", () => {
     );
   });
 });
+
+/**
+ * The first value is the one of the signal the template's name resolves to: the setup's own, else the module's.
+ * A signal of the same name inside a function is another signal, and a name the setup declares again without a
+ * literal has no first value.
+ */
+describe('The first value is the one of the signal the name resolves to', () => {
+  const compileModule = (module: string, setup: string, parameters = ''): string => {
+    const source = `import { computed, defineComponent, signal, html } from 'thane';
+${module}
+export const Probe = defineComponent('first-value-scope', (${parameters}) => {
+${setup}
+  return { template: html\`<p>\${count()}</p>\` };
+});
+`;
+    const out = transformDefineComponentSource(source, `/virtual/first-value-scope-${fileId++}.ts`);
+    if (out === null) throw new Error('not compiled');
+    return out;
+  };
+  const text = (js: string): string => templateOf(js).replace(/<!---->/g, '');
+
+  test("the setup's signal, not one of its name inside a function of the setup", () => {
+    const js = compileModule(
+      '',
+      `const count = signal(0);
+  const other = () => { const count = signal(5); return count; };
+  other();`,
+    );
+    expect(text(js)).toBe('<p>0</p>');
+  });
+
+  test("the setup's signal, not one of its name inside a block of the setup", () => {
+    const js = compileModule('', `const count = signal(0);\n  { const count = signal(5); count(); }`);
+    expect(text(js)).toBe('<p>0</p>');
+  });
+
+  test("the module's signal, not one of its name inside a function of the module", () => {
+    const js = compileModule(
+      `const count = signal(0);\nexport const other = () => { const count = signal(7); return count; };`,
+      '',
+    );
+    expect(text(js)).toBe('<p>0</p>');
+  });
+
+  test("the setup's signal over the module's", () => {
+    expect(text(compileModule(`const count = signal(1);`, `const count = signal(2);`))).toBe('<p>2</p>');
+  });
+
+  test('a name the setup declares again without a literal has no first value', () => {
+    // The module's signal holds 3, and none of these is that signal
+    for (const setup of [
+      `const count = computed(() => 9);`,
+      `const count = signal(Math.random());`,
+      `const { count } = { count: signal(9) };`,
+      `function count() { return 9; }`,
+    ]) {
+      expect(text(compileModule(`const count = signal(3);`, setup))).toBe('<p> </p>');
+    }
+    expect(text(compileModule(`const count = signal(3);`, '', '{ props: { count } }: any'))).toBe('<p> </p>');
+  });
+
+  test('a signal declared only inside a function has no first value in a template outside it', () => {
+    const js = compileModule(`const count = (() => { const count = signal(4); return count; })();`, '');
+    expect(text(js)).toBe('<p> </p>');
+  });
+});
