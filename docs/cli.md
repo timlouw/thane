@@ -141,14 +141,21 @@ an error, because only a production build writes a page for each route. `thane d
 - **How.** When the build is done, it opens each page in a browser of the machine, headless, waits until the
   page has come to rest, and reads what it shows. It uses Chrome, Edge or Chromium where each is usually
   installed, or the browser `THANE_BROWSER` names, and fails when it finds none. Thane installs no browser.
+  A page gets up to 20 seconds to come to rest; one that is still busy then is read as it is. A dialog it opens
+  (`alert()`, `confirm()`, `prompt()`) is closed at once, as Cancel would, and the log names it. A page that
+  stops answering (a script that never ends) keeps the page the build wrote, the log says why, and the other
+  pages are written.
 - **A build asks no server.** The pages are served from the output folder on this machine, and the browser
   reaches nothing else. What the app asks a server for with `fetch()` gets no answer, so a page is written as the
   app shows it while its data loads (the `loading` template of a `when()`), and the app loads the data in the
   user's browser as it does today. The build's log names each page that waited, and what for. Another site's
-  script, stylesheet, font or image is not loaded while the page is read.
+  script, stylesheet, font or image is not loaded while the page is read. A `WebSocket` that the page or one of
+  its workers opens never connects, a service worker's registration never settles, and a shared worker never
+  starts.
 - **What a page holds.** The content; the styles of the components on it; each stylesheet of the site that the
   page links to and that is up to 64 KB, minified, in the place of its `<link>` (a larger one stays a file, and
-  the log says so); and a script of a few lines. Its head is the route's, as in any production build.
+  the log says so; so does a link that carries more than its address, such as an `id`, a `title`, a handler or
+  a `media` other than `all` and `screen`, which a script or the browser may use); and a script of a few lines. Its head is the route's, as in any production build.
 - **What the app does with it.** It mounts as on any page, and its own content takes the place of the page's in
   one step, so nothing is matched node by node and nothing can disagree. With routes, the shell is the app's own
   at once: its links, fields and buttons work while the first page's script loads, and what the page showed in
@@ -158,9 +165,12 @@ an error, because only a production build writes a page for each route. `thane d
   to the server. A button clicked before then does nothing, as on any page whose script is still loading; a link
   works as a link.
 - **What is not in the page.** A page the app leaves as it opens (a redirect, a guard that sends the user
-  elsewhere) keeps the page the build wrote, and the log names it. What only the user's browser knows (who is
-  signed in, what `localStorage` holds) is not known to the build: the page shows the app as a first visit sees
-  it, and the app shows the rest when it starts. A site with a Content-Security-Policy has to allow the page's
+  elsewhere), or on which it shows its `notFound` or `error` page (a guard that says no), keeps the page the
+  build wrote, and the log names it. A page whose route had mounted no page yet when the build read it (a guard
+  or a lazy page still waiting) is written with the shell the app shows, and the log says so. What only the
+  user's browser knows (who is signed in, what `localStorage` holds) is not known to the build: each page is
+  opened in a browser context of its own, with no storage or cookie another page left, so it shows the app as a
+  first visit sees it, and the app shows the rest when it starts. A site with a Content-Security-Policy has to allow the page's
   inline script and styles.
 - **What it costs.** An app built without the option holds none of this: its bundle is the same code as before
   the option existed. With it, the app's script grows by about 0.9 KB gzipped, a build of a site of 14 pages takes

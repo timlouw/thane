@@ -68,6 +68,21 @@ test.describe('what a prerendered page holds', () => {
     expect(redirected).toContain('rel="stylesheet"');
   });
 
+  test('a route whose guard says no keeps the page the build wrote', async ({ request }) => {
+    const members = await (await request.get('/members')).text();
+    expect(members).not.toContain('pr-nav');
+    expect(members).not.toContain('pr-missing');
+    expect(members).toContain('rel="stylesheet"');
+  });
+
+  test('each page is written as a first visit sees it: no page has what another one stored', async ({ request }) => {
+    for (const path of ['/', '/about']) {
+      const text = await (await request.get(path)).text();
+      // The number stands between the two comments that mark a text binding
+      expect(text).toMatch(/class="pr-visits">(?:<!---->)?1</);
+    }
+  });
+
   test('200.html is the page without content, for the paths that have none', async ({ request }) => {
     const plain = await (await request.get('/200.html')).text();
     expect(plain).not.toContain('pr-nav');
