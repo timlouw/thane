@@ -589,7 +589,7 @@ mount(App, {
   scrollRestoration: {
     resetOnNavigate: true, // scroll to top on navigate() — default: true
     restoreOnBackForward: true, // restore position on back/forward — default: true
-    behavior: 'auto', // 'auto' | 'smooth' — default: 'auto'
+    behavior: 'auto', // 'auto' | 'instant' | 'smooth' — default: 'auto'
     top: 0, // reset top offset — default: 0
     left: 0, // reset left offset — default: 0
   },

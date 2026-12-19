@@ -64,6 +64,8 @@ components must be rebuilt with the matching version.
   bundle it.
 - `__T(html) → HTMLTemplateElement`: builds a compiled template (a component's, a row's, a list's empty
   template). `__nc`: the one empty cleanups array shared by rows that have no cleanups.
+- `__at(el, name, value)`: writes the attribute a binding gives. `null` and `undefined` remove it; anything else
+  is written as text, `true` and `false` as those words.
 - An exported fragment (`` export const Badge = html`…` ``) compiles to `{ t, b? }`: `t` its template, `b(ctx,
   elements) → cleanup` its binding function, which reaches its nodes in the copy (`ctx.root`, `elements` as for
   `__b`), calls `ctx.place()` to insert the copy, then binds. `__mf(anchor, fragment) → cleanup` mounts a copy

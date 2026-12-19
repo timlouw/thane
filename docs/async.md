@@ -52,7 +52,9 @@ export const Profile = defineComponent(() => {
 - **`user.loading()`** is `true` from the start of a run to its end, and **`user.error()`** is what the latest run
   threw. A new run clears the error.
 - **It runs when it is read**, the first time, and again when a signal its function read has changed: here, when
-  `id` is written. Every read is followed, before and after each `await`. `user.reload()` runs it again now.
+  `id` is written. Several writes in a row start one run. One that nothing on the page shows runs again at its next
+  read, and its `loading()` is `true` from the change on. Every read is followed, before and after each `await`.
+  `user.reload()` runs it again now.
 - **The newest run wins.** When `id` changes while a request is in flight, that run is overtaken: its `signal` is
   aborted, which cancels a `fetch` that was given it, the run stops at its next `await`, and what it would have
   returned is dropped. An answer for an old id never replaces a newer one.
@@ -138,7 +140,8 @@ A plain read there, `user()`, would be `undefined` on the first run, and is a bu
 ## Saving a Change
 
 `action()` is given an `async` function that changes something and saves it. Its calls never reject: what the
-function threw is in the action's `error()`.
+function threw is in the action's `error()`. What the server holds stays in the async computed that loaded it, and
+the action shows the change over it with `optimistic()`:
 
 ```typescript
 import { action, defineComponent, html, signal, when } from 'thane';
@@ -148,8 +151,9 @@ export const RenameForm = defineComponent(() => {
   const draft = signal('');
 
   const rename = action(async (name: string) => {
+    user.optimistic((current) => ({ ...current, name })); // on screen now
     await api.rename(name);
-    user.reload(); // what was loaded is out of date now
+    draft('');
   });
 
   return html`
@@ -165,29 +169,28 @@ export const RenameForm = defineComponent(() => {
 - **`rename(…)`** runs the function. The promise it returns is `true` when the function finished and `false` when
   it threw, so code that goes on after a save writes `if (await rename(name)) navigate('/users')`.
 - **`rename.pending()`** is `true` from the start of a call until every call in flight has ended, and
-  **`rename.error()`** is what a call threw, until the next call.
+  **`rename.error()`** is what a call threw, from its end until another call starts: a call that ends well does not
+  clear what an earlier one threw.
 - **A failure is shown.** It is in `error()` and nowhere else, so the build refuses an action whose `error()`
-  nothing reads ([THANE421](lint-rules.md#thane421)).
-- **An action may write a signal after an `await`**: that is what it is for. A value it works out for the write is
-  read where it is written, `count(count() + 1)`, and not from a variable that was filled before the `await`, which
-  would undo a change made in the meantime ([THANE422](lint-rules.md#thane422)).
+  nothing reads ([THANE421](lint-rules.md#thane421)). One whose function catches its own failures throws nothing,
+  and is left alone ([AC-4](reactivity-rules.md#ac-4)).
+- **An action may write a signal after an `await`**, such as the draft it empties once the save is done. A value
+  it works out for the write is read where it is written, `count(count() + 1)`, and not from a variable that was
+  filled before the `await`, which would undo a change made in the meantime ([THANE422](lint-rules.md#thane422)).
+  What it saved is not copied into a signal: two saves in flight write their answers in the order they arrive, not
+  the order they were made, and a value shown before the save has to be taken back by hand when it fails. The async
+  computed and `optimistic()`, with the item's key for one item of a list, get both right.
 
 ### Showing the Result Before It Is Saved
 
 `user.optimistic(next)`, in the function of an action, shows a value over the async computed `user` at once: the
-value the save is expected to give.
-
-```typescript
-export const rename = action(async (name: string) => {
-  user.optimistic((current) => ({ ...current, name })); // on screen now
-  await api.rename(name);
-});
-```
+value the save is expected to give. A value given before the computed has loaded one is shown when that is in.
 
 - When the function **throws**, the value is removed, and `user()` is what it loaded again. There is no rollback to
   write.
 - When it **returns**, `user` reloads, and the optimistic value stays until what that gives is in: the page goes
-  from one to the other with no other value between them.
+  from one to the other with no other value between them. When that reload fails, the value stays, with
+  `user.error()`, until a later load gives a value.
 
 **A value for one item of a list is given with the item's key.** Two clicks on one line of a cart start two saves,
 and the line has to show the later choice in whatever order they are answered:

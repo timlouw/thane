@@ -25,10 +25,10 @@ export const tip = computed(async (signal) => {
   const response = await fetch(`/api/tip?left=${left()}`, { signal }); // aborted when a newer run starts
   return (await response.json()) as string;
 });
-// An action saves a change; it may write signals after an await. A call never rejects: rate.pending() while one
-// runs, rate.error() until the next call. tip.optimistic(…) shows a value until the save throws, or returns and tip
-// has reloaded (it reloads tip). cart.optimistic((rows) => …, { key }) replaces the value shown for that key:
-// one key for each thing the user chooses
+// An action saves a change. A call never rejects: rate.pending() while one runs, rate.error() until the next
+// call. Keep loaded data in its async computed, not a copy in a signal: tip.optimistic(…) shows the user's
+// choice until the save throws, or returns and tip has reloaded (it reloads tip). With a key,
+// cart.optimistic((rows) => …, { key: id }), each row keeps its latest choice whichever save ends first
 export const rate = action(async (stars: number) => {
   tip.optimistic((shown) => `${shown} ★`);
   await fetch(`/api/rate/${stars}`, { method: 'POST' });
@@ -123,8 +123,8 @@ In a template:
   Modifiers chain (`@keydown.enter.prevent`): `.prevent`, `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the
   keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
 - A `repeat()` row is one element or one child component call, written in the call; `key` is a property's name or
-  `(item) => id`; `empty` is one static element. A child given the row's item is mounted again for a new item
-  object: keep a row's state in the list's component or a store.
+  `(item) => id`. A child given the row's item is mounted again for a new item object: keep a row's state in the
+  list's component or a store.
 - In `` when(value, (v) => html`…`) `` `v` is the value without `null`; given `tip` itself, what it loaded. A
   hidden branch's components are destroyed.
 - `when(tip, ready, { loading, failed })` keeps `ready` on screen while `tip` reloads; a failed reload shows
@@ -213,7 +213,7 @@ registerGlobalStyles(css`
     margin: 0;
   }
 `);
-markActiveLinks(); // aria-current="page" on the current links
+markActiveLinks(); // aria-current="page" on current links
 // mount(App): no router; mount(routes): no shell. Options: target, props; with routes, transition
 mount(Shell, { routes, transition: viewTransition });
 ```
@@ -230,7 +230,7 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 
 - THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
-- THANE009 markup the browser's parser moves or drops (a `<div>` in a `<table>`, a `${…}` in a `<textarea>`): valid HTML; `<textarea value=${…}>`.
+- THANE009 an attribute written twice, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options not written in the call: write both there.
 - THANE011 `empty` with a `${…}` or two roots: one static element.
 - THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
@@ -248,19 +248,19 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE404 `` c ? html`…` : html`…` ``, `` c && html`…` `` or `` items.map(() => html`…`) ``: `when(c, A, B)`, `when(c, A)`, `repeat(items, (item) => A)`.
 - THANE405 `` const t = c ? html`…` : html`…` ``: one template with `when()`.
 - THANE408 a component in a `let` or `var`: `const`.
-- THANE409 `export { Local as Name }`: export the component where it is declared.
+- THANE409 `export { Local as Name }`, `export default Name`: export it where declared.
 - THANE411 two `mount()` calls on one target: a `target` each.
 - THANE412 a setup with two `return`s: one, with `when()` in the template.
 - THANE413 `import { html as h }` or `import * as thane`: thane's own names.
 - THANE414 a signal without its call (`${count}`, `@click=${open}`): `${count()}`, `@click=${open(true)}`.
 - THANE415 an unknown key in the setup's object: `template`, `styles`, `onMount`, `onDestroy`.
-- THANE417 a setup variable or `signal()` filled from a signal or prop: read it in the template, a `computed()`, or `linked(() => count())`.
-- THANE418 a `computed()` or `linked()` that writes a signal: a `computed()` of its own, or an `effect()`.
+- THANE417 a setup variable, `signal()` or `effect()` copying a signal or prop: read it in the template, a `computed()`, or `linked(() => count())`.
+- THANE418 a `computed()` or `linked()` that writes a signal: its own `computed()`, or a handler's write.
 - THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads.
 - THANE420 an async computed shown without its failure: a `failed` template, or `tip.error()`.
 - THANE421 an action whose `error()` nothing reads: show `rate.error()`, or `catch` in the action.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
-- THANE423 a signal written in `.then()` or after an `await`: load in `computed(async …)`, save in `action()`.
+- THANE423 a signal written in `.then()` or after an `await`: load in `computed(async …)`; `action()` only saves.
 - THANE424 a `fetch()` in an async computed without its `signal`: `fetch(url, { signal })`.
 - THANE425 `tip.optimistic()` outside an action: in the function given to `action()`.
 - THANE426 `for await` or a generator in an async computed: a `signal()` an `effect()` writes.

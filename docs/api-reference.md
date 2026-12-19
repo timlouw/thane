@@ -143,7 +143,8 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   shows `rename.error()?.message`. What the
   function wrote to signals before it threw stays written: only its optimistic values are taken away. A failure
   goes nowhere else, so the build refuses an action whose `error()` nothing reads
-  ([THANE421](lint-rules.md#thane421)).
+  ([THANE421](lint-rules.md#thane421)), unless its function catches its own failures: every `await` in a `try`
+  whose `catch` and `finally` throw nothing.
 - **In a template** an action is called on an event, and its state is read as any signal is:
   `<button @click=${rename(draft())} disabled=${rename.pending()}>`, and
   `` when(rename.error(), html`<p>Not saved</p>`) ``.
@@ -191,7 +192,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component: its setup returns its object, or its template alone |
 | `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component with explicit selector |
 | `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
-| `mount`                | `(component, options?: MountOptions) => MountHandle`, `(routes, options?) => MountHandle` | Mount a component (with `routes`, the app's shell), or the routes alone |
+| `mount`                | `(component, options?: { target?, props? }) => MountHandle`, `(shell, options: MountOptions & { routes }) => MountHandle`, `(routes, options?: { target?, scrollRestoration?, transition? }) => MountHandle` | Mount a component, a shell with the routes, or the routes alone. `scrollRestoration` and `transition` without routes are a type error |
 | `unmount`              | `(handle: MountHandle) => void`                                    | Destroy a mounted component               |
 | `registerGlobalStyles` | `(...styles: string[]) => void`                                    | Register global styles (deduplicated)     |
 | `ref`                  | `<T extends Element = HTMLElement>() => Ref<T>`                    | A ref to an element of the template, put in its tag: `<input ${input}>`; `input.el` is the element from `onMount` on ([Element Refs](templates.md#element-refs)) |
@@ -401,7 +402,7 @@ interface RouterOptions {
 }
 
 interface ScrollRestorationConfig {
-  behavior?: ScrollBehavior; // 'auto' | 'smooth'
+  behavior?: ScrollBehavior; // 'auto' | 'instant' | 'smooth'. Default: 'auto'
   left?: number; // Reset left offset
   top?: number; // Reset top offset
   resetOnNavigate?: boolean; // Default: true

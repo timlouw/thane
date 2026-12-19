@@ -593,8 +593,9 @@ effect(() => {
 });
 ```
 
-It reports a signal called with an argument in the function `computed()` is given, and in a callback that function
-runs (`items().forEach((item) => seen(item.id))`), in every file of the build: a computed of a store module is
+It reports a signal called with an argument in the function `computed()` is given, and in a function that one gives
+to a call, which is read as a callback that runs there (`items().forEach((item) => seen(item.id))`,
+`register(() => picked(id()))`), in every file of the build: a computed of a store module is
 checked like a component's. The signal is one the file declares with `signal()`, a store's, or a signal prop: the
 last two are known by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
@@ -617,7 +618,7 @@ const next = computed(() => bump());
 
 Not reported:
 
-- a function the computed makes and hands on, which writes when it is called
+- a function the computed makes and puts in its value, which writes when it is called
   (`computed(() => ({ label: name(), pick: () => picked(id()) }))`);
 - a write in an `effect()`, an event handler or a setup;
 - in a function the computed calls: a write in a function that one makes or schedules (`setTimeout`), a function
@@ -983,6 +984,10 @@ export const rename = action(async (name: string) => {
 });
 ```
 
+A load written by hand in an `action()` builds, and keeps the first fault: the calls of an action run side by side,
+and the one that answers last writes last. An action is for a change the user makes; a value that is loaded is an
+async computed.
+
 ```text
 src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
   fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
@@ -1338,13 +1343,13 @@ src/store.ts:2:51 - error THANE432: `signal(item)` makes a signal inside the com
 ```
 
 It reports a call of `signal()`, `computed()`, `linked()` or `effect()` in the function a `computed()` or a
-`linked()` is given, and in a callback that function runs (`.map((item) => signal(item))`). A computed made there
-is reported once, and its own function is held to the same.
+`linked()` is given, and in a function that one gives to a call, which is read as a callback that runs there
+(`.map((item) => signal(item))`). A computed made there is reported once, and its own function is held to the same.
 
 Not reported: the function of an async computed, which runs once for a load; a function the computed makes and
-hands on (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared elsewhere that
-the computed calls; and a function of the file's own, or one imported from another module, that has the name of
-one of the four.
+puts in its value (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared
+elsewhere that the computed calls; and a function of the file's own, or one imported from another module, that has
+the name of one of the four.
 
 ---
 
@@ -1367,7 +1372,7 @@ otherwise.
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
-| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
+| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
 <a id="thane006"></a>
 

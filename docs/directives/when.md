@@ -332,7 +332,7 @@ html`
 
 ## Complex Example — Cart Page
 
-From the [e-commerce app](../examples/e-commerce-app.md):
+Shortened from the [e-commerce app](../examples/e-commerce-app.md)'s cart:
 
 ```typescript
 html`

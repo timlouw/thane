@@ -98,13 +98,14 @@ Output file names carry content hashes in every build, unless `--no-hash-file-na
 
 Every build runs the project's type check before it compiles, and **a type error fails the build**: the errors are
 printed, no bundle is written, and the exit status is 1. `--no-strict-type-check`, or `"strictTypeCheck": false` in
-the config file, prints them as warnings and builds anyway. Three things stop a build with or without it, because
+the config file, prints them as warnings and builds anyway. These stop a build with or without it, because
 the compiler follows signals by their types:
 
 - a computed called with an argument ([THANE419](lint-rules.md#thane419));
 - a project without a `tsconfig.json`, or with one that cannot be read ([THANE200](lint-rules.md#thane200));
 - a source of the project that the build compiles and the type check did not read, because `tsconfig.json` does
-  not include it ([THANE203](lint-rules.md#thane203)).
+  not include it ([THANE203](lint-rules.md#thane203));
+- a type check that cannot run.
 
 A build that fails prints each diagnostic once, as [`thane check`](#thane-check) prints it, and ends with one line
 that counts the errors. It exits with status 1:
@@ -244,7 +245,7 @@ thane types
 | Flag                                             | Type            | Default                       | Description                                                   |
 | :----------------------------------------------- | :-------------- | :---------------------------- | :------------------------------------------------------------ |
 | `--prod`, `-p`                                   | boolean         | `false`                       | Production mode                                               |
-| `--gzip`                                         | boolean         | `false`                       | Write a gzip (`.gz`) and a brotli (`.br`) file beside each output file, in any build |
+| `--gzip`                                         | boolean         | `false`                       | Write a gzip (`.gz`) and a brotli (`.br`) file beside each HTML, JavaScript, CSS, JSON, SVG, text and XML file of the output, in any build |
 | `--prerender`                                    | boolean         | `false`                       | With `--prod`: write each page with the content the app shows on it ([Prerendering](#prerendering)) |
 | `--entry <path>`                                 | string          | `./src/main.ts`               | Entry point file                                              |
 | `--out <dir>`                                    | string          | `./dist`                      | Output directory                                              |

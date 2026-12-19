@@ -1,6 +1,6 @@
 # State Management
 
-Thane doesn't ship a dedicated state management library. Instead, signals themselves serve as the state layer. This page covers common patterns for organizing state in Thane applications. State that is loaded from a server, or saved to one, is an async computed or an action: [Async Data](async.md).
+Thane doesn't ship a dedicated state management library. Instead, signals themselves serve as the state layer. This page covers common patterns for organizing state in Thane applications. State that a server holds stays in the async computed that loads it, and an action changes it, with `optimistic()` for the value the save is expected to give: [Async Data](async.md). It is not copied into a signal.
 
 ## Local Component State
 
@@ -170,7 +170,8 @@ export const cartTotal = computed(() =>
 );
 ```
 
-Computeds re-evaluate lazily — only when read after a dependency changes.
+A computed that nothing subscribes to computes again only when it is read after a dependency changed. One that a
+template shows computes again when a dependency changes, and updates the page when its value is different.
 
 ## State That Starts from Other State
 
@@ -200,8 +201,8 @@ export const EditUser = defineComponent(() => {
 
 `name` is the loaded name until something is typed, and `chosen` the first address until a row is clicked. When
 `user` changes (another user, or the same one loaded again after a save), `name` is the loaded name again; when
-`addresses` changes, `chosen` is the first address again. The store is not written until the form is saved, by an
-[action](async.md#saving-a-change) that reads `name()`.
+`addresses` changes, `chosen` is the first address again. Nothing is saved until the form is, by an
+[action](async.md#saving-a-change) that reads `name()`, sends it, and shows it over `user` with `optimistic()`.
 
 Do not copy one signal into another with an effect: a linked signal is that copy, declared where the value is
 ([Linked Signals](signals.md#linked-signals)).
@@ -276,10 +277,12 @@ When using the router, module-level signals persist across route navigations bec
 
 ```typescript
 // state/store.ts — imported by multiple route pages
-export const user = signal<User | null>(null);
+export const query = signal('');
 ```
 
-Navigating between routes that import `user` sees the same signal instance. The state survives route transitions.
+Navigating between routes that import `query` sees the same signal instance. The state survives route transitions.
+An async computed in a store is shared the same way, and keeps what it loaded from one page to the next
+([In a Store](async.md#in-a-store)).
 
 ## Patterns Summary
 
@@ -293,6 +296,6 @@ Navigating between routes that import `user` sees the same signal instance. The 
 | An `effect()` + `localStorage`         | Persist state across page reloads                   |
 | A `ReadonlySignal` and its functions   | A store whose writes go through its own functions   |
 | An async computed                      | State that is loaded from a server ([Async Data](async.md)) |
-| An action                              | A change that is saved to a server                  |
+| An action with `optimistic()`          | A change that is saved to a server                  |
 
 ← [Back to Docs](README.md)

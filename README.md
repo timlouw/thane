@@ -62,7 +62,7 @@ person or a coding agent runs after every change.
 
 The evidence, and what each piece of it shows:
 
-- **[The rules are numbered, and run](docs/reactivity-rules.md).** 30 rules of what an app has to get right for
+- **[The rules are numbered, and run](docs/reactivity-rules.md).** 32 rules of what an app has to get right for
   the page to follow its state, each with an example that builds and one the build refuses. The test suite builds
   every example, so the page cannot say what the compiler does not do.
 - **[Another checker's list of mistakes](docs/benchmarks/reactivescript-scenarios.md).** ReactiveScript's
