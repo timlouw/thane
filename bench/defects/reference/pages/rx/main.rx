@@ -1,0 +1,94 @@
+// The reference orders in ReactiveScript. The page shown is an equation of the page and the search, so an answer to
+// an older question is dropped. An effect keeps each answer, or the failure, under its page and search, and the list
+// shows what is kept for what is shown: nothing on the screen waits on the equation, so a kept page shows at once
+// and `pending?` says it is being read again. The archives in the air are guesses, and those accepted a source: both
+// are left out of every answer.
+import pure { fetchOrders } from "./api"
+import { archiveOrder, OrderPage } from "./api"
+
+type Outcome = { key: string; answer: OrderPage | null; failure: string }
+type Kept = { key: string; answer: OrderPage }
+type Failed = { key: string; failure: string }
+
+fn amount(value: number) => `R${value.toFixed(2)}`
+fn keyOf(page: number, search: string) => `${page}\n${search}`
+// Five orders to a page, and at least one page
+fn pagesOf(total: number) => total <= 5 ? 1 : (total + 4 - ((total + 4) % 5)) / 5
+
+export default component App() {
+  source page := 1
+  source search := ""
+  // A retry, a refresh and an accepted archive count up: the question reads the count, so it is asked again
+  source tries := 0
+  source kept: Kept[] := []
+  source failed: Failed[] := []
+  source archived: number[] := []
+  source archiving: number[] := []
+  source notice := ""
+
+  key = keyOf(page, search)
+  // The page shown, read; nothing until the first answer, so that the page shows at once
+  current = tries < 0 ? null : await fetchOrders(page, search) -> null
+  outcome: Outcome = ({ key: key, answer: current, failure: "" }) catch (e) => ({ key: key, answer: null, failure: e.message })
+
+  effect (outcome) {
+    if ($0.answer != null) {
+      kept := ks => [...ks.filter(k => k.key != $0.key), { key: $0.key, answer: $0.answer }]
+      failed := fs => fs.filter(f => f.key != $0.key)
+    } else {
+      failed := fs => [...fs.filter(f => f.key != $0.key), { key: $0.key, failure: $0.failure }]
+    }
+  }
+
+  shown = kept.find(k => k.key == key)?.answer ?? null
+  reading = pending? current
+  failure = reading ? "" : failed.find(f => f.key == key)?.failure ?? ""
+  rows = shown == null ? [] : shown.rows.filter(o => !archived.includes(o.id) && !archiving.includes(o.id))
+  pages = shown == null ? 1 : pagesOf(shown.total)
+
+  action archive(id: number) {
+    onFlush(() => { notice := ""; archiving := ids => [...ids, id] })
+    try {
+      await archiveOrder(id)
+      onFlush(() => { archived := ids => [...ids, id]; archiving := ids => ids.filter(one => one != id); tries := n => n + 1 })
+    } catch (e) {
+      onFlush(() => { archiving := ids => ids.filter(one => one != id); notice := `could not archive #${id}: ${e.message}` })
+    }
+  }
+
+  <main>
+    <input data-testid="search" value={search} onInput={(e) => { search := e.target.value; page := 1 }} />
+    <button data-testid="refresh" onClick={() => { kept := []; failed := []; notice := ""; tries := n => n + 1 }}>refresh</button>
+    <p data-testid="status">{shown == null ? "" : reading ? "refreshing" : failure != "" ? `could not refresh: ${failure}` : ""}</p>
+    <p data-testid="notice">{notice}</p>
+    <section data-testid="orders">
+      {if shown != null {
+        if rows.length == 0 {
+          <p>no orders</p>
+        } else {
+          <ul>
+            {for o in rows {
+              <li>
+                <span data-testid="order">#{o.id} {o.customer} {amount(o.amount)}</span>{" "}
+                <button data-testid="archive" onClick={() => { archive(o.id) }}>archive</button>
+              </li>
+            }}
+          </ul>
+        }
+      } else if failure != "" {
+        <p>could not load orders: {failure}</p>
+      } else {
+        <p>loading orders</p>
+      }}
+    </section>
+    {if failure != "" {
+      <button data-testid="retry" onClick={() => { tries := n => n + 1 }}>retry</button>
+    }}
+    <nav>
+      <button data-testid="prev" disabled={page <= 1} onClick={() => { page := page - 1 }}>prev</button>
+      <span data-testid="pager">{shown == null ? `Page ${page}` : `Page ${page} of ${pages}`}</span>
+      <button data-testid="next" disabled={shown == null || page >= pages} onClick={() => { page := page + 1 }}>next</button>
+    </nav>
+    <p data-testid="count">{shown == null ? "" : shown.total == 1 ? "1 order" : `${shown.total} orders`}</p>
+  </main>
+}
