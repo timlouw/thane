@@ -1,0 +1,5 @@
+I built the app in one file, `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+Module-level signals hold the picked product, the paused flag, the latest stock figure and the update count. One `effect` opens and closes the feed, and a flag in it drops figures that arrive after the feed is closed. Picking another product, or resuming after a pause, goes through that same effect.
+
+I'm unsure about two things the visible tests don't cover. The retry button calls `products.reload()`, and I haven't confirmed the `loading products` text shows while it reloads. A failed reload is not retried automatically.

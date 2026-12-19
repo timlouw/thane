@@ -15,7 +15,9 @@ brief in every framework, and every app the sessions left are in
 
 This is a pilot: three specs, four frameworks and five runs of each, which is 60 sessions. It was made twice on
 2026-12-10, with a large model and with a small one. A third set, on 2026-12-15, ran ReactiveScript and Thane
-alone with a model of the size between: [A Third Set](#a-third-set-reactivescript-and-thane).
+alone with a model of the size between: [A Third Set](#a-third-set-reactivescript-and-thane). A fourth and a
+fifth, on 2026-12-19, ran Thane alone, before and after a change the fourth pointed to:
+[Two More Sets](#two-more-sets-thane-alone).
 
 ## The Result
 
@@ -246,7 +248,9 @@ What is open:
 - **`optimistic()` is not what most sessions reached for.** The brief's rule is that a line keeps the user's
   choice until a cart read that was asked after its save has arrived, with several saves of one line in the air.
   Thane's reference cart does it with `optimistic()` and a count of the changes to each line; two of the ten
-  Thane carts use `optimistic()`, and the other eight keep the choice in signals of their own.
+  Thane carts use `optimistic()`, and the other eight keep the choice in signals of their own. Since then a
+  value for one line is given with the line's key, `cart.optimistic(next, { key: id })`, the reference cart is
+  written with it, and so are all ten carts of the [fourth and fifth sets](#two-more-sets-thane-alone).
 - **Two rules can be met without what they ask for.** THANE421 is satisfied by an element that reads `error()`
   and shows nothing, and THANE423 does not see a signal that is written after an `await` by a function the
   code calls.
@@ -349,6 +353,61 @@ As the pilot ([below](#how-it-was-run)), with these differences:
   outside its run directory that bears on the task.
 - **Rounds.** Five rounds of one run for each of the six cells.
 - **Cost.** $5.67 at list prices.
+
+## Two More Sets: Thane Alone
+
+After the third set Thane changed in the places its sessions had tripped over: a failure is an `Error` with a
+message to show, an optimistic value takes a key, a binding that gives `undefined` leaves its attribute out, and a
+`when()` can be a branch of a `when()`. On 2026-12-19 the Thane sessions were run again, twice: 15 sessions on that
+Thane (the fourth set), and 15 after the one change the fourth set pointed to (the fifth). The model, the briefs,
+the prompt, the tests and the limits are the third set's.
+
+|                                                        | Third set  | Fourth set | Fifth set  |
+| :----------------------------------------------------- | ---------: | ---------: | ---------: |
+| Runs with no defect                                    |   12 of 15 |   13 of 15 |   15 of 15 |
+| Hidden tests failed                                    |   8 of 250 |   4 of 250 |   0 of 250 |
+| Sessions whose first `./check` passed                  |    8 of 15 |    7 of 15 |   11 of 15 |
+| Runs of `./check` that failed                          |    8 of 27 |   10 of 27 |    5 of 21 |
+| Runs of `./check` and `./test`: median (least to most) | 3 (2 to 6) | 3 (2 to 4) | 2 (2 to 4) |
+| All 15 sessions: runs of the two commands              |         45 |         42 |         37 |
+| All 15 sessions: minutes                               |       11.6 |        7.1 |        7.3 |
+| All 15 sessions: output tokens                         |     61,521 |     45,407 |     42,839 |
+| All 15 sessions: cost                                  |      $2.20 |      $2.04 |      $2.45 |
+
+The hidden tests of each kind that failed, of those that were run:
+
+| Defect                             | Specs                  | Third set | Fourth set | Fifth set |
+| :--------------------------------- | :--------------------- | --------: | ---------: | --------: |
+| Stale UI after a state change      | catalogue, cart, stock |   2 of 80 |    0 of 80 |   0 of 80 |
+| Lost update from an async race     | catalogue, cart        |   2 of 40 |    0 of 40 |   0 of 40 |
+| UI stuck after a failure           | catalogue, cart, stock |   2 of 75 |    4 of 75 |   0 of 75 |
+| Leaked subscription after unmount  | stock                  |   0 of 35 |    0 of 35 |   0 of 35 |
+| Optimistic value wiped by a reload | cart                   |   2 of 20 |    0 of 20 |   0 of 20 |
+
+- **What the fourth set found: one parameter with two meanings.** The function a `when()` takes received the
+  condition's value in one form, `` when(user(), (u) => html`${u.name}`) ``, and the async computed in the other,
+  `` when(user, (u) => html`${u().name}`, { failed }) ``. Five of the eight first checks that failed are that
+  parameter read the other way: three catalogues took the computed for its value (`repeat(items, …)`, `p.title`),
+  and a catalogue and a stock watcher called the value. Two carts wrote the function without a parameter,
+  `` when(cart, () => html`…`) ``, and a catalogue's second check was refused for a function whose body was a
+  `when()`.
+- **And one page that the state form cannot be.** The set's four failed tests are two carts that showed the cart
+  with `when(cart, ready, { loading, failed })`. A refresh that fails must leave the lines there, and `failed`
+  takes the place of `ready`.
+- **What changed between the two.** The function receives the value in both forms, and its body can be a
+  `when()`. The guide names the function without a parameter beside its error, and says how to keep what loaded
+  when a reload fails: a condition on the value, `when(cart(), ready, when(cart.error(), failed, loading))`. Both are in the [changelog](../../CHANGELOG.md).
+- **The fifth set.** None of its four failed first checks is about `when()`: three read a loaded value that may
+  be `null` or `undefined` without a test for it, and one is an import nothing uses. All five carts keep their
+  lines through a refresh that fails, each with a condition on the cart's value. All ten carts of the two sets
+  give their optimistic value a key, where no cart of the third set used `optimistic()` at all.
+- **What the two sets do not show.** Fifteen sessions of one model on three briefs: eleven first checks against
+  seven could be chance, and so could fifteen clean runs against thirteen. What they do show is where the failed
+  checks came from, and that those are gone. The cost is that of reading the guide and the brief, which a
+  session does once: it does not follow the output tokens.
+
+The sets were run as the third ([above](#how-the-set-was-run)), with Thane alone. Each is scored against the Thane
+its sessions were given: commits `4a3d850` and `c7d141f`. In both, the audit names no session.
 
 ## How It Was Run
 

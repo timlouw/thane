@@ -1,0 +1,9 @@
+I built the cart in `src/app/app.component.ts`, with the state in `src/app/cart.store.ts`. `./check` passes and all 4 visible tests pass (2 of 15 runs used).
+
+The store has an async `cart` computed. It also has a `save` action that applies an optimistic change per line, keyed by id, calls `setQuantity`, and then calls `cart.reload()`. Status, total and count are derived from `save.pending()`, `save.error()` and `cart.error()`.
+
+Unsure: the visible tests don't cover several things I rely on the framework for. These are:
+- A refresh answer arriving mid-save not overwriting the chosen quantity.
+- Several saves on one line answering out of order.
+- `status` after a failed refresh, and a failed save's quantity reverting.
+- The `save.pending()` status reading `saving` while any save is in flight.

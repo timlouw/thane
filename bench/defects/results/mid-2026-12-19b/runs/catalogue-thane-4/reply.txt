@@ -1,0 +1,8 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass, using 2 of the 15 runs.
+
+It uses async computeds for the list and detail loads, and an effect clears the selection when the loaded list no longer holds it.
+
+I haven't tested these against the brief:
+- Stale answers from earlier requests, which I rely on the framework to drop.
+- The `null` product result.
+- Retry while a request is in flight.

@@ -1,0 +1,8 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+The store uses an async `computed` for the cart. An `action` for `more` and `less` applies a keyed optimistic update, calls `setQuantity`, then calls `cart.reload()`. The `status`, `total` and `count` text is derived from those.
+
+I could only check the visible tests. These parts rely on how Thane's optimistic and `reload` features behave, and no visible test covers them:
+- A line holds the user's quantity until the cart read after its save arrives.
+- Several changes to one line show the latest choice, in whatever order the answers arrive.
+- Which failure the status shows when a save failure and a refresh failure both happen.

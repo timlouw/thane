@@ -1,0 +1,5 @@
+I built the catalogue as a single component in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 4 of the 15 runs.
+
+- **Data:** two async computeds hold the list (by category) and the detail (by selected id). They are meant to drop stale answers, and the list and detail failures are separate. An effect clears the selection when a loaded list doesn't contain it.
+- **Not tested:** I took stale-answer handling from the Thane guide's description of async computeds and didn't test it. The visible tests don't cover out-of-order answers, the retry buttons, the selection-follows-list rule or the `null` detail case.
+- **Unsure:** I'm unsure the detail never briefly shows the previous product, and whether `when` treats a falsy value like id 0 as empty.

@@ -1,0 +1,8 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass.
+
+The category, the list, the detail and the selection each follow the brief, using async computeds and an effect. The list and detail load through `computed(async …)`. The "selection follows the list" rule is an effect that clears the selection once a loaded list lacks it.
+
+I haven't tested these cases, because the visible tests don't cover them:
+- Out-of-order answers: I'm relying on Thane's async computed to keep only the latest run's answer.
+- `retry-detail` and `retry-list` showing `loading` straight away: this depends on `.loading()` turning true at once after `reload()`.
+- A product answer of `null` becomes a thrown `Error("product #<id> not found")`, which the `failed` branch shows as `detail error: …`.

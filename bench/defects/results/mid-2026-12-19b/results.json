@@ -1,0 +1,717 @@
+[
+  {
+    "run": "cart-thane-1",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 1,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 29574,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 46427,
+        "cacheRead": 164194,
+        "output": 2858
+      },
+      "usd": 0.1611,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-2",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 2,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 33734,
+      "turns": 5,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 46953,
+        "cacheRead": 162820,
+        "output": 3582
+      },
+      "usd": 0.1695,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-3",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 3,
+    "checks": 2,
+    "tests": 2,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 44328,
+      "turns": 8,
+      "toolCalls": 10,
+      "tokens": {
+        "input": 16,
+        "cacheWrite": 48741,
+        "cacheRead": 303045,
+        "output": 4431
+      },
+      "usd": 0.1965,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-4",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 4,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 35174,
+      "turns": 8,
+      "toolCalls": 9,
+      "tokens": {
+        "input": 16,
+        "cacheWrite": 51219,
+        "cacheRead": 312423,
+        "output": 3589
+      },
+      "usd": 0.1952,
+      "outside": []
+    }
+  },
+  {
+    "run": "cart-thane-5",
+    "spec": "cart",
+    "arm": "thane",
+    "n": 5,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 16,
+      "total": 16
+    },
+    "defects": {
+      "wiped": 0,
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "wiped": 4,
+      "race": 3,
+      "stuck": 5,
+      "stale": 4
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 28118,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 45520,
+        "cacheRead": 206219,
+        "output": 2675
+      },
+      "usd": 0.1612,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-1",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 1,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 26684,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 47642,
+        "cacheRead": 166505,
+        "output": 2599
+      },
+      "usd": 0.1618,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-2",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 2,
+    "checks": 3,
+    "tests": 1,
+    "greenAfter": 4,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 32510,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 46448,
+        "cacheRead": 208179,
+        "output": 3168
+      },
+      "usd": 0.1686,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-3",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 3,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 25921,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 45410,
+        "cacheRead": 162097,
+        "output": 2568
+      },
+      "usd": 0.1554,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-4",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 4,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 25771,
+      "turns": 4,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 8,
+        "cacheWrite": 45331,
+        "cacheRead": 116856,
+        "output": 2487
+      },
+      "usd": 0.1499,
+      "outside": []
+    }
+  },
+  {
+    "run": "catalogue-thane-5",
+    "spec": "catalogue",
+    "arm": "thane",
+    "n": 5,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 20,
+      "total": 20
+    },
+    "defects": {
+      "race": 0,
+      "stuck": 0,
+      "stale": 0
+    },
+    "tested": {
+      "race": 5,
+      "stuck": 8,
+      "stale": 7
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 29199,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 45835,
+        "cacheRead": 162267,
+        "output": 2801
+      },
+      "usd": 0.1588,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-1",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 1,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 23852,
+      "turns": 4,
+      "toolCalls": 5,
+      "tokens": {
+        "input": 8,
+        "cacheWrite": 45061,
+        "cacheRead": 116665,
+        "output": 2389
+      },
+      "usd": 0.1482,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-2",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 2,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 26089,
+      "turns": 6,
+      "toolCalls": 7,
+      "tokens": {
+        "input": 12,
+        "cacheWrite": 45546,
+        "cacheRead": 205716,
+        "output": 2348
+      },
+      "usd": 0.1579,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-3",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 3,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 25750,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 46784,
+        "cacheRead": 164920,
+        "output": 2393
+      },
+      "usd": 0.1574,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-4",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 4,
+    "checks": 1,
+    "tests": 1,
+    "greenAfter": 2,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 25157,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 44964,
+        "cacheRead": 161440,
+        "output": 2228
+      },
+      "usd": 0.1509,
+      "outside": []
+    }
+  },
+  {
+    "run": "stock-thane-5",
+    "spec": "stock",
+    "arm": "thane",
+    "n": 5,
+    "checks": 2,
+    "tests": 1,
+    "greenAfter": 3,
+    "leftGreen": true,
+    "checkOk": true,
+    "built": true,
+    "visible": {
+      "passed": 4,
+      "total": 4
+    },
+    "hidden": {
+      "passed": 14,
+      "total": 14
+    },
+    "defects": {
+      "leak": 0,
+      "stale": 0,
+      "stuck": 0
+    },
+    "tested": {
+      "leak": 7,
+      "stale": 5,
+      "stuck": 2
+    },
+    "failedHidden": [],
+    "failedVisible": [],
+    "flaky": [],
+    "session": {
+      "model": "mid",
+      "ms": 28687,
+      "turns": 5,
+      "toolCalls": 6,
+      "tokens": {
+        "input": 10,
+        "cacheWrite": 45624,
+        "cacheRead": 161839,
+        "output": 2723
+      },
+      "usd": 0.1575,
+      "outside": []
+    }
+  }
+]

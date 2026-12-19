@@ -536,7 +536,10 @@ passed in 3 of 15 sessions. Thane's author wrote the tests.
 A third set ran ReactiveScript and Thane alone, 15 sessions each, with a model of the size between
 ([A Third Set](benchmarks/defects.md#a-third-set-reactivescript-and-thane)): 10 and 12 runs with no defect, which
 does not tell the two apart, and the Thane sessions took 57% of the output tokens and 56% of the time. The first
-check passed in 2 of 15 sessions and in 8 of 15. The set also found two bugs in Thane, fixed since.
+check passed in 2 of 15 sessions and in 8 of 15. The set also found two bugs in Thane, fixed since. Two more
+sets ran Thane alone, before and after the function a `when()` takes was given the value in both of its forms
+([Two More Sets](benchmarks/defects.md#two-more-sets-thane-alone)): 13 and 15 runs with no defect, and the first
+check passed in 7 and in 11 sessions of 15.
 
 **Size** is [above](#size).
 

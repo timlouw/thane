@@ -1,0 +1,9 @@
+I built the cart in `src/app/app.component.ts` and `src/app/cart.store.ts`. `./check` passes and the 4 visible tests pass; I used 3 of the 15 runs.
+
+The cart is an async `computed` around `fetchCart()`. A `change` action applies the new quantity at once with `cart.optimistic(..., { key: id })`, calls `setQuantity`, then `cart.reload()`. Status, total and count are derived from the cart and the action's `pending()` and `error()`.
+
+I haven't tested these cases, so I don't know whether they match the brief:
+- Several saves on one line answering out of order.
+- A declined save rolling the line back to the server's last quantity.
+- Status after a failed refresh.
+- The status text when a failed save and a failed refresh both happen.

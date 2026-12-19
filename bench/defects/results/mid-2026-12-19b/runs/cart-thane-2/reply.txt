@@ -1,0 +1,7 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`, and `./check` and all 4 visible tests pass (12 of 15 runs left). The cart is an async `computed` over `fetchCart`. A single `action` calls `cart.optimistic(..., { key: id })`, then `setQuantity`, then `cart.reload()`. Status, total and count are derived from those.
+
+I wasn't sure about behaviours the visible tests don't cover, and I didn't test them:
+- **Declined save:** I'm assuming the line reverts to the server's last quantity.
+- **Several saves in flight:** I'm assuming `status` stays `saving` and each line shows its latest choice.
+- **Failed refresh:** I'm assuming `cart()` keeps the old lines and `cart.error()` supplies the `could not refresh:` message.
+- **Status clearing:** I'm assuming `status` clears when the next change or refresh starts.

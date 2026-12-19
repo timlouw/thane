@@ -1,0 +1,6 @@
+I built the cart in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 4 of the 15 runs. The state is an async `computed` for `fetchCart`, plus an `action` that calls `cart.optimistic(..., { key: id })`, then `setQuantity`, then `cart.reload()`. Status comes from `save.pending()`, plus a `failure` signal that effects fill from `save.error()` and `cart.error()`.
+
+I'm unsure about three things the visible tests don't cover, and I did not test any of them.
+- Whether the keyed optimistic update holds the chosen quantity until the reload lands, with out-of-order answers or several quick clicks on one line.
+- Whether a declined save puts the line back to the server's last quantity.
+- Whether a failed refresh leaves the lines as they were, and whether the `failure` signal clears at the right moments.

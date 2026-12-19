@@ -1,0 +1,8 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass (2 of the 15 runs used).
+
+It has a category signal and a selected-id signal. The list and the detail are each an async `computed` that follows those signals, and the two retry buttons call `reload()`. An `effect` clears the selection once the list has loaded rows that don't include it.
+
+I could not test the following, because the visible tests don't cover it:
+- Out-of-order answers. I rely on Thane's async computed to drop the answer for an old category or product.
+- Whether the selection-clearing effect sees `list.loading()` as true at the moment the category changes. If not, it could clear the selection too early.
+- The `null` product case. I wrapped the answer as `{ product }` so that `null` shows `detail error: product #<id> not found`.

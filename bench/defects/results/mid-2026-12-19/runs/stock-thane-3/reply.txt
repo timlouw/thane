@@ -1,0 +1,7 @@
+I built the stock watcher in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass (3 of the 15 runs used).
+
+- **Products:** an async `computed` loads them. It shows `loading products` while loading, including after a retry, and the error text with the `retry-products` button on failure.
+- **Feed:** one `effect` opens `watchStock` for the picked product unless paused. It closes the feed on cleanup and ignores figures from a closed feed.
+- **Panel:** it covers pick, close, pause/resume, the update count, sold out and the low-stock badge. Picking resets the figure and count, and picking the same product again does nothing.
+
+I haven't tested that the `watching <title>` text updates when you pick a different product while the panel is open. It rests on the `when(picked(), (product) => …)` branch following the picked signal, as I read the guide. I also haven't tested the pause/resume, feed-closing and stale-figure paths. The visible tests don't cover them.

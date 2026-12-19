@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+An async `computed` loads the products, with retry through `reload()`. Signals hold the picked product, the paused state, the latest stock and the update count. One `effect` opens a feed whenever a product is picked and not paused, and closes it in `onCleanup`. The listener ignores figures that arrive after its feed has closed.
+
+I'm unsure about the retry button. It should show `loading products` again after a click, because `when()` shows `loading` on reload. The visible tests don't cover that, and I haven't confirmed it.

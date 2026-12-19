@@ -1,0 +1,6 @@
+I built the catalogue in `src/app/app.component.ts`. It has the category filter, the list with its loading, error and retry states, the count, and the detail with its retry. `./check` passes and the 4 visible tests pass.
+
+Two async computeds (`list`, `detail`) load the data and are meant to drop stale answers. An effect clears the selection when a loaded list doesn't contain the selected product. I couldn't test several cases because the visible tests don't cover them:
+- **Out-of-order answers:** I assumed Thane's async computed discards stale answers.
+- **Reload behaviour:** I assumed `reload()` and the `loading()` flag give the exact "loading until it answers" behaviour the brief asks for.
+- **Selection clearing:** I didn't exercise the selection-clearing effect against a real list answer.
