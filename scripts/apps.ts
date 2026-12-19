@@ -1,7 +1,7 @@
 /**
  * Runs a Thane CLI command in every app folder that owns a tsconfig.json:
- * the e2e apps (the meta app and the hot update app are projects of their own), the benchmark harness, the benchmark
- * example and the Thane store example.
+ * the e2e apps (the meta app, the hot update app and the two prerender apps are projects of their own), the
+ * benchmark harness, the benchmark example and the Thane store example.
  *
  * `types` runs once in each folder. `check` runs once for each app of a folder, from that app's entry: the type
  * check covers the whole folder every time, and the lint rules and the template compiler the files of that app.
@@ -35,6 +35,8 @@ const apps: [folder: string, entries: string[]][] = [
   ],
   ['e2e/meta-app', ['./main.ts']],
   ['e2e/hot-app', ['./main.ts']],
+  ['e2e/prerender-app', ['./main.ts']],
+  ['e2e/prerender-single-app', ['./main.ts']],
   ['bench', ['./app/main.ts', './app-nested/main.ts']],
   ['example-apps/benchmark', ['./main.ts']],
   ['example-apps/store/thane', ['./src/main.ts']],
