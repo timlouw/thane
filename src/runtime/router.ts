@@ -320,11 +320,11 @@ export type RegisteredRoutes<K extends string = string> = RouteRecordFromKeys<K>
 export interface ScrollRestorationConfig {
   /** Scroll behavior to use when applying restoration or reset. */
   behavior?: ScrollBehavior | undefined;
-  /** Left offset used when resetting on programmatic navigation. */
+  /** Left offset the page is scrolled to on a navigation by a link or `navigate()`. */
   left?: number | undefined;
-  /** Top offset used when resetting on programmatic navigation. */
+  /** Top offset the page is scrolled to on a navigation by a link or `navigate()`. */
   top?: number | undefined;
-  /** Reset scroll on navigate(path). Defaults to true. */
+  /** Scroll to that offset on a navigation by a link or `navigate()`. Defaults to true. */
   resetOnNavigate?: boolean | undefined;
   /** Restore saved positions on browser back/forward. Defaults to true. */
   restoreOnBackForward?: boolean | undefined;
@@ -618,7 +618,8 @@ export const viewTransition = ((): Promise<void> | undefined =>
 export const markActiveLinks = (): void => {
   const mark = (): void => {
     for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-      const here = link.origin === location.origin && matchesPath(link.pathname, location.pathname);
+      const here =
+        link.origin === location.origin && matchesPath(link.pathname.replace(/(.)\/$/, '$1'), location.pathname);
       if (here) link.setAttribute('aria-current', 'page');
       else if (link.getAttribute('aria-current') === 'page') link.removeAttribute('aria-current');
     }
@@ -927,6 +928,15 @@ const loadRoute = async (): Promise<void> => {
 
       try {
         component = await resolveRouteComponent(route as PageRoute);
+        // A loader that picks nothing from its module (plain JavaScript, a cast) has failed as one that throws has
+        if (!component) {
+          throw new Error(
+            typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__
+              ? `[thane-router] The loader of the route "${match!.pattern}" gave no page. Pick the page from its module: ` +
+                  "component: () => import('./about.page.js').then((m) => m.AboutPage)."
+              : '',
+          );
+        }
       } catch (error) {
         failure = error;
         failed = true;

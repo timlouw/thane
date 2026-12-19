@@ -53,7 +53,8 @@ export interface PageContext<Pattern extends string = string> {
   /**
    * The route the page is shown for. Its `params` are typed from the page's pattern (`'/users/:id'` gives
    * `route.params.id`), and its `search` values from the route's `search` schema. A page is mounted again for
-   * each navigation to it, so what a setup reads here is the route's for as long as the page lives.
+   * each navigation that changes its path or its query, so what a setup reads here is the route's for as long as
+   * the page lives. A navigation that changes the hash alone keeps the page, and `route.hash` as it was.
    */
   route: RouteContext<Pattern>;
 }
@@ -589,14 +590,14 @@ export const __any = (...signals: Followed[]): Followed => ({
   },
 });
 
-/**
- * Handle returned by mount(), allowing the caller to destroy the mounted
- * component and invoke its onDestroy lifecycle hook.
- */
+/** What `mount()` returns: the element the app is in, and how to take the app out of it again. */
 export interface MountHandle {
-  /** The root DOM element of the mounted component */
+  /** The host element: the component's or the shell's, and for routes mounted alone the target */
   root: ComponentRoot;
-  /** Tear down the component: runs onDestroy, removes all child nodes */
+  /**
+   * Takes the app out: stops the router when there is one, runs `onDestroy`, disposes what the setups own
+   * (effects, computeds, `onCleanup` functions), and empties the element
+   */
   destroy: () => void;
 }
 
@@ -609,6 +610,7 @@ export interface MountHandle {
  * @internal — use the public `mount()` from the runtime barrel instead.
  * @param component - What defineComponent returned, or (from the router) definePage
  * @param target - DOM element to mount to (defaults to document.body)
+ * @param props - The component's props
  * @param route - From the router: the route a page is mounted for
  * @returns A MountHandle with the root element and a destroy() function
  * @throws {Error} If the component argument is not a valid defineComponent() or definePage() result
