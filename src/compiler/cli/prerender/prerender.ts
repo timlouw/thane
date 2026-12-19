@@ -156,6 +156,8 @@ const readPage = async (
 
     const started = Date.now();
     while (!(loaded && running.size === 0 && Date.now() - lastChange >= QUIET)) {
+      // The build has failed on another page, and closed the browser
+      if (tab.lost) throw tab.lost;
       if (Date.now() - started > SETTLE_TIMEOUT) {
         notes.push(`${path}: still loading after ${SETTLE_TIMEOUT / 1000} s, and written as it was then`);
         break;
@@ -184,17 +186,33 @@ const readPage = async (
   }
 };
 
-/** Runs `job` over `items`, a few at a time, and gives the results in the items' order */
-const inTurns = async <T, R>(items: T[], atOnce: number, job: (item: T) => Promise<R>): Promise<R[]> => {
+/**
+ * Runs `job` over `items`, a few at a time, and gives the results in the items' order. At the first job that
+ * fails, `stop` is called and no job starts; once the jobs under way have ended, that first failure is thrown.
+ */
+const inTurns = async <T, R>(
+  items: T[],
+  atOnce: number,
+  job: (item: T) => Promise<R>,
+  stop: () => void,
+): Promise<R[]> => {
   const results: R[] = [];
   let next = 0;
+  let failure: { error: unknown } | undefined;
   const worker = async (): Promise<void> => {
-    while (next < items.length) {
+    while (next < items.length && !failure) {
       const index = next++;
-      results[index] = await job(items[index]!);
+      try {
+        results[index] = await job(items[index]!);
+      } catch (error) {
+        if (failure) continue;
+        failure = { error };
+        stop();
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
+  if (failure) throw failure.error;
   return results;
 };
 
@@ -220,8 +238,12 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
     const browser = await launchBrowser(executable);
     try {
       const isFile = (pathname: string): boolean => fileAt(distDir, options.base, pathname) !== undefined;
-      snapshots = await inTurns(pages, 4, (page) =>
-        readPage(browser, server.origin, basePath + page.route, isFile, notes),
+      // A page that fails the build ends the browser, and with it the reads of the others
+      snapshots = await inTurns(
+        pages,
+        4,
+        (page) => readPage(browser, server.origin, basePath + page.route, isFile, notes),
+        () => void browser.close(),
       );
     } finally {
       await browser.close();

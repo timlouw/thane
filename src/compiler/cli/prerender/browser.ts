@@ -60,11 +60,14 @@ export interface Tab {
   send(method: string, params?: Record<string, unknown>): Promise<any>;
   /** Hears an event of the page */
   on(event: string, listener: Listener): void;
+  /** Why the browser is gone, once it is: the page went with it, and each command to it fails at once */
+  readonly lost: Error | undefined;
   close(): Promise<void>;
 }
 
 export interface Browser {
   newTab(): Promise<Tab>;
+  /** Ends the browser and removes its profile folder. Each command still waiting for an answer fails at once. */
   close(): Promise<void>;
 }
 
@@ -77,6 +80,42 @@ export const ANSWER_TIMEOUT = 10_000;
 export class NoAnswer extends Error {}
 
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/** Waits for `promise` for up to `ms`, whatever it gives; the timer does not keep the build running after it */
+const within = (promise: Promise<unknown>, ms: number): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise.then(
+      () => undefined,
+      () => undefined,
+    ),
+    new Promise<void>((done) => {
+      timer = setTimeout(done, ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
+
+/** A started browser process, and the folder of its profile */
+interface Started {
+  child: ChildProcess;
+  profile: string;
+  /** Settles when the process has ended, or never started */
+  ended: Promise<void>;
+  running(): boolean;
+}
+
+/**
+ * Ends the browser, after `grace` for it to end by itself, and removes its profile folder: on every way out of a
+ * build, so that no process and no folder stay behind.
+ */
+const stop = async ({ child, profile, ended, running }: Started, grace: number): Promise<void> => {
+  if (running()) await within(ended, grace);
+  if (running()) {
+    child.kill();
+    await within(ended, 3000);
+  }
+  removeProfile(profile);
+};
 
 /** The browser's DevTools address, which it writes into its profile folder once it listens */
 const devToolsAddress = async (profile: string, gone: () => boolean): Promise<string | null> => {
@@ -92,10 +131,7 @@ const devToolsAddress = async (profile: string, gone: () => boolean): Promise<st
   return null;
 };
 
-const start = async (
-  executable: string,
-  sandbox: boolean,
-): Promise<{ child: ChildProcess; profile: string; address: string } | null> => {
+const start = async (executable: string, sandbox: boolean): Promise<(Started & { address: string }) | null> => {
   const profile = mkdtempSync(join(tmpdir(), 'thane-prerender-'));
   const child = spawn(
     executable,
@@ -119,16 +155,40 @@ const start = async (
     { stdio: 'ignore' },
   );
   // An executable that is not there, or is no program, does not start
-  let failed = false;
-  child.on('error', () => {
-    failed = true;
+  let running = true;
+  const ended = new Promise<void>((done) => {
+    child.once('exit', () => done());
+    child.once('error', () => done());
+  }).then(() => {
+    running = false;
   });
-  const address = await devToolsAddress(profile, () => failed || child.exitCode !== null);
-  if (address) return { child, profile, address };
-  if (!failed) child.kill();
-  removeProfile(profile);
+  const started: Started = { child, profile, ended, running: () => running };
+  const address = await devToolsAddress(profile, () => !running);
+  if (address) return { ...started, address };
+  await stop(started, 0);
   return null;
 };
+
+/** The socket to the browser's DevTools, once it is open */
+const connect = (address: string): Promise<WebSocket> =>
+  new Promise((opened, failed) => {
+    const socket = new WebSocket(address);
+    const fail = (): void => {
+      clearTimeout(timer);
+      socket.close();
+      failed(new Error(`--prerender could not reach the browser at ${address}.`));
+    };
+    const timer = setTimeout(fail, START_TIMEOUT);
+    socket.addEventListener(
+      'open',
+      () => {
+        clearTimeout(timer);
+        opened(socket);
+      },
+      { once: true },
+    );
+    socket.addEventListener('error', fail, { once: true });
+  });
 
 /** The profile folder goes with the browser. Windows frees its files a moment after the process has ended. */
 const removeProfile = (profile: string): void => {
@@ -148,19 +208,13 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
   const started =
     (await start(executable, true)) ?? (process.platform === 'linux' ? await start(executable, false) : null);
   if (!started) throw new Error(`--prerender could not start the browser at ${executable}.`);
-  const { child, profile, address } = started;
-
-  const socket = new WebSocket(address);
-  await new Promise<void>((opened, failed) => {
-    socket.addEventListener('open', () => opened(), { once: true });
-    socket.addEventListener(
-      'error',
-      () => failed(new Error(`--prerender could not reach the browser at ${address}.`)),
-      {
-        once: true,
-      },
-    );
-  });
+  let socket: WebSocket;
+  try {
+    socket = await connect(started.address);
+  } catch (error) {
+    await stop(started, 0);
+    throw error;
+  }
 
   let nextId = 0;
   const waiting = new Map<number, { done: (result: any) => void; failed: (error: Error) => void }>();
@@ -186,13 +240,22 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
       }
     }
   });
-  socket.addEventListener('close', () => {
-    for (const call of waiting.values()) call.failed(new Error('--prerender lost its browser.'));
+  /** Why the browser is gone: from then on each command fails at once, as no answer can come */
+  let lost: Error | undefined;
+  const lose = (error: Error): void => {
+    lost ??= error;
+    for (const call of waiting.values()) call.failed(lost);
     waiting.clear();
-  });
+  };
+  socket.addEventListener('close', () => lose(new Error('--prerender lost its browser.')));
+  void started.ended.then(() => lose(new Error('--prerender lost its browser: it ended.')));
 
   const send = (method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<any> =>
     new Promise((done, failed) => {
+      if (lost) {
+        failed(lost);
+        return;
+      }
       const id = ++nextId;
       const timer = setTimeout(() => {
         waiting.delete(id);
@@ -211,6 +274,7 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
       socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
 
+  let closing: Promise<void> | undefined;
   return {
     async newTab() {
       // A context of its own, as a new private window has: the page meets no storage, cookie or cache that
@@ -240,6 +304,9 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
           const key = `${sessionId} ${event}`;
           listeners.set(key, [...(listeners.get(key) ?? []), listener]);
         },
+        get lost() {
+          return lost;
+        },
         async close() {
           for (const key of [...listeners.keys()]) if (key.startsWith(`${sessionId} `)) listeners.delete(key);
           await send('Target.closeTarget', { targetId }).catch(() => undefined);
@@ -247,13 +314,14 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
         },
       };
     },
-    async close() {
-      const ended = new Promise<void>((done) => child.once('exit', () => done()));
-      await Promise.race([send('Browser.close').catch(() => undefined), pause(2000)]);
-      socket.close();
-      await Promise.race([ended, pause(3000)]);
-      if (child.exitCode === null) child.kill();
-      removeProfile(profile);
+    close() {
+      closing ??= (async () => {
+        await within(send('Browser.close'), 2000);
+        lose(new Error('--prerender closed its browser.'));
+        socket.close();
+        await stop(started, 3000);
+      })();
+      return closing;
     },
   };
 };

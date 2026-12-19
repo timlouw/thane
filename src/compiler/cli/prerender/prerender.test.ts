@@ -301,3 +301,30 @@ addEventListener('load', () => setTimeout(() => {
     }
   }, 60_000);
 });
+
+describe.skipIf(!findBrowser())('a page that fails the build', () => {
+  test('ends it at once: the reads of the other pages stop, and nothing is left running', async () => {
+    // A page that cannot be read, and one that never comes to rest, as it asks for data again and again
+    const main = `if (location.pathname === '/broken') addEventListener('load', () => document.body.remove());
+if (location.pathname === '/busy') setInterval(() => void fetch('/ping?' + Math.random()).catch(() => undefined), 50);`;
+    await withApp(main, ['/', '/broken', '/busy'], async ({ dist, temp, pages }) => {
+      // In a process of its own, which ends when nothing of the build is left running
+      const script = join(dist, '..', 'run.ts');
+      writeFileSync(
+        script,
+        `import { prerender } from ${JSON.stringify(join(import.meta.dir, 'prerender.ts'))};
+await prerender(${JSON.stringify({ distDir: dist, base: '/', pages })}).then(
+  () => console.log('written'),
+  (error) => console.log(error.message),
+);`,
+      );
+      const started = Date.now();
+      const run = Bun.spawn([process.execPath, script], { stdout: 'pipe', stderr: 'ignore', env: process.env });
+      const output = await new Response(run.stdout).text();
+      await run.exited;
+      expect(output).toStartWith('--prerender could not read /broken: ');
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(readdirSync(temp)).toEqual([]);
+    });
+  }, 60_000);
+});
