@@ -55,9 +55,9 @@ for (const { dir, offset } of builds) {
   });
 }
 
-// The two apps built with --prerender, on base+20 and base+21. A path without a page gets index.html, as from a
+// The three apps built with --prerender, on base+20 to base+22. A path without a page gets index.html, as from a
 // host with a fallback: that page holds the content of `/`.
-['prerender', 'prerender-single'].forEach((app, i) => {
+['prerender', 'prerender-single', 'prerender-routes'].forEach((app, i) => {
   const root = resolve(process.cwd(), 'e2e', '.build-prod', app);
   if (!existsSync(root)) throw new Error(`The ${app} app build output is missing at ${root}.`);
   const port = portBase + 20 + i;

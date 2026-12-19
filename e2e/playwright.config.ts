@@ -11,7 +11,7 @@ const repoRoot = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 
 // Every e2e port derives from E2E_PORT_BASE (default 4173), so that several runs can share a machine:
 // contract base+0, router base+1, cart base+2, hardening base+3, meta base+4, findings base+5, scenarios base+6,
-// their production builds base+10 to base+16, the two prerendered apps base+20 and base+21, and the browser-error
+// their production builds base+10 to base+16, the three prerendered apps base+20 to base+22, and the browser-error
 // and hot-update dev servers base+145 and base+146
 // (server.ts and the two specs read the same variable).
 const portBase = process.env.E2E_PORT_BASE ? Number(process.env.E2E_PORT_BASE) : 4173;
@@ -35,7 +35,8 @@ const apps = [
   { name: 'findings', args: '--entry ./e2e/findings-app/main.ts --html ./e2e/findings-app/index.html' },
   { name: 'scenarios', args: '--entry ./e2e/scenarios-app/main.ts --html ./e2e/scenarios-app/index.html' },
 ];
-// Built with --prod --prerender alone: a site with routes, and an app without (server.ts serves both)
+// Built with --prod --prerender alone: a site with a shell and routes, an app without routes, and routes mounted
+// alone (server.ts serves the three)
 const prerendered = [
   {
     name: 'prerender',
@@ -44,6 +45,10 @@ const prerendered = [
   {
     name: 'prerender-single',
     args: '--entry ./e2e/prerender-single-app/main.ts --html ./e2e/prerender-single-app/index.html',
+  },
+  {
+    name: 'prerender-routes',
+    args: '--entry ./e2e/prerender-routes-app/main.ts --html ./e2e/prerender-routes-app/index.html',
   },
 ];
 // Not base+17: with the default base that is 4190, a port browsers refuse to open

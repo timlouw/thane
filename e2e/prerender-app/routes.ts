@@ -9,6 +9,7 @@ const Routes = defineRoutes({
   },
   '/users/:id': { component: () => import('./pages/user.js').then((m) => m.UserPage) },
   '/old-about': { redirectTo: '/about' },
+  '/members': { component: () => import('./pages/about.js').then((m) => m.AboutPage), canEnter: () => false },
   'notFound': { component: () => import('./pages/not-found.js').then((m) => m.NotFoundPage) },
 });
 

@@ -35,6 +35,7 @@ export const HomePage = defineComponent('pr-home', () => {
         loading: html`<p class="pr-tip-loading">Loading tip</p>`,
         failed: html`<p class="pr-tip-failed">${tip.error()?.message}</p>`,
       })}
+      <div class="pr-tall" style="height: 3000px"></div>
     </main>
   `;
 });

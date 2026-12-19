@@ -147,11 +147,13 @@ or, in the config file, `"commands": { "build": { "prod": true, "prerender": tru
   page links to and that is up to 64 KB, minified, in the place of its `<link>` (a larger one stays a file, and
   the log says so); and a script of a few lines. Its head is the route's, as in any production build.
 - **What the app does with it.** It mounts as on any page, and its own content takes the place of the page's in
-  one step, so nothing is matched node by node and nothing can disagree. With routes, the page's content stays on
-  screen until the first route's page has loaded. What the user typed, ticked or chose in a field meanwhile goes
-  into the app's field, with the focus and the scroll position. A form submitted before the app has started is
-  not posted to the server. A button clicked before then does nothing, as on any page whose script is still
-  loading; a link works as a link.
+  one step, so nothing is matched node by node and nothing can disagree. With routes, the shell is the app's own
+  at once: its links, fields and buttons work while the first page's script loads, and what the page showed in
+  the shell's `<router-outlet>` stays there until the first route's page is in. What the user typed, ticked or
+  chose in a field meanwhile goes into the app's field, with the focus and the scroll position; a field the user
+  only clicked into keeps the value the app has for it. A form submitted before the app has started is not posted
+  to the server. A button clicked before then does nothing, as on any page whose script is still loading; a link
+  works as a link.
 - **What is not in the page.** A page the app leaves as it opens (a redirect, a guard that sends the user
   elsewhere) keeps the page the build wrote, and the log names it. What only the user's browser knows (who is
   signed in, what `localStorage` holds) is not known to the build: the page shows the app as a first visit sees

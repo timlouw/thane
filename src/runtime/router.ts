@@ -23,7 +23,7 @@ import type { MountHandle, Component, Page } from './component.js';
 import { mountComponent, unmount, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
-import { makeRoom, showLater, takeOver } from './prerendered.js';
+import { holdPage, placePage, takeLater } from './prerendered.js';
 import type { ReadonlySignal, Signal } from './types.js';
 import { applyHead, resolveHead } from './router-head.js';
 import type { CustomMetaFields, CustomMetaValues, RouteMeta, SiteMeta } from './router-head.js';
@@ -464,9 +464,9 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
 
     // ── A shell component, whose <router-outlet> the pages go into ──
     if (shell) {
-      // A prerendered page's content makes room while the shell mounts in its place, and is on screen again
-      // until the first route's page is there (showLater)
-      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) makeRoom(target);
+      // A prerendered page's content makes room for the shell, and what it shows in its outlet goes into the
+      // shell's until the first route's page is there (placePage)
+      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) holdPage(target);
       const shellHandle = mountComponent(shell, target, options.props);
       // The shell's own, or one of the page (index.html) when the shell has none
       const outlet =
@@ -481,7 +481,7 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
         );
       }
 
-      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = showLater(target);
+      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = placePage(target, outlet);
       startRouter({ routes: routeMap, notFound, error }, outlet, routerConfig);
 
       return {
@@ -495,7 +495,7 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
 
     // ── The routes alone: pages go into the target ──
     // A prerendered page's content is the target's, which the first route's page replaces
-    if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = () => takeOver(target);
+    if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = takeLater(target);
     startRouter({ routes: routeMap, notFound, error }, target, routerConfig);
     return {
       root: target as any,
@@ -995,6 +995,9 @@ const loadRoute = async (): Promise<void> => {
     if (component) {
       try {
         _currentHandle = mountComponent(component, target, undefined, createCurrentRouteContext());
+        if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {
+          document.documentElement.setAttribute('data-thane-route', match.pattern);
+        }
       } catch (error) {
         failure = error;
         failed = true;
@@ -1189,8 +1192,14 @@ export function startRouter(
 
   // Load the initial route. A first load that ends without a page (a guard that refused it) leaves a
   // prerendered page's content to the app's all the same
-  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) void loadRoute().then(showOwn);
-  else void loadRoute();
+  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {
+    // The build reads which route's page the app showed (cli/prerender): none yet
+    document.documentElement.setAttribute('data-thane-route', '');
+    // Not while a newer load is on its way, which hands the content over itself
+    void loadRoute().then(() => {
+      if (!_routePending) showOwn();
+    });
+  } else void loadRoute();
 }
 
 /**
@@ -1203,7 +1212,8 @@ export function stopRouter(): void {
   // A load still waiting for its component stands down when it resumes
   _navigationId++;
   _routePending = false;
-  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = undefined;
+  // No page will take the place of a prerendered page's content: it goes with the outlet, and its styles with it
+  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) showOwn();
 
   if (_currentHandle) {
     unmount(_currentHandle);
