@@ -1,8 +1,9 @@
 /**
  * `thane build --prerender`: after the build, each page it wrote is opened in a browser, and written again with
  * the content the app showed on it (page.ts). The pages are served from the output folder on this machine alone,
- * and the browser reaches nothing else: what the app asks a server for (its API, another site) is left without
- * an answer, so a page is written as the app shows it while its data loads, and a build calls no backend.
+ * and the browser reaches nothing else: what the app asks a server for (its API, another site, a WebSocket) is
+ * left without an answer, so a page is written as the app shows it while its data loads, and a build calls no
+ * backend.
  */
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -12,8 +13,8 @@ import type { AddressInfo } from 'node:net';
 import { join, resolve, sep } from 'node:path';
 import { transformSync } from 'esbuild';
 import { getContentType } from '../../utils/index.js';
-import { findBrowser, launchBrowser, NO_BROWSER, type Browser } from './browser.js';
-import { comparablePath, prerenderedPage, READ_PAGE, type Snapshot } from './page.js';
+import { findBrowser, launchBrowser, NO_BROWSER, NoAnswer, type Browser } from './browser.js';
+import { prerenderedPage, READ_PAGE, verdict, type Snapshot } from './page.js';
 
 /** One page of the build: a route without parameters, or the one page of an app without routes */
 export interface PrerenderPage {
@@ -44,6 +45,49 @@ export const FALLBACK_PAGE = '200.html';
 const SETTLE_TIMEOUT = 20_000;
 const QUIET = 300;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Run in each opened page, and in each of its workers, before its own scripts: what would reach a server past the
+ * requests the build holds gets no answer, as such a request. A `WebSocket` never opens. A service worker and a
+ * shared worker live outside the page, where the build does not see their requests: a service worker's
+ * registration never settles, and a shared worker never starts.
+ */
+export const HELD_BACK = `(() => {
+  class WebSocket extends EventTarget {
+    constructor(url) {
+      super();
+      this.url = String(url);
+      this.readyState = 0;
+      this.protocol = '';
+      this.extensions = '';
+      this.bufferedAmount = 0;
+      this.binaryType = 'blob';
+      this.onopen = this.onmessage = this.onerror = this.onclose = null;
+    }
+    send() {}
+    close() {}
+  }
+  ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'].forEach((name, value) => {
+    Object.defineProperty(WebSocket, name, { value, enumerable: true });
+    Object.defineProperty(WebSocket.prototype, name, { value, enumerable: true });
+  });
+  Object.defineProperty(globalThis, 'WebSocket', { value: WebSocket, writable: true, configurable: true });
+  if (typeof ServiceWorkerContainer !== 'undefined') {
+    ServiceWorkerContainer.prototype.register = function register() {
+      return new Promise(() => {});
+    };
+  }
+  if (typeof SharedWorker !== 'undefined') {
+    class SharedWorker extends EventTarget {
+      constructor() {
+        super();
+        this.port = new MessageChannel().port1;
+        this.onerror = null;
+      }
+    }
+    Object.defineProperty(globalThis, 'SharedWorker', { value: SharedWorker, writable: true, configurable: true });
+  }
+})()`;
 
 /** The file of the output folder a path of the site is, or undefined: `/about` is `about/index.html` */
 export const fileAt = (distDir: string, base: string, pathname: string): string | undefined => {
@@ -86,18 +130,28 @@ const serveFolder = async (distDir: string, base: string): Promise<{ origin: str
   };
 };
 
-/** Opens one page in the browser, waits until it has come to rest, and reads it */
+/** The workers of a page are attached to it, and wait before their first script until the build lets them go */
+const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+
+/**
+ * Opens one page in the browser, waits until it has come to rest, and reads it. A dialog the page opens is closed
+ * at once. A page that stops answering the browser (a script that does not end, a request it waits for without
+ * going on) gives no snapshot: it stays as the build wrote it, and a note says so.
+ */
 const readPage = async (
   browser: Browser,
   origin: string,
   path: string,
   isFile: (pathname: string) => boolean,
   notes: string[],
-): Promise<Snapshot> => {
+): Promise<Snapshot | undefined> => {
   const tab = await browser.newTab();
   try {
-    /** The requests that were let through and have not ended */
+    /** The page's requests that have not ended, but for those held without an answer */
     const running = new Set<string>();
+    const held = new Set<string>();
+    /** The workers the page started, by the request of each one's script, which bears the worker's id */
+    const workers = new Set<string>();
     const unanswered = new Set<string>();
     let loaded = false;
     let lastChange = Date.now();
@@ -109,11 +163,42 @@ const readPage = async (
     const ended = ({ requestId }: { requestId: string }): void => {
       if (running.delete(requestId)) lastChange = Date.now();
     };
+    tab.on('Network.requestWillBeSent', ({ requestId }: { requestId: string }) => {
+      if (!held.has(requestId) && !workers.has(requestId)) running.add(requestId);
+      lastChange = Date.now();
+    });
     tab.on('Network.loadingFinished', ended);
+    // A worker's script is loaded on the worker's own side, which reports its end there: the request has done
+    // its part here once the worker is there (it is, also when its script fails to load)
+    tab.on(
+      'Target.attachedToTarget',
+      ({ sessionId, targetInfo }: { sessionId: string; targetInfo: { targetId: string; type: string } }) => {
+        workers.add(targetInfo.targetId);
+        ended({ requestId: targetInfo.targetId });
+        // A worker waits until it has what the page has (HELD_BACK), and its own workers are attached as it is
+        void (async () => {
+          try {
+            if (targetInfo.type === 'worker') {
+              await tab.send('Runtime.evaluate', { expression: HELD_BACK }, sessionId);
+            }
+            await tab.send('Target.setAutoAttach', AUTO_ATTACH, sessionId);
+          } finally {
+            await tab.send('Runtime.runIfWaitingForDebugger', {}, sessionId);
+          }
+        })().catch(() => undefined);
+      },
+    );
     tab.on('Network.loadingFailed', ended);
     tab.on('Runtime.exceptionThrown', ({ exceptionDetails }: { exceptionDetails: any }) => {
       const text = exceptionDetails?.exception?.description ?? exceptionDetails?.text ?? 'an error';
       notes.push(`${path}: the page threw while the build had it open: ${String(text).split('\n')[0]}`);
+    });
+    // A dialog stops the page until it is answered: no one is there to answer it but the build
+    tab.on('Page.javascriptDialogOpening', ({ type, message }: { type: string; message: string }) => {
+      if (type !== 'beforeunload') {
+        notes.push(`${path}: the page opened a dialog (${type} ${JSON.stringify(message)}), which the build closed`);
+      }
+      void tab.send('Page.handleJavaScriptDialog', { accept: type === 'beforeunload' }).catch(() => undefined);
     });
     tab.on(
       'Fetch.requestPaused',
@@ -123,11 +208,14 @@ const readPage = async (
         const asked = /^(XHR|Fetch|EventSource)$/.test(paused.resourceType);
         lastChange = Date.now();
         if (/^(data|blob|about):$/.test(url.protocol) || (own && (!asked || isFile(url.pathname)))) {
-          if (paused.networkId) running.add(paused.networkId);
           void tab.send('Fetch.continueRequest', { requestId: paused.requestId }).catch(() => undefined);
         } else if (asked) {
           // What the app asks a server for stays without an answer: the page is read while that data loads
           unanswered.add(own ? url.pathname : url.origin);
+          if (paused.networkId) {
+            held.add(paused.networkId);
+            running.delete(paused.networkId);
+          }
         } else {
           // Another site's script, stylesheet, font or image: the page loads without it
           void tab
@@ -141,10 +229,14 @@ const readPage = async (
     await tab.send('Runtime.enable');
     await tab.send('Network.enable');
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    await tab.send('Target.setAutoAttach', AUTO_ATTACH);
+    await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: HELD_BACK });
     await tab.send('Page.navigate', { url: origin + path });
 
     const started = Date.now();
     while (!(loaded && running.size === 0 && Date.now() - lastChange >= QUIET)) {
+      // The build has failed on another page, and closed the browser
+      if (tab.lost) throw tab.lost;
       if (Date.now() - started > SETTLE_TIMEOUT) {
         notes.push(`${path}: still loading after ${SETTLE_TIMEOUT / 1000} s, and written as it was then`);
         break;
@@ -161,30 +253,53 @@ const readPage = async (
       notes.push(`${path}: written while it waits for ${[...unanswered].sort().join(', ')} (a build asks no server)`);
     }
     return JSON.parse(result.value as string) as Snapshot;
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error;
+    notes.push(
+      `${path}: left as it was, as the page stopped answering (${error.message}): a script that does not end, ` +
+        `or one that waits for a request without going on`,
+    );
+    return undefined;
   } finally {
     await tab.close();
   }
 };
 
-/** Runs `job` over `items`, a few at a time, and gives the results in the items' order */
-const inTurns = async <T, R>(items: T[], atOnce: number, job: (item: T) => Promise<R>): Promise<R[]> => {
+/**
+ * Runs `job` over `items`, a few at a time, and gives the results in the items' order. At the first job that
+ * fails, `stop` is called and no job starts; once the jobs under way have ended, that first failure is thrown.
+ */
+const inTurns = async <T, R>(
+  items: T[],
+  atOnce: number,
+  job: (item: T) => Promise<R>,
+  stop: () => void,
+): Promise<R[]> => {
   const results: R[] = [];
   let next = 0;
+  let failure: { error: unknown } | undefined;
   const worker = async (): Promise<void> => {
-    while (next < items.length) {
+    while (next < items.length && !failure) {
       const index = next++;
-      results[index] = await job(items[index]!);
+      try {
+        results[index] = await job(items[index]!);
+      } catch (error) {
+        if (failure) continue;
+        failure = { error };
+        stop();
+      }
     }
   };
   await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, worker));
+  if (failure) throw failure.error;
   return results;
 };
 
 /**
  * Writes each page of the build with the content the app shows on it. Every page is read before one is written,
- * so that each is opened as the build left it. A page the app left when it was opened (a guard, a redirect) stays
- * as it was, and so does one without a `<body>`. The plain page is kept as `200.html`, for a host to serve for
- * the paths that have no page.
+ * so that each is opened as the build left it. A page the app left when it was opened (a guard, a redirect), or
+ * on which it showed its notFound or error page, stays as it was (see verdict), and so does one without a
+ * `<body>`. The plain page is kept as `200.html`, for a host to serve for the paths that have no page.
  *
  * @throws when the machine has no browser, or the browser cannot be started
  */
@@ -197,13 +312,17 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
   const plain = new Map(pages.map((page) => [page.file, readFileSync(join(distDir, page.file), 'utf8')]));
   const notes: string[] = [];
   const server = await serveFolder(distDir, options.base);
-  let snapshots: Snapshot[];
+  let snapshots: Array<Snapshot | undefined>;
   try {
     const browser = await launchBrowser(executable);
     try {
       const isFile = (pathname: string): boolean => fileAt(distDir, options.base, pathname) !== undefined;
-      snapshots = await inTurns(pages, 4, (page) =>
-        readPage(browser, server.origin, basePath + page.route, isFile, notes),
+      // A page that fails the build ends the browser, and with it the reads of the others
+      snapshots = await inTurns(
+        pages,
+        4,
+        (page) => readPage(browser, server.origin, basePath + page.route, isFile, notes),
+        () => void browser.close(),
       );
     } finally {
       await browser.close();
@@ -232,12 +351,12 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
   const written: string[] = [];
   const keptStylesheets = new Set<string>();
   for (const [index, page] of pages.entries()) {
-    const snapshot = snapshots[index]!;
+    const snapshot = snapshots[index];
     const path = basePath + page.route;
-    if (comparablePath(snapshot.path) !== comparablePath(path)) {
-      notes.push(`${path}: left as it was, as the app went to ${snapshot.path} when the build opened it`);
-      continue;
-    }
+    if (!snapshot) continue;
+    const { write, note } = verdict(snapshot, path);
+    if (note) notes.push(note);
+    if (!write) continue;
     const result = prerenderedPage(plain.get(page.file)!, snapshot, path, read);
     if (!result) {
       notes.push(`${path}: left as it was, as its page has no <head> and <body> to write the content into`);

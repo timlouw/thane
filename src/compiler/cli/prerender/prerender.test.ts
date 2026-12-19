@@ -1,16 +1,20 @@
 /**
- * The parts of `thane build --prerender` that need no browser: which browser it uses, which file of the output a
- * path is, and that a build fails with a message when its browser cannot be started. A build that prerenders,
- * and what its pages do in a browser, are e2e/tests/prerender.spec.ts.
+ * `thane build --prerender` on the build's side: which browser it uses, which file of the output a path is, that a
+ * build fails with a message when its browser cannot be started, and what the build does with a page that would
+ * stop it or reach past it (these open the machine's browser, and are skipped where there is none). What the
+ * prerendered pages do in a browser is e2e/tests/prerender.spec.ts.
  */
-import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BROWSER_VARIABLE, findBrowser, NO_BROWSER } from './browser.js';
-import { fileAt, prerender } from './prerender.js';
+import { pageScript } from './page.js';
+import { fileAt, prerender, type PrerenderPage } from './prerender.js';
 import { readFile } from 'node:fs/promises';
 import { runBuild } from '../build.js';
+import type { BuildConfig } from '../types.js';
+import { logger } from '../../utils/index.js';
 import {
   createTempProject,
   createTestBuildConfig,
@@ -62,12 +66,15 @@ describe('the browser a prerender uses', () => {
 });
 
 describe('the file of the output folder a path is', () => {
-  const dist = mkdtempSync(join(tmpdir(), 'thane-prerender-test-'));
-  mkdirSync(join(dist, 'about'), { recursive: true });
-  mkdirSync(join(dist, 'assets'), { recursive: true });
-  writeFileSync(join(dist, 'index.html'), 'root');
-  writeFileSync(join(dist, 'about', 'index.html'), 'about');
-  writeFileSync(join(dist, 'assets', 'my logo.svg'), 'logo');
+  // Made when the tests run, and not when they are collected: a run that filters them out would leave it
+  const dist = join(tmpdir(), `thane-prerender-test-${process.pid}-${Date.now()}`);
+  beforeAll(() => {
+    mkdirSync(join(dist, 'about'), { recursive: true });
+    mkdirSync(join(dist, 'assets'), { recursive: true });
+    writeFileSync(join(dist, 'index.html'), 'root');
+    writeFileSync(join(dist, 'about', 'index.html'), 'about');
+    writeFileSync(join(dist, 'assets', 'my logo.svg'), 'logo');
+  });
   afterAll(() => rmSync(dist, { recursive: true, force: true }));
 
   test('a file by its path, and a route by its folder’s index.html', () => {
@@ -154,4 +161,287 @@ export const App = defineComponent(() => {
       expect(page).toContain('<script type="module" src="/main-');
     },
   );
+});
+
+/**
+ * An app of a few routes, built for production without --prerender (unless `build` says otherwise), so that a
+ * test opens its pages with prerender() itself and reads the notes. `main` runs before the app mounts; each route
+ * shows `<h1>` with its name. The system's temporary folder is one of the test's own while the test runs, so
+ * that what the browser leaves there is seen.
+ */
+const withApp = async (
+  main: string,
+  routes: string[],
+  test: (app: { dist: string; temp: string; pages: PrerenderPage[] }) => Promise<void>,
+  build: Partial<BuildConfig> = {},
+): Promise<void> => {
+  const name = (route: string): string => route.replace(/[^a-z]/gi, '') || 'home';
+  const component = (route: string): string => `Page_${name(route)}`;
+  const app = `import { defineComponent, html } from 'thane';
+import { defineRoutes } from 'thane/router';
+${[...routes, '/missing']
+  .map(
+    (route) =>
+      `const ${component(route)} = defineComponent('t-${name(route)}', () => ({ template: html\`<h1 class="page">${name(route)}</h1>\` }));`,
+  )
+  .join('\n')}
+export const Routes = defineRoutes({
+${routes.map((route) => `  '${route}': { component: ${component(route)} },`).join('\n')}
+  notFound: { component: ${component('/missing')} },
+});
+export const Shell = defineComponent('t-shell', () => ({ template: html\`<router-outlet></router-outlet>\` }));
+`;
+  const entry = `import { mount } from 'thane';
+import { Routes, Shell } from './app';
+${main}
+mount(Shell, { routes: Routes });
+`;
+  const project = await createTempProject(entry, { 'src/app.ts': app });
+  const temp = mkdtempSync(join(tmpdir(), 'thane-prerender-test-'));
+  const saved = { TEMP: process.env['TEMP'], TMP: process.env['TMP'], TMPDIR: process.env['TMPDIR'] };
+  try {
+    for (const key of Object.keys(saved)) process.env[key] = temp;
+    await runBuild(createTestBuildConfig(project, { isProd: true, sourcemap: false, ...build }));
+    const pages = routes.map((route) => ({
+      route,
+      file: route === '/' ? 'index.html' : `${route.slice(1)}/index.html`,
+    }));
+    await test({ dist: project.outDir, temp, pages });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(temp, { recursive: true, force: true });
+    await removeTempProject(project);
+  }
+};
+
+describe.skipIf(!findBrowser())('pages that stop the build’s browser', () => {
+  test('a dialog is closed at once, and a page that never comes to rest is left as it was, and the rest written', async () => {
+    const main = `if (location.pathname === '/alert') alert('Welcome');
+if (location.pathname === '/loop') for (;;) Math.random();`;
+    await withApp(main, ['/', '/alert', '/loop'], async ({ dist, temp, pages }) => {
+      const plain = await readFile(join(dist, 'loop', 'index.html'), 'utf8');
+      const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+      expect(written.sort()).toEqual(['alert/index.html', 'index.html']);
+      expect(await readFile(join(dist, 'alert', 'index.html'), 'utf8')).toContain('<h1 class="page">alert</h1>');
+      expect(await readFile(join(dist, 'loop', 'index.html'), 'utf8')).toBe(plain);
+      expect(notes).toContain('/alert: the page opened a dialog (alert "Welcome"), which the build closed');
+      expect(notes.some((note) => note.startsWith('/loop: left as it was, as the page stopped answering'))).toBe(true);
+      // The browser and its profile are gone with the build
+      expect(readdirSync(temp)).toEqual([]);
+    });
+  }, 90_000);
+});
+
+describe.skipIf(!findBrowser())('a page that starts a worker', () => {
+  test('comes to rest as any page does, and what the worker asks a server for gets no answer', async () => {
+    const main = `new Worker('/worker.js').addEventListener('message', ({ data }) => (document.body.dataset.worker = data));`;
+    await withApp(main, ['/'], async ({ dist, pages }) => {
+      writeFileSync(join(dist, 'worker.js'), "postMessage('started'); fetch('/api/data');");
+      const started = Date.now();
+      const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(written).toEqual(['index.html']);
+      expect(notes).toEqual(['/: written while it waits for /api/data (a build asks no server)']);
+      expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain(' data-worker="started"');
+    });
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('each page the build opens', () => {
+  test('is a first visit: it meets nothing another page stored', async () => {
+    const main = `const visits = Number(localStorage.getItem('visits') ?? 0);
+localStorage.setItem('visits', String(visits + 1));
+document.cookie = 'seen=' + location.pathname;
+document.body.dataset.visits = visits + ' ' + document.cookie;`;
+    const routes = ['/', '/a', '/b', '/c', '/d', '/e'];
+    await withApp(main, routes, async ({ dist, pages }) => {
+      const { written } = await prerender({ distDir: dist, base: '/', pages });
+      expect(written).toHaveLength(routes.length);
+      for (const page of pages) {
+        expect(await readFile(join(dist, page.file), 'utf8')).toContain(`<body data-visits="0 seen=${page.route}"`);
+      }
+    });
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('a route whose path is not ASCII', () => {
+  test('is written into the page the build wrote for it', async () => {
+    await withApp(
+      '',
+      ['/', '/über'],
+      async ({ dist }) => {
+        expect(readdirSync(dist)).not.toContain('%C3%BCber');
+        const page = await readFile(join(dist, 'über', 'index.html'), 'utf8');
+        expect(page).toContain('<!--thane-prerender-->');
+        expect(page).toContain(pageScript('/über'));
+      },
+      { prerender: true },
+    );
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('the route the app showed', () => {
+  test('is read from the page: its notFound page stays, a page still waiting is written if the app shows a shell', async () => {
+    // The router marks the route on <html>; here each page marks it itself once it has loaded, after the router
+    const main = `const marks: Record<string, string> = { '/gone': 'notFound', '/wait': '', '/blank': '' };
+if (location.pathname === '/blank') document.head.append(Object.assign(document.createElement('style'), { textContent: 'router-outlet{display:none}' }));
+addEventListener('load', () => setTimeout(() => {
+  const mark = marks[location.pathname];
+  if (mark !== undefined) document.documentElement.setAttribute('data-thane-route', mark);
+}));`;
+    const warned = spyOn(logger, 'warn').mockImplementation(() => undefined);
+    try {
+      await withApp(
+        main,
+        ['/', '/gone', '/wait', '/blank'],
+        async ({ dist }) => {
+          const notes = warned.mock.calls.map(([, message]) => String(message).replace(/^Prerender: /, ''));
+          expect(notes.sort()).toEqual([
+            '/blank: left as it was, as no page was mounted on the route when the build read it (a guard or a lazy page still waiting), and the app showed nothing',
+            '/gone: left as it was, as the app showed its notFound page there',
+            '/wait: written with what the app showed around the route, as no page was mounted on the route when the build read it (a guard or a lazy page still waiting)',
+          ]);
+          expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain('<h1 class="page">home</h1>');
+          expect(await readFile(join(dist, 'wait', 'index.html'), 'utf8')).toContain('<h1 class="page">wait</h1>');
+          expect(await readFile(join(dist, 'gone', 'index.html'), 'utf8')).not.toContain('thane-prerender');
+          expect(await readFile(join(dist, 'blank', 'index.html'), 'utf8')).not.toContain('thane-prerender');
+        },
+        { prerender: true },
+      );
+    } finally {
+      warned.mockRestore();
+    }
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('a page that fails the build', () => {
+  test('ends it at once: the reads of the other pages stop, and nothing is left running', async () => {
+    // A page that cannot be read, and one that never comes to rest, as it asks for data again and again
+    const main = `if (location.pathname === '/broken') addEventListener('load', () => document.body.remove());
+if (location.pathname === '/busy') setInterval(() => void fetch('/ping?' + Math.random()).catch(() => undefined), 50);`;
+    await withApp(main, ['/', '/broken', '/busy'], async ({ dist, temp, pages }) => {
+      // In a process of its own, which ends when nothing of the build is left running
+      const script = join(dist, '..', 'run.ts');
+      writeFileSync(
+        script,
+        `import { prerender } from ${JSON.stringify(join(import.meta.dir, 'prerender.ts'))};
+await prerender(${JSON.stringify({ distDir: dist, base: '/', pages })}).then(
+  () => console.log('written'),
+  (error) => console.log(error.message),
+);`,
+      );
+      const started = Date.now();
+      const run = Bun.spawn([process.execPath, script], { stdout: 'pipe', stderr: 'ignore', env: process.env });
+      const output = await new Response(run.stdout).text();
+      await run.exited;
+      expect(output).toStartWith('--prerender could not read /broken: ');
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(readdirSync(temp)).toEqual([]);
+    });
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('a page that opens a WebSocket', () => {
+  test('is written while its socket connects, and the socket reaches no server', async () => {
+    const connected: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response('no socket', { status: 400 })),
+      websocket: {
+        open: (socket) => void connected.push(socket.remoteAddress),
+        message: () => undefined,
+      },
+    });
+    try {
+      const main = `const socket = new WebSocket('ws://127.0.0.1:${server.port}/live');
+socket.addEventListener('open', () => (document.body.dataset.socket = 'open'));
+document.body.dataset.socket = String(socket.readyState) + (socket.readyState === WebSocket.CONNECTING ? ' connecting' : '');`;
+      await withApp(main, ['/'], async ({ dist, pages }) => {
+        const { written } = await prerender({ distDir: dist, base: '/', pages });
+        expect(written).toEqual(['index.html']);
+        const page = await readFile(join(dist, 'index.html'), 'utf8');
+        expect(page).toContain('<body data-socket="0 connecting"');
+        expect(page).toContain('<h1 class="page">home</h1>');
+      });
+      expect(connected).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
+
+  test('a worker’s socket reaches no server either', async () => {
+    const connected: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response('no socket', { status: 400 })),
+      websocket: {
+        open: (socket) => void connected.push(socket.remoteAddress),
+        message: () => undefined,
+      },
+    });
+    try {
+      const main = `new Worker('/worker.js').addEventListener('message', ({ data }) => (document.body.dataset.socket = data));`;
+      await withApp(main, ['/'], async ({ dist, pages }) => {
+        writeFileSync(
+          join(dist, 'worker.js'),
+          `const socket = new WebSocket('ws://127.0.0.1:${server.port}/live');
+socket.addEventListener('open', () => postMessage('open'));
+postMessage(String(socket.readyState));`,
+        );
+        const { written } = await prerender({ distDir: dist, base: '/', pages });
+        expect(written).toEqual(['index.html']);
+        expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain(' data-socket="0"');
+      });
+      expect(connected).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
+});
+
+describe.skipIf(!findBrowser())('a page that starts a service worker or a shared worker', () => {
+  test('is written at once, and neither reaches a server', async () => {
+    const asked: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => {
+        asked.push(new URL(request.url).pathname);
+        return new Response('{}', { headers: { 'access-control-allow-origin': '*' } });
+      },
+    });
+    try {
+      const main = `navigator.serviceWorker.register('/sw.js').then(() => (document.body.dataset.sw = 'registered'));
+const shared = new SharedWorker('/shared.js');
+shared.port.onmessage = ({ data }) => (document.body.dataset.shared = data);`;
+      await withApp(main, ['/'], async ({ dist, pages }) => {
+        const api = `http://127.0.0.1:${server.port}`;
+        writeFileSync(
+          join(dist, 'sw.js'),
+          `self.addEventListener('install', () => fetch('${api}/from-service-worker'));`,
+        );
+        writeFileSync(
+          join(dist, 'shared.js'),
+          `fetch('${api}/from-shared-worker'); onconnect = ({ ports }) => ports[0].postMessage('hi');`,
+        );
+        const started = Date.now();
+        const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+        expect(Date.now() - started).toBeLessThan(10_000);
+        expect(written).toEqual(['index.html']);
+        expect(notes).toEqual([]);
+        const page = await readFile(join(dist, 'index.html'), 'utf8');
+        expect(page).toContain('<h1 class="page">home</h1>');
+        expect(page).not.toContain('data-sw');
+        expect(page).not.toContain('data-shared');
+      });
+      expect(asked).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
 });
