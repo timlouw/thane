@@ -87,7 +87,7 @@ function _refuseInComputed(): void {
         _named(deriving) +
         ' works out its value. ' +
         (deriving[2] ? "A linked signal's function" : 'A computed') +
-        ' only reads signals: make what is written a computed of its own, or write it in an effect().',
+        ' only reads signals: make what is written a computed of its own, or write it in the handler or action that makes the change.',
     );
   }
 }
@@ -446,7 +446,7 @@ export function computed<T>(derivation: (signal: AbortSignal) => Promise<T>): As
  * disposed with the component, and one created in an effect's run before the effect runs again.
  * The function reads signals and writes none: a write in it, or in a function of its file that it calls, fails
  * the build (THANE418), and a write that a function of another module makes throws in a development build.
- * Write in an `effect()`.
+ * Write in the handler or action that makes the change.
  * Its first value is worked out as it is made, so what the function reads is declared above it (THANE431).
  * The function can run again without a change in what it reads, so it makes no signal, computed or effect
  * (THANE432): those are made once, in the setup, a store or the run of an async computed.

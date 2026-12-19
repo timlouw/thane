@@ -13,7 +13,7 @@ const flushMicrotasks = () => new Promise((resolve) => queueMicrotask(resolve));
 const WRITTEN = '[thane] A signal is written while the computed `';
 const ADVICE =
   ' works out its value. A computed only reads signals: make what is written a computed of its own, ' +
-  'or write it in an effect().';
+  'or write it in the handler or action that makes the change.';
 
 describe('a signal written while a computed works out its value', () => {
   test('a write a called function makes is an error the read throws, which names the computed', () => {

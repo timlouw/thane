@@ -283,7 +283,9 @@ describe('Finding 12: a write inside a computed', () => {
     expect(output).toContain(
       '`other(n() + 1)` writes a signal inside the computed `dbl`, which only works out its value.',
     );
-    expect(output).toContain('Make `other` a `computed` of its own, or write it in an `effect()`.');
+    expect(output).toContain(
+      'Make `other` a `computed` of its own, or write it in the handler or action that makes the change.',
+    );
   }, 60000);
 
   test('fails the build with THANE418: a computed of a store module, which holds no component', async () => {

@@ -86,7 +86,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   };
 
   const fix = (signal: ts.Expression): string =>
-    `Make \`${snippet(text(signal), 32)}\` a \`computed\` of its own, or write it in an \`effect()\`.`;
+    `Make \`${snippet(text(signal), 32)}\` a \`computed\` of its own, or write it in the handler or action that makes the change.`;
 
   const visitDerivation = (derivation: ts.ArrowFunction | ts.FunctionExpression): void => {
     const visit = (node: ts.Node): void => {

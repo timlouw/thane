@@ -2781,7 +2781,7 @@ test.describe('a signal written while a computed works out its value', () => {
   /** The error a development build gives a write made while a computed's function runs */
   const written = (derivation: string, component: string): string =>
     `[thane] A signal is written while the computed \`${derivation}\` of the component \`${component}\` works out ` +
-    'its value. A computed only reads signals: make what is written a computed of its own, or write it in an effect().';
+    'its value. A computed only reads signals: make what is written a computed of its own, or write it in the handler or action that makes the change.';
 
   test('as the component mounts: a development build does not mount it, a production build has no check', async ({
     page,

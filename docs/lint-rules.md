@@ -632,7 +632,7 @@ error when only a binding follows it ([Computed Signals](signals.md#computed-sig
 computed by its function, and by the component whose setup created it:
 
 ```text
-[thane] A signal is written while the computed `() => record(count()) * 2` of the component `price-tag` works out its value. A computed only reads signals: make what is written a computed of its own, or write it in an effect().
+[thane] A signal is written while the computed `() => record(count()) * 2` of the component `price-tag` works out its value. A computed only reads signals: make what is written a computed of its own, or write it in the handler or action that makes the change.
 ```
 
 A production build has no such check.

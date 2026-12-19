@@ -127,7 +127,7 @@ export const Counter = defineComponent(() => {
 
 ```text
 src/main.ts:7:5 - error THANE418: `last(count())` writes a signal inside the computed `double`, which only works out its value.
-  fix: Make `last` a `computed` of its own, or write it in an `effect()`.
+  fix: Make `last` a `computed` of its own, or write it in the handler or action that makes the change.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
@@ -186,7 +186,7 @@ export const EditUser = defineComponent(() => {
 
 ```text
 src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the linked signal `name`, which only works out its value.
-  fix: Make `edited` a `computed` of its own, or write it in an `effect()`.
+  fix: Make `edited` a `computed` of its own, or write it in the handler or action that makes the change.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
