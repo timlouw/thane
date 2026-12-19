@@ -57,6 +57,17 @@ describe('matchRoute', () => {
     expect(matchRoute('/', routes)!.pattern).toBe('/');
   });
 
+  test('a route whose path is not ASCII matches the address as the browser writes it', () => {
+    const table = { '/über': {}, '/über/:id': {}, '/our work': {} } as unknown as Parameters<typeof matchRoute>[1];
+    expect(matchRoute('/%C3%BCber', table)!.pattern).toBe('/über');
+    expect(matchRoute('/über', table)!.pattern).toBe('/über');
+    expect(matchRoute('/%C3%BCber/', table)!.pattern).toBe('/über');
+    expect(matchRoute('/%C3%BCber/a%20b', table)).toMatchObject({ pattern: '/über/:id', params: { id: 'a b' } });
+    expect(matchRoute('/our%20work', table)!.pattern).toBe('/our work');
+    // An escape that is none is compared as it is
+    expect(matchRoute('/%C3', table)).toBeNull();
+  });
+
   test('matches nested static path exactly', () => {
     const result = matchRoute('/docs/guide', routes);
     expect(result).not.toBeNull();
@@ -334,6 +345,10 @@ describe('currentPath and isActive', () => {
       expect(isActive('/users/:id')).toBe(false);
       at('/about/');
       expect(isActive('/about')).toBe(true);
+      at('/%C3%BCber/7');
+      expect(isActive('/über/:id' as never)).toBe(true);
+      expect(isActive('/über/*' as never)).toBe(true);
+      expect(isActive('/uber/*' as never)).toBe(false);
       at('/');
       expect(isActive('/')).toBe(true);
       expect(isActive('/about')).toBe(false);

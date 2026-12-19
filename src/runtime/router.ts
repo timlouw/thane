@@ -644,7 +644,10 @@ const matchesPath = (pattern: string, path: string): boolean => {
   const parts = (below ? pattern.slice(0, -2) : pattern).split('/');
   const segments = path.split('/');
   if (below ? segments.length < parts.length : segments.length !== parts.length) return false;
-  return parts.every((part, i) => (part.startsWith(':') ? segments[i] !== '' : part === segments[i]));
+  // A segment is compared as the address has it and as it reads: the browser writes `über` as `%C3%BCber`
+  return parts.every((part, i) =>
+    part.startsWith(':') ? segments[i] !== '' : part === segments[i] || part === decodeParam(segments[i]!),
+  );
 };
 
 /**
@@ -817,7 +820,8 @@ export const matchRoute = (pathname: string, routes: RoutesMap, notFound?: Route
       const seg = pathParts[i]!;
       if (pp.startsWith(':')) {
         params[pp.slice(1)] = decodeParam(seg);
-      } else if (pp !== seg) {
+        // A route's own segment is compared as the address has it and as it reads (`/über` is `/%C3%BCber` there)
+      } else if (pp !== seg && pp !== decodeParam(seg)) {
         matched = false;
         break;
       }
