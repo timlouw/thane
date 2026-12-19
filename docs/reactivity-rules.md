@@ -1668,6 +1668,62 @@ src/main.ts:5:9 - error THANE421: `save` is an action whose `error()` nothing re
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
 ```
 
+An action that catches its own failures throws nothing, and its `error()` stays empty: every `await` of its
+function is in the `try` block of a `try` whose `catch` and `finally` throw nothing. What it caught is shown the way
+it chose:
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const status = signal('');
+  const save = action(async () => {
+    try {
+      const response = await fetch('/api/name', { method: 'PUT', body: name() });
+      status(response.ok ? 'Saved' : `Not saved: ${response.status}`);
+    } catch {
+      status('Not saved: no connection');
+    }
+  });
+  return html`
+    <input bind:value=${name} />
+    <button @click=${save()} disabled=${save.pending()}>Save</button>
+    ${when(status(), html`<p>${status()}</p>`)}
+  `;
+});
+```
+
+A `catch` that throws again hands the failure to `error()`, which something reads:
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const status = signal('');
+  const save = action(async () => {
+    try {
+      await fetch('/api/name', { method: 'PUT', body: name() });
+    } catch (error) {
+      status('Not saved');
+      throw error;
+    }
+  });
+  return html`
+    <input bind:value=${name} />
+    <button @click=${save()} disabled=${save.pending()}>Save</button>
+    ${when(status(), html`<p>${status()}</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:6:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
+  fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+```
+
 <a id="ac-5"></a>
 
 ### AC-5. A write after an `await` reads the signal again

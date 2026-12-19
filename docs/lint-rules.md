@@ -829,6 +829,28 @@ It is reported where the action is declared, `const save = action(…)`, when no
 An action that is handed on, as a prop, as an argument of a function or in an object, is not reported: what
 receives it may read the error, and the build does not follow it there.
 
+An action that catches its own failures is not reported either, as nothing reaches its `error()`: its function is
+written in the call with a body in braces, waits at least once, and every `await` of its own is in the `try` block
+of a `try` whose `catch` and `finally` have no `throw`. A value it returns is returned there too, and is awaited
+(`return await api.save()`): a promise returned from a `try` rejects after the function has left it.
+
+```typescript
+// ✅ GOOD — the failure is caught, and shown through a signal of its own
+const status = signal('');
+const save = action(async () => {
+  try {
+    await api.rename(name());
+    status('Saved');
+  } catch {
+    status('Not saved');
+  }
+});
+```
+
+A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
+the `catch` leave a failure that reaches `error()`, and the action is held to the rule. A function that the `catch`
+calls, and code before the `try` that throws without waiting, are not looked into.
+
 ---
 
 <a id="thane422"></a>
