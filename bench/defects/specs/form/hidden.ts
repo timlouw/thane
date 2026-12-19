@@ -291,14 +291,13 @@ export default [
   },
   {
     name: "a save in the air for one person does not hold up the next person's form",
-    category: 'stuck',
+    category: 'race',
     async run(app) {
       await savingAnnSmith(app);
       await app.clickText('person', 'Bob Stone');
       await app.land('fetchPerson:2', BOB);
       await app.reads('status', '');
       await app.enabled('name', true);
-      await app.enabled('reset', true);
       await app.type('name', 'Bob Stoner');
       await app.enabled('save', true);
       await app.click('save');

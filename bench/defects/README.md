@@ -17,25 +17,34 @@ The results are in [docs/benchmarks/defects.md](../../docs/benchmarks/defects.md
 
 ## The Five Kinds of Defect
 
-| Key     | Defect                             | What a test of it does                                                                      | Hidden tests                   |
-| :------ | :--------------------------------- | :------------------------------------------------------------------------------------------ | :----------------------------- |
-| `stale` | Stale UI after a state change      | Changes state and reads everything that is worked out from it: a count, a total, a mark      | catalogue 7, cart 4, stock 5   |
-| `race`  | Lost update from an async race     | Lands answers in another order than they were asked for, and reads what is shown after each  | catalogue 5, cart 3            |
-| `stuck` | UI stuck after a failure           | Fails a request, then tries again or does something else, and reads that the page recovered  | catalogue 8, cart 5, stock 2   |
-| `leak`  | Leaked subscription after unmount  | Closes, pauses or replaces what a feed was opened for, and counts the feeds still open       | stock 7                        |
-| `wiped` | Optimistic value wiped by a reload | Lands a read of the server while a change is still being saved, and reads the user's choice | cart 4                         |
+| Key     | Defect                             | What a test of it does                                                                                              | Hidden tests |
+| :------ | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------ | -----------: |
+| `stale` | Stale UI after a state change      | Changes state and reads everything that is worked out from it: a count, a total, a mark                             |           40 |
+| `race`  | Lost update from an async race     | Lands answers in another order than they were asked for, and reads what is shown after each                         |           31 |
+| `stuck` | UI stuck after a failure           | Fails a request, then tries again or does something else, and reads that the page recovered                         |           41 |
+| `leak`  | Leaked subscription after unmount  | Closes, pauses or replaces what a feed was opened for, and counts the feeds still open                              |           11 |
+| `wiped` | A user's change wiped by a reload  | Lands a read of the server while the user's change is unsaved or being saved, and reads what the user chose or typed |           27 |
 
-## The Three Specs
+## The Seven Specs
 
 Each is a folder of `specs/`: `brief.md` (the whole requirement, and all an agent is told about the feature),
 `api.js` (the backend's functions) with its types for TypeScript (`api.d.ts`) and for ReactiveScript (`api.d.rx`),
 `fixtures.ts`, `visible.ts` (4 tests the agent runs) and `hidden.ts` (the judge).
 
-| Spec        | The feature                                                                                           | Hidden tests |
-| :---------- | :---------------------------------------------------------------------------------------------------- | -----------: |
-| `catalogue` | A category filter, the list of its products with a count, and the detail of the product selected      |           20 |
-| `cart`      | A cart whose quantities are saved: a change shows at once, is saved, and the cart is then read again  |           16 |
-| `stock`     | A list of products and a panel with the live stock of the one picked, from a feed the server pushes   |           14 |
+| Spec        | The feature                                                                                                                    | stale | race | stuck | leak | wiped | Hidden tests |
+| :---------- | :----------------------------------------------------------------------------------------------------------------------------- | ----: | ---: | ----: | ---: | ----: | -----------: |
+| `catalogue` | A category filter, the list of its products with a count, and the detail of the product selected                               |     7 |    5 |     8 |      |       |           20 |
+| `cart`      | A cart whose quantities are saved: a change shows at once, is saved, and the cart is then read again                           |     4 |    3 |     5 |      |     4 |           16 |
+| `stock`     | A list of products and a panel with the live stock of the one picked, from a feed the server pushes                            |     5 |      |     2 |    7 |       |           14 |
+| `pages`     | A list of orders read a page at a time, which keeps what it read: a page shown before shows at once while it is read again      |     6 |    6 |     7 |      |     4 |           23 |
+| `desk`      | A support desk: counts over three views, an inbox with a filter, the open ticket with its live replies, stars and read marks    |     6 |    5 |     5 |    4 |     6 |           26 |
+| `form`      | A profile form: fields checked as they are typed, a save the server can refuse field by field, and another person picked meanwhile |     7 |    7 |     6 |      |     5 |           25 |
+| `undo`      | A task list edited in place, with undo: a change shows at once, is saved and read again, and the latest five can be taken back   |     5 |    5 |     8 |      |     8 |           26 |
+|             |                                                                                                                                |    40 |   31 |    41 |   11 |    27 |          150 |
+
+The first three are the benchmark's first specs. The other four are larger: state that several views share, a
+cache by key, a form with drafts, and a history of changes. `desk` and `undo` build on what `cart` and `stock`
+ask (a change shown before it is saved, a feed to close), so a mistake of that kind counts in more than one spec.
 
 ## The Five Arms
 

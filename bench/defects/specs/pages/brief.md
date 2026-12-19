@@ -13,7 +13,7 @@ Answers take an unknown time and can arrive in any order.
 
 Elements the tests look for carry these `data-testid`s. Text in quotes must appear exactly as written. An amount is shown as `R` and the number with two decimals: `R120.00`.
 
-1. **Search**, an input `search`, empty at first. The list follows it as it is typed: every change of its text shows page 1 of the orders that match the new text, which is given to `fetchOrders` as it is.
+1. **Search**, an input `search`, empty at first. The list follows it as it is typed: every change of its text shows page 1 of the orders that match the new text, which is given to `fetchOrders` as it is. It asks at once, at every change: nothing waits for the typing to stop (no debounce).
 2. **Reading a page.** Every time a page is shown (when the page loads, and after `prev`, `next`, a change of the search, `retry` and `refresh`) the app asks `fetchOrders(page, search)` for it.
    - The latest answer for a page and search is kept. A page that has a kept answer shows it at once, while it is read again, and the new answer takes its place when it arrives.
    - Only an answer for the page and the search shown may ever show, in the list, the pager and the count.

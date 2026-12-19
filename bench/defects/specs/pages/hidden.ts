@@ -27,7 +27,7 @@ export default [
       await app.reads('pager', 'Page 1 of 3');
       await app.reads('count', '12 orders');
       await app.reads('status', 'refreshing');
-      await app.countWith('next', 'disabled', '', 0);
+      await app.enabled('next', true);
     },
   },
   {
@@ -68,30 +68,30 @@ export default [
       await app.land(read(2), page(2, without(112, 101)));
       await app.rows('order', rowsOfIds(107, 108, 109, 110, 111));
       await app.reads('pager', 'Page 2 of 2');
-      await app.countWith('next', 'disabled', '', 1);
+      await app.enabled('next', false);
     },
   },
   {
     name: 'next is disabled while the page shown has no answer and on the last page; prev on the first',
     category: 'stale',
     async run(app) {
-      await app.countWith('prev', 'disabled', '', 1);
-      await app.countWith('next', 'disabled', '', 1);
+      await app.enabled('prev', false);
+      await app.enabled('next', false);
       await loaded(app);
-      await app.countWith('next', 'disabled', '', 0);
+      await app.enabled('next', true);
       await app.click('next');
-      await app.countWith('prev', 'disabled', '', 0);
-      await app.countWith('next', 'disabled', '', 1);
+      await app.enabled('prev', true);
+      await app.enabled('next', false);
       await app.land(read(2), page(2));
-      await app.countWith('next', 'disabled', '', 0);
+      await app.enabled('next', true);
       await app.click('next');
       await app.land(read(3), page(3));
       await app.rows('order', rowsOf(3));
       await app.reads('pager', 'Page 3 of 3');
-      await app.countWith('next', 'disabled', '', 1);
+      await app.enabled('next', false);
       await app.click('prev');
       await app.click('prev');
-      await app.countWith('prev', 'disabled', '', 1);
+      await app.enabled('prev', false);
     },
   },
   {
@@ -111,7 +111,7 @@ export default [
       await app.rows('order', rowsOf(2, seven));
       await app.reads('pager', 'Page 2 of 2');
       await app.reads('count', '7 orders');
-      await app.countWith('next', 'disabled', '', 1);
+      await app.enabled('next', false);
     },
   },
   {
@@ -124,7 +124,7 @@ export default [
       await app.type('search', 'lee');
       await app.reads('pager', 'Page 1');
       await app.inAir(read(1, 'lee'));
-      await app.countWith('prev', 'disabled', '', 1);
+      await app.enabled('prev', false);
       await app.land(read(1, 'lee'), page(1, LEE));
       await app.rows('order', rowsOf(1, LEE));
       await app.reads('pager', 'Page 1 of 1');

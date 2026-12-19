@@ -26,7 +26,7 @@ Elements the tests look for carry these `data-testid`s. Text in quotes must appe
    - Reading the list never changes the form: what is typed in it stays as it is.
 2. **Profile**, `profile`.
    - No one picked: `pick a person`.
-   - Picking a person asks `fetchPerson(id)`. Until it answers: `loading profile`, and nothing of a person picked before.
+   - Picking a person asks `fetchPerson(id)`. Until it answers: `loading profile`, with no fields on the page and nothing of a person picked before.
    - If it fails: `profile error: <message>`, and a button `retry-profile` that asks `fetchPerson(id)` again (`loading profile` until the answer).
    - When it answers, the form shows that profile. Only the profile of the person picked last may ever show, whatever order the answers arrive in.
    - Picking another person drops what was typed for the one before. A save made before another person was picked changes nothing in the form or the status, neither while it is in the air nor when it answers (the list is still asked for again if the server took it).
