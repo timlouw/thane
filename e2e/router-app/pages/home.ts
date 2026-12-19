@@ -19,5 +19,3 @@ export const HomePage = defineComponent('home-page', () => {
     </section>
   `;
 });
-
-export default HomePage;

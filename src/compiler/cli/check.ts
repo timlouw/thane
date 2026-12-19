@@ -144,27 +144,30 @@ export async function runCheck(config: BuildConfig): Promise<CheckDiagnostic[]> 
   return found.sort(inOrder);
 }
 
-/**
- * A check's diagnostics as text: each in the layout a build prints (`file:line:column - error CODE: message`,
- * then the fix and the docs when it has them), and one line that says how the check ended.
- */
-export const formatCheck = (diagnostics: readonly CheckDiagnostic[]): string => {
-  const count = (severity: CheckDiagnostic['severity']): number =>
-    diagnostics.filter((diagnostic) => diagnostic.severity === severity).length;
-  const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const lines = diagnostics.map(({ code, severity, file, line, column, message, fix, docs }) => {
+/** Each diagnostic in the layout a build prints, without the lines that say how the check ended */
+export const formatDiagnostics = (diagnostics: readonly CheckDiagnostic[]): string[] =>
+  diagnostics.map(({ code, severity, file, line, column, message, fix, docs }) => {
     const where = file === null ? '' : `${file}${line === null ? '' : `:${line}:${column}`} - `;
     return (
       `${where}${severity} ${code}: ${message}` + (fix ? `\n  fix: ${fix}` : '') + (docs ? `\n  docs: ${docs}` : '')
     );
   });
+
+/**
+ * A check's diagnostics as text: each in the layout a build prints (`file:line:column - error CODE: message`,
+ * then the fix and the docs when it has them), and one line that says how the check ended. A check without an
+ * error ends with `Check passed.`, whether or not it has warnings: their count is the line before it.
+ */
+export const formatCheck = (diagnostics: readonly CheckDiagnostic[]): string => {
+  const count = (severity: CheckDiagnostic['severity']): number =>
+    diagnostics.filter((diagnostic) => diagnostic.severity === severity).length;
+  const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const lines = formatDiagnostics(diagnostics);
   const errors = count('error');
   const warnings = count('warning');
   const ending =
     errors > 0
-      ? `Check failed with ${counted(errors, 'error')}${warnings > 0 ? ` and ${counted(warnings, 'warning')}` : ''}.`
-      : warnings > 0
-        ? `Check passed with ${counted(warnings, 'warning')}.`
-        : 'Check passed.';
-  return [...lines, ending].join('\n');
+      ? [`Check failed with ${counted(errors, 'error')}${warnings > 0 ? ` and ${counted(warnings, 'warning')}` : ''}.`]
+      : [...(warnings > 0 ? [`${counted(warnings, 'warning')}.`] : []), 'Check passed.'];
+  return [...lines, ...ending].join('\n');
 };

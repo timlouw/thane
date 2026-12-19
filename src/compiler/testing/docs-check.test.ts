@@ -377,9 +377,11 @@ describe('the docs check itself', () => {
     expect(
       checkBlocks(page('```ts', '<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>', '```')),
     ).toEqual([]);
-    expect(checkBlocks(page('```ts', "'/users/:id': { component: () => import('./pages/user.js') },", '```'))).toEqual(
-      [],
-    );
+    expect(
+      checkBlocks(
+        page('```ts', "'/users/:id': { component: () => import('./pages/user.js').then((m) => m.UserPage) },", '```'),
+      ),
+    ).toEqual([]);
   });
 
   test('takes a capitalised name a block calls and does not declare for a component the file imports', () => {

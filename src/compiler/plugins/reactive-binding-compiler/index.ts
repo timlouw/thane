@@ -583,6 +583,7 @@ const narrowedBranch = (
 ): string => {
   const { param, value, body } = narrowing(call, fn, scope.sourceFile, loaded);
   const before = scope.mounts.length;
+  if (ts.isTaggedTemplateExpression(body)) refuseWrappedWhen(body, scope.sourceFile);
   const held = ts.isTaggedTemplateExpression(body) ? template(body) : heldWhen(body, fragment, template, scope);
   const text = substituteInTemplate(held, param, value);
   for (const mount of scope.mounts.slice(before)) {
@@ -625,6 +626,24 @@ const isWhenCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === FN.WHEN;
 
 /**
+ * Throws THANE014 for a template, written where a `when()` takes one, that holds one `when()` and nothing else:
+ * `when(a, A, html\`${when(b, B, C)}\`)`. The `when()` itself goes there, `when(a, A, when(b, B, C))`, which is the
+ * one way to write a chain. A fragment that holds a `when()` is given by its name, and is left alone.
+ */
+const refuseWrappedWhen = (node: ts.TaggedTemplateExpression, sourceFile: ts.SourceFile): void => {
+  const literal = node.template;
+  if (!ts.isTemplateExpression(literal) || literal.templateSpans.length !== 1) return;
+  const span = literal.templateSpans[0]!;
+  if (!isWhenCall(span.expression)) return;
+  if (literal.head.text.trim() !== '' || span.literal.text.trim() !== '') return;
+  throw new TemplateError(
+    ErrorCode.WHEN_ARGUMENTS,
+    `\`${snippet(node.getText(sourceFile))}\` is a template that holds one \`when()\` and nothing else, where a \`when()\` takes a template.`,
+    'Write the `when()` itself there, without the template around it: `when(a(), A, when(b(), B, C))`.',
+  ).at(node.getStart(sourceFile));
+};
+
+/**
  * The text of the template that holds a `when()` written where a `when()` takes a template: its own branches
  * inlined, and the states of an async computed written out. `when(a, A, when(b, B, C))` shows A, or else B, or
  * else C.
@@ -659,7 +678,7 @@ const asyncStates = (
   /** The text of a template where one is given: an html template, a `when()`, a fragment or a child component call; null for anything else */
   const templateOf = (node: ts.Expression): string | null =>
     ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node)
-      ? template(node)
+      ? (refuseWrappedWhen(node, sourceFile), template(node))
       : isWhenCall(node)
         ? heldWhen(node, fragment, template, scope)
         : ((ts.isIdentifier(node) ? fragment(node) : null) ?? placeholderOf(node, scope));
@@ -730,6 +749,7 @@ const inlineInExpression = (
       return;
     }
     if (ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node)) {
+      if (isWhenCall(parent) && parent.arguments.indexOf(node) > 0) refuseWrappedWhen(node, sourceFile);
       const text = template(node);
       const literal = node.template;
       if (text !== literal.getText(sourceFile).slice(1, -1)) {
@@ -1022,7 +1042,7 @@ const transformComponent = (
     // Without the build's names (a test), the file's own components
     names: names ?? { components: new Map(components.map((c) => [c.name, c])), fragments: new Map() },
     mountCount: 0,
-    moduleSignals: findSignalInitializers(sourceFile, new Set(components.map((component) => component.call))),
+    moduleSignals: findSignalInitializers(sourceFile.statements),
     // Ids count from 0 and do not depend on where the file is
     nextId: 0,
     inlined: new Map(),
@@ -1402,9 +1422,13 @@ const compileComponent = (
   const emittedSelector = options.selectorMap?.get(selector) ?? selector;
 
   const setupArg = getSetupFunction(dcCall);
-  // The initial values of the signals the templates can read: the module's, and the component's own
+  // The initial values of the signals the templates can read: the component's own, over the module's
   const signalInitializers = setupArg
-    ? new Map([...file.moduleSignals, ...findSignalInitializers(setupArg)])
+    ? findSignalInitializers(
+        ts.isBlock(setupArg.body) ? setupArg.body.statements : [],
+        file.moduleSignals,
+        setupArg.parameters,
+      )
     : file.moduleSignals;
   // The signal detector resolves a template's calls in the component's scope
   const scope = setupArg ? templateScopeOf(sourceFile, setupArg, kindsOf(options, file.filePath)) : undefined;

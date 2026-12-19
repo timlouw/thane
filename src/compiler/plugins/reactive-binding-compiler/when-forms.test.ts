@@ -66,7 +66,7 @@ describe('when() in content', () => {
 
   test('one inside a row or a branch is the conditional of that row or branch', () => {
     const out = compile(
-      '<ul>${repeat([1, 2], (i) => html`<li>${when(open(), html`<b>${i}</b>`)}</li>`)}</ul>${when(n(), html`${when(open(), html`<i>x</i>`)}`)}',
+      '<ul>${repeat([1, 2], (i) => html`<li>${when(open(), html`<b>${i}</b>`)}</li>`)}</ul>${when(n(), when(open(), html`<i>x</i>`))}',
     );
     expect(out).toContain('__bindIf(');
   });

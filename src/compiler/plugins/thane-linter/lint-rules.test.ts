@@ -205,6 +205,24 @@ describe('THANE409 — no-aliased-component-export', () => {
     expect(codes(d)).toEqual([ErrorCode.NO_ALIASED_COMPONENT_EXPORT]);
   });
 
+  test('fails with a second, default export of a page that is exported by name', () => {
+    const src = `
+      export const HomePage = definePage('/', () => html\`<div/>\`);
+      export default HomePage;
+    `;
+    const d = noAliasedComponentExport.check(parse(src), 'test.ts');
+    expect(d).toHaveLength(1);
+    expect(codes(d)).toEqual([ErrorCode.NO_ALIASED_COMPONENT_EXPORT]);
+  });
+
+  test('passes with a default export of what is no component: a route table', () => {
+    const src = `
+      const Routes = defineRoutes({ notFound: { component: NotFound } });
+      export default Routes;
+    `;
+    expect(noAliasedComponentExport.check(parse(src), 'test.ts')).toEqual([]);
+  });
+
   test('passes with a re-export from another module (a barrel)', () => {
     const src = `export { MyCounter } from './counter.js';`;
     expect(noAliasedComponentExport.check(parse(src), 'test.ts')).toEqual([]);

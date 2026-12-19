@@ -17,6 +17,21 @@ import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.LINTER;
 
+/**
+ * Rule codes about a template itself, which apply to every file that holds one: a module of fragments or of
+ * helpers that return a template is such a file, and it has no component
+ */
+const TEMPLATE_RULES = new Set(['THANE403', 'THANE404', 'THANE405', 'THANE414']);
+
+/** Quick string check for files that hold a tagged template of thane's */
+const hasTemplate = (source: string): boolean => source.includes('html`') || source.includes('css`');
+
+/** Rule codes about how thane is imported, which apply to every file that imports it */
+const IMPORT_RULES = new Set(['THANE413']);
+
+/** Quick string check for files that import thane */
+const importsThane = (source: string): boolean => source.includes("'thane'") || source.includes('"thane"');
+
 /** Rule codes that apply to entry-point files (mount() calls), not just component files */
 const ENTRY_POINT_RULES = new Set(['THANE411']);
 
@@ -101,30 +116,38 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
         const hasEffect = hasEffectCall(source.source);
         const hasAction = hasActionCall(source.source);
         const waits = waitsForPromise(source.source);
+        const templates = isComponent || hasTemplate(source.source);
+        const imports = isComponent || importsThane(source.source);
 
         // Skip files that hold nothing a rule is about
-        if (!isComponent && !isEntryPoint && !hasComputed && !hasEffect && !hasAction && !waits) return undefined;
+        if (!imports && !templates && !isEntryPoint && !hasComputed && !hasEffect && !hasAction && !waits) {
+          return undefined;
+        }
 
         const diagnostics: Diagnostic[] = [];
 
         for (const rule of rules) {
           if (severities[rule.meta.code] === 'off') continue;
 
-          // An entry-point rule runs on entry files, a rule about computeds, effects or actions on files that
-          // create one, a rule about a settled promise on files that wait for one, and every other rule on
-          // component files
+          // An entry-point rule runs on entry files, a rule about templates on files that hold one, a rule about
+          // computeds, effects or actions on files that create one, a rule about a settled promise on files that
+          // wait for one, and every other rule on component files
           const code = rule.meta.code;
           const applies = ENTRY_POINT_RULES.has(code)
             ? isEntryPoint
-            : COMPUTED_RULES.has(code)
-              ? hasComputed
-              : EFFECT_RULES.has(code)
-                ? hasEffect
-                : ACTION_RULES.has(code)
-                  ? hasAction
-                  : SETTLED_RULES.has(code)
-                    ? waits
-                    : isComponent;
+            : TEMPLATE_RULES.has(code)
+              ? templates
+              : IMPORT_RULES.has(code)
+                ? imports
+                : COMPUTED_RULES.has(code)
+                  ? hasComputed
+                  : EFFECT_RULES.has(code)
+                    ? hasEffect
+                    : ACTION_RULES.has(code)
+                      ? hasAction
+                      : SETTLED_RULES.has(code)
+                        ? waits
+                        : isComponent;
           if (!applies) continue;
 
           for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {

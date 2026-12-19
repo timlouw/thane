@@ -19,10 +19,11 @@ templates.
 The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
 
 A rule runs on the files that hold what it is about. The rules about a `computed()`, an `effect()`, an `action()`, a
-`mount()` or a promise run on every file that has one, a store module included. The other rules (THANE400, 403, 404,
-405, 408, 409, 412, 413, 415, 417, and THANE414 for an event handler) are about components, and run on the files
-that define one with `defineComponent()` or `definePage()`: a module that holds only fragments or helper functions
-is not read by them. The compiler and the type check read every file.
+`mount()` or a promise run on every file that has one, a store module included. The rules about a template (THANE403,
+404, 405, and THANE414 for an event handler) run on every file that holds one, so a module of fragments, or of
+functions that return a template, is read as a component's file is; THANE413 runs on every file that imports
+`thane`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
+one with `defineComponent()` or `definePage()`. The compiler and the type check read every file.
 
 ## How a Diagnostic Reads
 
@@ -90,10 +91,10 @@ export default defineComponent(() => html`<div>Hello</div>`);
 ```typescript
 // ✅ GOOD — named export, selector derived as "my-counter"
 export const MyCounter = defineComponent(() => html`<div>Hello</div>`);
-
-// ✅ GOOD — a page a lazy route loads may also be its module's default export, by name
-export default MyCounter;
 ```
+
+A component has one export, its name. A default export of a component that is already exported by name is
+[THANE409](#thane409).
 
 ---
 
@@ -264,13 +265,22 @@ export const MyCounter = defineComponent(() => html`<p>0</p>`);
 
 A component is exported where it is declared, under the name it is declared under, and so is a page
 (`definePage()`). The compiler derives the selector from that name, so an export under another name, or a
-separate `export { … }` of a local component, would name it differently from its selector.
+separate `export { … }` of a local component, would name it differently from its selector. A default export of
+it is a second name that nothing reads: an import names the component, and a route's loader picks its page by
+name.
 
 <!-- fails: THANE409 -->
 ```typescript
 // ❌ BAD — aliased export
 const _Internal = defineComponent(() => html`<p>0</p>`);
 export { _Internal as MyCounter };
+```
+
+<!-- fails: THANE409 -->
+```typescript
+// ❌ BAD — a second, default export of a component that has a name
+export const MyCounter = defineComponent(() => html`<p>0</p>`);
+export default MyCounter;
 ```
 
 ```typescript
@@ -1125,12 +1135,12 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own (a page's selector is always the one derived from its name: rename it) |
-| THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
+| THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, a branch that is a template around one `when()` and nothing else, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
@@ -1249,6 +1259,26 @@ html`<table><tr><td>${status()}</td></tr></table>`;
 html`<p><b>${status()}</b></p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
+
+A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>` or a `<script>` is reported too. That
+content is text to the browser: markup written there is characters, so a binding has no node to write to. A
+textarea's text is its value, and it is bound in the tag.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Bind its value in the tag: `<textarea value=${note()}></textarea>`, or `bind:value=${note}` for a signal it writes.
+html`<textarea>${note()}</textarea>`;
+```
+
+```typescript
+// ✅ GOOD — the value, read; and the value, read and written back
+html`<textarea value=${note()}></textarea>`;
+html`<textarea bind:value=${note}></textarea>`;
+```
+
+A document's title is set in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`
+([Route Heads](routing.md#route-heads)), or `document.title` in an `effect()`. A component's rules go in its
+`styles`, and what changes is bound as a `class:name` or a `style` attribute.
 
 A template that ends inside a tag, a quoted value or a comment is reported too. The browser drops a tag that is
 not finished, and reads a value without its closing quote, or a comment without its `-->`, to the end of the
@@ -1386,6 +1416,8 @@ html`<div>${when(open())}</div>`;
 html`<div>${when(open(), props.label)}</div>`;
 // ❌ BAD — a function that takes nothing. fix: Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.
 html`<div>${when(open(), () => html`<p>Open</p>`)}</div>`;
+// ❌ BAD — a template around one when(), as a branch. fix: Write the `when()` itself there, without the template around it: `when(a(), A, when(b(), B, C))`.
+html`<div>${when(open(), html`<p>Open</p>`, html`${when(busy(), html`<p>Busy</p>`)}`)}</div>`;
 ```
 
 ```typescript
@@ -1509,7 +1541,10 @@ html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>Not f
 ```
 
 A prop that may not be passed is the same case: `props.label?.()` in a binding is the error, and
-`when(props.label, (label) => html`…${label()}…`)` is what to write.
+`when(props.label, (label) => html`…${label()}…`)` is what to write. So is a prop taken out of the props
+(`const { label } = props`, then `label?.()`), and a binding that tests the signal before it reads it:
+`${props.label && props.label()}` and `${found ? found().title : ''}` subscribe to the signal as the component
+mounts, whatever the test finds.
 
 ```typescript
 // ✅ GOOD — a child whose `label` prop is optional

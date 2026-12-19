@@ -5,7 +5,7 @@
  *
  *   ${open() ? html`<p>Open</p>` : html`<p>Closed</p>`}   →  ${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}
  *   ${open() && html`<p>Open</p>`}                        →  ${when(open(), html`<p>Open</p>`)}
- *   ${a() ? x : b() ? y : z}                              →  ${when(a(), x, html`${when(b(), y, z)}`)}
+ *   ${a() ? x : b() ? y : z}                              →  ${when(a(), x, when(b(), y, z))}
  *   ${items().map((item) => html`<li>${item}</li>`)}      →  ${repeat(items(), (item) => html`<li>${item}</li>`)}
  *
  * A branch is a template: an html template, a fragment, a child component call, another such expression, or
@@ -172,7 +172,9 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
         return '';
       case 'template':
         if (isHtml(n)) return template(n, width);
-        return formOf(n) ? `html\`\${${build(n, width)}}\`` : source(n);
+        // A conditional in a branch is the when() it means, written as the branch; a list needs a template around it
+        if (formOf(n) === 'map') return `html\`\${${build(n, width)}}\``;
+        return formOf(n) ? build(n, width) : source(n);
       case 'text':
         // A branch of text beside a template: the template that shows it
         return (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && /^[^<>&`$\\{}]*$/.test(n.text)

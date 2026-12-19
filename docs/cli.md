@@ -147,7 +147,9 @@ src/pages/cart.ts:12:9 - error TS2322: Type 'string' is not assignable to type '
 Check failed with 2 errors.
 ```
 
-It exits with status 1 when it found an error, and with 0 otherwise: `Check passed.`, or `Check passed with 1 warning.`
+It exits with status 1 when it found an error (`Check failed with 1 error.`), and with 0 otherwise. A check without
+an error always ends with the line `Check passed.`; when it has warnings, the line before it counts them
+(`1 warning.`).
 
 The type check reads every file the project's `tsconfig.json` includes. The lint rules and the compiler read the
 files the entry imports (`--entry`), as a development build does, and a file with an error does not hide the

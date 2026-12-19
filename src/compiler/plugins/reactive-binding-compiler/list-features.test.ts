@@ -132,6 +132,40 @@ describe('The build constants', () => {
     });
     expect(buildDefines(config)).toMatchObject({ __THANE_ROW_INDEX__: 'true', __THANE_KEY_FUNCTIONS__: 'true' });
   });
+
+  test('a production build that `thane serve` rebuilds keeps the whole router and the whole reconciler', () => {
+    const nothingUsed = {
+      usesHead: false,
+      usesGuards: false,
+      usesLinks: false,
+      usesSearch: false,
+      usesTransitions: false,
+    } as Parameters<typeof buildDefines>[1];
+    const lists = { rowIndex: false, keyFunctions: false };
+    const built = { define: {}, isProd: true } as unknown as BuildConfig;
+    // Built once: what the routes and the lists do not use is left out
+    expect(buildDefines(built, nothingUsed, lists)).toMatchObject({
+      __THANE_HEAD__: 'false',
+      __THANE_GUARDS__: 'false',
+      __THANE_LINKS__: 'false',
+      __THANE_SEARCH__: 'false',
+      __THANE_TRANSITIONS__: 'false',
+      __THANE_ROW_INDEX__: 'false',
+      __THANE_KEY_FUNCTIONS__: 'false',
+    });
+    // Rebuilt on every change: a guard, a head field or a list added while it runs finds its code there
+    const served = { define: {}, isProd: true, serve: true } as unknown as BuildConfig;
+    expect(buildDefines(served, nothingUsed, lists)).toMatchObject({
+      __THANE_DEV__: 'false',
+      __THANE_HEAD__: 'true',
+      __THANE_GUARDS__: 'true',
+      __THANE_LINKS__: 'true',
+      __THANE_SEARCH__: 'true',
+      __THANE_TRANSITIONS__: 'true',
+      __THANE_ROW_INDEX__: 'true',
+      __THANE_KEY_FUNCTIONS__: 'true',
+    });
+  });
 });
 
 describe('A production build leaves out the code no list needs', () => {

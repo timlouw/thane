@@ -119,38 +119,44 @@ export const extractStaticValue = (arg: ts.Expression): string | number | boolea
   return null;
 };
 
+/** The names a declaration's name declares: one, or those a pattern takes out of a value */
+const namesOf = (name: ts.BindingName, into: string[] = []): string[] => {
+  if (ts.isIdentifier(name)) into.push(name.text);
+  else for (const element of name.elements) if (!ts.isOmittedExpression(element)) namesOf(element.name, into);
+  return into;
+};
+
 /**
- * The signals declared under `root` (`const count = signal(0)`), except inside the nodes in `skip`,
- * with their initial values where they are literals. A template's static text holds them.
+ * The first values of the signals a template can name, where they are literals: those the statements of a
+ * scope declare (`const count = signal(0)`), over those of the scope around it, `outer`. A template's static
+ * text holds them.
+ *
+ * A name is resolved as the template resolves it. One that this scope declares again is this scope's: it has
+ * its literal here, or no first value at all (a computed, a parameter, a signal made from a prop), and never
+ * the outer signal's. A declaration inside a function or a block of the scope is not one a template of the
+ * scope can name, so it is not read.
  */
 export const findSignalInitializers = (
-  root: ts.Node,
-  skip?: ReadonlySet<ts.Node>,
+  statements: Iterable<ts.Statement>,
+  outer?: ReadonlyMap<string, string | number | boolean>,
+  parameters: Iterable<ts.ParameterDeclaration> = [],
 ): Map<string, string | number | boolean> => {
-  const initializers = new Map<string, string | number | boolean>();
+  const initializers = new Map(outer);
+  for (const parameter of parameters) for (const name of namesOf(parameter.name)) initializers.delete(name);
 
-  const visit = (node: ts.Node) => {
-    if (skip?.has(node)) return;
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer &&
-      ts.isCallExpression(node.initializer) &&
-      isSignalCall(node.initializer)
-    ) {
-      const args = node.initializer.arguments;
-      const firstArg = args[0];
-      if (args.length > 0 && firstArg) {
-        const value = extractStaticValue(firstArg);
-        if (value !== null) {
-          initializers.set(node.name.text, value);
-        }
-      }
+  for (const statement of statements) {
+    if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name) {
+      initializers.delete(statement.name.text);
     }
-    ts.forEachChild(node, visit);
-  };
-
-  visit(root);
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      for (const declared of namesOf(name)) initializers.delete(declared);
+      if (!ts.isIdentifier(name) || !initializer || !ts.isCallExpression(initializer)) continue;
+      const first = isSignalCall(initializer) ? initializer.arguments[0] : undefined;
+      const value = first ? extractStaticValue(first) : null;
+      if (value !== null) initializers.set(name.text, value);
+    }
+  }
   return initializers;
 };
 
@@ -239,6 +245,8 @@ export const findExportedFragments = (sourceFile: ts.SourceFile): FragmentDeclar
   for (const statement of sourceFile.statements) {
     if (!ts.isVariableStatement(statement)) continue;
     if (!statement.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    // A template declared with `let` or `var` is no fragment: it is THANE403, which its module's build reports
+    if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const decl of statement.declarationList.declarations) {
       const init = decl.initializer;
       if (ts.isIdentifier(decl.name) && init && ts.isTaggedTemplateExpression(init) && isHtmlTemplate(init)) {

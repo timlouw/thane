@@ -20,7 +20,7 @@
  */
 
 import type { MountHandle, Component, Page } from './component.js';
-import { mountComponent, unmount, __setRouteContextProvider, __setRouterMount } from './component.js';
+import { mountComponent, unmount, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
 import type { ReadonlySignal, Signal } from './types.js';
@@ -68,12 +68,11 @@ declare const __THANE_TRANSITIONS__: boolean | undefined;
  * `.thane/types` add one entry per route table to `RouteTables`, keyed by the table's file:
  * its paths, its custom head fields, and each route's search values.
  * That makes `navigate()`, `RoutePaths`, `setMeta()`, a page's pattern and its `route.search` type-safe. Two
- * tables in one program (two apps that share a tsconfig) add up. `Register` takes the paths written by hand.
+ * tables in one program (two apps that share a tsconfig) add up.
  */
 declare global {
   namespace ThaneTypeRegistry {
     interface RouteTables {}
-    interface Register {}
   }
 }
 
@@ -110,26 +109,12 @@ type RouteMetadata<T extends Record<string, any>> = {
   readonly [ROUTE_PATHS]?: RouteKeys<T>;
 };
 
-type RegisteredRoutePaths<T extends Record<string, any>> = T extends { readonly [ROUTE_PATHS]?: infer P extends string }
-  ? P
-  : RouteKeys<T>;
-
-type EffectiveRegister = ThaneTypeRegistry.Register;
-
 /** Every generated route table's entry, as a union (never when there is none) */
 type RouteTableEntry = ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables];
 type TablePaths<T> = T extends { routePaths: infer P extends string } ? P : never;
 
-type ExplicitRegisterRoutePaths = EffectiveRegister extends { routePaths: infer P extends string } ? P : never;
-type ExplicitRegisterRouteParamNames = EffectiveRegister extends { routeParamNames: infer P extends string }
-  ? P
-  : never;
-type HandRegisteredRoutePatterns = [ExplicitRegisterRoutePaths] extends [never]
-  ? EffectiveRegister extends { routes: infer R extends Record<string, any> }
-    ? RegisteredRoutePaths<R>
-    : never
-  : ExplicitRegisterRoutePaths;
-type RegisteredRoutePatterns = TablePaths<RouteTableEntry> | HandRegisteredRoutePatterns;
+/** Every pattern of the app's route tables, as the generated files give them (never when there is none) */
+type RegisteredRoutePatterns = TablePaths<RouteTableEntry>;
 
 /**
  * What `definePage()` takes first: one of the app's route patterns, `'notFound'` or `'error'`; any string while
@@ -180,11 +165,9 @@ export type RouteParamValues<P extends string> = {
 } & RouteSearchInput<P>;
 
 /** The name of every parameter of the app's routes, when its route types are generated; `string` until then. */
-export type RouteParamNames = [ExplicitRegisterRouteParamNames] extends [never]
-  ? [RegisteredRoutePatterns] extends [never]
-    ? string
-    : ExtractRouteParams<RegisteredRoutePatterns>
-  : ExplicitRegisterRouteParamNames;
+export type RouteParamNames = [RegisteredRoutePatterns] extends [never]
+  ? string
+  : ExtractRouteParams<RegisteredRoutePatterns>;
 
 /** A pattern's parameters, each a string; a pattern without one has none to read */
 export type RouteParamsObject<T extends string> = [ExtractRouteParams<T>] extends [never]
@@ -233,6 +216,7 @@ export interface UntypedRouteContext extends RouteContextBase<string, string, Re
 //  Public types
 // ─────────────────────────────────────────────────────────────
 
+/** A function that loads a route's page: `() => import('./home.page.js').then((m) => m.HomePage)` */
 export type LazyRouteComponent = () => Promise<any>;
 export type EagerRouteComponent = Component<any> | Page;
 export type RouteComponent = LazyRouteComponent | EagerRouteComponent;
@@ -245,8 +229,8 @@ export type RouteMetaInput<M = RouteMeta> = M | ((route: UntypedRouteContext) =>
  *
  * ```ts
  * const Routes = defineRoutes({
- *   '/':      { component: () => import('./pages/home.js'), meta: { title: 'Home' } },
- *   notFound: { component: () => import('./pages/404.js'), meta: { title: 'Not found', robots: 'noindex' } },
+ *   '/':      { component: () => import('./pages/home.js').then((m) => m.HomePage), meta: { title: 'Home' } },
+ *   notFound: { component: () => import('./pages/404.js').then((m) => m.NotFound), meta: { title: 'Not found', robots: 'noindex' } },
  * });
  * ```
  */
@@ -370,20 +354,14 @@ interface RouterConfig {
  */
 type ValidateRoutes<T extends Record<string, Route>, C extends CustomMetaFields> = {
   [K in keyof T]: K extends 'notFound' | 'error'
-    ? CheckRoute<T[K], C> & CheckPage<T[K], K>
+    ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]>
     : K extends `/:${string}`
       ? never
-      : CheckRoute<T[K], C> & CheckPage<T[K], K & string>;
+      : CheckRoute<T[K], C> & CheckPage<T[K], K & string> & CheckLoader<T[K]>;
 };
 
-/** The pattern of the page a value is, or holds as its default export; never for what is no page */
-type PatternOf<X> = 0 extends 1 & X
-  ? never
-  : X extends Page<infer P>
-    ? P
-    : X extends { default: infer D }
-      ? PatternOf<D>
-      : never;
+/** The pattern of the page a value is; never for what is no page */
+type PatternOf<X> = 0 extends 1 & X ? never : X extends Page<infer P> ? P : never;
 /** What a route's `component` gives the router: itself, or what its loader resolves to */
 type Loaded<Comp> = Comp extends () => Promise<infer X> ? X : Comp;
 /** What the type checker shows for a page in the wrong route */
@@ -392,8 +370,21 @@ type WrongRoute<
   K extends string,
 > = `This page is the page of '${P}', and this route is '${K}': a page is mounted at its own pattern.`;
 /** The same value with that message where its page is */
-type Misplaced<X, K extends string> =
-  X extends Page<infer P> ? WrongRoute<P, K> : X extends { default: infer D } ? { default: Misplaced<D, K> } : X;
+type Misplaced<X, K extends string> = X extends Page<infer P> ? WrongRoute<P, K> : X;
+/** What the type checker shows for a loader that gives its module and not the page in it */
+type GivesModule =
+  "A lazy page is picked from its module by name: () => import('./home.page.js').then((m) => m.HomePage)";
+/**
+ * A loader gives the page, picked from its module by the name it is exported under. One that gives the module
+ * itself is an error: a page is a named export, and the router looks for no default one.
+ */
+type CheckLoader<R> = R extends { component: () => Promise<infer X> }
+  ? 0 extends 1 & X
+    ? unknown
+    : X extends EagerRouteComponent
+      ? unknown
+      : { component: () => Promise<GivesModule> }
+  : unknown;
 /**
  * A route whose page was defined for another pattern is an error: the page's `route` is typed from its own
  * pattern, `definePage('/users/:id', …)`, so it is mounted at `'/users/:id'`. A component that is no page
@@ -427,10 +418,13 @@ type CheckRoute<R, C extends CustomMetaFields> = R extends { meta: infer M }
  * ```ts
  * const Routes = defineRoutes(
  *   {
- *     '/':          { component: () => import('./pages/home.js') },
- *     '/about':     { component: () => import('./pages/about.js'), meta: { title: 'About', author: 'Ada' } },
- *     '/users/:id': { component: () => import('./pages/user.js'), meta: (route) => ({ title: `User ${route.params.id}` }) },
- *     notFound:     { component: () => import('./pages/not-found.js'), meta: { title: 'Not found', robots: 'noindex' } },
+ *     '/':          { component: () => import('./pages/home.js').then((m) => m.HomePage) },
+ *     '/about':     { component: () => import('./pages/about.js').then((m) => m.AboutPage), meta: { title: 'About', author: 'Ada' } },
+ *     '/users/:id': {
+ *       component: () => import('./pages/user.js').then((m) => m.UserPage),
+ *       meta: (route) => ({ title: `User ${route.params.id}` }),
+ *     },
+ *     notFound:     { component: () => import('./pages/not-found.js').then((m) => m.NotFound), meta: { title: 'Not found', robots: 'noindex' } },
  *   },
  *   {
  *     meta: { siteUrl: 'https://example.com', title: 'Example', titleTemplate: '%s | Example', description: '…' },
@@ -644,19 +638,18 @@ export const isActive: ((pattern: ActivePattern) => boolean) & Pick<ReadonlySign
       _currentPath.subscribe(callback, skipInitial),
   });
 
+/** The route as it is now, for the page, the guard or the head that a navigation is about to run: in a page */
 const createCurrentRouteContext = (): UntypedRouteContext => ({
   params: { ..._routeParams },
-  path: typeof window !== 'undefined' ? window.location.pathname : _currentPath(),
+  path: window.location.pathname,
   pattern: _currentRoutePattern,
-  searchParams: new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
+  searchParams: new URLSearchParams(window.location.search),
   search: _routeSearch,
-  hash: typeof window !== 'undefined' ? window.location.hash : '',
+  hash: window.location.hash,
   title: _currentRouteTitle,
-  state: typeof window !== 'undefined' ? window.history.state : undefined,
+  state: window.history.state,
   error: _routeError,
 });
-
-__setRouteContextProvider(createCurrentRouteContext);
 
 const readScrollPositionFromHistoryState = (state: unknown): { left: number; top: number } | null => {
   const s = (state as any)?.[SCROLL_STATE_KEY];
@@ -731,25 +724,10 @@ const isEagerRouteComponent = (value: unknown): value is EagerRouteComponent => 
   return !!value && typeof value === 'object' && '__f' in value;
 };
 
-const normalizeLoadedRouteComponent = (value: unknown): EagerRouteComponent | undefined => {
-  if (isEagerRouteComponent(value)) {
-    return value;
-  }
-
-  if (value && typeof value === 'object' && 'default' in value) {
-    return normalizeLoadedRouteComponent((value as { default?: unknown }).default);
-  }
-
-  return undefined;
-};
-
+/** The route's page: itself, or what its loader picks from the module it loads */
 const resolveRouteComponent = async (route: PageRoute): Promise<EagerRouteComponent | undefined> => {
-  if (isEagerRouteComponent(route.component)) {
-    return route.component;
-  }
-
-  const mod = await route.component();
-  return normalizeLoadedRouteComponent(mod);
+  const component = isEagerRouteComponent(route.component) ? route.component : await route.component();
+  return isEagerRouteComponent(component) ? component : undefined;
 };
 
 /** The context of a route that is about to load, for its guard or its redirect function */
@@ -985,7 +963,7 @@ const loadRoute = async (): Promise<void> => {
 
     if (component) {
       try {
-        _currentHandle = mountComponent(component, target, undefined, { route: createCurrentRouteContext() });
+        _currentHandle = mountComponent(component, target, undefined, createCurrentRouteContext());
       } catch (error) {
         failure = error;
         failed = true;
@@ -1078,7 +1056,7 @@ export function navigateBack(): void {
 /** The app's own head fields, as the generated route types give them (from `customMeta`), every table's together */
 type TableCustomMeta<T> = T extends { customMeta: infer C extends object } ? C : never;
 type IntersectionOf<U> = (U extends unknown ? (u: U) => void : never) extends (i: infer I) => void ? I : never;
-type AllCustomMeta = TableCustomMeta<RouteTableEntry> | TableCustomMeta<EffectiveRegister>;
+type AllCustomMeta = TableCustomMeta<RouteTableEntry>;
 type RegisteredCustomMeta = [AllCustomMeta] extends [never] ? {} : IntersectionOf<AllCustomMeta>;
 
 /** The head fields a page may set: the built-in ones and the app's own */

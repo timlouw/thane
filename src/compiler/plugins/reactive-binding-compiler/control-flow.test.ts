@@ -12,7 +12,10 @@ import { transformDefineComponentSource } from './index.js';
 let fileId = 0;
 const NAMES = { components: new Map([['Card', { selector: 'x-card' }]]), fragments: new Map() };
 
-const compile = (template: string): string => {
+const compile = (template: string, fragments: Record<string, string> = {}): string => {
+  const declared = Object.entries(fragments)
+    .map(([name, text]) => `\n  const ${name} = html\`${text}\`;`)
+    .join('');
   const source = `import { defineComponent, html, signal, when, repeat } from 'thane';
 type User = { id: number; name: string; tags: string[] };
 const spinner = html\`<i class="spin"></i>\`;
@@ -23,18 +26,19 @@ export const App = defineComponent(() => {
   const items = signal(['a', 'b']);
   const user = signal<User | null>(null);
   const users = signal<User[]>([]);
-  const pick = (id: number) => id;
+  const pick = (id: number) => id;${declared}
   return { template: html\`${template}\` };
 });
 `;
   const out = transformDefineComponentSource(source, `/virtual/control-flow-${fileId++}.ts`, NAMES);
   if (out === null) throw new Error('not compiled');
-  // The file name and ids differ between two compiles of the same code
-  return out.replace(/control-flow-\d+/g, '');
+  // The file name and ids differ between two compiles of the same code; an inlined fragment leaves its name
+  return out.replace(/control-flow-\d+/g, '').replace(/\n  const \w+ = html``;/g, '');
 };
 
-/** The two templates compile to the same code */
-const same = (written: string, means: string) => expect(compile(written)).toBe(compile(means));
+/** The two templates compile to the same code; `fragments` are declared in the setup for the second */
+const same = (written: string, means: string, fragments: Record<string, string> = {}) =>
+  expect(compile(written)).toBe(compile(means, fragments));
 
 /** The template error a template is refused with */
 const refused = (template: string): TemplateError => {
@@ -78,7 +82,7 @@ describe('JavaScript control flow of templates is THANE404, with the directive t
     writes(
       'n() > 2 ? html`<b>many</b>` : n() > 0 ? html`<i>some</i>` : html`<u>none</u>`',
       TERNARY,
-      'when(n() > 2, html`<b>many</b>`, html`${when(n() > 0, html`<i>some</i>`, html`<u>none</u>`)}`)',
+      'when(n() > 2, html`<b>many</b>`, when(n() > 0, html`<i>some</i>`, html`<u>none</u>`))',
     ));
 
   test('fragments and child calls are branches, as they are written', () => {
@@ -227,41 +231,92 @@ describe("when()'s narrowing form", () => {
 });
 
 describe('a when() written as a branch of a when()', () => {
+  // What a when() as a branch means is the fragment that holds it, given by its name
   test('is the template that holds it: `when(a, A, when(b, B, C))` shows A, or else B, or else C', () =>
     same(
       '<div>${when(open(), html`<b>A</b>`, when(ready(), html`<i>B</i>`, html`<u>C</u>`))}</div>',
-      '<div>${when(open(), html`<b>A</b>`, html`${when(ready(), html`<i>B</i>`, html`<u>C</u>`)}`)}</div>',
+      '<div>${when(open(), html`<b>A</b>`, inner)}</div>',
+      { inner: '${when(ready(), html`<i>B</i>`, html`<u>C</u>`)}' },
     ));
 
   test('as the then-branch too, and one that reads its value', () =>
     same(
       '<div>${when(open(), when(user(), (u) => html`<i>${u.name}</i>`), html`<u>C</u>`)}</div>',
-      '<div>${when(open(), html`${when(user(), html`<i>${user().name}</i>`)}`, html`<u>C</u>`)}</div>',
+      '<div>${when(open(), inner, html`<u>C</u>`)}</div>',
+      { inner: '${when(user(), html`<i>${user().name}</i>`)}' },
     ));
 
   test('after a branch that reads its value', () =>
     same(
       '<div>${when(user(), (u) => html`<i>${u.name}</i>`, when(open(), html`<b>A</b>`))}</div>',
-      '<div>${when(user(), html`<i>${user().name}</i>`, html`${when(open(), html`<b>A</b>`)}`)}</div>',
+      '<div>${when(user(), html`<i>${user().name}</i>`, inner)}</div>',
+      { inner: '${when(open(), html`<b>A</b>`)}' },
     ));
 
   test('three deep, with a fragment and a component call as the last branches', () =>
     same(
       '<div>${when(open(), html`<b>A</b>`, when(ready(), spinner, when(n() > 1, Card({}), html`<u>D</u>`)))}</div>',
-      '<div>${when(open(), html`<b>A</b>`, html`${when(ready(), spinner, html`${when(n() > 1, Card({}), html`<u>D</u>`)}`)}`)}</div>',
+      '<div>${when(open(), html`<b>A</b>`, outer)}</div>',
+      { inner: '${when(n() > 1, Card({}), html`<u>D</u>`)}', outer: '${when(ready(), spinner, inner)}' },
     ));
 
   test('as the body of a branch function, where it reads the value the function is given', () =>
     same(
       '<div>${when(user(), (u) => when(u.tags.length, html`<b>${u.name}</b>`, html`<i>no tags</i>`))}</div>',
-      '<div>${when(user(), html`${when(user().tags.length, html`<b>${user().name}</b>`, html`<i>no tags</i>`)}`)}</div>',
+      '<div>${when(user(), inner)}</div>',
+      { inner: '${when(user().tags.length, html`<b>${user().name}</b>`, html`<i>no tags</i>`)}' },
     ));
 
   test('and a branch function in that body reads its own value', () =>
     same(
       '<div>${when(open(), html`<b>A</b>`, when(user(), (u) => when(u.tags[0], (tag) => html`<i>${u.name}: ${tag}</i>`)))}</div>',
-      '<div>${when(open(), html`<b>A</b>`, html`${when(user(), html`${when(user().tags[0], html`<i>${user().name}: ${user().tags[0]}</i>`)}`)}`)}</div>',
+      '<div>${when(open(), html`<b>A</b>`, outer)}</div>',
+      {
+        inner: '${when(user().tags[0], html`<i>${user().name}: ${user().tags[0]}</i>`)}',
+        outer: '${when(user(), inner)}',
+      },
     ));
+
+  describe('a template that holds one when() and nothing else, where a when() takes a template, is THANE014', () => {
+    const FIX = 'Write the `when()` itself there, without the template around it: `when(a(), A, when(b(), B, C))`.';
+    const problem = (written: string): string =>
+      `\`${snippet(written)}\` is a template that holds one \`when()\` and nothing else, where a \`when()\` takes a template.`;
+
+    test('as a branch', () => {
+      const inner = 'html`${when(ready(), html`<i>B</i>`, html`<u>C</u>`)}`';
+      for (const template of [
+        `<div>\${when(open(), html\`<b>A</b>\`, ${inner})}</div>`,
+        `<div>\${when(open(), ${inner}, html\`<b>A</b>\`)}</div>`,
+        `<div>\${when(open(), ${inner})}</div>`,
+      ]) {
+        const error = refused(template);
+        expect(error.code).toBe(ErrorCode.WHEN_ARGUMENTS);
+        expect(error.problem).toBe(problem(inner));
+        expect(error.fix).toBe(FIX);
+      }
+    });
+
+    test('as the body of a branch function, and with space around the when()', () => {
+      const body = 'html` ${when(u.tags.length, html`<b>${u.name}</b>`)} `';
+      const error = refused(`<div>\${when(user(), (u) => ${body})}</div>`);
+      expect(error.code).toBe(ErrorCode.WHEN_ARGUMENTS);
+      expect(error.problem).toBe(problem(body));
+    });
+
+    test('a template with anything beside the when() is a template, and so is a row and a fragment by name', () => {
+      for (const template of [
+        '<div>${when(open(), html`<b>A</b>`, html`<p>${when(ready(), html`<i>B</i>`)}</p>`)}</div>',
+        '<div>${when(open(), html`<b>A</b>`, html`or ${when(ready(), html`<i>B</i>`)}`)}</div>',
+        '<div>${when(open(), html`${when(ready(), html`<i>B</i>`)}${when(n(), html`<u>C</u>`)}`)}</div>',
+        '<ul>${repeat(users(), (u) => html`<li>${when(u.id > 1, html`<b>${u.name}</b>`)}</li>`)}</ul>',
+      ]) {
+        expect(() => compile(template)).not.toThrow();
+      }
+      expect(() =>
+        compile('<div>${when(open(), inner)}</div>', { inner: '${when(ready(), html`<i>B</i>`)}' }),
+      ).not.toThrow();
+    });
+  });
 
   test('a function that takes nothing is THANE014, and its fix is the template itself', () => {
     const error = refused('<div>${when(open(), () => html`<b>A</b>`)}</div>');

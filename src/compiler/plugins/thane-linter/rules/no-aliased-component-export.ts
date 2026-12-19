@@ -39,8 +39,21 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   };
   collectComponentVars(sourceFile);
 
-  // An export statement of a local component: export { X as Y }, or export { X }
+  // An export statement of a local component: export default X, export { X as Y }, or export { X }
   for (const stmt of sourceFile.statements) {
+    // export default X: a second name for what is exported as X. Nothing reads it: a route's loader picks
+    // the page by name, and an import names it.
+    if (ts.isExportAssignment(stmt) && !stmt.isExportEquals && ts.isIdentifier(stmt.expression)) {
+      const words = componentVarNames.get(stmt.expression.text);
+      if (words) {
+        report(
+          stmt,
+          `The ${words.kind} \`${stmt.expression.text}\` is exported a second time as the default export of its module.`,
+          `Remove this line, and import it by name: \`import { ${stmt.expression.text} } from '…'\`.`,
+        );
+      }
+      continue;
+    }
     if (
       ts.isExportDeclaration(stmt) &&
       !stmt.moduleSpecifier &&

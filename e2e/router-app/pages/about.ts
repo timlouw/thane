@@ -17,5 +17,3 @@ export const AboutPage = defineComponent('about-page', () => {
     </section>
   `;
 });
-
-export default AboutPage;

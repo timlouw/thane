@@ -31,7 +31,7 @@ import {
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
 import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
-import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
+import { buildDomModel, cookTemplateText, hasTextContent, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import { keyProperty } from './list-features.js';
@@ -175,6 +175,36 @@ const lostNode = (): Error =>
     REPORT_IT,
   );
 
+/** What to write in place of a `${…}` in the content of an element whose content is text */
+const TEXT_ELEMENT_FIX: Record<string, string> = {
+  textarea:
+    'Bind its value in the tag: `<textarea value=${note()}></textarea>`, or `bind:value=${note}` for a signal it writes.',
+  title:
+    "Set the title in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`, or `document.title` in an `effect()`.",
+  style:
+    "Put the rules in the component's `styles`, and bind what changes as a `class:name` or a `style` attribute of an element.",
+};
+
+/**
+ * THANE009 when the node marked `id` is not a node at all: its marker stands in the content of a `<textarea>`,
+ * a `<title>`, a `<style>` or a `<script>`, where the browser reads everything as text.
+ */
+const inTextElement = (model: DomModel, id: string): Error | null => {
+  for (const node of nodesOf(model.roots)) {
+    const parent = node.parent;
+    if (node.kind !== 'text' || !parent || !hasTextContent(parent.tag)) continue;
+    if (!node.data.includes(`<!--${id}-->`) && !node.data.includes(`${BOUND_MARK}="${id}"`)) continue;
+    return new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      `A \`\${…}\` is written in the content of a \`<${parent.tag}>\`, which the browser reads as text: nothing there can be bound.`,
+      TEXT_ELEMENT_FIX[parent.tag] ??
+        `Take the \`\${…}\` out of the \`<${parent.tag}>\`: a template binds the content and the attributes of elements.`,
+      `<${parent.tag}`,
+    );
+  }
+  return null;
+};
+
 /**
  * The node marked `id` in a template's model; its absence is a compiler bug. Ids count from 0 in
  * every file, so a comment the developer wrote in the marker's form (`<!--b0-->`) could be
@@ -193,7 +223,7 @@ const markedNode = (model: DomModel, id: string): DomNode => {
       `<!--${id}-->`,
     );
   }
-  if (!found[0]) throw lostNode();
+  if (!found[0]) throw inTextElement(model, id) ?? lostNode();
   return found[0];
 };
 

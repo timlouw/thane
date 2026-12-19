@@ -615,9 +615,8 @@ mount(App);
     expect(js).not.toContain('searchParams');
   });
 
-  test('non-router build tree-shakes __setRouteContextProvider', async () => {
-    // __setRouteContextProvider and the route provider mechanism should be absent
-    // when routing is not imported.
+  test('a build without the router holds nothing that reads a route', async () => {
+    // A page's route is the router's argument to the page it mounts: a component reads none
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
@@ -637,8 +636,8 @@ mount(App);
 
     const js = await buildAndReadJs(source, { prod: true });
 
-    // The route context provider setter should be tree-shaken
-    expect(js).not.toContain('setRouteContextProvider');
+    expect(js).not.toContain('pathname');
+    expect(js).not.toMatch(/\.route\b/);
     // But the component should still work — verify core runtime is present
     expect(js).toContain('classList');
   });

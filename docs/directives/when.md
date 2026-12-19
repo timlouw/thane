@@ -91,8 +91,10 @@ html`
 `;
 ```
 
-The build reads a `when()` in a branch as the template that holds it, `` html`${when(…)}` ``, so a chain costs
-what the nested conditionals cost and nothing more.
+The build reads a `when()` in a branch as a template that holds it, so a chain costs what the nested conditionals
+cost and nothing more. Writing that template yourself, `` when(a(), A, html`${when(b(), B, C)}`) ``, is a build
+error (THANE014) whose fix is the `when()` itself: a chain is written one way. A template that holds anything
+beside the `when()` is a template like any other, and so is a fragment given by its name.
 
 ## Narrowing
 
@@ -136,8 +138,8 @@ mounts. A prop that may not be passed is shown the same way, `when(props.label, 
 `props.label?.()` in a binding is the same error. A signal that is always there is still not a condition:
 `when(open, …)` is a build error (THANE414); `when(open(), …)` is meant.
 
-The function takes one parameter, a name, and its body is an `html` template (``(u) => html`…` ``); anything
-else is a build error (THANE014). In a `repeat()` row the condition can read the row's item:
+The function takes one parameter, a name, and its body is an `html` template (``(u) => html`…` ``) or a
+`when()`; anything else is a build error (THANE014). In a `repeat()` row the condition can read the row's item:
 ``when(row.owner, (owner) => html`<b>${owner.name}</b>`)``.
 
 ## An Async Computed

@@ -101,13 +101,13 @@ describe('static values', () => {
         "import { Missing } from './pages/missing.js';",
         "const load = () => import('./pages/team.js');",
         'export default defineRoutes({',
-        "  '/': { component: () => import('./pages/home.js') },",
+        "  '/': { component: () => import('./pages/home.js').then((m) => m.HomePage) },",
         "  '/about': { component: () => import('./pages/about.js').then((m) => m.AboutPage), meta: { title: 'About' } },",
         "  '/users/:id': { component: async () => (await import('./pages/home.js')).UserPage },",
         "  '/old': { redirectTo: '/' },",
         "  '/team': { component: load },",
         "  '/gone': { component: Missing },",
-        "  '/lost': { component: () => import('./pages/nowhere.js') },",
+        "  '/lost': { component: () => import('./pages/nowhere.js').then((m) => m.LostPage) },",
         '  notFound: { component: Missing },',
         '});',
       ].join('\n'),
@@ -216,9 +216,12 @@ describe('whether an app needs head support', () => {
     );
     expect(await uses(table(`'/': { ${PAGE}, meta: () => ({ title: 'A' }) }, notFound: { ${PAGE} }`))).toBe(true);
     expect(
-      await uses(table(`'/': { component: () => import('./page.js') }, notFound: { ${PAGE} }`), {
-        'src/page.ts': "import { setMeta } from 'thane/router';\nsetMeta({ title: 'x' });\n",
-      }),
+      await uses(
+        table(`'/': { component: () => import('./page.js').then((m) => m.HomePage) }, notFound: { ${PAGE} }`),
+        {
+          'src/page.ts': "import { setMeta } from 'thane/router';\nsetMeta({ title: 'x' });\n",
+        },
+      ),
     ).toBe(true);
   });
 

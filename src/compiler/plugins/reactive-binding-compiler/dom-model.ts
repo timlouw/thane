@@ -104,6 +104,8 @@ export const VOID = names(
 /** Template content is parsed without scripting, so `<noscript>` holds markup there */
 const RAW_TEXT = names('script style xmp iframe noembed noframes plaintext');
 const RCDATA = names('textarea title');
+/** Whether an element's content is text and nothing else: markup written there is characters, not nodes */
+export const hasTextContent = (tag: string): boolean => RAW_TEXT.has(tag) || RCDATA.has(tag);
 /** Start tags that close an open `<p>` (in button scope) before they are inserted (no-quirks mode) */
 const CLOSES_P = names(
   'address article aside blockquote center details dialog dir div dl fieldset figcaption figure footer form header hgroup hr listing main menu nav ol p pre search section summary table ul xmp plaintext',

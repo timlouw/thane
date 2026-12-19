@@ -35,8 +35,8 @@ export const Routes = defineRoutes({
   '/': { component: Home },
   '/about': { component: () => import('./pages/about.js').then((m) => m.AboutPage) },
   '/multi': { component: Multi },
-  '/lazy': { component: () => import('./pages/lazy') },
-  '/folder': { component: () => import('./pages/folder') },
+  '/lazy': { component: () => import('./pages/lazy').then((m) => m.LazyPage) },
+  '/folder': { component: () => import('./pages/folder').then((m) => m.FolderPage) },
   '/users/:id': { component: () => import('./pages/user.js').then((m) => m.UserPage), meta: { title: 'User' } },
   '/ext': { component: External },
   '/missing': { component: () => import('./pages/nope.js').then((m) => m.Nope) },
@@ -50,7 +50,7 @@ export const Routes = defineRoutes({
 import { defineRoutes } from 'thane/router';
 import { UserPage } from './pages/user.js';
 export const A = defineRoutes({ '/a1': { component: UserPage }, '/a2': { component: () => import('./pages/multi.js').then((m) => m.FirstPage) } });
-export const B = defineRoutes({ '/b1': { component: () => import('./pages/lazy.js') }, '/b2': {} });
+export const B = defineRoutes({ '/b1': { component: () => import('./pages/lazy.js').then((m) => m.LazyPage) }, '/b2': {} });
 `,
   // Mentions defineRoutes( but has no table literal: no file
   'src/indirect.ts': `import { defineRoutes } from 'thane/router';\nconst table = {};\nexport const R = defineRoutes(table);\n`,

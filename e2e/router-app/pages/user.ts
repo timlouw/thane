@@ -15,5 +15,3 @@ export const UserPage = definePage('/users/:id', ({ route }) => {
     </section>
   `;
 });
-
-export default UserPage;

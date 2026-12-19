@@ -158,12 +158,54 @@ export const setTemplateScope = (scope: TemplateScope | undefined): void => {
   templateScope = scope;
 };
 
+const TESTS = new Set([
+  ts.SyntaxKind.AmpersandAmpersandToken,
+  ts.SyntaxKind.BarBarToken,
+  ts.SyntaxKind.QuestionQuestionToken,
+]);
+const COMPARES = new Set([
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+]);
+
+/**
+ * The first of the signals `read` that the expression also tests for being there, without its call:
+ * `props.label && props.label()`, `label ? label() : ''`, `found != null ? found() : ''`. The test says the
+ * signal may be missing, and the binding subscribes to it whatever the test finds.
+ */
+const testedForBeingThere = (root: ts.Node, read: ReadonlySet<string>): string | undefined => {
+  let found: string | undefined;
+  const visit = (node: ts.Node): void => {
+    if (found !== undefined) return;
+    if ((ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) && read.has(node.getText())) {
+      let outer: ts.Node = node;
+      while (ts.isParenthesizedExpression(outer.parent)) outer = outer.parent;
+      const parent = outer.parent;
+      const tested =
+        (ts.isBinaryExpression(parent) &&
+          ((parent.left === outer && TESTS.has(parent.operatorToken.kind)) ||
+            COMPARES.has(parent.operatorToken.kind))) ||
+        (ts.isConditionalExpression(parent) && parent.condition === outer) ||
+        (ts.isPrefixUnaryExpression(parent) && parent.operator === ts.SyntaxKind.ExclamationToken);
+      if (tested) found = node.getText();
+      return;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(root);
+  return found;
+};
+
 /**
  * The signals an expression reads, by name: the binding subscribes to each. TRACKED alone when the expression
  * calls a function the compiler cannot read, or reads a signal through something that changes.
  */
 export function extractSignalsFromExpression(expression: string): string[] {
   const signals: string[] = [];
+  // The signals read by a call of their own name (`label()`, `props.label()`), which the binding subscribes to
+  const called = new Set<string>();
   const sourceFile = ts.createSourceFile(
     '__thane_expr.ts',
     `(${expression})`,
@@ -216,12 +258,22 @@ export function extractSignalsFromExpression(expression: string): string[] {
       if (signalName != null && !signals.includes(signalName)) {
         signals.push(signalName);
       }
+      if (signalName != null && signalName === callee.getText()) called.add(signalName);
     }
 
     ts.forEachChild(node, visit);
   };
 
   visit(sourceFile);
+  const tested = called.size > 0 ? testedForBeingThere(sourceFile, called) : undefined;
+  if (tested !== undefined) {
+    throw new TemplateError(
+      ErrorCode.MAYBE_MISSING_SIGNAL,
+      `\`${tested}\` is tested and then read as \`${tested}()\`: a signal that may be missing, which a binding cannot follow.`,
+      `Read it inside \`when(${tested}, (s) => html\`…\${s()}…\`)\`, which binds the branch only while there is one.`,
+      tested,
+    );
+  }
   const list = signalList(signals);
   if (list.includes(PROPS)) templateScope?.propsFollowed();
   return list;

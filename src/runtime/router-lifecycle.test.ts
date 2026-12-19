@@ -7,7 +7,7 @@
  * `window` / `document`, what `startRouter`, `navigate`, popstate and `stopRouter` do for every
  * shape of the scroll-restoration option (`normalizeScrollRestoration`), for every shape
  * of `history.state` (`readScrollPositionFromHistoryState`), the globals the router
- * installs, the route-context provider, and the two router mounts: `mount(Shell, { routes })` and `mount(Routes)`.
+ * installs, the route a page is given, and the two router mounts: `mount(Shell, { routes })` and `mount(Routes)`.
  *
  * Not pinned on purpose: a scroll state whose `__thaneScroll` is a function. History states are
  * structured clones, which cannot hold functions.
@@ -175,9 +175,9 @@ const runRafs = () => {
 /** A page component that logs its mount (with the route it received) and its destroy. */
 const page = (name: string, seen?: { route?: any }) =>
   ({
-    __f: (target: any, _props: unknown, extras?: { route?: any }) => {
+    __f: (target: any, _props: unknown, route?: any) => {
       log.push(`mount ${name} into ${target.name}`);
-      if (seen) seen.route = extras?.route;
+      if (seen) seen.route = route;
       target.classList.add(name);
       return { root: target, __onDestroy: () => log.push(`destroy ${name}`) };
     },
@@ -624,7 +624,7 @@ describe('route context', () => {
         {
           routes: { '/a': { component: throwing('A') }, '/b': { component: page('B', seen) } },
           notFound: { component: page('NF') },
-          error: { component: () => Promise.resolve({ default: page('ERR') }) },
+          error: { component: () => Promise.resolve(page('ERR')) },
         },
         new FakeElement('outlet') as any,
         { scrollRestoration: false },
@@ -862,7 +862,21 @@ describe('route context', () => {
     expect(seen.route.search).toEqual({ page: 4, sort: 'name', sale: false, q: 'x' });
   });
 
-  test('a lazy route: the default export is mounted', async () => {
+  test('a lazy route: the page its loader picks from the module is mounted', async () => {
+    install('http://app.test/a');
+    startRouter(
+      {
+        routes: { '/a': { component: () => Promise.resolve({ LazyA: page('LazyA') }).then((m) => m.LazyA) } },
+        notFound: { component: page('NF') },
+      },
+      new FakeElement('outlet') as any,
+      { scrollRestoration: false },
+    );
+    await settle();
+    expect(log).toContain('mount LazyA into outlet');
+  });
+
+  test('a lazy route whose loader gives the module: its default export is not looked for', async () => {
     install('http://app.test/a');
     startRouter(
       {
@@ -873,11 +887,17 @@ describe('route context', () => {
       { scrollRestoration: false },
     );
     await settle();
-    expect(log).toContain('mount LazyA into outlet');
+    expect(log).not.toContain('mount LazyA into outlet');
   });
 
-  /** A component created outside the router gets its route from the provider the router installs. */
-  const providerRoute = (): any => {
+  test("a component mounted outside the router has no route: the route is the page's, from the router", async () => {
+    install('http://app.test/users/7?y=2#k', { s: 1 });
+    startRouter(
+      { routes: { '/users/:id': { component: page('U') } }, notFound: { component: page('NF') } },
+      new FakeElement('outlet') as any,
+      { scrollRestoration: false },
+    );
+    await settle();
     const seen: { ctx?: any } = {};
     const tpl = { content: { cloneNode: () => ({ querySelectorAll: () => [] }) } } as any;
     const ref = __registerComponentLean(
@@ -889,51 +909,16 @@ describe('route context', () => {
       tpl,
     );
     ref.__f({ classList: { add() {} }, append() {} } as any);
-    return seen.ctx.route;
-  };
-
-  test('provider, with a window: the live location, the loaded route pattern and title', async () => {
-    install('http://app.test/users/7?y=2#k', { s: 1 });
-    startRouter(
-      {
-        routes: { '/users/:id': { component: page('U'), meta: { title: 'User' } } },
-        notFound: { component: page('NF') },
-      },
-      new FakeElement('outlet') as any,
-      { scrollRestoration: false },
-    );
-    await settle();
-    const r = providerRoute();
-    expect(r.params).toEqual({ id: '7' });
-    expect(r.path).toBe('/users/7');
-    expect(r.pattern).toBe('/users/:id');
-    expect(r.searchParams.toString()).toBe('y=2');
-    expect(r.hash).toBe('#k');
-    expect(r.title).toBe('User');
-    expect(r.state).toEqual({ s: 1 });
+    expect(seen.ctx.route).toBeUndefined();
   });
 
-  test('provider, without a window: currentPath, empty query and hash, no state', () => {
-    const r = providerRoute();
-    expect(r.params).toEqual({});
-    expect(r.path).toBe('');
-    expect(r.pattern).toBe('');
-    expect(r.searchParams.toString()).toBe('');
-    expect(r.hash).toBe('');
-    expect(r.title).toBe('');
-    expect(r.state).toBeUndefined();
-  });
-
-  test('no match and no notFound route: pattern is the path, title the document title, outlet empty', async () => {
+  test('no match and no notFound route: the outlet is empty', async () => {
     install('http://app.test/x');
     startRouter({ routes: {}, notFound: undefined as any }, new FakeElement('outlet') as any, {
       scrollRestoration: false,
     });
     await settle();
     expect(log).toEqual(['addEventListener popstate', 'addEventListener click', 'outlet.innerHTML = ""']);
-    const r = providerRoute();
-    expect(r.pattern).toBe('/x');
-    expect(r.title).toBe('Doc');
   });
 });
 

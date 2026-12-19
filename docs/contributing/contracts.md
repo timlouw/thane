@@ -32,7 +32,7 @@ Compiled components and the runtime of the same Thane version agree on these cal
 components must be rebuilt with the matching version.
 
 - `__registerComponent(selector, setup, template)` / `__registerComponentLean(selector, setup, template)`
-  return `{ __f(target, props?, extras?) }`. The factory clones `template`, lists the clone's elements
+  return `{ __f(target, props?, route?) }` (the route is the router's, for the page it mounts). The factory clones `template`, lists the clone's elements
   (`querySelectorAll('*')`, before the clone is inserted, because the target may hold other nodes),
   appends the clone to `target` and calls the setup result's `__b(ctx, elements)`. `__registerComponent`
   also owns what the setup and `onMount` create (computeds, linked signals, effects, `onCleanup()` functions) and disposes them

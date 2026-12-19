@@ -11,7 +11,7 @@
  * A page can also be one app, a file to a block (the guide for agents, AGENTS.md): `filesOfApp` reads it.
  */
 import { basename } from 'node:path';
-import { formatCheck, runCheck } from '../cli/check.js';
+import { formatDiagnostics, runCheck } from '../cli/check.js';
 import type { BuildConfig } from '../cli/types.js';
 import { createTempProject, createTestBuildConfig, removeTempProject } from './build-project.js';
 
@@ -144,7 +144,7 @@ export const checkFiles = async (files: Record<string, string>, config: Partial<
   console.log = console.info = console.warn = console.error = () => {};
   try {
     const found = await runCheck(createTestBuildConfig(project, { strictTypeCheck: true, ...config }));
-    const printed = formatCheck(found).split('\n').slice(0, -1).join('\n');
+    const printed = formatDiagnostics(found).join('\n');
     return printed.replaceAll(`${basename(project.root)}/`, '');
   } finally {
     Object.assign(console, saved);

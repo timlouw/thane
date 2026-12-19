@@ -88,7 +88,10 @@ interface InternalComponentResult extends ComponentReturnType {
 /** A component's setup: its template, styles and hooks, or its template alone (`() => html`…``) */
 type SetupFunction<P = {}> = (ctx: ComponentContext<P>) => ComponentReturnType | Fragment;
 
-/** @internal — What a registered setup is called with: a component's context and a page's are one object */
+/**
+ * @internal — What a registered setup is called with: a component's context and a page's are one object. The
+ * route is the router's, given to the page it mounts; a component has none.
+ */
 type SetupContext = ComponentContext<any> & { route: UntypedRouteContext | undefined };
 
 /** @internal */
@@ -100,7 +103,7 @@ interface ComponentInstance {
 
 /** @internal */
 interface ComponentRef {
-  __f: (target: HTMLElement, props?: any, extras?: { route?: UntypedRouteContext | undefined }) => ComponentInstance;
+  __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => ComponentInstance;
 }
 
 /** @internal */
@@ -111,13 +114,6 @@ export const __T = (markup: string): HTMLTemplateElement => {
   t.innerHTML = markup;
   return t;
 };
-
-let _getRouteContext: (() => UntypedRouteContext) | undefined;
-
-/** @internal */
-export function __setRouteContextProvider(provider: () => UntypedRouteContext): void {
-  _getRouteContext = provider;
-}
 
 // ============================================================================
 // Style Management
@@ -402,7 +398,7 @@ export function __registerComponent(
   const factory = (
     target: HTMLElement,
     props?: Record<string, any>,
-    extras?: { route?: UntypedRouteContext | undefined },
+    route?: UntypedRouteContext,
   ): ComponentInstance => {
     target.classList.add(selector);
     const root = target as ComponentRoot;
@@ -410,7 +406,7 @@ export function __registerComponent(
     const ctx: SetupContext = {
       root,
       props: (props || {}) as Readonly<any>,
-      route: extras?.route ?? _getRouteContext?.(),
+      route,
     };
     // What the setup and onMount create (computeds, effects, onCleanup functions) is destroyed with the component
     const owned: Owner = [];
@@ -467,14 +463,14 @@ export function __registerComponentLean(
   const factory = (
     target: HTMLElement,
     props?: Record<string, any>,
-    extras?: { route?: UntypedRouteContext | undefined },
+    route?: UntypedRouteContext,
   ): ComponentInstance => {
     target.classList.add(selector);
     const root = target as ComponentRoot;
     const ctx: SetupContext = {
       root,
       props: (props || {}) as Readonly<any>,
-      route: extras?.route ?? _getRouteContext?.(),
+      route,
     };
     const result = setup(ctx) as InternalComponentResult;
     // The template's elements are listed before the clone is inserted: the target may hold other nodes
@@ -604,6 +600,7 @@ export interface MountHandle {
  * @internal — use the public `mount()` from the runtime barrel instead.
  * @param component - What defineComponent returned, or (from the router) definePage
  * @param target - DOM element to mount to (defaults to document.body)
+ * @param route - From the router: the route a page is mounted for
  * @returns A MountHandle with the root element and a destroy() function
  * @throws {Error} If the component argument is not a valid defineComponent() or definePage() result
  */
@@ -611,18 +608,16 @@ export function mountComponent(
   component: Component<any> | Page,
   target: HTMLElement = document.body,
   props?: Record<string, any>,
-  extras?: { route?: UntypedRouteContext | undefined },
+  route?: UntypedRouteContext,
 ): MountHandle {
   // Both registrations (__registerComponent, __registerComponentLean) store the factory as __f on the ref.
-  const factory:
-    | ((t: HTMLElement, p?: Record<string, any>, e?: { route?: UntypedRouteContext | undefined }) => ComponentInstance)
-    | undefined = (component as unknown as ComponentRef | undefined)?.__f;
+  const factory = (component as unknown as ComponentRef | undefined)?.__f;
   if (!factory) {
     throw new Error('Invalid mount component');
   }
 
   const originalClassName = target.className;
-  const instance = factory(target, props, extras);
+  const instance = factory(target, props, route);
   return {
     root: instance.root,
     destroy: () => {
@@ -668,6 +663,15 @@ export interface MountOptions {
   transition?: import('./router.js').RouteTransition | undefined;
 }
 
+/** What the type checker shows for one of the router's options on a mount that has no routes */
+type NeedsRoutes = "This option is the router's: it is read only when `routes` is given too.";
+/** `mount(App, options)`, a component alone: the router's options are refused, with that message */
+type ComponentMountOptions = Pick<MountOptions, 'target' | 'props'> & {
+  routes?: undefined;
+  scrollRestoration?: NeedsRoutes;
+  transition?: NeedsRoutes;
+};
+
 /** The router's mount: a shell (or none) and the routes, into the target. @internal */
 type RouterMount = (
   shell: Component<any> | undefined,
@@ -698,18 +702,25 @@ export function __setRouterMount(fn: RouterMount): void {
  * - `mount(Shell, { routes })`: a shell component, whose `<router-outlet>` the pages go into.
  * - `mount(Routes)`: the routes alone; pages go into the target.
  *
+ * `transition` and `scrollRestoration` are the router's options: they go with `routes`, or with the routes
+ * mounted alone, and are a type error on a component without routes.
+ *
  * Routes come from `defineRoutes()` (`thane/router`).
  *
  * @returns A MountHandle with a `destroy()` method.
  */
-export function mount(component: Component<any>, options?: MountOptions): MountHandle;
+export function mount(component: Component<any>, options?: ComponentMountOptions): MountHandle;
+export function mount(
+  shell: Component<any>,
+  options: MountOptions & { routes: import('./router.js').RoutesConfig },
+): MountHandle;
 export function mount(
   routes: import('./router.js').RoutesConfig,
   options?: Omit<MountOptions, 'props' | 'routes'>,
 ): MountHandle;
 export function mount(
   app: Component<any> | import('./router.js').RoutesConfig,
-  options: MountOptions = {},
+  options: MountOptions | ComponentMountOptions = {},
 ): MountHandle {
   const target = options.target ?? document.body;
   const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as Component<any>) : undefined;
@@ -718,7 +729,7 @@ export function mount(
   const routes = shell ? options.routes : alone;
   if (routes) {
     if (!_routerMount) throw new Error('Import defineRoutes from thane/router to use routing');
-    return _routerMount(shell, routes, options, target);
+    return _routerMount(shell, routes, options as MountOptions, target);
   }
   // Neither a component nor routes: mountComponent reports it
   return mountComponent(shell ?? (app as Component<any>), target, options.props);

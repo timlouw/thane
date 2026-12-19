@@ -25,10 +25,13 @@ const VALID: Record<string, string> = {
   'the path, on the page of the notFound route': "definePage('notFound', ({ route }) => html`${route.path}`);",
   'a setup that returns its template, styles and hooks':
     "definePage('/about', () => ({ template: html`<p>About</p>`, styles: '', onMount: () => {}, onDestroy: () => {} }));",
-  'a route table with each page at its pattern, given, loaded by name and loaded as a default export':
-    "defineRoutes({\n    '/': { component: plain },\n    '/about': { component: aboutPage },\n    '/users/:id': { component: () => Promise.resolve(userPage) },\n    '/users/:id/posts/:post': { component: () => Promise.resolve({ default: postPage, postPage }) },\n    notFound: { component: missingPage },\n    error: { component: () => Promise.resolve({ default: errorPage }) },\n  });",
+  'a route table with each page at its pattern, given and loaded by name':
+    "defineRoutes({\n    '/': { component: plain },\n    '/about': { component: aboutPage },\n    '/users/:id': { component: () => Promise.resolve(userPage) },\n    '/users/:id/posts/:post': { component: () => Promise.resolve({ postPage }).then((m) => m.postPage) },\n    notFound: { component: missingPage },\n    error: { component: () => Promise.resolve(errorPage) },\n  });",
   'a component that is no page, at any route, given or loaded':
-    "defineRoutes({\n    '/': { component: plain },\n    '/about': { component: () => Promise.resolve(plain) },\n    '/users/:id': { component: () => Promise.resolve({ default: plain }) },\n    notFound: { component: plain },\n  });",
+    "defineRoutes({\n    '/': { component: plain },\n    '/about': { component: () => Promise.resolve(plain) },\n    notFound: { component: plain },\n  });",
+  "the router's options, on a shell with routes and on the routes alone":
+    "const routes = defineRoutes({ notFound: { component: plain } });\n  mount(plain, { routes, transition: viewTransition, scrollRestoration: false });\n  mount(routes, { transition: viewTransition, scrollRestoration: { behavior: 'smooth' } });",
+  'a component alone, with a target and props': 'mount(plain, { target: document.body, props: {} });\n  mount(plain);',
   'a loader whose module is not typed':
     "defineRoutes({ '/': { component: untyped }, notFound: { component: plain } });",
 };
@@ -73,9 +76,13 @@ const INVALID: Record<string, [string, RegExp]> = {
     "defineRoutes({ '/about': { component: () => Promise.resolve(userPage) }, notFound: { component: plain } });",
     /This page is the page of '\/users\/:id', and this route is '\/about': a page is mounted at its own pattern\./,
   ],
-  'a page that is the default export of a loaded module, at another route': [
-    "defineRoutes({ '/about': { component: () => Promise.resolve({ default: userPage }) }, notFound: { component: plain } });",
-    /This page is the page of '\/users\/:id', and this route is '\/about': a page is mounted at its own pattern\./,
+  'a loader that gives a module with a default export, and not the page': [
+    "defineRoutes({ '/about': { component: () => Promise.resolve({ default: aboutPage }) }, notFound: { component: plain } });",
+    /A lazy page is picked from its module by name: \(\) => import\('\.\/home\.page\.js'\)\.then\(\(m\) => m\.HomePage\)/,
+  ],
+  'a loader that gives a module of named exports': [
+    "defineRoutes({ '/about': { component: () => Promise.resolve({ aboutPage }) }, notFound: { component: plain } });",
+    /A lazy page is picked from its module by name/,
   ],
   'a page of a route as the notFound page': [
     "defineRoutes({ '/about': { component: aboutPage }, notFound: { component: aboutPage } });",
@@ -83,6 +90,14 @@ const INVALID: Record<string, [string, RegExp]> = {
   ],
   'a page called in a template': ['const shown = html`${userPage()}`;\n  void shown;', /not callable/],
   'a page given to mount()': ['mount(userPage);', /No overload matches this call/],
+  'a transition on a mount without routes': [
+    'mount(plain, { transition: viewTransition });',
+    /This option is the router's: it is read only when `routes` is given too\./,
+  ],
+  'scroll restoration on a mount without routes': [
+    'mount(plain, { scrollRestoration: false });',
+    /This option is the router's: it is read only when `routes` is given too\./,
+  ],
 };
 
 const dir = import.meta.dir.replaceAll('\\', '/');
@@ -107,7 +122,7 @@ const register = [
 const cases = Object.entries({ ...VALID, ...Object.fromEntries(Object.entries(INVALID).map(([k, [c]]) => [k, c])) });
 const usage = [
   `import { defineComponent, definePage, html, mount } from '${dir}/index.js';`,
-  `import { defineRoutes } from '${dir}/router-exports.js';`,
+  `import { defineRoutes, viewTransition } from '${dir}/router-exports.js';`,
   'const plain = defineComponent(() => html`<p></p>`);',
   "const aboutPage = definePage('/about', () => html`<p></p>`);",
   "const userPage = definePage('/users/:id', ({ route }) => html`${route.params.id}`);",

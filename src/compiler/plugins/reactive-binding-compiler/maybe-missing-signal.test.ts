@@ -77,6 +77,51 @@ export const Child = defineComponent<{ label?: ReadonlySignal<string>; close?: (
     }
   });
 
+  test('a prop taken out of the props, by the setup or in it, is the same case', () => {
+    const child = (parameter: string, declarations: string, template: string): string =>
+      transformDefineComponentSource(
+        `import { defineComponent, html, when, type ReadonlySignal } from 'thane';
+export const Child = defineComponent<{ label?: ReadonlySignal<string> }>((${parameter}) => {
+  ${declarations}
+  return html\`${template}\`;
+});
+`,
+        `/virtual/maybe-taken-${fileId++}.ts`,
+      )!;
+    const taken = 'THANE018: `label?.()` reads a signal that may be missing';
+    expect(() => child('{ props: { label } }', '', '<p>${label?.()}</p>')).toThrow(taken);
+    expect(() => child('{ props }', 'const { label } = props;', '<p>${label?.()}</p>')).toThrow(taken);
+    expect(() => child('{ props }', 'const label = props.label;', '<p>${label?.()}</p>')).toThrow(taken);
+    // In a branch of when(), the name is the signal that is there
+    const out = child('{ props: { label } }', '', '${when(label, (text) => html`<b>${text()}</b>`)}');
+    expect(out.match(/label\.subscribe\(/g)).toHaveLength(1);
+  });
+
+  test('a signal the binding tests for being there and then reads: the binding subscribes whatever the test finds', () => {
+    const tested = (name: string): string =>
+      `THANE018: \`${name}\` is tested and then read as \`${name}()\`: a signal that may be missing, which a binding ` +
+      `cannot follow. Read it inside \`when(${name}, (s) => html\`…\${s()}…\`)\`, which binds the branch only while there is one.`;
+    expect(() => compileChild('<p>${props.label && props.label()}</p>')).toThrow(tested('props.label'));
+    expect(() => compileChild('<p>${props.label ? props.label() : "none"}</p>')).toThrow(tested('props.label'));
+    expect(() => compileChild('<p>${!props.label ? "none" : props.label()}</p>')).toThrow(tested('props.label'));
+    expect(() => compileChild('<p title=${props.label != null ? props.label() : ""}>x</p>')).toThrow(
+      tested('props.label'),
+    );
+    expect(() => compile('<p>${found && found().title}</p>')).toThrow(tested('found'));
+    try {
+      compileChild('<p>one</p>\n<p>${props.label && props.label()}</p>');
+      throw new Error('compiled');
+    } catch (error) {
+      expect((error as { near?: string }).near).toBe('props.label');
+    }
+  });
+
+  test('a signal read beside one of its own members, or given whole to a function, is not tested', () => {
+    // An async computed's state, and a signal passed as it is
+    const out = compile('<p>${count.name ? count() : 0} ${String(count) + count()}</p>');
+    expect(out).toContain('count.subscribe(');
+  });
+
   test('a prop read without the `?.` binds as a read, as before', () => {
     expect(compileChild('<p>${props.label()}</p>')).toContain('props.label.subscribe(');
   });
