@@ -33,6 +33,7 @@ import {
 import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, hasTextContent, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
+import { hostTag } from './child-hosts.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import { keyProperty } from './list-features.js';
 import type { ImportInfo } from '../../types.js';
@@ -1067,7 +1068,7 @@ export const generateInitBindingsFunction = (
     else {
       const anchor = scope.at(`${cm.anchorId}.`, `_cma${globalIndex}`);
       setup.push(
-        `${indent}const ${varName} = document.createElement('${emit.selector(cm.selector)}');`,
+        `${indent}const ${varName} = document.createElement('${hostTag(emit.selector(cm.selector))}');`,
         `${indent}${anchor}.replaceWith(${varName});`,
       );
       host = varName;

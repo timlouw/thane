@@ -121,7 +121,7 @@ Compiled components import these helpers from `thane/runtime`, the compiler's ow
 
 ## Child Components
 
-A call to a known component inside a template, `${Card({ title })}`, is replaced at build time by the child's host element (`<card>`), and the parent's binding function mounts the child into it. Where the browser's parser would not keep an element in that place (directly in a table row, inside `<svg>`), a comment stands there instead and the child's host replaces it at mount.
+A call to a known component inside a template, `${Card({ title })}`, is replaced at build time by the child's host element (`<card>`, or the selector with a hyphen after it when it is the name of an element of HTML: `<dialog->` for a component declared as `Dialog`), and the parent's binding function mounts the child into it. Where the browser's parser would not keep an element in that place (directly in a table row, inside `<svg>`), a comment stands there instead and the child's host replaces it at mount.
 
 A call is matched to the component the file declares under that name, or imports under it (following re-exports and the tsconfig's `paths`). A file can declare several components; each is compiled on its own.
 

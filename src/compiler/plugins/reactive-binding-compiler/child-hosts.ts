@@ -19,6 +19,15 @@ import type { ChildMountInfo } from './types.js';
 import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
 import { walkDirectives, type DirectiveRoots } from './directive-tree.js';
 import { anchorMark, BOUND_MARK } from './template-utils.js';
+import { HTML_ELEMENTS } from '../../utils/html-parser/types.js';
+
+/**
+ * The element a child component is mounted in: one named by its selector, `<todo-item>`. A selector that is the
+ * name of an element of HTML (a component declared as `Dialog`, `Link` or `Input`) gets a hyphen after it,
+ * `<dialog->`: the browser's own element would hide the component (a closed dialog, a link), or never show what
+ * is put inside it (an input), and say nothing. A name with a hyphen is never an element of HTML.
+ */
+export const hostTag = (selector: string): string => (HTML_ELEMENTS.has(selector) ? `${selector}-` : selector);
 
 const modelOf = (html: string, emit: EmitOptions): DomModel => buildDomModel(cookTemplateText(emit.html(html)));
 
@@ -90,7 +99,7 @@ export const placeChildHosts = (
     // A fragment is mounted before its placeholder
     if (cm.fragment) continue;
     const mark = anchorMark(cm.anchorId, '.');
-    const tag = emit.selector(cm.selector);
+    const tag = hostTag(emit.selector(cm.selector));
     const host = `<${tag} ${BOUND_MARK}="${cm.anchorId}"></${tag}>`;
     const holders = slots.filter((slot) => slot.get().includes(mark));
     if (holders.length === 0 || !holders.every((slot) => hostFits(slot.get(), cm.anchorId, host, emit))) continue;

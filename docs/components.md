@@ -26,6 +26,8 @@ export const MyButton = defineComponent(() => ({
 
 The compiler auto-derives the CSS selector from the name the component is declared under: `MyButton` → `my-button`. The selector is used as a CSS class on the host element for style scoping.
 
+The host element a parent's template gets for a child is named by the selector too, `<my-button class="my-button">`. It is never one of the browser's own elements: a component declared as `Dialog`, `Link`, `Input` or `Header` is mounted in `<dialog- class="dialog">`, `<link->`, `<input->` or `<header->`, the selector with a hyphen after it. The browser's `<dialog>` would hide the component until it is opened, its `<input>` shows nothing that is put inside it, and its `<header>` is a landmark of the page. A host is an inline element, as any element the browser does not know is; `:host { display: block; }` in the component's styles makes it a block.
+
 ### Explicit Selector
 
 Pass a string as the first argument to set the selector manually:

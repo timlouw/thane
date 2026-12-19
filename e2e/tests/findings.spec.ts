@@ -248,6 +248,32 @@ test.describe('reactivity findings', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a component declared under the name of an element of HTML shows what it holds', async ({ page }) => {
+    const probe = await mountProbe(page, 'namedLikeElements');
+    const texts = page.locator('.nl-text');
+    await expect(texts).toHaveText(['dialog', 'link', 'input', 'select', 'image', 'header', 'first option']);
+    for (let i = 0; i < 7; i++) await expect(texts.nth(i)).toBeVisible();
+    // Each host is an element of its own, with the component's class, which scopes its styles
+    const hosts = await page.evaluate(() =>
+      [...document.querySelectorAll('.nl-text')].map((el) => {
+        const host = el.parentElement!;
+        return `${host.localName}.${host.className}`;
+      }),
+    );
+    expect(hosts).toEqual([
+      'dialog-.dialog',
+      'link-.link',
+      'input-.input',
+      'select-.select',
+      'image-.image',
+      'header-.header',
+      'option-.option',
+    ]);
+    await expect(texts.nth(5)).toHaveCSS('color', 'rgb(21, 22, 23)');
+    expect(await page.locator('dialog, link:not([rel]), input, select, img, header, option').count()).toBe(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('the onMount of a component in a list’s row runs with the row in the document', async ({ page }) => {
     const probe = await mountProbe(page, 'rowMounts');
     const taken = (): Promise<string[]> => page.evaluate(() => (window as any).__probe.rowMounts.log.splice(0));

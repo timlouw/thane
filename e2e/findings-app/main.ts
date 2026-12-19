@@ -26,6 +26,7 @@ import { WhenStates } from './probes/when-states.js';
 import { Actions } from './probes/actions.js';
 import { FailureShownLate } from './probes/failure-shown-late.js';
 import { RowMounts } from './probes/row-mounts.js';
+import { NamedLikeElements } from './probes/named-like-elements.js';
 
 const probes: Record<string, Component<any>> = {
   finding1: Finding1,
@@ -47,6 +48,7 @@ const probes: Record<string, Component<any>> = {
   actions: Actions,
   failureShownLate: FailureShownLate,
   rowMounts: RowMounts,
+  namedLikeElements: NamedLikeElements,
 };
 
 const win = window as any;
