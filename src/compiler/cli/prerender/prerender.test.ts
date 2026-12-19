@@ -372,4 +372,34 @@ document.body.dataset.socket = String(socket.readyState) + (socket.readyState ==
       server.stop(true);
     }
   }, 60_000);
+
+  test('a worker’s socket reaches no server either', async () => {
+    const connected: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request, server) => (server.upgrade(request) ? undefined : new Response('no socket', { status: 400 })),
+      websocket: {
+        open: (socket) => void connected.push(socket.remoteAddress),
+        message: () => undefined,
+      },
+    });
+    try {
+      const main = `new Worker('/worker.js').addEventListener('message', ({ data }) => (document.body.dataset.socket = data));`;
+      await withApp(main, ['/'], async ({ dist, pages }) => {
+        writeFileSync(
+          join(dist, 'worker.js'),
+          `const socket = new WebSocket('ws://127.0.0.1:${server.port}/live');
+socket.addEventListener('open', () => postMessage('open'));
+postMessage(String(socket.readyState));`,
+        );
+        const { written } = await prerender({ distDir: dist, base: '/', pages });
+        expect(written).toEqual(['index.html']);
+        expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain(' data-socket="0"');
+      });
+      expect(connected).toEqual([]);
+    } finally {
+      server.stop(true);
+    }
+  }, 60_000);
 });

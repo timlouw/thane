@@ -47,7 +47,7 @@ const QUIET = 300;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
- * Run in each opened page before its own scripts: a `WebSocket` that never opens, as a request left without an
+ * Run in each opened page, and in each of its workers, before its own scripts: a `WebSocket` that never opens, as a request left without an
  * answer. A socket is no request the browser lets the build hold, and would reach the server it names.
  */
 export const NO_WEBSOCKET = `(() => {
@@ -113,6 +113,9 @@ const serveFolder = async (distDir: string, base: string): Promise<{ origin: str
   };
 };
 
+/** The workers of a page are attached to it, and wait before their first script until the build lets them go */
+const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: true, flatten: true };
+
 /**
  * Opens one page in the browser, waits until it has come to rest, and reads it. A dialog the page opens is closed
  * at once. A page that stops answering the browser (a script that does not end, a request it waits for without
@@ -150,10 +153,24 @@ const readPage = async (
     tab.on('Network.loadingFinished', ended);
     // A worker's script is loaded on the worker's own side, which reports its end there: the request has done
     // its part here once the worker is there (it is, also when its script fails to load)
-    tab.on('Target.attachedToTarget', ({ targetInfo }: { targetInfo: { targetId: string } }) => {
-      workers.add(targetInfo.targetId);
-      ended({ requestId: targetInfo.targetId });
-    });
+    tab.on(
+      'Target.attachedToTarget',
+      ({ sessionId, targetInfo }: { sessionId: string; targetInfo: { targetId: string; type: string } }) => {
+        workers.add(targetInfo.targetId);
+        ended({ requestId: targetInfo.targetId });
+        // A worker waits until it has the WebSocket of the page, and its own workers are attached as it is
+        void (async () => {
+          try {
+            if (targetInfo.type === 'worker') {
+              await tab.send('Runtime.evaluate', { expression: NO_WEBSOCKET }, sessionId);
+            }
+            await tab.send('Target.setAutoAttach', AUTO_ATTACH, sessionId);
+          } finally {
+            await tab.send('Runtime.runIfWaitingForDebugger', {}, sessionId);
+          }
+        })().catch(() => undefined);
+      },
+    );
     tab.on('Network.loadingFailed', ended);
     tab.on('Runtime.exceptionThrown', ({ exceptionDetails }: { exceptionDetails: any }) => {
       const text = exceptionDetails?.exception?.description ?? exceptionDetails?.text ?? 'an error';
@@ -195,7 +212,7 @@ const readPage = async (
     await tab.send('Runtime.enable');
     await tab.send('Network.enable');
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-    await tab.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    await tab.send('Target.setAutoAttach', AUTO_ATTACH);
     await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_WEBSOCKET });
     await tab.send('Page.navigate', { url: origin + path });
 

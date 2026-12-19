@@ -56,9 +56,12 @@ type Listener = (params: any) => void;
 
 /** One page of the browser */
 export interface Tab {
-  /** Sends a DevTools command to the page, and gives its result */
-  send(method: string, params?: Record<string, unknown>): Promise<any>;
-  /** Hears an event of the page */
+  /**
+   * Sends a DevTools command to the page, or to one of its workers by the session `Target.attachedToTarget`
+   * gave it, and gives its result
+   */
+  send(method: string, params?: Record<string, unknown>, session?: string): Promise<any>;
+  /** Hears an event of the page, or of a worker of it */
   on(event: string, listener: Listener): void;
   /** Why the browser is gone, once it is: the page went with it, and each command to it fails at once */
   readonly lost: Error | undefined;
@@ -220,6 +223,8 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
   const waiting = new Map<number, { done: (result: any) => void; failed: (error: Error) => void }>();
   /** Each attached page's listeners, by its session and the event's name */
   const listeners = new Map<string, Listener[]>();
+  /** The page each session of a worker (or a worker's worker) belongs to, by the session */
+  const pageOf = new Map<string, string>();
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(String(event.data)) as {
       id?: number;
@@ -235,7 +240,12 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
       if (message.error) call?.failed(new Error(message.error.message));
       else call?.done(message.result);
     } else if (message.method) {
-      for (const listener of listeners.get(`${message.sessionId ?? ''} ${message.method}`) ?? []) {
+      const page = pageOf.get(message.sessionId ?? '') ?? message.sessionId ?? '';
+      // A target attached to a page (a worker), and not a page the build attached to itself
+      if (message.method === 'Target.attachedToTarget' && message.sessionId) {
+        pageOf.set((message.params as { sessionId: string }).sessionId, page);
+      }
+      for (const listener of listeners.get(`${page} ${message.method}`) ?? []) {
         listener(message.params);
       }
     }
@@ -299,7 +309,7 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
         throw error;
       }
       return {
-        send: (method, params) => send(method, params, sessionId),
+        send: (method, params, session = sessionId) => send(method, params, session),
         on(event, listener) {
           const key = `${sessionId} ${event}`;
           listeners.set(key, [...(listeners.get(key) ?? []), listener]);
@@ -309,6 +319,7 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
         },
         async close() {
           for (const key of [...listeners.keys()]) if (key.startsWith(`${sessionId} `)) listeners.delete(key);
+          for (const [worker, page] of pageOf) if (page === sessionId) pageOf.delete(worker);
           await send('Target.closeTarget', { targetId }).catch(() => undefined);
           await dispose();
         },
