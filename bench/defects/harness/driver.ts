@@ -154,6 +154,22 @@ const makeApp = (page: Page): App => {
         throw new Failure(`expected ${expected} [${id}] with ${name}="${value}", there are ${count}`);
       }
     },
+    async value(id, expected) {
+      await settle();
+      const found = page.locator(at(id));
+      if ((await found.count()) === 0) throw new Failure(`expected a [${id}] field, there is none`);
+      const value = await found.first().inputValue();
+      if (value !== expected) throw new Failure(`expected [${id}] to hold "${expected}", it holds "${value}"`);
+    },
+    async enabled(id, expected) {
+      await settle();
+      const found = page.locator(at(id));
+      const state = expected ? 'enabled' : 'disabled';
+      if ((await found.count()) === 0) throw new Failure(`expected an ${state} [${id}], there is none`);
+      if ((await found.first().isEnabled()) !== expected) {
+        throw new Failure(`expected [${id}] to be ${state}, it is ${expected ? 'disabled' : 'enabled'}`);
+      }
+    },
     async land(key, value) {
       await settle();
       await page.evaluate(([k, v]) => globalThis.__backend.land(k as string, v), [key, value] as const);

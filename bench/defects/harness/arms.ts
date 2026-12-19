@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 export type Arm = 'react' | 'solid' | 'rx' | 'thane' | 'angular';
 export const ARMS: Arm[] = ['react', 'solid', 'rx', 'thane', 'angular'];
-export const SPECS = ['catalogue', 'cart', 'stock', 'pages', 'desk'] as const;
+export const SPECS = ['catalogue', 'cart', 'stock', 'pages', 'desk', 'form'] as const;
 export type Spec = (typeof SPECS)[number];
 
 export const HARNESS = dirname(fileURLToPath(import.meta.url));

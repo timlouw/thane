@@ -1,0 +1,151 @@
+// The reference profile form in ReactiveScript. The form is a component made anew for each person picked (a keyed
+// row of one), so everything of a pick lives as long as its form: its profile's question, what is typed, its save.
+// An answer for a form that is gone shows nowhere. What the fields hold is a client layer over the profile as last
+// loaded or saved (`base`), reset when `base` changes, which a save the server took does. The list's later reads
+// are an action that writes `later`, so a read that fails leaves the rows as they are.
+import pure { fetchPeople, fetchPerson } from "./api"
+import { savePerson, Person } from "./api"
+
+fn nameCheck(name: string) => name.trim() == "" ? "name is required" : ""
+// `<a>@<b>.<c>`: one `@` with something before it, and a `.` inside what follows it
+fn shaped(parts: string[]) => parts.length == 2 && parts[0] != "" && parts[1].slice(1, -1).includes(".")
+fn emailCheck(email: string) =>
+  email.trim() == "" ? "email is required" : !email.includes(" ") && shaped(email.split("@")) ? "" : "email is not valid"
+
+component Editor(props: { id: number; onSaved: () => void }) {
+  // A retry counts up as well as asking again: `refresh` alone is quiet (the failure would stay up until the new
+  // answer), and a `loading on(…)` that reads the count shows its fallback again
+  source tries := 0
+  // The profile as last loaded or saved, and what the fields hold over it
+  source base = await fetchPerson(props.id)
+  source name = base.name
+  source email = base.email
+  // The server's messages, each until its field is edited
+  source nameRefused := ""
+  source emailRefused := ""
+  source saving := false
+  // What the status reads once a save has answered, until a field is edited
+  source outcome := ""
+  nameMessage = nameRefused != "" ? nameRefused : nameCheck(name)
+  emailMessage = emailRefused != "" ? emailRefused : emailCheck(email)
+  unsaved = name != base.name || email != base.email
+  canSave = !saving && unsaved && nameMessage == "" && emailMessage == ""
+
+  // What it writes lands at once with onFlush: the action's own writes would wait for its end
+  action save() {
+    try {
+      let id = props.id
+      let n = name
+      let e = email
+      onFlush(() => { saving := true; outcome := "" })
+      let result = await savePerson(id, n, e)
+      if (result.ok) {
+        onFlush(() => { base := result.person; saving := false; outcome := "saved" })
+        props.onSaved()
+      } else {
+        onFlush(() => {
+          nameRefused := result.errors.name ?? ""
+          emailRefused := result.errors.email ?? ""
+          saving := false
+          outcome := "please fix the marked fields"
+        })
+      }
+    } catch (err) {
+      onFlush(() => { saving := false; outcome := `could not save: ${err.message}` })
+    }
+  }
+
+  loading on(tries) fallback { <p>loading profile</p> } {
+    errored fallback(e) {
+      <p>profile error: {e.message}</p>
+      <button data-testid="retry-profile" onClick={() => { tries := n => n + 1; refresh base }}>retry</button>
+    } {
+      <label>
+        Name{" "}
+        <input
+          data-testid="name"
+          value={name}
+          disabled={saving}
+          onInput={(ev) => { name := ev.target.value; nameRefused := ""; outcome := "" }}
+        />
+      </label>
+      <p data-testid="name-message">{nameMessage}</p>
+      <label>
+        Email{" "}
+        <input
+          data-testid="email"
+          value={email}
+          disabled={saving}
+          onInput={(ev) => { email := ev.target.value; emailRefused := ""; outcome := "" }}
+        />
+      </label>
+      <p data-testid="email-message">{emailMessage}</p>
+      <p data-testid="changes">{unsaved ? "unsaved changes" : "no unsaved changes"}</p>
+      <button data-testid="save" disabled={!canSave} onClick={() => { save() }}>Save</button>{" "}
+      <button
+        data-testid="reset"
+        disabled={saving}
+        onClick={() => {
+          name := base.name
+          email := base.email
+          nameRefused := ""
+          emailRefused := ""
+          outcome := ""
+        }}
+      >Reset</button>
+      <p data-testid="status">{saving ? "saving" : outcome}</p>
+    }
+  }
+}
+
+export default component App() {
+  // The first read is a question, shown through its `loading` and `errored` regions. A later read is an action
+  // that writes its answer to `later`
+  first = await fetchPeople()
+  source later: Person[] | null := null
+  people = later ?? first
+  source refreshError := ""
+  source tries := 0
+  source picked: number | null := null
+  // The form's row: one for the person picked, keyed by them, so that each pick has a form of its own
+  shown key id = picked == null ? [] : [{ id: picked }]
+
+  action reload() {
+    onFlush(() => { refreshError := "" })
+    try {
+      let answer = await fetchPeople()
+      later := answer
+    } catch (e) {
+      refreshError := `could not refresh: ${e.message}`
+    }
+  }
+
+  <main>
+    <section data-testid="people">
+      <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+      {loading on(tries) fallback { <p>loading people</p> } {
+        errored fallback(e) {
+          <p>people error: {e.message}</p>
+          <button data-testid="retry-people" onClick={() => { tries := n => n + 1; refresh first }}>retry</button>
+        } {
+          <ul>
+            {for p in people {
+              <li
+                data-testid="person"
+                aria-current={p.id == picked ? "true" : undefined}
+                onClick={() => { picked := p.id }}
+              >{p.name}</li>
+            }}
+          </ul>
+        }
+      }}
+      {if refreshError != "" { <p>{refreshError}</p> }}
+    </section>
+    <section data-testid="profile">
+      {if picked == null { <p>pick a person</p> }}
+      {for s in shown {
+        <Editor id={s.id} onSaved={() => { reload() }} />
+      }}
+    </section>
+  </main>
+}

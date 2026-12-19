@@ -48,6 +48,10 @@ export interface App {
   attribute(id: string, text: string, name: string, expected: string | null): Promise<void>;
   /** how many `id` elements have the attribute with this value */
   countWith(id: string, name: string, value: string, expected: number): Promise<void>;
+  /** what the first `id` field (an input) holds is exactly this */
+  value(id: string, expected: string): Promise<void>;
+  /** the first `id` element is enabled (true) or disabled (false) */
+  enabled(id: string, expected: boolean): Promise<void>;
 
   // The backend's requests
   /** answers every flight of `key` that is in the air */
