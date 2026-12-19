@@ -1,0 +1,220 @@
+// The reference task list in ReactiveScript. What the server last said (`server`) is kept apart from the changes the
+// user made (`changes`), laid over every answer. A guess would not do: guesses on one source end together, and a
+// declined change must be taken back on its own while others are saving. So `changes` is a plain source the actions
+// write with `onFlush`: a change is added at the click, dropped at once when its save is declined, and closed when
+// the list read after its save has arrived (in the same commit as that answer). Closed changes leave when every
+// change of the same task and field is closed, so a task shows its latest choice whatever order the answers arrive
+// in. A change whose read failed waits for the next read that arrives. The undo history is the client's own: a
+// change adds its entry, an undo takes it, and a declined save puts it back.
+import pure { fetchTasks } from "./api"
+import { renameTask, setDone, deleteTask, restoreTask, Task } from "./api"
+
+// One change: `field` is "done", "title" or "gone" (a delete, or with `gone` false the undo of one); `task` is the
+// task as it showed before it
+type Change = { seq: number; id: number; field: string; done: boolean; title: string; gone: boolean; task: Task; open: boolean; waiting: boolean }
+// A change Undo can take back: the task as it showed before it, and its title after it
+type Entry = { seq: number; kind: string; before: Task; title: string }
+
+fn doneOf(cs: Change[], id: number, done: boolean) => cs.reduce((d, c) => c.id == id && c.field == "done" ? c.done : d, done)
+fn titleOf(cs: Change[], id: number, title: string) => cs.reduce((n, c) => c.id == id && c.field == "title" ? c.title : n, title)
+fn goneOf(cs: Change[], id: number) => cs.reduce((s, c) => c.id == id && c.field == "gone" ? (c.gone ? "gone" : "back") : s, "")
+// Tasks brought back by an undo that the server's answer no longer lists
+fn newest(cs: Change[]) => cs.filter((c, i) => !cs.slice(i + 1).some(x => x.id == c.id))
+fn restored(server: Task[], cs: Change[]) =>
+  newest(cs.filter(c => c.field == "gone" && goneOf(cs, c.id) == "back" && !server.some(t => t.id == c.id))).map(c => c.task)
+fn present(server: Task[], cs: Change[]) =>
+  [...server, ...restored(server, cs)].filter(t => goneOf(cs, t.id) != "gone").sort((a, b) => a.id - b.id)
+fn overlay(server: Task[], cs: Change[]) =>
+  present(server, cs).map(t => ({ ...t, title: titleOf(cs, t.id, t.title), done: doneOf(cs, t.id, t.done) }))
+// The changes still standing: those of a task's field that has one still open
+fn standing(cs: Change[]) => cs.filter(c => cs.some(o => o.id == c.id && o.field == c.field && o.open))
+fn closed(cs: Change[], seq: number) => standing(cs.map(c => c.seq == seq || c.waiting ? { ...c, open: false } : c))
+fn dropped(cs: Change[], seq: number) => standing(cs.filter(c => c.seq != seq))
+fn change(seq: number, t: Task, field: string, done: boolean, title: string, gone: boolean): Change =>
+  ({ seq: seq, id: t.id, field: field, done: done, title: title, gone: gone, task: t, open: true, waiting: false })
+// A row of a keyed list is live: what a change keeps of it is a copy of its fields as they are at the click
+fn copy(t: Task): Task => ({ id: t.id, title: t.title, done: t.done })
+fn marked(done: boolean) => done ? "done" : "not done"
+fn kept(hs: Entry[], e: Entry) => [...hs, e].sort((a, b) => a.seq - b.seq).slice(-5)
+
+component Count(props: { tasks: Task[] }) {
+  done = props.tasks.filter(t => t.done).length
+  <p data-testid="count">{done} of {props.tasks.length} done</p>
+}
+
+component Row(props: { task: Task; onToggle: () => void; onDelete: () => void; onRename: (title: string) => void }) {
+  source editing := false
+  source draft := ""
+
+  <li>
+    <span data-testid="task">{props.task.done ? `${props.task.title} (done)` : props.task.title}</span>{" "}
+    <input type="checkbox" data-testid="done" checked={props.task.done} onChange={() => { props.onToggle() }} />
+    <button data-testid="edit" onClick={() => { draft := props.task.title; editing := true }}>Edit</button>
+    <button data-testid="delete" onClick={() => { props.onDelete() }}>Delete</button>
+    {if editing {
+      <form onSubmit={(e) => {
+        e.preventDefault()
+        let title = draft.trim()
+        onFlush(() => { editing := false })
+        if (title != "" && title != props.task.title) {
+          props.onRename(title)
+        }
+      }}>
+        <input data-testid="title-input" value={draft} onInput={(e) => { draft := e.target.value }}
+          onKeyDown={(e) => { if (e.key == "Escape") { editing := false } }} />
+        <button data-testid="save" type="submit">Save</button>
+        <button data-testid="cancel" type="button" onClick={() => { editing := false }}>Cancel</button>
+      </form>
+    }}
+  </li>
+}
+
+export default component App() {
+  // The first load is a question, shown through its `loading` and `errored` regions. A later read is an action
+  // that writes its answer to `later`, so that a read that fails leaves the rows as they are
+  first = await fetchTasks()
+  source later: Task[] | null := null
+  server = later ?? first
+  source changes: Change[] := []
+  tasks key id = overlay(server, changes)
+  source history: Entry[] := []
+  source made := 0
+  source saves := 0
+  source message := ""
+  source tries := 0
+
+  // The read after an accepted save. Its answer and the closing of the change land together. When it fails the
+  // change stands, waiting, until another read arrives. Nothing is written before the await: a write an action holds
+  // across an await holds every other change of what it feeds (the rows), onFlush writes included
+  action reread(seq: number) {
+    try {
+      let answer = await fetchTasks()
+      later := answer
+      changes := cs => closed(cs, seq)
+    } catch (e) {
+      onFlush(() => {
+        message := `could not reload: ${e.message}`
+        changes := cs => cs.map(c => c.seq == seq ? { ...c, waiting: true } : c)
+      })
+    }
+  }
+
+  // What every change does before its save: it shows, counts as saving, clears the message, and goes in the
+  // history (`undid` null) or takes its entry out of it (an undo). `onFlush`: an action's own writes land when it ends
+  action begin(c: Change, undid: Entry | null) {
+    onFlush(() => {
+      message := ""
+      saves := n => n + 1
+      made := c.seq + 1
+      changes := cs => [...cs, c]
+      history := hs =>
+        undid == null ? kept(hs, { seq: c.seq, kind: c.field, before: c.task, title: c.title }) : hs.filter(h => h.seq != undid.seq)
+    })
+  }
+
+  // A declined save: the change goes on its own, the message names it, and the history is as it was before it
+  action decline(c: Change, undid: Entry | null, text: string) {
+    onFlush(() => {
+      message := text
+      changes := cs => dropped(cs, c.seq)
+      history := hs => undid == null ? hs.filter(h => h.seq != c.seq) : kept(hs, undid)
+    })
+  }
+
+  action toggle(row: Task, done: boolean, undid: Entry | null) {
+    let t = copy(row)
+    let c = change(made, t, "done", done, t.title, false)
+    begin(c, undid)
+    try {
+      await setDone(t.id, done)
+    } catch (e) {
+      decline(c, undid, `could not mark "${t.title}" ${marked(done)}: ${e.message}`)
+      return
+    } finally {
+      onFlush(() => { saves := n => n - 1 })
+    }
+    await reread(c.seq)
+  }
+
+  action rename(row: Task, title: string, undid: Entry | null) {
+    let t = copy(row)
+    let c = change(made, t, "title", t.done, title, false)
+    begin(c, undid)
+    try {
+      await renameTask(t.id, title)
+    } catch (e) {
+      decline(c, undid, `could not rename "${t.title}": ${e.message}`)
+      return
+    } finally {
+      onFlush(() => { saves := n => n - 1 })
+    }
+    await reread(c.seq)
+  }
+
+  action remove(row: Task) {
+    let t = copy(row)
+    let c = change(made, t, "gone", t.done, t.title, true)
+    begin(c, null)
+    try {
+      await deleteTask(t.id)
+    } catch (e) {
+      decline(c, null, `could not delete "${t.title}": ${e.message}`)
+      return
+    } finally {
+      onFlush(() => { saves := n => n - 1 })
+    }
+    await reread(c.seq)
+  }
+
+  action restore(undid: Entry) {
+    let t = undid.before
+    let c = change(made, t, "gone", t.done, t.title, false)
+    begin(c, undid)
+    try {
+      await restoreTask(t.id)
+    } catch (e) {
+      decline(c, undid, `could not restore "${t.title}": ${e.message}`)
+      return
+    } finally {
+      onFlush(() => { saves := n => n - 1 })
+    }
+    await reread(c.seq)
+  }
+
+  <main>
+    <p data-testid="saving">{saves > 0 ? "saving" : ""}</p>
+    <p data-testid="message">{message}</p>
+    <button data-testid="undo" disabled={history.length == 0} onClick={() => {
+      let e = history[history.length - 1]
+      if (e.kind == "done") {
+        toggle(e.before, e.before.done, e)
+      } else if (e.kind == "title") {
+        rename({ ...e.before, title: e.title }, e.before.title, e)
+      } else {
+        restore(e)
+      }
+    }}>Undo ({history.length})</button>
+    <section data-testid="tasks">
+      {loading on(tries) fallback { <p>loading tasks</p> } {
+        errored fallback(e) {
+          <p>tasks error: {e.message}</p>
+          <button data-testid="retry" onClick={() => { tries := n => n + 1; refresh first }}>retry</button>
+        } {
+          if tasks.length == 0 {
+            <p>no tasks</p>
+          } else {
+            <ul>
+              {for row in tasks {
+                <Row task={row} onToggle={() => { toggle(row, !row.done, null) }} onDelete={() => { remove(row) }}
+                  onRename={(title) => { rename(row, title, null) }} />
+              }}
+            </ul>
+          }
+        }
+      }}
+    </section>
+    {loading on(tries) fallback { <Count tasks={[]} /> } {
+      errored fallback(e) { <Count tasks={[]} /> } { <Count tasks={tasks} /> }
+    }}
+  </main>
+}
