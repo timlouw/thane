@@ -1,0 +1,8 @@
+I built the cart in `src/app/app.component.ts` and `src/app/cart.store.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+The store uses an async `computed` for the cart and an `action` that applies a keyed `optimistic` update, so each line shows its latest choice until the cart is read again. `status`, `total` and `count` are derived from those.
+
+I wrote no tests of my own for the hidden cases, so these are untested:
+- Several saves on one line in flight, answering in any order.
+- A declined save, which relies on the framework dropping the optimistic value.
+- `status` showing the last failure. I track it with a `failure` signal that effects set and clear. I also hide `could not refresh` when the first load fails, because the brief doesn't say which status that should show.

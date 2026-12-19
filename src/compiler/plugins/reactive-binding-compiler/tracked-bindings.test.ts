@@ -44,7 +44,7 @@ describe('a binding that calls a function the compiler cannot read', () => {
   test('a text, an attribute, a style and a class: the update is a tracked function, and nothing is subscribed to', () => {
     const out = compile('<p title=${fmt(n())} style="width: ${fmt(n())}px" class="a ${fmt(1)}">${fmt(n())}</p>');
     expect(out).toContain(
-      "_subs.push(__track(() => { if (_pv_b0_0 !== (_pv_b0_0 = fmt(n()))) _b0.setAttribute('title', _pv_b0_0); }));",
+      "_subs.push(__track(() => { if (_pv_b0_0 !== (_pv_b0_0 = fmt(n()))) __at(_b0, 'title', _pv_b0_0); }));",
     );
     expect(out).toContain("(_pv_b0_1 = `${fmt(n())}px`)) _b0.style.setProperty('width', _pv_b0_1); }));");
     expect(out).toContain('_subs.push(__track(() => { if (_pv_b0_2 !== (_pv_b0_2 = `a ${fmt(1)}`)) _b0.className');
@@ -52,7 +52,7 @@ describe('a binding that calls a function the compiler cannot read', () => {
       "_subs.push(__track(() => { if (_pv_b1_3 !== (_pv_b1_3 = fmt(n()))) _b1.data = (_pv_b1_3) ?? ''; }));",
     );
     expect(out).not.toMatch(/\.subscribe\(|_upd_/);
-    expect(helpers(out)).toEqual(['__registerComponentLean', '__track', '__T']);
+    expect(helpers(out)).toEqual(['__registerComponentLean', '__track', '__at', '__T']);
   });
 
   test('what counts: a member of an imported object, a value the file makes, a function prop, a helper that calls one', () => {
@@ -136,7 +136,7 @@ describe('a tracked binding in a row', () => {
     );
     expect(out).toContain('const item$ = __sig(item);');
     expect(out).toContain('const i$ = __sig(i);');
-    expect(out).toContain("_cleanups.push(__track(() => { _s0.setAttribute('title', fmt(item$().n)); }));");
+    expect(out).toContain("_cleanups.push(__track(() => { __at(_s0, 'title', fmt(item$().n)); }));");
     expect(out).toContain('_cleanups.push(__track(() => { _s1.className = `r ${fmt(i$())}`; }));');
     expect(out).toContain("_cleanups.push(__track(() => { _st0.data = (fmt(item$().n)) ?? ''; }));");
     expect(out).toContain("_cleanups.push(__track(() => { _st1.data = (fmt(2)) ?? ''; }));");

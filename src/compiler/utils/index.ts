@@ -41,6 +41,7 @@ export {
   pascalToKebab,
   replaceReferences,
   expressionCallsIdentifier,
+  expressionIsNeverNullish,
   expressionReferencesIdentifier,
   parseArrowFunction,
   isFunctionExpressionText,

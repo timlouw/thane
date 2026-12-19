@@ -7,7 +7,7 @@ type User = { id: number; name: string };
 // A child that is given an async computed shows it the same way
 const UserCard = defineComponent<{ user: AsyncComputed<User> }>(
   ({ props }) => html`
-    ${when(props.user, (u) => html`<b class="ws-card-ready">${u().name}</b>`, {
+    ${when(props.user, (u) => html`<b class="ws-card-ready">${u.name}</b>`, {
       loading: html`<i class="ws-card-loading">Loading…</i>`,
       failed: html`<i class="ws-card-failed">Failed</i>`,
     })}
@@ -45,7 +45,7 @@ export const WhenStates = defineComponent('when-states', () => {
   expose('whenStates', { id, fail: (on: boolean) => (failing = on) });
   return html`
     <section class="ws-user">
-      ${when(user, (u) => html`<h1 class="ws-ready" class:stale=${u.loading()}>${u().name}</h1>`, {
+      ${when(user, (u) => html`<h1 class="ws-ready" class:stale=${user.loading()}>${u.name}</h1>`, {
         loading: html`<p class="ws-loading">Loading…</p>`,
         failed: html`<p class="ws-failed">
           <span class="ws-error">${String(user.error())}</span>
@@ -54,14 +54,14 @@ export const WhenStates = defineComponent('when-states', () => {
       })}
     </section>
     <section class="ws-null">
-      ${when(nothing, (n) => html`<p class="ws-null-ready">${n()?.name ?? 'loaded null'}</p>`, {
+      ${when(nothing, (n) => html`<p class="ws-null-ready">${n?.name ?? 'loaded null'}</p>`, {
         loading: html`<p class="ws-null-loading">Loading…</p>`,
       })}
     </section>
     <section class="ws-plain">${when(plain, html`<p class="ws-plain-ready">${plain()}</p>`)}</section>
     <p class="ws-left-out-error">${String(nothing.error() ?? plain.error() ?? '')}</p>
     <section class="ws-flaky">
-      ${when(flaky, (f) => html`<p class="ws-flaky-ready">${f()}</p>`, {
+      ${when(flaky, (f) => html`<p class="ws-flaky-ready">${f}</p>`, {
         loading: html`<p class="ws-flaky-loading">Loading…</p>`,
         failed: html`<button class="ws-flaky-retry" @click=${flaky.reload()}>Retry</button>`,
       })}
@@ -69,7 +69,7 @@ export const WhenStates = defineComponent('when-states', () => {
     <ul class="ws-rows">
       ${repeat(
         rows,
-        (row) => html`<li>${when(row.label, (label) => html`<b>${label()}</b>`, { loading: html`<i>…</i>` })}</li>`,
+        (row) => html`<li>${when(row.label, (label) => html`<b>${label}</b>`, { loading: html`<i>…</i>` })}</li>`,
         { key: 'id' },
       )}
     </ul>

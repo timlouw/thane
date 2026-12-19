@@ -458,6 +458,17 @@ describe('an async computed that fails', () => {
     expect(String(user.error())).toBe('Error: [thane] An async computed failed without an error');
   });
 
+  test('error() is an Error: what else was thrown is its message, and its cause, and load() rejects with it', async () => {
+    const user = __ac(() => () => Promise.reject<string>('offline'));
+    user.error.subscribe(() => {}, true);
+    const waited = user.load().catch((thrown: unknown) => thrown);
+    await settled();
+    expect(user.error()).toBeInstanceOf(Error);
+    expect(user.error()?.message).toBe('offline');
+    expect(user.error()?.cause).toBe('offline');
+    expect(await waited).toBe(user.error());
+  });
+
   test('a failure that nothing follows is reported as an error nothing caught, and one that is followed is not', async () => {
     const unseen = await reported(async () => {
       const user = __ac(() => async (): Promise<string> => {

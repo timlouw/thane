@@ -1,0 +1,8 @@
+I built the catalogue as one component in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+It uses async computeds for the list and the detail, with `reload()` behind both retry buttons. An effect clears the selection once a loaded list no longer contains the selected product.
+
+I am unsure about three things, none of them covered by the visible tests:
+- Whether a stale answer can ever show. I rely on async computeds dropping answers from superseded runs, and I don't pass the abort signal to the API.
+- Whether `loading()` flips to true immediately when the category changes.
+- Whether the reload shows `loading #<id>` before the new answer arrives.

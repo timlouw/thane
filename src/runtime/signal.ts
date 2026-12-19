@@ -402,6 +402,17 @@ export const __tracking = (tracker: Tracker | null): Tracker | null => {
 };
 
 /**
+ * What a load or a save failed with, as an `Error`: `error()` of an async computed and of an action is one, so its
+ * `message` can be shown. Anything else that was thrown becomes an Error's message, and is kept as its `cause`.
+ *
+ * @internal
+ */
+export const __failure = (thrown: unknown, what: string): Error =>
+  thrown instanceof Error
+    ? thrown
+    : new Error(thrown == null ? `[thane] ${what} failed without an error` : String(thrown), { cause: thrown });
+
+/**
  * With an `async` function, a value that is loaded: `user()` is the last value it loaded, and `undefined` until
  * the first one is in.
  *

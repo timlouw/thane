@@ -225,3 +225,52 @@ describe("when()'s narrowing form", () => {
     );
   });
 });
+
+describe('a when() written as a branch of a when()', () => {
+  test('is the template that holds it: `when(a, A, when(b, B, C))` shows A, or else B, or else C', () =>
+    same(
+      '<div>${when(open(), html`<b>A</b>`, when(ready(), html`<i>B</i>`, html`<u>C</u>`))}</div>',
+      '<div>${when(open(), html`<b>A</b>`, html`${when(ready(), html`<i>B</i>`, html`<u>C</u>`)}`)}</div>',
+    ));
+
+  test('as the then-branch too, and one that reads its value', () =>
+    same(
+      '<div>${when(open(), when(user(), (u) => html`<i>${u.name}</i>`), html`<u>C</u>`)}</div>',
+      '<div>${when(open(), html`${when(user(), html`<i>${user().name}</i>`)}`, html`<u>C</u>`)}</div>',
+    ));
+
+  test('after a branch that reads its value', () =>
+    same(
+      '<div>${when(user(), (u) => html`<i>${u.name}</i>`, when(open(), html`<b>A</b>`))}</div>',
+      '<div>${when(user(), html`<i>${user().name}</i>`, html`${when(open(), html`<b>A</b>`)}`)}</div>',
+    ));
+
+  test('three deep, with a fragment and a component call as the last branches', () =>
+    same(
+      '<div>${when(open(), html`<b>A</b>`, when(ready(), spinner, when(n() > 1, Card({}), html`<u>D</u>`)))}</div>',
+      '<div>${when(open(), html`<b>A</b>`, html`${when(ready(), spinner, html`${when(n() > 1, Card({}), html`<u>D</u>`)}`)}`)}</div>',
+    ));
+
+  test('as the body of a branch function, where it reads the value the function is given', () =>
+    same(
+      '<div>${when(user(), (u) => when(u.tags.length, html`<b>${u.name}</b>`, html`<i>no tags</i>`))}</div>',
+      '<div>${when(user(), html`${when(user().tags.length, html`<b>${user().name}</b>`, html`<i>no tags</i>`)}`)}</div>',
+    ));
+
+  test('and a branch function in that body reads its own value', () =>
+    same(
+      '<div>${when(open(), html`<b>A</b>`, when(user(), (u) => when(u.tags[0], (tag) => html`<i>${u.name}: ${tag}</i>`)))}</div>',
+      '<div>${when(open(), html`<b>A</b>`, html`${when(user(), html`${when(user().tags[0], html`<i>${user().name}: ${user().tags[0]}</i>`)}`)}`)}</div>',
+    ));
+
+  test('a function that takes nothing is THANE014, and its fix is the template itself', () => {
+    const error = refused('<div>${when(open(), () => html`<b>A</b>`)}</div>');
+    expect(error.code).toBe(ErrorCode.WHEN_ARGUMENTS);
+    expect(error.problem).toBe(
+      'The then-branch of `when(open(), () => html`<b>A</b>`)` is a function that takes no parameter.',
+    );
+    expect(error.fix).toBe(
+      'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.',
+    );
+  });
+});

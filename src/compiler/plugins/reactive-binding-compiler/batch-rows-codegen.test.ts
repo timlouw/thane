@@ -55,7 +55,7 @@ describe('Rows without cleanups are bound by a standalone function and created i
     // inside the guard of a binding that changed, and the text node cache makes that one-time
     expect(js).toMatch(/const _update_b\d+ = \(_m, item, idx\) => \{\s*const _el = _m\.el;\s*if \(/);
     expect(js).not.toMatch(/const _update_b\d+ = [^]*?const _e0 = _el;[^]*?\};\s*const _rc_/);
-    expect(js).toMatch(/if \(_m\.p0 !== \(_m\.p0 = item\.id\)\) _el\.setAttribute\("data-id", _m\.p0\)/);
+    expect(js).toMatch(/if \(_m\.p0 !== \(_m\.p0 = item\.id\)\) __at\(_el, "data-id", _m\.p0\)/);
     expect(js).toMatch(
       /\(_m\.t0 \?\?= _el\.firstElementChild\.firstChild\) \? _m\.t0\.nodeValue = _m\.p1 \?\? "" : _el\.firstElementChild\.textContent = _m\.p1 \?\? ""/,
     );

@@ -21,6 +21,7 @@ import {
   __pk,
   __pf,
   __any,
+  __at,
   __ac,
   __opt,
 } from './internal.js';
@@ -46,6 +47,7 @@ describe('runtime internal contract', () => {
     [RUNTIME_HELPER.PROPS_KEY]: __pk,
     [RUNTIME_HELPER.PROPS_FOLLOWED]: __pf,
     [RUNTIME_HELPER.ANY]: __any,
+    [RUNTIME_HELPER.ATTRIBUTE]: __at,
     [RUNTIME_HELPER.ASYNC_COMPUTED]: __ac,
     [RUNTIME_HELPER.OPTIMISTIC]: __opt,
   };

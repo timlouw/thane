@@ -1,0 +1,9 @@
+I built the cart in Thane. `./check` passes and `./test` passes 4/4 visible tests, using 3 of the 15 runs.
+
+The code is in `src/app/cart.store.ts` and `src/app/app.component.ts`. The store has an async `computed` for `fetchCart`. An `action` calls `cart.optimistic(..., { key: id })` and then `setQuantity`. The total, count and status are derived from those.
+
+I did not test these cases, and the first three rest on my reading of how Thane's async computed and `action` behave:
+- After a failed refresh, the lines should stay because the async computed keeps its old value. I haven't run it to confirm.
+- Whether `action` reloads the cart on its own after a save. I assumed it does.
+- Overlapping saves and answers arriving out of order. I relied on the keyed `optimistic` to show the latest choice.
+- Status after both a failed save and a failed refresh. It always prefers the save failure, even if the refresh failed more recently.

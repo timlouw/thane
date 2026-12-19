@@ -15,7 +15,7 @@ const compiledAway = (marker: string): never => {
   );
 };
 
-import type { AsyncComputed, ReadonlySignal } from './types.js';
+import type { AsyncComputed } from './types.js';
 
 declare const fragmentBrand: unique symbol;
 
@@ -43,9 +43,6 @@ type Condition<T> = [T] extends [AsyncComputed<unknown>] ? T : [T] extends [(...
 /** A value that passed a truthiness check: without `null`, `undefined`, `false`, `0` and `''` */
 export type Truthy<T> = Exclude<T, null | undefined | false | 0 | 0n | ''>;
 
-/** An async computed whose value has loaded: read, it is the value, without the `undefined` of the first load */
-type Loaded<T> = ReadonlySignal<T> & AsyncComputed<T>;
-
 /** What `when()` shows for an async computed while it has no value to show; one left out shows nothing */
 interface AsyncStates {
   /** Shown until the first value is in */
@@ -54,8 +51,11 @@ interface AsyncStates {
   failed?: DirectiveTemplate;
 }
 
-/** What a function as `when()`'s second argument receives: a truthy condition's value, or a loaded async computed */
-type Shown<T> = [T] extends [AsyncComputed<infer V>] ? Loaded<V> : Truthy<T>;
+/**
+ * What a function as `when()`'s second argument receives, which is the value in both forms: a truthy condition's
+ * value, or what an async computed has loaded, without the `undefined` of the first load
+ */
+type Shown<T> = [T] extends [AsyncComputed<infer V>] ? V : Truthy<T>;
 
 /** `when()`'s third argument: the else-branch of a condition, or an async computed's other states */
 type Otherwise<T> = [T] extends [AsyncComputed<unknown>] ? AsyncStates : DirectiveTemplate;
@@ -76,9 +76,9 @@ export function css(_strings: TemplateStringsArray, ..._values: any[]): string {
  * `null` and `undefined`: `${when(user(), (u) => html`<p>${u.name}</p>`)}`.
  *
  * Given an async computed itself, it shows what the computed has to show,
- * `${when(user, (u) => html`<p>${u().name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`:
+ * `${when(user, (u) => html`<p>${u.name}</p>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`:
  * `then` once a value has loaded, whatever the value is, and on through every reload; `loading` until then; `failed`
- * while the latest run has failed. A function as `then` receives the computed with its value loaded.
+ * while the latest run has failed. A function as `then` receives what the computed has loaded.
  */
 export function when<T>(
   _value: Condition<T>,

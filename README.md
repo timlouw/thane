@@ -73,7 +73,8 @@ The evidence, and what each piece of it shows:
   the same as in React, which the models know well, though a Thane session wrote about twice as much to get
   there. The suite is too easy to rank the two, and the page says so. A third set, with a model of the size
   between, ran Thane against ReactiveScript alone: 12 and 10 runs of 15 with no defect, with the Thane sessions
-  at 57% of the output tokens, and two bugs found in Thane, fixed since.
+  at 57% of the output tokens, and two bugs found in Thane, fixed since. Two more sets ran Thane alone, before
+  and after a change the first of them pointed to: 13 and then 15 runs of 15 with no defect.
 - **[Thane beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](docs/comparison.md).** The same code in
   each, what a browser downloads, which mistakes each one reports and when, and what the others have that
   Thane does not.

@@ -1,0 +1,3 @@
+I built the catalogue in `src/app/app.component.ts`, with the category buttons, list, count, detail, retry buttons, `aria-current` on the selected row, and the selection clearing when it's not in a loaded list. `./check` passes and all 4 visible tests pass; I used 3 of the 15 runs.
+
+The list and detail are async computeds, so I'm relying on Thane to drop stale answers and to report loading right away when the category or selection changes. The visible tests don't exercise that. I'm also unsure whether a retry shows `loading #<id>` and hides the old detail until the new answer arrives, as the brief requires.

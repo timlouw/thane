@@ -2863,4 +2863,160 @@ test.describe("a signal's literal first value", () => {
     await expect(page.locator('.hf-call')).toHaveText('click');
     expect(probe.pageErrors).toEqual([]);
   });
+
+  test('a binding that gives null or undefined leaves its attribute out, and writes it again for a value', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'attributeLeftOut');
+    const set = (name: string, value: unknown) =>
+      page.evaluate(([n, v]) => (window as any).__probe.attributeLeftOut[n as string](v), [name, value] as const);
+    const attr = (selector: string, name: string) => page.locator(selector).getAttribute(name);
+    const rows = page.getByTestId('alo-row');
+
+    // At mount: no attribute, not an empty one and not the word
+    expect(await attr('.alo-signal', 'title')).toBeNull();
+    expect(await attr('.alo-expr', 'title')).toBeNull();
+    expect(await attr('.alo-first', 'data-first')).toBeNull();
+    expect(await attr('.alo-cond', 'aria-current')).toBeNull();
+    // false is a value some attributes take: it is written as the word
+    expect(await attr('.alo-pressed', 'aria-pressed')).toBe('false');
+    await expect(rows).toHaveCount(3);
+    expect(await rows.nth(0).getAttribute('title')).toBe('one');
+    expect(await rows.nth(1).getAttribute('title')).toBeNull();
+    expect(await rows.nth(0).getAttribute('aria-current')).toBeNull();
+    expect(await rows.nth(1).getAttribute('aria-current')).toBe('true');
+    expect(await rows.nth(2).getAttribute('aria-current')).toBeNull();
+
+    // A value writes the attribute
+    await set('note', 'hello');
+    await set('first', 'now');
+    await set('on', true);
+    await set('pressed', true);
+    await expect(page.locator('.alo-signal')).toHaveAttribute('title', 'hello');
+    await expect(page.locator('.alo-expr')).toHaveAttribute('title', 'hello');
+    await expect(page.locator('.alo-first')).toHaveAttribute('data-first', 'now');
+    await expect(page.locator('.alo-cond')).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('.alo-pressed')).toHaveAttribute('aria-pressed', 'true');
+
+    // And null or undefined takes it away again
+    await set('note', null);
+    await set('first', undefined);
+    await set('on', false);
+    await expect(page.locator('.alo-cond')).not.toHaveAttribute('aria-current');
+    expect(await attr('.alo-signal', 'title')).toBeNull();
+    expect(await attr('.alo-expr', 'title')).toBeNull();
+    expect(await attr('.alo-first', 'data-first')).toBeNull();
+    // The empty text is a value: the attribute is there, and empty
+    await set('note', '');
+    await expect(page.locator('.alo-signal')).toHaveAttribute('title', '');
+
+    // class and value are properties that hold text: null and undefined are no class and an empty field
+    const look = page.getByTestId('alo-look');
+    const lookExpr = page.getByTestId('alo-look-expr');
+    const field = page.locator('.alo-field');
+    expect(await look.evaluate((el) => el.className)).toBe('');
+    expect(await lookExpr.evaluate((el) => el.className)).toBe('');
+    await expect(field).toHaveValue('');
+    expect(await rows.nth(0).evaluate((el) => el.className)).toBe('first');
+    expect(await rows.nth(1).evaluate((el) => el.className)).toBe('');
+    await set('look', 'bright');
+    await set('field', 'typed');
+    await set('on', true);
+    await expect(look).toHaveClass('bright');
+    await expect(lookExpr).toHaveClass('bright');
+    await expect(field).toHaveValue('typed');
+    await set('look', undefined);
+    await set('field', null);
+    await expect(field).toHaveValue('');
+    expect(await look.evaluate((el) => el.className)).toBe('');
+    expect(await lookExpr.evaluate((el) => el.className)).toBe('');
+    await set('field', 'again');
+    await expect(field).toHaveValue('again');
+    await set('field', undefined);
+    await expect(field).toHaveValue('');
+    await set('on', false);
+
+    // In rows: the selection moves, and an item's value comes and goes
+    await set('selected', 3);
+    await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true');
+    expect(await rows.nth(1).getAttribute('aria-current')).toBeNull();
+    await page.evaluate(() => {
+      const { rows } = (window as any).__probe.attributeLeftOut;
+      rows(
+        rows().map((row: { id: number; note: string | null }) =>
+          row.id === 1 ? { id: 1, note: null } : row.id === 2 ? { ...row, note: 'two', look: 'second' } : row,
+        ),
+      );
+    });
+    await expect(rows.nth(1)).toHaveAttribute('title', 'two');
+    expect(await rows.nth(0).getAttribute('title')).toBeNull();
+    expect(await rows.nth(2).getAttribute('title')).toBe('three');
+    await expect(rows.nth(1)).toHaveClass('second');
+    expect(await rows.nth(0).evaluate((el) => el.className)).toBe('');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a when() as a branch of a when(): a chain, a branch that reads its value, loading on every run, and what loaded kept', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'whenChain');
+    const call = (name: string, ...args: unknown[]) =>
+      page.evaluate(([n, a]) => (window as any).__probe.whenChain[n as string](...(a as unknown[])), [
+        name,
+        args,
+      ] as const);
+    const html = (selector: string) => page.locator(selector).evaluate((el) => el.innerHTML.replace(/<!--.*?-->/g, ''));
+
+    // One branch of the chain is on the page at a time
+    expect(await html('.wc-chain')).toBe('<b>A</b>');
+    await call('step', 'b');
+    await expect(page.locator('.wc-chain')).toHaveText('B');
+    expect(await html('.wc-chain')).toBe('<i>B</i>');
+    expect(await html('.wc-then')).toBe('<i>nobody</i>');
+    await call('user', { name: 'Ada' });
+    await expect(page.locator('.wc-then')).toHaveText('Ada');
+    expect(await html('.wc-then')).toBe('<b>Ada</b>');
+    // A when() as the body of a branch function reads the value the function is given
+    expect(await html('.wc-body')).toBe('<i>Ada!</i>');
+    await call('user', { name: 'Grace' });
+    await expect(page.locator('.wc-body')).toHaveText('Grace');
+    expect(await html('.wc-body')).toBe('<b>Grace</b>');
+    await call('user', null);
+    await expect(page.locator('.wc-body')).toHaveText('nobody');
+    await call('user', { name: 'Ada' });
+    await expect(page.locator('.wc-body')).toHaveText('Ada!');
+    await call('step', 'c');
+    await expect(page.locator('.wc-chain')).toHaveText('C');
+    expect(await html('.wc-chain')).toBe('<u>C</u>');
+    expect(await html('.wc-then')).toBe('<u>off</u>');
+    await call('step', 'a');
+    await expect(page.locator('.wc-then')).toHaveText('Ada');
+    expect(await html('.wc-chain')).toBe('<b>A</b>');
+
+    // The async computed: loading on every run, then the value or the failure
+    await expect(page.locator('.wc-async')).toHaveText('loading 1');
+    expect(await html('.wc-kept')).toBe('<i>first</i>');
+    await call('settle', 'one');
+    await expect(page.locator('.wc-async')).toHaveText('one 1');
+    expect(await html('.wc-async')).toBe('<b>one 1</b>');
+    expect(await html('.wc-kept')).toBe('<b>one 1</b>');
+    await call('id', 2);
+    await expect(page.locator('.wc-async')).toHaveText('loading 2');
+    expect(await html('.wc-async')).toBe('<i>loading 2</i>');
+    await call('fail', 'boom');
+    await expect(page.locator('.wc-async')).toHaveText('boom');
+    expect(await html('.wc-async')).toBe('<u>boom</u>');
+    // As a condition on its value, what loaded stays through the reload that failed, and the failure shows beside it
+    expect(await html('.wc-kept')).toBe('<b>one 1</b>');
+    expect(await html('.wc-note')).toBe('<u>not refreshed: boom</u>');
+    await call('reload');
+    await expect(page.locator('.wc-async')).toHaveText('loading 2');
+    expect(await html('.wc-kept')).toBe('<b>one 1</b>');
+    expect(await html('.wc-note')).toBe('');
+    await call('settle', 'two');
+    await expect(page.locator('.wc-async')).toHaveText('two 2');
+    expect(await html('.wc-async')).toBe('<b>two 2</b>');
+    expect(await html('.wc-kept')).toBe('<b>two 2</b>');
+    expect(probe.pageErrors).toEqual([]);
+  });
 });

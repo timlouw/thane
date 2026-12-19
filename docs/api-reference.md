@@ -57,7 +57,7 @@ await user.load(); // the value, for other async code
 | :---------- | :------------------------ | :-------------------------------------------------------------------------------------------------- |
 | `user()`    | `T \| undefined`          | The last value that loaded, and `undefined` until the first run has ended. It is kept while a later run is in flight and when one fails |
 | `loading`   | `ReadonlySignal<boolean>` | `true` from the start of a run to its end: the first load, and each one after it                    |
-| `error`     | `ReadonlySignal<unknown>` | What the latest run threw, and `undefined` when it threw nothing. A new run clears it               |
+| `error`     | `ReadonlySignal<Error \| undefined>` | What the latest run threw, as an `Error`, and `undefined` when it threw nothing. A new run clears it |
 | `reload`    | `() => void`              | Runs the function again now. A run in flight is overtaken                                            |
 | `load`      | `() => Promise<T>`        | A promise of the value: it waits for the run in flight, and rejects with what that run threw. One async computed reads another with `await user.load()`, and runs again when `user` does |
 | `optimistic` | `(next: T \| ((current: T) => T)) => void` | In the function of an action, shows a value over the loaded one until the action has saved it: [Actions](#actions) |
@@ -74,17 +74,18 @@ await user.load(); // the value, for other async code
   `signal` aborted, and stops at its next `await` with an `AbortError`, the error an aborted `fetch` throws. A
   `catch` in the function is not given that error, and a `finally` runs. What the run would have returned is
   dropped.
-- **A failure** is the value of `error()`, and the rejection of `load()`. A run that throws `undefined` or `null`
-  gives an `Error` in its place, so an `error()` that is not `undefined` is a run that failed. `error()` is
-  `unknown`: a template shows it through `String()`, or after a check of what it is. A failure that no binding,
+- **A failure** is the value of `error()`, and the rejection of `load()`. It is an `Error`: one that the run
+  threw is given as it is, and anything else that was thrown is the `message` of a new one and its `cause`. So an
+  `error()` that is not `undefined` is a run that failed, and a template shows `user.error()?.message`, with no
+  check of what was thrown. A failure that no binding,
   effect or computed follows through `error()`, and no `load()` waits for, is reported as an uncaught error, so
   that none is lost. A branch that the end of loading puts on the page follows it in time: `when(user.loading(),
   …, …)` may show `user.error()` in its second template.
 - **In a template** it is shown by its state: `when(user, ready, { loading, failed })` is given the computed
   itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`
   until then, and `failed` while the latest run has failed
-  ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, reads `u()` as
-  a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
+  ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, receives what
+  it loaded: `u` is a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
   template or by a read of its `error()`: the build refuses one that has neither
   ([THANE420](lint-rules.md#thane420)).
 - **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
@@ -130,16 +131,16 @@ if (await rename('Ada')) navigate('/users'); // true when the function finished
 | :---------- | :--------------------------------- | :----------------------------------------------------------------------------------------- |
 | `rename(…)` | `(...args: A) => Promise<boolean>` | Runs the function with these arguments. The promise never rejects: it is `true` when the function finished, and `false` when it threw |
 | `pending`   | `ReadonlySignal<boolean>`          | `true` from the start of a call until every call in flight has ended                       |
-| `error`     | `ReadonlySignal<unknown>`          | What a call threw, and `undefined` when none has. A new call clears it                     |
+| `error`     | `ReadonlySignal<Error \| undefined>` | What a call threw, as an `Error`, and `undefined` when none has. A new call clears it   |
 
 The word is `pending()` on an action and `loading()` on a value that is read: a save is not a load.
 
 - **A call** runs the function as it is written: an action is a plain `async` function, and `await` is `await`.
   Calls may overlap, and each runs on its own. What the function reads is not followed: an effect that calls an
   action does not run again for a signal the action read.
-- **A failure** is the value of `error()`, and the `false` of the call's promise. A function that throws
-  `undefined` or `null` gives an `Error` in its place, so an `error()` that is not `undefined` is a call that
-  failed. `error()` is `unknown`: a template shows it through `String()`, or after a check of what it is. What the
+- **A failure** is the value of `error()`, and the `false` of the call's promise. It is an `Error`, as an async
+  computed's is: what the function threw, or a new one whose `message` and `cause` are what it threw. A template
+  shows `rename.error()?.message`. What the
   function wrote to signals before it threw stays written: only its optimistic values are taken away. A failure
   goes nowhere else, so the build refuses an action whose `error()` nothing reads
   ([THANE421](lint-rules.md#thane421)).
@@ -157,6 +158,10 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   - **Several values** over one computed are kept in the order they were made, each applied over the latest loaded
     value. Two actions in flight on one list both show, and when one has ended the other's is applied again over
     the new list. One that is made before the first value has loaded shows when that value is in.
+  - **A value for one item** is given with the item's key: `cart.optimistic(next, { key: id })`. It takes the place
+    of the value that is shown for that key, whichever call gave it. Two saves of one line in flight then show the
+    later choice in whatever order they end, where two values without a key show the earlier choice again once
+    the later save has ended first. A key is text or a number, and a value without one is never replaced.
   - While it is there, the value is what `user()` gives: to a binding, a `when(user, …)`, a computed and an effect.
     `await user.load()` gives what was loaded, without it.
   - A computed that was given no optimistic value is reloaded by hand: `other.reload()` in the function.
@@ -200,7 +205,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | `html`     | `(strings: TemplateStringsArray, ...values: any[]) => Fragment`                                                                                                                   | Tagged template for HTML content             |
 | `css`      | `(strings: TemplateStringsArray, ...values: any[]) => string`                                                                                                                     | Tagged template for CSS content              |
 | `when`     | `<T>(value: T, then: Fragment \| ((value: Truthy<T>) => Fragment), otherwise?: Fragment) => Fragment`                                                                             | Show `then` while the value is truthy, `otherwise` (or nothing) while it is not |
-| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: AsyncComputed<T>) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed |
+| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: T) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed |
 | `repeat`   | `<T>(items: readonly T[], row: (item: T, index: number) => Fragment, options?: { key?: keyof T \| ((item: T, index: number) => string \| number); empty?: Fragment }) => Fragment` | List rendering with keyed reconciliation     |
 
 A condition is not a value that is always a function: pass a signal's value, `when(open(), …)`, not the signal. A value that
@@ -284,17 +289,17 @@ type Signal<T> = ReadonlySignal<T> & {
 
 type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   loading: ReadonlySignal<boolean>; // A run is in flight
-  error: ReadonlySignal<unknown>; // What the latest run threw
+  error: ReadonlySignal<Error | undefined>; // What the latest run threw
   reload: () => void; // Run again now
   load: () => Promise<T>; // The value, once the run in flight has ended
-  optimistic(next: T | ((current: T) => T)): void; // In an action: a value over the loaded one
+  optimistic(next: T | ((current: T) => T), options?: { key: string | number }): void; // In an action: a value over the loaded one
   dispose: () => void;
 };
 
 type Action<A extends unknown[] = []> = {
   (...args: A): Promise<boolean>; // Never rejects: true when the function finished
   pending: ReadonlySignal<boolean>; // A call is in flight
-  error: ReadonlySignal<unknown>; // What the latest call threw
+  error: ReadonlySignal<Error | undefined>; // What the latest call threw
 };
 ```
 

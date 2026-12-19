@@ -43,7 +43,7 @@ describe('Form attributes are written as DOM properties and left out of the stat
     expect(js).toMatch(/\.disabled = on\(\)/);
     expect(js).toMatch(/\.value = name\(\)/);
     expect(js).toMatch(/\.readOnly = on\(\)/);
-    expect(js).not.toMatch(/setAttribute\("(checked|disabled|value|readonly)"/);
+    expect(js).not.toMatch(/__at\(\w+, "(checked|disabled|value|readonly)"/);
     const tpl = componentTemplate(js);
     expect(tpl).not.toMatch(/checked=|disabled=|value=|readonly=/);
     expect(tpl).toMatch(/<input type="checkbox" \/>/);
@@ -61,11 +61,11 @@ describe('Form attributes are written as DOM properties and left out of the stat
     expect(rowTemplate(js)).toBe('<li><input type="checkbox" /><button></button></li>');
   });
 
-  test('class keeps className and its empty-static optimisation; svg keeps setAttribute', async () => {
+  test('class keeps className and its empty-static optimisation; svg keeps the attribute write', async () => {
     const js = await buildAndReadJs(componentApp('<p class=${name()}>x</p><svg><a disabled=${on()}></a></svg>'));
     // The template holds both first values, so each write is the subscription's
     expect(js).toMatch(/\.className = v\b/);
-    expect(js).toMatch(/setAttribute\("disabled", v\)/);
+    expect(js).toMatch(/__at\(\w+, "disabled", v\)/);
     expect(componentTemplate(js)).toMatch(/<p class="alice">x<\/p>/);
     expect(componentTemplate(js)).toMatch(/<a disabled="false"><\/a>/);
   });

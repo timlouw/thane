@@ -192,7 +192,7 @@ expected failure.
 
 - **A `failed` template that tests the class of the error** (S-fail-1.1, S-fail-1.2, S-fail-2.3). ReactiveScript's
   types say what a value can fail with, and its checker asks for a place for each class. In Thane `error()` is
-  `unknown`, and the build asks only that a failure is shown somewhere
+  an `Error` of any class, and the build asks only that a failure is shown somewhere
   ([THANE420](../lint-rules.md#thane420)). A `failed` template made of
   `` when(user.error() instanceof NotFound, html`…`) `` passes, and a failure of another class, such as the
   request itself, shows nothing. What to write: a `failed` template that shows something for any error, with the

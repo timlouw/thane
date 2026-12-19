@@ -5,11 +5,11 @@
  * nothing shows that, the page stays as it was: on "loading" for a first load, on the old value for a reload.
  *
  *   const user = computed(async (signal) => api.user(id(), signal));
- *   html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>` })}`   // ❌ and when it fails?
+ *   html`${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>` })}`   // ❌ and when it fails?
  *
- *   html`${when(user, (u) => html`<h1>${u().name}</h1>`, {                                        // ✅
+ *   html`${when(user, (u) => html`<h1>${u.name}</h1>`, {                                        // ✅
  *     loading: html`<p>Loading…</p>`,
- *     failed: html`<p>${String(user.error())}</p>`,
+ *     failed: html`<p>${user.error()?.message}</p>`,
  *   })}`
  *
  * Reported where the computed is declared, `const user = computed(async …)`, when a template shows it (reads it,

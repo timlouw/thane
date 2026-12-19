@@ -9,21 +9,21 @@
     const _b0 = _ns[0];
     const _b3 = _ns[1];
     const _b4 = _ns[2];
-    _b0.className = cls();
+    _b0.className = (cls()) ?? '';
     _b0.style.color = col();
     _b1.data = count() ?? '';
-    _b3.value = v();
+    _b3.value = (v()) ?? '';
     _b5.data = label() ?? '';
-    _subs.push(cls.subscribe(v => { _b0.className = v; }, true));
+    _subs.push(cls.subscribe(v => { _b0.className = (v) ?? ''; }, true));
     _subs.push(col.subscribe(v => { _b0.style.color = v; }, true));
     _subs.push(count.subscribe(v => { _b1.data = v ?? ''; }, true));
-    _subs.push(v.subscribe(v => { _b3.value = v; }, true));
+    _subs.push(v.subscribe(v => { _b3.value = (v) ?? ''; }, true));
     _subs.push(label.subscribe(v => { _b5.data = v ?? ''; }, true));
     let _pv_b2_0; const _upd_b2_0 = () => { if (_pv_b2_0 !== (_pv_b2_0 = a() + b())) _b2.data = (_pv_b2_0) ?? ''; };
     _upd_b2_0();
     _subs.push(a.subscribe(_upd_b2_0, true));
     _subs.push(b.subscribe(_upd_b2_0, true));
-    let _pv_b4_1; const _upd_b4_1 = () => { if (_pv_b4_1 !== (_pv_b4_1 = `${a()}-${b()}`)) _b4.setAttribute('title', _pv_b4_1); };
+    let _pv_b4_1 = ''; const _upd_b4_1 = () => { if (_pv_b4_1 !== (_pv_b4_1 = `${a()}-${b()}`)) __at(_b4, 'title', _pv_b4_1); };
     _upd_b4_1();
     _subs.push(a.subscribe(_upd_b4_1, true));
     _subs.push(b.subscribe(_upd_b4_1, true));
@@ -64,10 +64,10 @@
     _subs.push(__bindIfExpr(_ws_b3, _we_b3, [a, b], () => a() && !b(), `<div><span title=""><!----> <!----></span></div>`, (_c) => {
       const _b4 = _c.lastElementChild;
       const _b5 = _b4.firstChild.nextSibling;
-      _b4.setAttribute('title', t());
+      __at(_b4, 'title', t());
       _b5.data = m() ?? '';
       return [
-        t.subscribe(v => { _b4.setAttribute('title', v); }, true),
+        t.subscribe(v => { __at(_b4, 'title', v); }, true),
         m.subscribe(v => { _b5.data = v ?? ''; }, true),
       ];
     }));
@@ -96,10 +96,10 @@
     }));
     _subs.push(__bindIfExpr(_wm_b0, _we_b0, [on], () => !(on()), `<i title="">no</i>`, (_c) => {
       const _b4 = _c;
-      _b4.setAttribute('title', u());
+      __at(_b4, 'title', u());
       _b4.addEventListener('click', y);
       return [
-        u.subscribe(v => { _b4.setAttribute('title', v); }, true),
+        u.subscribe(v => { __at(_b4, 'title', v); }, true),
       ];
     }));
     return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
@@ -202,7 +202,7 @@
     _subs.push(__bindIf(_ws_b0, _we_b0, a, `<div><b title=""><!----> <!----></b></div>`, (_c) => {
       const _b1 = _c.lastElementChild;
       const _b2 = _b1.firstChild.nextSibling;
-      let _pv_b1_0; const _upd_b1_0 = () => { if (_pv_b1_0 !== (_pv_b1_0 = `${x()}-${y()}`)) _b1.setAttribute('title', _pv_b1_0); };
+      let _pv_b1_0 = ''; const _upd_b1_0 = () => { if (_pv_b1_0 !== (_pv_b1_0 = `${x()}-${y()}`)) __at(_b1, 'title', _pv_b1_0); };
       _upd_b1_0();
       let _pv_b2_1; const _upd_b2_1 = () => { if (_pv_b2_1 !== (_pv_b2_1 = x() + y())) _b2.data = (_pv_b2_1) ?? ''; };
       _upd_b2_1();
@@ -864,12 +864,12 @@
     const _bind_b0 = (_el, it, _idx) => {
         const _e0 = _el;
         let _p0, _p1;
-        _e0.textContent = (_p0 = it.label) ?? ''; if ((_p1 = it.t) !== '') _e0.setAttribute('title', _p1);
+        _e0.textContent = (_p0 = it.label) ?? ''; if ((_p1 = it.t) !== '') __at(_e0, 'title', _p1);
         return { el: _el, cleanups: __nc, value: it, key: undefined, p0: _p0, p1: _p1, t0: undefined };
     };
     const _update_b0 = (_m, it, _idx) => {
       const _el = _m.el;
-      if (_m.p0 !== (_m.p0 = it.label)) (_m.t0 ??= _el.firstChild) ? (_m.t0.nodeValue = _m.p0 ?? '') : (_el.textContent = _m.p0 ?? ''); if (_m.p1 !== (_m.p1 = it.t)) _el.setAttribute('title', _m.p1);
+      if (_m.p0 !== (_m.p0 = it.label)) (_m.t0 ??= _el.firstChild) ? (_m.t0.nodeValue = _m.p0 ?? '') : (_el.textContent = _m.p0 ?? ''); if (_m.p1 !== (_m.p1 = it.t)) __at(_el, 'title', _m.p1);
     };
     const _rc_b0 = createKeyedReconciler(_ct_b0, _a_b0,
       (it, _idx, _ref) => { const _el = _cloneNode.call(_tc_b0, true); const _m = _bind_b0(_el, it, _idx); _insertBefore.call(_ct_b0, _el, _ref); return _m; },
@@ -1121,12 +1121,12 @@
         const _e1 = _e0.firstElementChild;
         const _e2 = _e1.nextElementSibling;
         let _p0, _p1, _p2, _p3;
-        if ((_p0 = it.cls) !== '') _e0.className = _p0; if ((_p1 = it.id) !== '') _e0.setAttribute('data-id', _p1); _e1.textContent = (_p2 = it.label) ?? ''; _e2.textContent = (_p3 = it.n) ?? '';
+        if ((_p0 = it.cls) !== '') _e0.className = (_p0) ?? ''; if ((_p1 = it.id) !== '') __at(_e0, 'data-id', _p1); _e1.textContent = (_p2 = it.label) ?? ''; _e2.textContent = (_p3 = it.n) ?? '';
         return { el: _el, cleanups: __nc, value: it, key: undefined, p0: _p0, p1: _p1, p2: _p2, p3: _p3, t0: undefined, t1: undefined };
     };
     const _update_b0 = (_m, it, _idx) => {
       const _el = _m.el;
-      if (_m.p0 !== (_m.p0 = it.cls)) _el.className = _m.p0; if (_m.p1 !== (_m.p1 = it.id)) _el.setAttribute('data-id', _m.p1); if (_m.p2 !== (_m.p2 = it.label)) (_m.t0 ??= _el.firstElementChild.firstChild) ? (_m.t0.nodeValue = _m.p2 ?? '') : (_el.firstElementChild.textContent = _m.p2 ?? ''); if (_m.p3 !== (_m.p3 = it.n)) (_m.t1 ??= _el.firstElementChild.nextElementSibling.firstChild) ? (_m.t1.nodeValue = _m.p3 ?? '') : (_el.firstElementChild.nextElementSibling.textContent = _m.p3 ?? '');
+      if (_m.p0 !== (_m.p0 = it.cls)) _el.className = (_m.p0) ?? ''; if (_m.p1 !== (_m.p1 = it.id)) __at(_el, 'data-id', _m.p1); if (_m.p2 !== (_m.p2 = it.label)) (_m.t0 ??= _el.firstElementChild.firstChild) ? (_m.t0.nodeValue = _m.p2 ?? '') : (_el.firstElementChild.textContent = _m.p2 ?? ''); if (_m.p3 !== (_m.p3 = it.n)) (_m.t1 ??= _el.firstElementChild.nextElementSibling.firstChild) ? (_m.t1.nodeValue = _m.p3 ?? '') : (_el.firstElementChild.nextElementSibling.textContent = _m.p3 ?? '');
     };
     const _rc_b0 = createKeyedReconciler(_ct_b0, _a_b0,
       (it, _idx, _ref) => { const _el = _cloneNode.call(_tc_b0, true); const _m = _bind_b0(_el, it, _idx); _insertBefore.call(_ct_b0, _el, _ref); return _m; },
@@ -1247,13 +1247,13 @@
         const _c0 = _el.firstChild.nextSibling;
         const _c1 = _el.lastChild.previousSibling;
         let _p0, _p1, _p2;
-        if ((_p0 = i) !== '') _e0.setAttribute('data-i', _p0);
+        if ((_p0 = i) !== '') __at(_e0, 'data-i', _p0);
         _c0.data = (_p1 = i) ?? ''; _c1.data = (_p2 = it) ?? '';
         return { el: _el, cleanups: __nc, value: it, key: undefined, p0: _p0, p1: _p1, p2: _p2, c0: _c0, c1: _c1 };
     };
     const _update_b0 = (_m, it, i) => {
       const _el = _m.el;
-      if (_m.p0 !== (_m.p0 = i)) _el.setAttribute('data-i', _m.p0); if (_m.p1 !== (_m.p1 = i)) _m.c0.data = (_m.p1) ?? ''; if (_m.p2 !== (_m.p2 = it)) _m.c1.data = (_m.p2) ?? '';
+      if (_m.p0 !== (_m.p0 = i)) __at(_el, 'data-i', _m.p0); if (_m.p1 !== (_m.p1 = i)) _m.c0.data = (_m.p1) ?? ''; if (_m.p2 !== (_m.p2 = it)) _m.c1.data = (_m.p2) ?? '';
     };
     const _rc_b0 = createKeyedReconciler(_ct_b0, _a_b0,
       (it, i, _ref) => { const _el = _cloneNode.call(_tc_b0, true); const _m = _bind_b0(_el, it, i); _insertBefore.call(_ct_b0, _el, _ref); return _m; },
@@ -1283,12 +1283,12 @@
         const _c0 = _el.firstChild.nextSibling.nextSibling;
         const _c1 = _el.lastChild.previousSibling;
         let _p0, _p1, _p2, _p3, _p4;
-        if ((_p0 = it().cls) !== '') _e0.className = _p0; if ((_p1 = it().t) !== '') _e0.setAttribute('title', _p1); _e1.textContent = (_p2 = it().label) ?? ''; let _t0;
+        if ((_p0 = it().cls) !== '') _e0.className = (_p0) ?? ''; if ((_p1 = it().t) !== '') __at(_e0, 'title', _p1); _e1.textContent = (_p2 = it().label) ?? ''; let _t0;
         _c0.data = (_p3 = i) ?? ''; _c1.data = (_p4 = it().n + n()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
         _cleanups.push(n.subscribe(() => { if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; }, true));
-        const _follow = () => { if (_p0 !== (_p0 = it().cls)) _e0.className = _p0; if (_p1 !== (_p1 = it().t)) _e0.setAttribute('title', _p1); if (_p2 !== (_p2 = it().label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); if (_p3 !== (_p3 = i)) _c0.data = (_p3) ?? ''; if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; };
+        const _follow = () => { if (_p0 !== (_p0 = it().cls)) _e0.className = (_p0) ?? ''; if (_p1 !== (_p1 = it().t)) __at(_e0, 'title', _p1); if (_p2 !== (_p2 = it().label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); if (_p3 !== (_p3 = i)) _c0.data = (_p3) ?? ''; if (_p4 !== (_p4 = it().n + n())) _c1.data = (_p4) ?? ''; };
         let _unfollow = it.subscribe?.(_follow, true);
         _cleanups.push(() => _unfollow?.());
         return { el: _el, cleanups: _cleanups, value: it,
@@ -1375,14 +1375,14 @@
         const _m3 = _e0;
         let _p0, _p1, _p2, _p3, _p4;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
-        _m0.textContent = (_p1 = it.label + suffix()) ?? ''; if ((_p2 = sel() === it.id ? 'on' : '') !== '') _m1.className = _p2; if ((_p3 = it.t + sep()) !== '') _m2.setAttribute('title', _p3); _m3.style.cssText = _p4 = `width: ${it.w + unit()}`;
+        _m0.textContent = (_p1 = it.label + suffix()) ?? ''; if ((_p2 = sel() === it.id ? 'on' : '') !== '') _m1.className = _p2; if ((_p3 = it.t + sep()) !== '') __at(_m2, 'title', _p3); _m3.style.cssText = _p4 = `width: ${it.w + unit()}`;
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
         _cleanups.push(suffix.subscribe(() => { if (_p1 !== (_p1 = it.label + suffix())) _m0.textContent = (_p1) ?? ''; }, true));
-        _cleanups.push(sep.subscribe(() => { if (_p3 !== (_p3 = it.t + sep())) _m2.setAttribute('title', _p3); }, true));
+        _cleanups.push(sep.subscribe(() => { if (_p3 !== (_p3 = it.t + sep())) __at(_m2, 'title', _p3); }, true));
         _cleanups.push(unit.subscribe(() => { if (_p4 !== (_p4 = `width: ${it.w + unit()}`)) _m3.style.cssText = _p4; }, true));
         return { el: _el, cleanups: _cleanups, value: it,
-          update: (_it) => { it = _it; if (_p0 !== (_p0 = it.x)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); if (_p1 !== (_p1 = it.label + suffix())) _m0.textContent = (_p1) ?? ''; if (_p3 !== (_p3 = it.t + sep())) _m2.setAttribute('title', _p3); if (_p4 !== (_p4 = `width: ${it.w + unit()}`)) _m3.style.cssText = _p4; } };
+          update: (_it) => { it = _it; if (_p0 !== (_p0 = it.x)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); if (_p1 !== (_p1 = it.label + suffix())) _m0.textContent = (_p1) ?? ''; if (_p3 !== (_p3 = it.t + sep())) __at(_m2, 'title', _p3); if (_p4 !== (_p4 = `width: ${it.w + unit()}`)) _m3.style.cssText = _p4; } };
       },
     'id');
     let _sel_b0_1 = sel(); _subs.push(sel.subscribe((_v) => { const _o = _rc_b0.get(_sel_b0_1); if (_o) _o.el.className = ''; const _n = _rc_b0.get(_v); if (_n) _n.el.className = 'on'; _sel_b0_1 = _v; }, true));
@@ -1414,10 +1414,10 @@
         let _p0, _p1;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
         _c0.data = (_p1 = it.y) ?? '';
-        _s0.setAttribute('title', tip()); _s1.style.setProperty('color', col()); _st0.data = (sel()) ?? '';
+        __at(_s0, 'title', tip()); _s1.style.setProperty('color', col()); _st0.data = (sel()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
-        _cleanups.push(tip.subscribe(() => { _s0.setAttribute('title', tip()); }, true));
+        _cleanups.push(tip.subscribe(() => { __at(_s0, 'title', tip()); }, true));
         _cleanups.push(col.subscribe(() => { _s1.style.setProperty('color', col()); }, true));
         _cleanups.push(sel.subscribe(() => { _st0.data = (sel()) ?? ''; }, true));
         return { el: _el, cleanups: _cleanups, value: it,
@@ -1485,11 +1485,11 @@
         const _s1 = _el;
         let _p0;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
-        _s0.setAttribute('title', `${a()}-${b()}`); _s1.style.setProperty('height', `${h() + 1}px`); _st0.data = (user().name) ?? ''; _st1.data = (a() + b()) ?? '';
+        __at(_s0, 'title', `${a()}-${b()}`); _s1.style.setProperty('height', `${h() + 1}px`); _st0.data = (user().name) ?? ''; _st1.data = (a() + b()) ?? '';
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
-        _cleanups.push(a.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
-        _cleanups.push(b.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
+        _cleanups.push(a.subscribe(() => { __at(_s0, 'title', `${a()}-${b()}`); }, true));
+        _cleanups.push(b.subscribe(() => { __at(_s0, 'title', `${a()}-${b()}`); }, true));
         _cleanups.push(h.subscribe(() => { _s1.style.setProperty('height', `${h() + 1}px`); }, true));
         _cleanups.push(user.subscribe(() => { _st0.data = (user().name) ?? ''; }, true));
         _cleanups.push(a.subscribe(() => { _st1.data = (a() + b()) ?? ''; }, true));
@@ -1523,10 +1523,10 @@
         const _s1 = _el;
         let _p0;
         _e0.textContent = (_p0 = it.x) ?? ''; let _t0;
-        _s0.className = cls(); _s1.style.setProperty('top', top());
+        _s0.className = (cls()) ?? ''; _s1.style.setProperty('top', top());
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cleanups = [];
-        _cleanups.push(cls.subscribe(() => { _s0.className = cls(); }, true));
+        _cleanups.push(cls.subscribe(() => { _s0.className = (cls()) ?? ''; }, true));
         _cleanups.push(top.subscribe(() => { _s1.style.setProperty('top', top()); }, true));
         return { el: _el, cleanups: _cleanups, value: it,
           update: (it) => { if (_p0 !== (_p0 = it.x)) (_t0 ??= _e0.firstChild) ? (_t0.nodeValue = _p0 ?? '') : (_e0.textContent = _p0 ?? ''); } };
@@ -1574,7 +1574,7 @@
         _cleanups.push(__bindIfExpr(_ws_b3, _we_b3, [flag, it$], () => it$().on && flag(), `<i title=""><!----> <!----></i>`, (_c) => {
       const _b4 = _c;
       const _b5 = _c.firstChild.nextSibling;
-      let _pv_b4_0; const _upd_b4_0 = () => { if (_pv_b4_0 !== (_pv_b4_0 = it$().t)) _b4.setAttribute('title', _pv_b4_0); };
+      let _pv_b4_0 = ''; const _upd_b4_0 = () => { if (_pv_b4_0 !== (_pv_b4_0 = it$().t)) __at(_b4, 'title', _pv_b4_0); };
       _upd_b4_0();
       let _pv_b5_1; const _upd_b5_1 = () => { if (_pv_b5_1 !== (_pv_b5_1 = it$().name)) _b5.data = (_pv_b5_1) ?? ''; };
       _upd_b5_1();
@@ -1680,12 +1680,12 @@
       const _b2 = _c;
       const _b3 = _c.firstChild.nextSibling;
       _b2.style.color = col();
-      _b2.setAttribute('title', col());
+      __at(_b2, 'title', col());
       _b3.data = col() ?? '';
       return [
         col.subscribe(v => {
       _b2.style.color = v;
-      _b2.setAttribute('title', v);
+      __at(_b2, 'title', v);
       _b3.data = v ?? '';
     }, true),
       ];
@@ -1733,16 +1733,16 @@
             const _s0 = _el.firstElementChild.nextElementSibling;
             const _s1 = _el.firstElementChild.nextElementSibling;
             let _p0, _p1, _p2;
-            if ((_p0 = it.cls) !== '') _e0.className = _p0; _e1.textContent = (_p1 = it.label) ?? ''; let _t0;
+            if ((_p0 = it.cls) !== '') _e0.className = (_p0) ?? ''; _e1.textContent = (_p1 = it.label) ?? ''; let _t0;
             _c0.data = (_p2 = it.n) ?? '';
-            _s0.setAttribute('title', tip()); _s1.style.setProperty('color', col()); _st0.data = (sel()) ?? '';
+            __at(_s0, 'title', tip()); _s1.style.setProperty('color', col()); _st0.data = (sel()) ?? '';
             _insertBefore.call(_ct_b1, _el, _ref);
             const _cleanups = [];
-            _cleanups.push(tip.subscribe(() => { _s0.setAttribute('title', tip()); }, true));
+            _cleanups.push(tip.subscribe(() => { __at(_s0, 'title', tip()); }, true));
             _cleanups.push(col.subscribe(() => { _s1.style.setProperty('color', col()); }, true));
             _cleanups.push(sel.subscribe(() => { _st0.data = (sel()) ?? ''; }, true));
             return { el: _el, cleanups: _cleanups, value: it,
-              update: (it) => { if (_p0 !== (_p0 = it.cls)) _e0.className = _p0; if (_p1 !== (_p1 = it.label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p1 ?? '') : (_e1.textContent = _p1 ?? ''); if (_p2 !== (_p2 = it.n)) _c0.data = (_p2) ?? ''; } };
+              update: (it) => { if (_p0 !== (_p0 = it.cls)) _e0.className = (_p0) ?? ''; if (_p1 !== (_p1 = it.label)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p1 ?? '') : (_e1.textContent = _p1 ?? ''); if (_p2 !== (_p2 = it.n)) _c0.data = (_p2) ?? ''; } };
           },
         (_, i) => i);
         const _items_b1 = () => g$().items;
@@ -1843,11 +1843,11 @@
             const _s0 = _el;
             const _s1 = _el;
             ;
-            _s0.setAttribute('title', `${a()}-${b()}`); _s1.style.setProperty('left', x()); _st0.data = (user().name) ?? '';
+            __at(_s0, 'title', `${a()}-${b()}`); _s1.style.setProperty('left', x()); _st0.data = (user().name) ?? '';
             _insertBefore.call(_ct_b1, _el, _ref);
             const _cleanups = [];
-            _cleanups.push(a.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
-            _cleanups.push(b.subscribe(() => { _s0.setAttribute('title', `${a()}-${b()}`); }, true));
+            _cleanups.push(a.subscribe(() => { __at(_s0, 'title', `${a()}-${b()}`); }, true));
+            _cleanups.push(b.subscribe(() => { __at(_s0, 'title', `${a()}-${b()}`); }, true));
             _cleanups.push(x.subscribe(() => { _s1.style.setProperty('left', x()); }, true));
             _cleanups.push(user.subscribe(() => { _st0.data = (user().name) ?? ''; }, true));
             return { el: _el, cleanups: _cleanups, value: it,

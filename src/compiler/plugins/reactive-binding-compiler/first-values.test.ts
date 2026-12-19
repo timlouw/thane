@@ -127,7 +127,7 @@ describe("a signal's literal first value in the template", () => {
     expect(templateOf(js)).toBe('<p title=""><!----> <!----><!----> <!----></p>');
     expect(js).toMatch(/\.data = none\(\) \?\? ''/);
     expect(js).toMatch(/\.data = nul\(\) \?\? ''/);
-    expect(js).toMatch(/setAttribute\('title', nul\(\)\)/);
+    expect(js).toMatch(/__at\(\w+, 'title', nul\(\)\)/);
   });
 
   test('numbers, booleans and plain text are as they were', () => {

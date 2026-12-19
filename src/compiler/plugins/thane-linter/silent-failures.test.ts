@@ -69,7 +69,7 @@ describe('THANE414 — a signal in a template without its call', () => {
     expect(
       messages(
         noUncalledSignal,
-        '${when(user, (u) => html`<b>${u().name}</b>`, { loading: html`<i>wait</i>` })}${when((user), html`<b>b</b>`)}',
+        '${when(user, (u) => html`<b>${u.name}</b>`, { loading: html`<i>wait</i>` })}${when((user), html`<b>b</b>`)}',
         before,
       ),
     ).toEqual([]);

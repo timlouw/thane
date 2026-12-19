@@ -9,7 +9,7 @@
  *
  *   html`
  *     <button @click=${save()} disabled=${save.pending()}>Save</button>
- *     ${when(save.error(), html`<p>${String(save.error())}</p>`)}             // ✅
+ *     ${when(save.error(), html`<p>${save.error()?.message}</p>`)}             // ✅
  *   `
  *
  * Reported where the action is declared, `const save = action(…)`, when nothing reads its `error`.

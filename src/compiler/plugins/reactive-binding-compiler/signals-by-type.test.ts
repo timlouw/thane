@@ -97,7 +97,7 @@ describe('a call without arguments of a name the file imports', () => {
     expect(out).toContain("_subs.push(price.subscribe(v => { _b1.data = v ?? ''; }, true));");
     expect(out).toContain("_subs.push(doubled.subscribe(v => { _b2.data = v ?? ''; }, true));");
     expect(out).toContain(
-      "_subs.push(__track(() => { if (_pv_b0_0 !== (_pv_b0_0 = priceLabel())) _b0.setAttribute('title', _pv_b0_0); }));",
+      "_subs.push(__track(() => { if (_pv_b0_0 !== (_pv_b0_0 = priceLabel())) __at(_b0, 'title', _pv_b0_0); }));",
     );
     expect(out).toContain(
       "_subs.push(__track(() => { if (_pv_b3_1 !== (_pv_b3_1 = priceLabel())) _b3.data = (_pv_b3_1) ?? ''; }));",

@@ -1,0 +1,5 @@
+I built the catalogue in `src/app/catalogue.store.ts` and `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; the hidden cases were not run.
+
+The store holds `category` and `selectedId` signals, plus async computeds for the list and the detail. An effect clears the selection when a loaded list no longer contains the selected product. A `null` answer from `fetchProduct` is thrown as `product #<id> not found`, so it shows through the normal detail error path.
+
+I'm not sure about two things. I rely on the async computed to drop stale and out-of-order answers, which the visible tests don't exercise. The `retry-detail` button and `loading #<id>` after a retry also have no visible test.

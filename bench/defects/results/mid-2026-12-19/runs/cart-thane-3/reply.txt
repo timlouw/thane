@@ -1,0 +1,4 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and `./test` passed 4/4 on the visible tests. That test run came before my last edit. After the edit I re-ran only `./check`, which passes.
+
+- **How it works:** `cart` is an async `computed` around `fetchCart()`. A keyed `action` applies an optimistic quantity (`cart.optimistic(..., { key: id })`), awaits `setQuantity`, then calls `cart.reload()`. Total and count come from the lines shown, and `status` reads `change.pending()` and the two error signals.
+- **Unsure:** I haven't tested several saves in flight on one line, out-of-order answers, a declined save reverting, or a failed refresh. I'm relying on Thane's keyed optimistic handling for the "latest choice wins" behaviour. If a save and a refresh both fail, `status` shows the save failure first, which may not be the most recent one. A failed first load is not shown in `status`.

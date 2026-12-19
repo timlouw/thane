@@ -681,7 +681,7 @@ template shows while nothing shows that it failed ([AS-8](reactivity-rules.md#as
 const user = computed(async (signal) => api.user(id(), signal));
 
 export const Profile = defineComponent(
-  () => html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
+  () => html`${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>` })}`,
 );
 ```
 
@@ -691,7 +691,7 @@ const user = computed(async (signal) => api.user(id(), signal));
 
 export const Profile = defineComponent(
   () => html`
-    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
       failed: html`<p>Not loaded <button @click=${user.reload()}>Try again</button></p>`,
     })}
@@ -1384,12 +1384,16 @@ const Row = defineComponent<{ label: string }>('admin-row', ({ props }) => html`
 // ❌ BAD — a condition without a template, and a branch that is not a template
 html`<div>${when(open())}</div>`;
 html`<div>${when(open(), props.label)}</div>`;
+// ❌ BAD — a function that takes nothing. fix: Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.
+html`<div>${when(open(), () => html`<p>Open</p>`)}</div>`;
 ```
 
 ```typescript
 // ✅ GOOD
 html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
+// ✅ GOOD — a branch that is another when(): open, or else busy, or else closed
+html`<div>${when(open(), html`<p>Open</p>`, when(busy(), html`<p>Busy</p>`, html`<p>Closed</p>`))}</div>`;
 ```
 
 For an async computed, `when()` is given the computed itself, what shows once it has loaded, and its options,
@@ -1400,18 +1404,18 @@ written in the call ([An Async Computed](directives/when.md#an-async-computed)):
 const user = computed(async (signal) => api.user(id(), signal));
 
 // ❌ BAD — an option `when()` does not have. fix: Write `{ loading: html`…`, failed: html`…` }`: either can be left out, and shows nothing then.
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, { pending: html`<p>Loading…</p>` })}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, { pending: html`<p>Loading…</p>` })}`;
 // ❌ BAD — an else-branch, where an async computed has options
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, html`<p>Loading…</p>`)}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, html`<p>Loading…</p>`)}`;
 // ❌ BAD — a state that is not a template
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, { failed: () => html`<p>Failed</p>` })}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, { failed: () => html`<p>Failed</p>` })}`;
 ```
 
 ```typescript
 const user = computed(async (signal) => api.user(id(), signal));
 
 // ✅ GOOD
-html`${when(user, (u) => html`<h1>${u().name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
+html`${when(user, (u) => html`<h1>${u.name}</h1>`, { loading: html`<p>Loading…</p>`, failed: html`<p>Failed</p>` })}`;
 ```
 
 Options given with a condition are the same error, which the type of the condition tells:

@@ -21,5 +21,5 @@ export const Fail1V1 = defineComponent('rs-fail-1-1', () => {
     ${when(name.error() instanceof BadId, html`<p>bad id</p>`)}
     ${when(name.error() instanceof NotFound, html`<p>(nobody)</p>`)}
   `;
-  return html`<p>#${id()}</p>${when(name, (loaded) => html`<p>${loaded()}</p>`, { failed })}`;
+  return html`<p>#${id()}</p>${when(name, (loaded) => html`<p>${loaded}</p>`, { failed })}`;
 });

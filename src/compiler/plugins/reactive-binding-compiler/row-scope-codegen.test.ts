@@ -36,9 +36,7 @@ describe('Nested directives inside rows read the row through row-scoped signals'
     expect(js).toMatch(/\(_c\) => \{\s+const _b\d+ = _c;/);
     expect(js).not.toMatch(/_q\(/);
     // The host attribute is a guarded expression binding on the row signal
-    expect(js).toMatch(
-      /if \(_pv_b\d+_0 !== \(_pv_b\d+_0 = row\$\(\)\.name\)\) _b\d+\.setAttribute\("title", _pv_b\d+_0\)/,
-    );
+    expect(js).toMatch(/if \(_pv_b\d+_0 !== \(_pv_b\d+_0 = row\$\(\)\.name\)\) __at\(_b\d+, "title", _pv_b\d+_0\)/);
     expect(js).toMatch(/row\$\.subscribe\(/);
     // The when() reads the row through its signal; only the first write of the row's own text binding
     // reads the item (its updates read the update's parameter)
@@ -84,7 +82,7 @@ describe('Nested directives inside rows read the row through row-scoped signals'
   test('a component signal read with a member access inside a row writes the member', async () => {
     const js = await buildAndReadJs(app('<li>${row.name} <em title=${user().name}>${user().name}</em></li>'));
     expect(js).toMatch(/_st\d+\.data = user\(\)\.name/);
-    expect(js).toMatch(/setAttribute\("title", user\(\)\.name\)/);
+    expect(js).toMatch(/__at\(\w+, "title", user\(\)\.name\)/);
     expect(js).not.toMatch(/\.data = user\(\)[;\s]/);
   });
 });

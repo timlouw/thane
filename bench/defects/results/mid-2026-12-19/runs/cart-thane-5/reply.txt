@@ -1,0 +1,7 @@
+I built the cart in `src/app/app.component.ts` and `src/app/cart.store.ts`. `./check` passes and all 4 visible tests pass, using 2 of the 15 runs.
+
+The cart is an async computed over `fetchCart`, and quantity changes go through an action that calls `cart.optimistic(..., { key: id })` before `setQuantity`. I relied on the framework to handle the brief's overlapping-save and out-of-order-answer cases and did not test them, since the visible tests don't cover them.
+
+Two things I'm unsure about:
+- **Status ordering:** the status text is built from the action's pending and error state plus the cart's error, with a save error taking priority over a refresh error. It may not match the brief when a save failure and a refresh failure happen close together.
+- **Failed refresh:** I assumed the cart keeps its last loaded value when a refresh fails, as the Thane types say.

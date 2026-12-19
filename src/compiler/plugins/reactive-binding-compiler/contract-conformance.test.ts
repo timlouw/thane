@@ -328,7 +328,7 @@ mount(App, { target: document.body, props: { title: 'Hello', subtitle: 'World' }
     expect(js).toContain('props.subtitle');
   });
 
-  test('non-signal attribute expressions are compiled into setAttribute calls', async () => {
+  test('non-signal attribute expressions are compiled into calls of the attribute write', async () => {
     const source = `
 import { defineComponent, mount } from 'thane';
 
@@ -345,8 +345,8 @@ mount(App, { target: document.body, props: { url: '/home', label: 'Go Home' } })
 
     // Raw attribute interpolation must not survive in the template
     expect(js).not.toContain('href=${');
-    // Should compile to setAttribute call
-    expect(js).toContain('setAttribute');
+    // Should compile to a call of the runtime's attribute write
+    expect(js).toContain('__at(');
     expect(js).toContain('props.url');
   });
 

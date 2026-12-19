@@ -1,0 +1,7 @@
+I built the stock watcher in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass.
+
+- **Products:** an async computed loads the list, with a loading state and a failed state that has a retry button.
+- **Panel:** one effect holds the single feed. It opens when a product is picked and not paused. It closes when the panel closes, pauses or switches product. A late figure from a closed feed is ignored.
+- **Reset and pause:** picking a new product resets the stock figure, the updates count and the pause state. Re-picking the same product does nothing. Pausing keeps the figures, and resuming opens a new feed without resetting them.
+
+I'm unsure whether retry shows `loading products` while it reloads. I relied on Thane's `when(..., { loading, failed })` doing that, and no visible test covers retry. I didn't run anything else, so the badge range, the `1 update` wording and the sold-out text are untested.

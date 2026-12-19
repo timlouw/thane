@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Products:** an async `computed` fetches them. `when()` shows `loading products`, the rows, or `products error: <message>` with a `retry-products` button.
+- **Panel:** a single `effect` opens `watchStock` for the picked product, unless it is paused, and closes the feed through `onCleanup`. Picking a product resets the stock, the update count and the paused state in one `batch`. Picking the product already shown does nothing. The listener ignores a figure if the picked product has changed.
+- **Unsure:** the hidden tests may probe two things. One is whether the retry button shows `loading products` again, because it relies on `products.reload()` setting `products.loading()`. The other is feed timing on rapid picks, which I could not check with the visible tests.

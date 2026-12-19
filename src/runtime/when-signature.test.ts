@@ -21,11 +21,11 @@ const VALID: Record<string, string> = {
     'when(user, html`<p>a</p>`, { loading: html`<p>…</p>`, failed: html`<p>no</p>` })',
   'either option alone, and none':
     'when(user, html`a`, { loading: html`b` }) && when(user, html`a`, { failed: `c` }) && when(user, html`a`, {})',
-  'the loaded computed for the function: its value without undefined':
-    'when(user, (u) => html`<p class:stale=${u.loading()}>${u().name} ${String(u.error())}</p>`)',
-  'the loaded computed is an async computed': 'when(user, (u) => html`${take(u)}`)',
-  'a loaded null is a value the function reads': 'when(nullable, (u) => html`${u()?.name}`, { loading: html`…` })',
-  'a loaded undefined is one too': 'when(optional, (u) => html`${u()?.name}`)',
+  'what it loaded for the function: the value without the undefined of the first load':
+    'when(user, (u) => html`<p class:stale=${user.loading()}>${u.name} ${String(user.error())}</p>`)',
+  'the function is given the value, not the computed': 'when(user, (u) => html`${take(u)}`)',
+  'a loaded null is a value the function reads': 'when(nullable, (u) => html`${u?.name}`, { loading: html`…` })',
+  'a loaded undefined is one too': 'when(optional, (u) => html`${u?.name}`)',
   'an async computed that may be missing is a condition': 'when(missing, (u) => html`${u()?.name}`)',
 };
 const INVALID: Record<string, [call: string, at: string, says: RegExp]> = {
@@ -57,10 +57,11 @@ const INVALID: Record<string, [call: string, at: string, says: RegExp]> = {
     /is not assignable to type/,
   ],
   'a value that may be null in the function of a loaded one': [
-    'when(nullable, (u) => html`${u().name}`)',
-    'u()',
+    'when(nullable, (u) => html`${u.name}`)',
+    'u.name',
     /possibly 'null'/,
   ],
+  'the loaded value called as if it were the computed': ['when(user, (u) => html`${u().name}`)', 'u()', /not callable/],
   'a branch that is no template': ['when(open(), 5)', '5', /'number' is not assignable/],
 };
 
@@ -78,7 +79,7 @@ const usage = [
   'declare const nullable: AsyncComputed<User | null>;',
   'declare const optional: AsyncComputed<User | undefined>;',
   'declare const missing: AsyncComputed<User> | undefined;',
-  'declare const take: (value: AsyncComputed<User>) => string;',
+  'declare const take: (value: User) => string;',
   ...cases.map(([, call], i) => `export function case${i}() {\n  return ${call};\n}`),
 ].join('\n');
 

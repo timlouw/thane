@@ -8,7 +8,7 @@ Directives extend Thane's template syntax with conditional rendering and list re
 |:----------|:--------|:-------|
 | [`when()`](when.md) | Show a template while a condition is truthy, or one of two | `${when(cond(), thenHtml, elseHtml?)}` |
 | [`when()`](when.md#narrowing) | Show a template about a value that may be missing | `${when(user(), (u) => html`…${u.name}…`)}` |
-| [`when()`](when.md#an-async-computed) | Show what an async computed loaded, and what shows until then and when it fails | `${when(user, (u) => html`…${u().name}…`, { loading: loadingHtml, failed: failedHtml })}` |
+| [`when()`](when.md#an-async-computed) | Show what an async computed loaded, and what shows until then and when it fails | `${when(user, (u) => html`…${u.name}…`, { loading: loadingHtml, failed: failedHtml })}` |
 | [`repeat()`](repeat.md) | Render a list with keyed reconciliation | `${repeat(items(), (item) => html`…`, { key: 'id', empty: emptyHtml })}` |
 
 These are the one conditional and the one list. JavaScript's own control flow of templates, a ternary, an `&&` or a `.map()`, is a build error (THANE404) that prints the `when()` or `repeat()` to write ([Coming from React or Lit](../templates.md#coming-from-react-or-lit)).

@@ -1,0 +1,3 @@
+{"at":"2026-12-19T00:55:50.321Z","ms":1132,"cmd":"check","ok":false,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nsrc/app/app.component.ts:22:38 - error TS2531: Object is possibly 'null'.\nsrc/app/app.component.ts:22:54 - error TS2531: Object is possibly 'null'.\nCheck failed with 2 errors."}
+{"at":"2026-12-19T00:55:54.949Z","ms":1260,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-19T00:55:57.131Z","ms":1743,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

@@ -1,0 +1,11 @@
+I built the stock watcher in `src/app/app.component.ts` and `src/app/stock.store.ts`. `./check` passes and all 4 visible tests pass; I used 3 of the 15 runs.
+
+- **Products:** an async `computed` loads the list. Rows pick a product, and the failure message and `retry-products` button reload it.
+- **Feed:** one top-level `effect` opens `watchStock` whenever a product is picked and not paused. It closes the feed through `onCleanup` and ignores late figures.
+- **Panel:** picking, closing and pausing follow the brief, and picking the same product again does nothing. The stock text, update count and `low stock` badge are built from the store signals.
+
+I haven't tested several cases the visible tests don't cover:
+- Picking a second product while the first feed is still open.
+- Pause and resume.
+- Close.
+- Retry after a failed load.

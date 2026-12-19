@@ -141,19 +141,6 @@ The empty template of a `repeat()`, its `empty` option, is inserted as written, 
 
 Whitespace-only text between two tags that holds a line break is removed from compiled templates: two elements written on separate lines render without a space between them, where a browser would show one. Write them on one line (`<b>x</b> <i>y</i>` keeps its space), put the space inside one of the elements, or write it as `&#32;`. See [Templates](templates.md#whitespace).
 
-### An Attribute Binding Never Removes Its Attribute
-
-`name=${value}` writes the attribute when the value changes and never takes it away. `null`, `undefined` and
-`false` are written as those words: `title=${note() ?? null}` gives `title="null"`, and the build says nothing,
-because the type check lets `null` and `undefined` pass in a tag. What to write instead:
-
-- where the attribute has a value for "not", that value: `aria-current=${on() ? 'true' : 'false'}`;
-- for a class, `class:name=${condition}`;
-- for an attribute that has to be absent, the element in a `when()`, once with it and once without.
-
-The form and state attributes are written as DOM properties and are not concerned: `disabled=${false}` enables and
-`hidden=${false}` shows ([Attribute Bindings](templates.md#attribute-bindings)).
-
 ## Runtime Constraints
 
 ### Light DOM Only
@@ -207,9 +194,9 @@ export const Page = defineComponent(() => {
   });
 
   return html`
-    ${when(data, (loaded) => html`<div class:busy=${loaded.loading()}>${loaded().title}</div>`, {
+    ${when(data, (loaded) => html`<div class:busy=${data.loading()}>${loaded.title}</div>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(data.error())} <button @click=${data.reload()}>Try again</button></p>`,
+      failed: html`<p>${data.error()?.message} <button @click=${data.reload()}>Try again</button></p>`,
     })}
   `;
 });

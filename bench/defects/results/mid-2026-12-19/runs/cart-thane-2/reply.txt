@@ -1,0 +1,8 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I haven't tested the other parts of the brief.
+
+The store has an async computed `cart` that calls `fetchCart()`, and an `action` that calls `setQuantity()`. The action uses `cart.optimistic(..., { key: id })`, so a line shows the user's latest choice until the cart is read again after the save, and goes back if the save is declined. `refresh` and `retry-cart` call `cart.reload()`. The lines, total and count are computed from `cart()`.
+
+I'm unsure about three behaviours:
+- **Status:** it is built from `change.pending()`, `change.error()` and `cart.error()`. Whether an older save error clears when a later refresh fails, and whether a failed first load shows `could not refresh` in the status, depends on how Thane handles those errors. I didn't test either case.
+- **Overlapping saves:** whether the line shows the latest choice when saves for the same line answer out of order depends on how Thane applies the `key` option. I didn't test that either.
+- **Refresh:** I didn't check that the lines stay put while a refresh is in flight, or after one fails.

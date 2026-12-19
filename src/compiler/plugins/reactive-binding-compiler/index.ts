@@ -569,19 +569,22 @@ const extractAndInlineFragment = (
 
 /**
  * The branch that the function a `when()` takes means, `(value) => html\`…\``: its template, which reads the value
- * again wherever the function reads its parameter, and so do the props of the children in it. `loaded` is for the
- * function an async computed's `when()` takes.
+ * again wherever the function reads its parameter, and so do the props of the children in it. A function whose
+ * body is a `when()` means the template that holds it. `loaded` is for the function an async computed's `when()`
+ * takes, whose value is what the computed has loaded.
  */
 const narrowedBranch = (
   call: ts.CallExpression,
   fn: ts.ArrowFunction | ts.FunctionExpression,
+  fragment: (name: ts.Identifier) => string | null,
   template: (node: ts.TaggedTemplateExpression) => string,
   scope: InlineScope,
   loaded = false,
 ): string => {
   const { param, value, body } = narrowing(call, fn, scope.sourceFile, loaded);
   const before = scope.mounts.length;
-  const text = substituteInTemplate(template(body), param, value);
+  const held = ts.isTaggedTemplateExpression(body) ? template(body) : heldWhen(body, fragment, template, scope);
+  const text = substituteInTemplate(held, param, value);
   for (const mount of scope.mounts.slice(before)) {
     mount.cm.propsExpression = replaceReferences(mount.cm.propsExpression, param, value);
   }
@@ -617,10 +620,29 @@ const isAsyncComputed = (node: ts.Expression, scope: InlineScope): boolean | und
   return declared || undefined;
 };
 
+/** Whether a node is a call of `when()` */
+const isWhenCall = (node: ts.Node): node is ts.CallExpression =>
+  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === FN.WHEN;
+
+/**
+ * The text of the template that holds a `when()` written where a `when()` takes a template: its own branches
+ * inlined, and the states of an async computed written out. `when(a, A, when(b, B, C))` shows A, or else B, or
+ * else C.
+ */
+const heldWhen = (
+  call: ts.CallExpression,
+  fragment: (name: ts.Identifier) => string | null,
+  template: (node: ts.TaggedTemplateExpression) => string,
+  scope: InlineScope,
+): string =>
+  asyncStates(call, fragment, template, scope) ??
+  '${' + inlineInExpression(call, scope.sourceFile, fragment, template, scope) + '}';
+
 /**
  * `${when(user, ready, { loading, failed })}`, the form `when()` has for an async computed (control-flow.ts), as the
  * conditionals it means, each between anchors of its own; null for any other expression. A function as `ready`
- * reads the computed wherever it reads its parameter. Throws THANE014 for what is not a template where one goes.
+ * reads the computed's value wherever it reads its parameter. Throws THANE014 for what is not a template where one
+ * goes.
  */
 const asyncStates = (
   expr: ts.Expression,
@@ -634,11 +656,13 @@ const asyncStates = (
   const parts = first ? asyncWhen(expr, sourceFile, isAsyncComputed(first, scope)) : null;
   if (!parts) return null;
 
-  /** The text of a template where one is given: an html template, a fragment or a child component call; null for anything else */
+  /** The text of a template where one is given: an html template, a `when()`, a fragment or a child component call; null for anything else */
   const templateOf = (node: ts.Expression): string | null =>
     ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node)
       ? template(node)
-      : ((ts.isIdentifier(node) ? fragment(node) : null) ?? placeholderOf(node, scope));
+      : isWhenCall(node)
+        ? heldWhen(node, fragment, template, scope)
+        : ((ts.isIdentifier(node) ? fragment(node) : null) ?? placeholderOf(node, scope));
   const state = (name: 'loading' | 'failed'): string | undefined => {
     const node = parts[name];
     const text = node && templateOf(node);
@@ -659,13 +683,13 @@ const asyncStates = (
   const loading = state('loading');
   const loaded =
     ts.isArrowFunction(ready) || ts.isFunctionExpression(ready)
-      ? narrowedBranch(expr, ready, template, scope, true)
+      ? narrowedBranch(expr, ready, fragment, template, scope, true)
       : templateOf(ready);
   if (loaded === null) {
     throw new TemplateError(
       ErrorCode.WHEN_ARGUMENTS,
       `\`when()\`'s second argument, \`${snippet(ready.getText(sourceFile))}\`, is not a template.`,
-      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the computed.',
+      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of what it loaded.',
     ).at(ready.getStart(sourceFile));
   }
   const failed = state('failed');
@@ -681,6 +705,8 @@ const asyncStates = (
  * The text of a `${}` expression, with the fragments named where a directive takes a template, and the html
  * templates written in it, inlined (see extractAndInlineFragment). A child component call or an imported fragment
  * where a directive takes a template becomes a template of its placeholder. A template left as it is keeps its text.
+ * A `when()` written as a branch of a `when()` becomes the template that holds it: `when(a, A, when(b, B, C))`
+ * shows A, or else B, or else C.
  */
 const inlineInExpression = (
   expr: ts.Expression,
@@ -692,6 +718,17 @@ const inlineInExpression = (
   const start = expr.getStart(sourceFile);
   const edits: SourceEdit[] = [];
   const visit = (node: ts.Node): void => {
+    // A `when()` written as a branch of a `when()` is the template that holds it. Read where it is written, so
+    // that what the branches mount is numbered in the order of the text
+    const parent = node.parent;
+    if (node !== expr && isWhenCall(node) && isWhenCall(parent) && parent.arguments.indexOf(node) > 0) {
+      edits.push({
+        start: node.getStart(sourceFile) - start,
+        end: node.getEnd() - start,
+        replacement: `html\`${heldWhen(node, fragment, template, scope)}\``,
+      });
+      return;
+    }
     if (ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node)) {
       const text = template(node);
       const literal = node.template;
@@ -716,7 +753,7 @@ const inlineInExpression = (
         edits.push({
           start: fn.getStart(sourceFile) - start,
           end: fn.getEnd() - start,
-          replacement: `html\`${narrowedBranch(node, fn, template, scope)}\``,
+          replacement: `html\`${narrowedBranch(node, fn, fragment, template, scope)}\``,
         });
         for (const arg of node.arguments) if (arg !== fn) visit(arg);
         return;

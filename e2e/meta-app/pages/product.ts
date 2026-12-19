@@ -27,7 +27,7 @@ export const ProductPage = definePage('/products/:id', ({ route }) => {
     }
   });
   return html`<main>
-    ${when(product, (p) => html`<h1 class="product">${p().name}</h1>`, {
+    ${when(product, (p) => html`<h1 class="product">${p.name}</h1>`, {
       loading: html`<h1 class="product">Loading</h1>`,
       failed: html`<p class="product-failed">${String(product.error())}</p>`,
     })}

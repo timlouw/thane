@@ -47,7 +47,7 @@ export const Actions = defineComponent('actions-probe', () => {
 
   return html`
     <section class="act-name">
-      ${when(name, (n) => html`<h1 class="act-name-value" class:saving=${rename.pending()}>${n()}</h1>`, {
+      ${when(name, (n) => html`<h1 class="act-name-value" class:saving=${rename.pending()}>${n}</h1>`, {
         loading: html`<p class="act-name-loading">Loading…</p>`,
         failed: html`<p class="act-name-failed">${String(name.error())}</p>`,
       })}

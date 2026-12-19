@@ -39,9 +39,9 @@ export const Profile = defineComponent(() => {
 
   return html`
     <button @click=${id(id() + 1)}>Next</button>
-    ${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1 class:stale=${user.loading()}>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Try again</button></p>`,
+      failed: html`<p>${user.error()?.message} <button @click=${user.reload()}>Try again</button></p>`,
     })}
   `;
 });
@@ -91,29 +91,29 @@ what shows when it failed ([An Async Computed](directives/when.md#an-async-compu
 
 ```typescript
 html`
-  ${when(session, (s) => html`<p>Signed in as ${s().name}</p>`, {
+  ${when(session, (s) => html`<p>Signed in as ${s.name}</p>`, {
     loading: html`<p>Loading…</p>`,
     failed: html`<p>Not signed in. <button @click=${session.reload()}>Try again</button></p>`,
   })}
 `;
 ```
 
-In the function, `s()` is a `Session`, without the `undefined`. What loaded stays on screen while the computed
-loads again, and `s.loading()` is `true` meanwhile.
+The function receives what the computed loaded: `s` is a `Session`, without the `undefined`. What loaded stays on
+screen while the computed loads again, and `session.loading()` is `true` meanwhile.
 
 A binding can also read the computed as it reads any signal, where one of its states is all that is wanted:
 
 ```typescript
 html`
   <span class:busy=${session.loading()}>${session()?.name ?? 'Guest'}</span>
-  <small>${String(session.error() ?? '')}</small>
+  <small>${session.error()?.message}</small>
 `;
 ```
 
 **A failure is shown.** An async computed that a template shows has its failure shown too: by a `failed` template,
 or by a read of its `error()` as above. The build refuses one that has neither
 ([THANE420](lint-rules.md#thane420)), because the page would show nothing of a request that failed. `error()` is
-`unknown`: a template shows it through `String()`, or after a check of what it is.
+an `Error`, whatever the function threw: a template shows its `message`.
 
 ## One Value From Another
 
@@ -157,7 +157,7 @@ export const RenameForm = defineComponent(() => {
       <input bind:value=${draft} />
       <button disabled=${rename.pending()}>Save</button>
     </form>
-    ${when(rename.error(), html`<p>Not saved: ${String(rename.error())}</p>`)}
+    ${when(rename.error(), html`<p>Not saved: ${rename.error()?.message}</p>`)}
   `;
 });
 ```
@@ -189,9 +189,23 @@ export const rename = action(async (name: string) => {
 - When it **returns**, `user` reloads, and the optimistic value stays until what that gives is in: the page goes
   from one to the other with no other value between them.
 
-It is written in the function given to `action()`: anywhere else nothing would take the value away again, and the
-build refuses it ([THANE425](lint-rules.md#thane425)). Several values over one computed, and two actions in flight
-on one list, are described under [Actions](api-reference.md#actions).
+**A value for one item of a list is given with the item's key.** Two clicks on one line of a cart start two saves,
+and the line has to show the later choice in whatever order they are answered:
+
+```typescript
+export const change = action(async (id: number, quantity: number) => {
+  cart.optimistic((lines) => lines.map((line) => (line.id === id ? { ...line, quantity } : line)), { key: id });
+  await api.setQuantity(id, quantity);
+});
+```
+
+A value given with a key takes the place of the one that is shown for that key, so one line has one optimistic
+value, the latest, until the cart that is read after its save is in. Without the key both values are kept, and the
+earlier choice shows again when the later save is the first to end.
+
+`optimistic()` is written in the function given to `action()`: anywhere else nothing would take the value away
+again, and the build refuses it ([THANE425](lint-rules.md#thane425)). Several values over one computed, and two
+actions in flight on one list, are described under [Actions](api-reference.md#actions).
 
 ## Data That Keeps Arriving
 
@@ -277,9 +291,9 @@ export const Profile = defineComponent(() => {
   });
 
   return html`
-    ${when(user, (u) => html`<h1>${u().name}</h1>`, {
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
       loading: html`<p>Loading…</p>`,
-      failed: html`<p>${String(user.error())}</p>`,
+      failed: html`<p>${user.error()?.message}</p>`,
     })}
   `;
 });

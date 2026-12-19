@@ -105,16 +105,28 @@ describe('when() for an async computed', () => {
     expect(none.match(/__bindIfExpr\(/g)).toHaveLength(1);
   });
 
-  test('a function as ready reads the computed wherever it reads its parameter', () => {
+  test("a function as ready reads the computed's value wherever it reads its parameter", () => {
     const out = compile(
-      '<div>${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u().name}</h1>`, { failed: html`<b>${String(user.error())}</b>` })}</div>',
+      '<div>${when(user, (u) => html`<h1 class:stale=${user.loading()}>${u.name}</h1>`, { failed: html`<b>${String(user.error())}</b>` })}</div>',
     );
     expect(out).toContain('= user().name)');
     expect(out).toContain('user.subscribe(');
     expect(out).toContain('= user.loading())');
     expect(out).toContain('user.loading.subscribe(');
     expect(out).toContain('user.error.subscribe(');
-    expect(out).not.toMatch(/\bu\(\)/);
+    expect(out).not.toMatch(/\bu\.name/);
+  });
+
+  test('a function as ready whose body is a `when()` is the template that holds it', () => {
+    const written = compile(
+      '<div>${when(user, (u) => when(u.id > 1, html`<b>${u.name}</b>`, html`<i>first</i>`), { failed: html`<u>no</u>` })}</div>',
+    );
+    const held = compile(
+      '<div>${when(user, (u) => html`${when(u.id > 1, html`<b>${u.name}</b>`, html`<i>first</i>`)}`, { failed: html`<u>no</u>` })}</div>',
+    );
+    expect(written.replace(/when-async-\d+/g, '')).toBe(held.replace(/when-async-\d+/g, ''));
+    expect(written).toContain('user().id > 1');
+    expect(written).toContain('= user().name)');
   });
 
   test('a fragment, an option named as its fragment, and a component call are templates', () => {
@@ -128,15 +140,16 @@ describe('when() for an async computed', () => {
     expect(out).toContain('Badge.__f(');
   });
 
-  test('a child in ready is given the computed where it was given the parameter', () => {
+  test('a child in ready is given the value where it was given the parameter', () => {
     const out = compile('<div>${when(user, (u) => html`${Badge({ of: u })}`)}</div>');
     expect(out).toContain('Badge.__f(');
-    expect(out).toMatch(/of: user\b/);
+    expect(out).toMatch(/\bof\b[^,}]*user\(\)/);
+    expect(out).not.toMatch(/\bof: u\b/);
   });
 
   test('in a row and in a branch, it is of what the row or the branch reads', () => {
     const out = compile(
-      '<ul>${repeat(props.rows, (row) => html`<li>${when(row.user, (u) => html`<b>${u().name}</b>`, { loading: html`<i>wait</i>` })}</li>`, { key: "id" })}</ul>' +
+      '<ul>${repeat(props.rows, (row) => html`<li>${when(row.user, (u) => html`<b>${u.name}</b>`, { loading: html`<i>wait</i>` })}</li>`, { key: "id" })}</ul>' +
         '${when(open(), html`<div>${when(user, html`<p>a</p>`, { failed: html`<b>no</b>` })}</div>`)}',
     );
     expect(out).toMatch(/\.user\.error\(\) === undefined && \S*\.user\.loading\(\) && !\S*\.user\._l/);
@@ -249,19 +262,17 @@ describe('THANE014: what is wrong with the form', () => {
     const error = refused('<div>${when(user, props.label, { loading: html`<i>wait</i>` })}</div>');
     expect(error.problem).toBe("`when()`'s second argument, `props.label`, is not a template.");
     expect(error.fix).toBe(
-      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the computed.',
+      'Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of what it loaded.',
     );
   });
 
   test('a ready that is a function of anything but one name, or with a body in braces', () => {
-    const error = refused('<div>${when(user, (a, b) => html`<p>${a().name}</p>`)}</div>');
+    const error = refused('<div>${when(user, (a, b) => html`<p>${a.name}</p>`)}</div>');
     expect(error.code).toBe(ErrorCode.WHEN_ARGUMENTS);
     expect(error.problem).toBe(
-      'The then-branch of `when(user, (a, b) => html`<p>${a().name}</p>`)` is a function that does not take one named parameter.',
+      'The then-branch of `when(user, (a, b) => html`<p>${a.name}</p>`)` is a function that does not take one named parameter.',
     );
-    expect(error.fix).toBe(
-      'Write it `(value) => html`…``: it receives the async computed, and `value()` is what it has loaded.',
-    );
+    expect(error.fix).toBe('Write it `(value) => html`…``: it receives what the async computed has loaded.');
   });
 
   test('more than three arguments', () => {
@@ -304,7 +315,7 @@ mount(App);
 export const used = [maybe, open, user];
 `;
   const ALL = main(
-    '${when(user, (u) => html`<h1 class:stale=${u.loading()}>${u()?.name ?? "nobody"}</h1>`, {\n' +
+    '${when(user, (u) => html`<h1 class:stale=${user.loading()}>${u?.name ?? "nobody"}</h1>`, {\n' +
       '    loading: html`<p>Loading</p>`,\n' +
       '    failed: html`<p>${String(user.error())} <button @click=${user.reload()}>Retry</button></p>`,\n' +
       '  })}\n  ${when(maybe, (m) => html`<p>${m()?.name}</p>`)}',
@@ -348,4 +359,16 @@ export const used = [maybe, open, user];
     expect(js.match(/\._l\b/g)).toHaveLength(3);
     expect(js).toContain('._l=1');
   }, 60000);
+});
+
+describe('as a branch of a condition', () => {
+  test('`when(user.loading(), A, when(user, ready, { failed }))` is the template that holds the states', () => {
+    const states = 'when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Failed</p>` })';
+    const written = compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, ${states})}</div>`);
+    const held = compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, html\`\${${states}}\`)}</div>`);
+    expect(written.replace(/when-async-\d+/g, '')).toBe(held.replace(/when-async-\d+/g, ''));
+    // Loading on every run, and then the value or the failure
+    expect(written).toContain('user.loading()');
+    expect(written).toContain('user.error() !== undefined');
+  });
 });

@@ -35,7 +35,7 @@ describe('a row whose bindings call the item', () => {
   test('subscribes one function, which writes what the bindings show now, to the item', () => {
     expect(out).toContain(
       'const _follow = () => { if (_p0 !== (_p0 = row().on ? "on" : "")) _e0.className = _p0; ' +
-        "if (_p1 !== (_p1 = row().name)) _e0.setAttribute('title', _p1); " +
+        "if (_p1 !== (_p1 = row().name)) __at(_e0, 'title', _p1); " +
         "if (_p2 !== (_p2 = row().name)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); " +
         "if (_p3 !== (_p3 = row().id)) _c0.data = (_p3) ?? ''; };",
     );

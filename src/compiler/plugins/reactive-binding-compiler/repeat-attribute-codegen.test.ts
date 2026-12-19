@@ -30,14 +30,14 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
     expect(rowTemplate(js)).toBe('<li data-id=""><span></span></li>');
     expect(js).toMatch(/const _e0 = _el;/);
     expect(js).toMatch(/const _e1 = _e0\.firstElementChild;/);
-    expect(js).toMatch(/_e0\.setAttribute\("data-id", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "data-id", _p\d+\)/);
     expect(js).toMatch(/_e1\.textContent = \(_p\d+ = item\.label\) \?\? ""/);
   });
 
   test('an attribute as the only binding in the row', async () => {
     const js = await buildAndReadJs(app('<li data-id=${item.id}>static</li>'));
     expect(rowTemplate(js)).toBe('<li data-id="">static</li>');
-    expect(js).toMatch(/_e0\.setAttribute\("data-id", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "data-id", _p\d+\)/);
   });
 
   test('an attribute on an element below the row root, sharing the element with a text binding', async () => {
@@ -46,7 +46,7 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
     // One navigation for the element, used by both bindings
     expect(js).toMatch(/const _e0 = _el\.firstElementChild;/);
     expect(js).not.toMatch(/const _e1 = /);
-    expect(js).toMatch(/_e0\.setAttribute\("href", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "href", _p\d+\)/);
     expect(js).toMatch(/_e0\.textContent = \(_p\d+ = item\.label\) \?\? ""/);
   });
 
@@ -57,9 +57,9 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
     expect(rowTemplate(js)).toBe('<li><a href="" title="">x</a><span data-id=""></span></li>');
     expect(js).toMatch(/const _e0 = _el\.firstElementChild;/);
     expect(js).toMatch(/const _e1 = _e0\.nextElementSibling;/);
-    expect(js).toMatch(/_e0\.setAttribute\("href", _p\d+\)/);
-    expect(js).toMatch(/_e0\.setAttribute\("title", _p\d+\)/);
-    expect(js).toMatch(/_e1\.setAttribute\("data-id", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "href", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "title", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e1, "data-id", _p\d+\)/);
   });
 
   test('an attribute next to a delegated event handler on the same element', async () => {
@@ -67,13 +67,13 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
       app('<li><a href=${item.url} @click=${() => console.log(item.id)}>${item.label}</a></li>'),
     );
     expect(rowTemplate(js)).toBe('<li><a href=""></a></li>');
-    expect(js).toMatch(/_e0\.setAttribute\("href", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "href", _p\d+\)/);
   });
 
   test('an index-variable attribute', async () => {
     const js = await buildAndReadJs(app('<li data-index=${idx}>${item.label}</li>', '(item, idx)'));
     expect(rowTemplate(js)).toBe('<li data-index=""></li>');
-    expect(js).toMatch(/_e0\.setAttribute\("data-index", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "data-index", _p\d+\)/);
   });
 
   test('a lifted selection binding below the row root navigates to its own element', async () => {
@@ -90,7 +90,7 @@ describe('Developer ids on bound row elements', () => {
   test('are kept, and the element is still located for an attribute binding', async () => {
     const js = await buildAndReadJs(app('<li><a id="link" href=${item.url}>${item.label}</a></li>'));
     expect(rowTemplate(js)).toBe('<li><a id="link" href=""></a></li>');
-    expect(js).toMatch(/_e0\.setAttribute\("href", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e0, "href", _p\d+\)/);
   });
 
   test('are kept for an event handler and for a sole-content text binding', async () => {
@@ -124,8 +124,8 @@ mount(App);
     // A disabled= left in the template, with or without a value, would disable every row's input
     expect(rowTemplate(js)).toMatch(/^<label><input type="checkbox" \/><input \/>/);
     expect(js).toMatch(/_s\d+\.disabled = off\(\);/);
-    expect(js).toMatch(/_s\d+\.value = note\(\);/);
-    expect(js).not.toMatch(/setAttribute\("(disabled|value)"/);
+    expect(js).toMatch(/_s\d+\.value = note\(\) \?\? "";/);
+    expect(js).not.toMatch(/__at\(\w+, "(disabled|value)"/);
   });
 
   test('an unquoted value the row template is left without is written as "", so it keeps the next attribute', async () => {
@@ -133,7 +133,7 @@ mount(App);
       signalRows('<label><input class=${tone()} type="checkbox" title="a= b" /><a href=/about>${label}</a></label>'),
     );
     expect(rowTemplate(js)).toMatch(/^<label><input class="" type="checkbox" title="a= b" \/><a href=\/about>/);
-    expect(js).toMatch(/_s\d+\.className = tone\(\);/);
+    expect(js).toMatch(/_s\d+\.className = tone\(\) \?\? "";/);
   });
 });
 

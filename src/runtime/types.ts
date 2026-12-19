@@ -24,8 +24,11 @@ export type Signal<T> = ReadonlySignal<T> & {
 export type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   /** Whether a run is in flight: the first load, or a reload */
   loading: ReadonlySignal<boolean>;
-  /** What the latest run threw, and `undefined` when it did not: a new run clears it */
-  error: ReadonlySignal<unknown>;
+  /**
+   * What the latest run threw, and `undefined` when it did not: a new run clears it. It is an `Error`, so
+   * `user.error()?.message` is what to show; anything else that was thrown is the message of one, and its `cause`
+   */
+  error: ReadonlySignal<Error | undefined>;
   /** Runs it again now */
   reload: () => void;
   /** The value, once the run in flight has ended; rejects with what that run threw. `await user.load()` is how other async code reads it */
@@ -35,10 +38,11 @@ export type AsyncComputed<T> = ReadonlySignal<T | undefined> & {
   /**
    * In the function of an `action()`: shows the value a save is expected to give, at once, over what has loaded.
    * `next` is that value, or a function of the current one. When the action throws it is removed; when the action
-   * returns the computed reloads, and it is removed once the reloaded value is in
+   * returns the computed reloads, and it is removed once the reloaded value is in. Given a `key`, it takes the place
+   * of the value shown for that key: of two saves of one thing in flight, the later choice shows
    */
   // Written as a method, which is what lets an `AsyncComputed<User>` be given where an `AsyncComputed<unknown>` is taken
-  optimistic(next: T | ((current: T) => T)): void;
+  optimistic(next: T | ((current: T) => T), options?: { key: string | number }): void;
 };
 
 /**
@@ -49,7 +53,10 @@ export type Action<A extends unknown[] = []> = {
   (...args: A): Promise<boolean>;
   /** Whether a call is in flight */
   pending: ReadonlySignal<boolean>;
-  /** What the latest call threw, and `undefined` when it did not: a new call clears it */
-  error: ReadonlySignal<unknown>;
+  /**
+   * What the latest call threw, and `undefined` when it did not: a new call clears it. It is an `Error`; anything
+   * else that was thrown is the message of one, and its `cause`
+   */
+  error: ReadonlySignal<Error | undefined>;
 };
 export type ComponentRoot = HTMLElement;

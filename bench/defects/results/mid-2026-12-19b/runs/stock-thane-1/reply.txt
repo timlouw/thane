@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+It loads the products, shows loading and error states with a retry button, and has a panel with stock, updates, a low-stock badge, pause/resume and close. One effect opens the feed and closes it again when the product changes, the panel closes or it is paused. A guard drops any figure that arrives from a feed after it was closed.
+
+I'm unsure about two things the visible tests don't cover. First, I didn't confirm that the `watching <title>` text updates when you pick a different product while the panel is open. Second, I haven't exercised the retry button or pause/resume against the fake backend.

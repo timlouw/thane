@@ -44,9 +44,7 @@ describe('names in templates and the compiled bindings', () => {
 
   test('a setup variable named like a bound element, b0, is read as the setup declares it', async () => {
     const js = await build('  const b0 = signal(1);', '<p title=${b0()}>${b0()}</p>');
-    expect(js).toMatch(
-      /\bb0\.subscribe\(\((\w+)\) => \{\s+_b\d+\.setAttribute\("title", \1\);\s+_b\d+\.data = \1 \?\? ""/,
-    );
+    expect(js).toMatch(/\bb0\.subscribe\(\((\w+)\) => \{\s+__at\(_b\d+, "title", \1\);\s+_b\d+\.data = \1 \?\? ""/);
   });
 
   test("setup variables named e and item, read in row handlers, are the setup's", async () => {

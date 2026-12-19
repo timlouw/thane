@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { replaceReferences } from './ast-utils.js';
+import { expressionIsNeverNullish, replaceReferences } from './ast-utils.js';
 
 describe('replaceReferences', () => {
   test('preserves explicit object property keys while renaming values', () => {
@@ -48,5 +48,41 @@ describe('replaceReferences', () => {
     // Not a read of the name: a method of it, a method named like it, an optional call
     expect(rewrite('row.peek() + list.row() + row?.()')).toBe('row$().peek() + list.row() + row$()?.()');
     expect(rewrite('rows.map((row) => row()).concat(row())')).toBe('rows.map((row) => row()).concat(row$v())');
+  });
+});
+
+describe('expressionIsNeverNullish', () => {
+  test('text, a template, a number, a sum, and a conditional or a fallback that ends in one', () => {
+    for (const expression of [
+      "'on'",
+      '`a ${b()}`',
+      '`plain`',
+      '3',
+      "active() ? 'on' : ''",
+      "(a() ? 'x' : b() ? 'y' : `z${c()}`)",
+      "'btn ' + kind()",
+      "kind() ?? ''",
+      "kind() || 'none'",
+      "row.look ?? (wide() ? 'wide' : 'narrow')",
+    ]) {
+      expect([expression, expressionIsNeverNullish(expression)]).toEqual([expression, true]);
+    }
+  });
+
+  test('a read, a call, and a conditional or a fallback that can end in nothing', () => {
+    for (const expression of [
+      'kind()',
+      'row.look',
+      "active() ? 'on' : undefined",
+      "active() ? 'on' : null",
+      "active() && 'on'",
+      'a() ?? b()',
+      'a() || b()',
+      'undefined',
+      'String(kind())',
+      'not an expression (',
+    ]) {
+      expect([expression, expressionIsNeverNullish(expression)]).toEqual([expression, false]);
+    }
   });
 });

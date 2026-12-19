@@ -1,0 +1,5 @@
+I built the catalogue in `src/app/app.component.ts`. It has the category filter, the list with its count, the detail, `aria-current` on the selected row, and the retry buttons. `./check` passes and the 4 visible tests pass (2 of the 15 runs used).
+
+The list and the detail are each an async `computed`, so a newer request replaces an older one. An effect clears the selection when a loaded list doesn't contain the selected product.
+
+I couldn't test three things, because the visible tests don't cover them. I assumed `retry-detail` showing only while something is selected, and the selection staying put while the list loads or fails, both behave as the brief says. I also assumed `loading()` is true as soon as a reload starts and that an old error is cleared by then.
