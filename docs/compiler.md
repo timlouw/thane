@@ -216,6 +216,11 @@ The compiler is designed for aggressive tree-shaking:
   (`key: 'id'`, or `(item) => item.id`, which is read as one). The build reads the lists of the modules the entry
   reaches before it starts. A production build that `thane serve` rebuilds keeps both, since a change may add a list
   that needs them
+- The parts of the router an app's routes do not use are left out of a production build the same way: the guard
+  and redirect step without a `canEnter` or a `redirectTo`, the head renderer when the routes set no head field but
+  `title`, typed search values without a `search` schema, link handling without a plain `<a href>`, and the wait
+  for a view transition without `viewTransition`. `thane serve --prod` keeps them all, for the same reason: a
+  guard added while it runs has to run
 - Each component imports exactly the runtime helpers its compiled code calls
 
 This is why a counter app is about 1 KB gzipped.

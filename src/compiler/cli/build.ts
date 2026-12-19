@@ -128,30 +128,36 @@ export const prepareBuild = async (
 /**
  * The runtime's build constants. A production build leaves out the development checks (a cycle of signals), and
  * the parts of the router its route tables do not use. A development build, and a check, keep them all, so a
- * head field added while `thane dev` runs works at once.
+ * head field added while `thane dev` runs works at once. So does a production build that `thane serve` rebuilds:
+ * what it read before it started says nothing about the routes and the lists of its next build, and a guard added
+ * while it runs would otherwise not run, with no message.
  */
 export const buildDefines = (
   config: BuildConfig,
-  routeTables?: Awaited<ReturnType<typeof routeTablesOf>>,
-  lists?: ListFeatures,
-): Record<string, string> => ({
-  ...config.define,
-  __THANE_DEV__: String(!config.isProd),
-  // The router's head renderer, left out when the routes use no head field but `title`
-  __THANE_HEAD__: String(routeTables?.usesHead ?? true),
-  // The router's guard and redirect step, left out when no route has canEnter or redirectTo
-  __THANE_GUARDS__: String(routeTables?.usesGuards ?? true),
-  // The router's link handling, left out when no template (nor index.html) has a plain <a href>
-  __THANE_LINKS__: String(routeTables?.usesLinks ?? true),
-  // Typed search values (route.search, and search values in href() and navigate()), left out without a schema
-  __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
-  // The router's wait for a view transition before it swaps two pages, left out when no module imports viewTransition
-  __THANE_TRANSITIONS__: String(routeTables?.usesTransitions ?? true),
-  // The list reconciler's code that keeps each row's position, left out when no `repeat()` row has an index
-  __THANE_ROW_INDEX__: String(lists?.rowIndex ?? true),
-  // The list reconciler's code for a key function, left out when every list's key is a property's name
-  __THANE_KEY_FUNCTIONS__: String(lists?.keyFunctions ?? true),
-});
+  readRouteTables?: Awaited<ReturnType<typeof routeTablesOf>>,
+  readLists?: ListFeatures,
+): Record<string, string> => {
+  const routeTables = config.serve ? undefined : readRouteTables;
+  const lists = config.serve ? undefined : readLists;
+  return {
+    ...config.define,
+    __THANE_DEV__: String(!config.isProd),
+    // The router's head renderer, left out when the routes use no head field but `title`
+    __THANE_HEAD__: String(routeTables?.usesHead ?? true),
+    // The router's guard and redirect step, left out when no route has canEnter or redirectTo
+    __THANE_GUARDS__: String(routeTables?.usesGuards ?? true),
+    // The router's link handling, left out when no template (nor index.html) has a plain <a href>
+    __THANE_LINKS__: String(routeTables?.usesLinks ?? true),
+    // Typed search values (route.search, and search values in href() and navigate()), left out without a schema
+    __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
+    // The router's wait for a view transition before it swaps two pages, left out when no module imports viewTransition
+    __THANE_TRANSITIONS__: String(routeTables?.usesTransitions ?? true),
+    // The list reconciler's code that keeps each row's position, left out when no `repeat()` row has an index
+    __THANE_ROW_INDEX__: String(lists?.rowIndex ?? true),
+    // The list reconciler's code for a key function, left out when every list's key is a property's name
+    __THANE_KEY_FUNCTIONS__: String(lists?.keyFunctions ?? true),
+  };
+};
 
 export async function runBuild(config: BuildConfig): Promise<void> {
   const startTime = performance.now();
@@ -171,7 +177,10 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   if (config.isProd && !config.serve) buildContext.lists = await listFeaturesOf(config.entryPoints, projectRoot);
   const define = buildDefines(
     config,
-    config.isProd ? await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath) : undefined,
+    // Read once, like the lists: not for a build that is rebuilt
+    config.isProd && !config.serve
+      ? await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath)
+      : undefined,
     buildContext.lists,
   );
 
