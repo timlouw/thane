@@ -61,10 +61,17 @@ const ROW_BATCH_SIZE = 16;
  * reads one, see keyProperty; otherwise the key function, or the index), the batch helper, and `true` for a list
  * whose bindings read the row's index. A production build leaves the reconciler's code for key functions, or for
  * the index, out of the runtime when its read of the app's lists found none (list-features.ts): a list that needs
- * what was left out stops the build.
+ * what was left out, or that the read did not find, stops the build.
  */
 const reconcilerArgs = (rep: RepeatBlock, usesIndex: boolean, emit: EmitOptions, batch?: string): string => {
   const keyProp = rep.trackByFn ? keyProperty(rep.trackByFn) : null;
+  if (emit.lists && !emit.lists.lists) {
+    throw new TemplateError(
+      ErrorCode.PLUGIN_ERROR,
+      "Internal compiler error: the build's read of the app's lists did not find this `repeat()`.",
+      REPORT_IT,
+    );
+  }
   const lacks = !emit.lists
     ? undefined
     : !keyProp && !emit.lists.keyFunctions

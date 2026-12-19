@@ -25,6 +25,7 @@ import { AsyncComputedProbe } from './probes/async-computed.js';
 import { WhenStates } from './probes/when-states.js';
 import { Actions } from './probes/actions.js';
 import { FailureShownLate } from './probes/failure-shown-late.js';
+import { RowMounts } from './probes/row-mounts.js';
 
 const probes: Record<string, Component<any>> = {
   finding1: Finding1,
@@ -45,6 +46,7 @@ const probes: Record<string, Component<any>> = {
   whenStates: WhenStates,
   actions: Actions,
   failureShownLate: FailureShownLate,
+  rowMounts: RowMounts,
 };
 
 const win = window as any;

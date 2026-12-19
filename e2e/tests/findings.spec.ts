@@ -247,6 +247,25 @@ test.describe('reactivity findings', () => {
     await expect(page.locator('.kl-row')).toHaveText(['one', 'TWO', 'three']);
     expect(probe.pageErrors).toEqual([]);
   });
+
+  test('the onMount of a component in a list’s row runs with the row in the document', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowMounts');
+    const taken = (): Promise<string[]> => page.evaluate(() => (window as any).__probe.rowMounts.log.splice(0));
+    // A list that has rows when its component mounts: before the component's own onMount, in the rows' order
+    expect(await taken()).toEqual(['start-1 in focused', 'start-2 in focused', 'list mounted']);
+    // A list that was empty creates its rows at once
+    await setLocal(page, 'rowMounts', 'later', [{ id: 1 }, { id: 2 }, { id: 3 }]);
+    expect(await taken()).toEqual(['later-1 in focused', 'later-2 in focused', 'later-3 in focused']);
+    await setLocal(page, 'rowMounts', 'later', [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+    expect(await taken()).toEqual(['later-4 in focused']);
+    // And a list inside each of those rows
+    await setLocal(page, 'rowMounts', 'groups', [
+      { id: 1, cells: [1, 2] },
+      { id: 2, cells: [3] },
+    ]);
+    expect(await taken()).toEqual(['cell-1 in focused', 'cell-2 in focused', 'cell-3 in focused']);
+    expect(probe.pageErrors).toEqual([]);
+  });
 });
 
 test.describe('when() over an async computed', () => {
