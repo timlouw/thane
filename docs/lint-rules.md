@@ -916,6 +916,10 @@ src/stores/likes.ts:9:3 - error THANE422: `count(n + 1)` writes `count` from `n`
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
 ```
 
+The fix is the write as the file makes it, with the signal read in the place of the `const`: `text(before + x)`
+gives `text(text() + x)`. For a name taken out of the value (`const [first, ...rest] = items()`), and for a write
+that holds an `await` itself, it says which signal to read again in the place of which name.
+
 It reports a signal called with an argument that names a `const` of the same function, where that `const` was read
 from the same signal and an `await` (or a `for await`) comes between the two. It looks at every `async` function
 of the build, the function of an action included. The signal is one the file declares with `signal()`, a store's,

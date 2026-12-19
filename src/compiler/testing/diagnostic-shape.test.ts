@@ -202,6 +202,17 @@ export const like = action(async () => {
   ${'total'.repeat(20)}(${'before'.repeat(10)} + ${LONG_CALL});
 });`,
   ],
+  // The same, from a name a destructuring gave, which the fix cannot quote in the write
+  [
+    ErrorCode.STALE_WRITE_AFTER_AWAIT,
+    `import { action, signal } from 'thane';
+const ${'items'.repeat(20)} = signal([0]);
+export const drop = action(async () => {
+  const [first, ...${'rest'.repeat(20)}] = ${'items'.repeat(20)}();
+  await send(first);
+  ${'items'.repeat(20)}(${'rest'.repeat(20)});
+});`,
+  ],
   // A signal written when a promise settles, in each wording: in the function given to `.then()`, given to it
   // as the function, and after an `await`
   [

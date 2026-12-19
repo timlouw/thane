@@ -82,6 +82,51 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return signals;
   };
 
+  /** Whether an `await` is part of `node` itself, outside a function inside it */
+  const ownWait = (node: ts.Node): boolean =>
+    !ts.isFunctionLike(node) && (waits(node) || !!ts.forEachChild(node, (child) => ownWait(child) || undefined));
+
+  /**
+   * The write as it reads the signal again: each read of `name` in it replaced by what the `const` was read from
+   * (`text(before + x)` gives `text(text() + x)`). Undefined for a name that a destructuring gave, which has no
+   * expression of its own, and for a write that waits itself, where a read in its place would be read before the
+   * wait too.
+   */
+  const readAgain = (write: ts.CallExpression, declaration: ts.VariableDeclaration, name: string) => {
+    const value = declaration.initializer;
+    if (!ts.isIdentifier(declaration.name) || !value || ownWait(write)) return undefined;
+    const plain =
+      ts.isCallExpression(value) ||
+      ts.isIdentifier(value) ||
+      ts.isPropertyAccessExpression(value) ||
+      ts.isElementAccessExpression(value) ||
+      ts.isParenthesizedExpression(value);
+    const read = plain ? text(value) : `(${text(value)})`;
+    const edits: { start: number; end: number; with: string }[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isShorthandPropertyAssignment(node) && node.name.text === name) {
+        edits.push({ start: node.name.getStart(sourceFile), end: node.name.end, with: `${name}: ${read}` });
+        return;
+      }
+      if (
+        ts.isIdentifier(node) &&
+        node.text === name &&
+        !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+        !(ts.isPropertyAssignment(node.parent) && node.parent.name === node)
+      ) {
+        edits.push({ start: node.getStart(sourceFile), end: node.end, with: read });
+      }
+      ts.forEachChild(node, visit);
+    };
+    write.arguments.forEach(visit);
+    const start = write.getStart(sourceFile);
+    let result = text(write);
+    for (const edit of edits.reverse()) {
+      result = result.slice(0, edit.start - start) + edit.with + result.slice(edit.end - start);
+    }
+    return result;
+  };
+
   const checkFunction = (fn: ts.FunctionLikeDeclaration): void => {
     const reads: Read[] = [];
     const waiting: ts.Node[] = [];
@@ -108,10 +153,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         if (!read.signals.has(signal)) continue;
         const name = write.arguments.map((argument) => namedIn(argument, read.names)).find(Boolean);
         if (!name || !waiting.some((wait) => between(read.declaration, wait, write, fn))) continue;
+        const again = readAgain(write, read.declaration, name);
         report(
           write,
           `\`${snippet(text(write), 32)}\` writes \`${snippet(signal, 16)}\` from \`${snippet(name, 16)}\`, which was read before the \`await\`: a change made while it waited is lost.`,
-          'Read the signal again after the `await`, in the write: `count(count() + 1)`.',
+          again
+            ? `Read the signal again after the \`await\`, in the write: \`${snippet(again, 64)}\`.`
+            : `Read \`${snippet(signal, 16)}()\` again after the \`await\`, in the place of \`${snippet(name, 16)}\`.`,
         );
         break;
       }

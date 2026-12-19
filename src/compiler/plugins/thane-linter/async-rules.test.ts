@@ -288,9 +288,12 @@ describe('THANE421: a failure that is read', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const COUNT = '  const count = signal(0);\n  const items = signal<number[]>([]);';
-const STALE = (write: string, signal: string, name: string): string =>
+/** The message, and the fix: the write as it reads the signal again, or else where the read goes */
+const STALE = (write: string, signal: string, name: string, again?: string): string =>
   `\`${write}\` writes \`${signal}\` from \`${name}\`, which was read before the \`await\`: a change made while it waited is lost. ` +
-  'Read the signal again after the `await`, in the write: `count(count() + 1)`.';
+  (again
+    ? `Read the signal again after the \`await\`, in the write: \`${again}\`.`
+    : `Read \`${signal}()\` again after the \`await\`, in the place of \`${name}\`.`);
 
 describe('THANE422: a write after an await, worked out from a value read before it', () => {
   const check = (setup: string): string[] => lint(staleWriteAfterAwait, component(`${COUNT}\n${setup}`));
@@ -300,7 +303,7 @@ describe('THANE422: a write after an await, worked out from a value read before 
       check(
         '  const add = action(async () => {\n    const n = count();\n    await api.save(n);\n    count(n + 1);\n  });',
       ),
-    ).toEqual([`8: ${STALE('count(n + 1)', 'count', 'n')}`]);
+    ).toEqual([`8: ${STALE('count(n + 1)', 'count', 'n', 'count(count() + 1)')}`]);
   });
 
   test('in any async function, with the await in the write itself, and a destructured read', () => {
@@ -319,12 +322,36 @@ describe('THANE422: a write after an await, worked out from a value read before 
       check(
         '  const fill = action(async () => {\n    const seen = items();\n    for await (const n of api.numbers()) items([...seen, n]);\n  });',
       ),
-    ).toEqual([`7: ${STALE('items([...seen, n])', 'items', 'seen')}`]);
+    ).toEqual([`7: ${STALE('items([...seen, n])', 'items', 'seen', 'items([...items(), n])')}`]);
     expect(
       check(
         '  const fill = action(async (all: number[]) => {\n    const n = count();\n    for (const each of all) {\n      count(n + each);\n      await api.save(each);\n    }\n  });',
       ),
-    ).toEqual([`8: ${STALE('count(n + each)', 'count', 'n')}`]);
+    ).toEqual([`8: ${STALE('count(n + each)', 'count', 'n', 'count(count() + each)')}`]);
+  });
+});
+
+describe('THANE422: the fix is the write the file makes, reading the signal again', () => {
+  const check = (setup: string): string[] => lint(staleWriteAfterAwait, component(`${COUNT}\n${setup}`));
+
+  test('of the signal it writes, by its name, with a field and a value worked out from the read', () => {
+    expect(
+      check(
+        "  const text = signal('');\n  const add = action(async (x: string) => {\n    const before = text();\n    await api.save(x);\n    text(before + x);\n  });",
+      ),
+    ).toEqual([`9: ${STALE('text(before + x)', 'text', 'before', 'text(text() + x)')}`]);
+    expect(
+      check(
+        "  const detail = signal({ id: 1, title: 'a' });\n  const rename = action(async (title: string) => {\n    const d = detail();\n    await api.save(title);\n    detail({ id: d.id, title, d });\n  });",
+      ),
+    ).toEqual([
+      `9: ${STALE('detail({ id: d.id, title, d })', 'detail', 'd', 'detail({ id: detail().id, title, d: detail() })')}`,
+    ]);
+    expect(
+      check(
+        '  const add = action(async () => {\n    const twice = count() * 2;\n    await api.save(twice);\n    count(twice / 2 + 1);\n  });',
+      ),
+    ).toEqual([`8: ${STALE('count(twice / 2 + 1)', 'count', 'twice', 'count((count() * 2) / 2 + 1)')}`]);
   });
 });
 
