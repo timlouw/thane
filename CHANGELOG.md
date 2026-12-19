@@ -168,6 +168,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 
 ### Fixed
 
+- **A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>` or a `<script>` is THANE009, with what to write instead.** It stopped the build with THANE202, the code for a bug in the compiler: the browser reads that content as text, so the markers of a binding are characters there. The message names the element, and its fix is the textarea's `value=${…}` in its tag (or `bind:value`), a route's `meta: { title }` or `setMeta()` for a title, and the component's `styles` for a style.
 - **`thane check` ends with `Check passed.` whenever it found no error.** With warnings and no error its last line was `Check passed with 1 warning.`, which a script or an agent that waits for `Check passed.` did not match. The count of the warnings is now the line before it (`1 warning.`).
 - **Events in a `repeat()` row run as they would on their own elements.** A row's handlers go through one listener on the list's container, and that listener did not do what listeners on the elements do:
   - `@keydown.enter.prevent` in a row prevented the default of every key, so nothing could be typed in the row's input: `.prevent` ran before the key was checked. The key is checked first now, as outside a row.

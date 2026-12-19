@@ -1134,7 +1134,7 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
@@ -1258,6 +1258,26 @@ html`<table><tr><td>${status()}</td></tr></table>`;
 html`<p><b>${status()}</b></p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
+
+A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>` or a `<script>` is reported too. That
+content is text to the browser: markup written there is characters, so a binding has no node to write to. A
+textarea's text is its value, and it is bound in the tag.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Bind its value in the tag: `<textarea value=${note()}></textarea>`, or `bind:value=${note}` for a signal it writes.
+html`<textarea>${note()}</textarea>`;
+```
+
+```typescript
+// ✅ GOOD — the value, read; and the value, read and written back
+html`<textarea value=${note()}></textarea>`;
+html`<textarea bind:value=${note}></textarea>`;
+```
+
+A document's title is set in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`
+([Route Heads](routing.md#route-heads)), or `document.title` in an `effect()`. A component's rules go in its
+`styles`, and what changes is bound as a `class:name` or a `style` attribute.
 
 A template that ends inside a tag, a quoted value or a comment is reported too. The browser drops a tag that is
 not finished, and reads a value without its closing quote, or a comment without its `-->`, to the end of the
