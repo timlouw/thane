@@ -88,7 +88,10 @@ interface InternalComponentResult extends ComponentReturnType {
 /** A component's setup: its template, styles and hooks, or its template alone (`() => html`…``) */
 type SetupFunction<P = {}> = (ctx: ComponentContext<P>) => ComponentReturnType | Fragment;
 
-/** @internal — What a registered setup is called with: a component's context and a page's are one object */
+/**
+ * @internal — What a registered setup is called with: a component's context and a page's are one object. The
+ * route is the router's, given to the page it mounts; a component has none.
+ */
 type SetupContext = ComponentContext<any> & { route: UntypedRouteContext | undefined };
 
 /** @internal */
@@ -100,7 +103,7 @@ interface ComponentInstance {
 
 /** @internal */
 interface ComponentRef {
-  __f: (target: HTMLElement, props?: any, extras?: { route?: UntypedRouteContext | undefined }) => ComponentInstance;
+  __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => ComponentInstance;
 }
 
 /** @internal */
@@ -111,13 +114,6 @@ export const __T = (markup: string): HTMLTemplateElement => {
   t.innerHTML = markup;
   return t;
 };
-
-let _getRouteContext: (() => UntypedRouteContext) | undefined;
-
-/** @internal */
-export function __setRouteContextProvider(provider: () => UntypedRouteContext): void {
-  _getRouteContext = provider;
-}
 
 // ============================================================================
 // Style Management
@@ -402,7 +398,7 @@ export function __registerComponent(
   const factory = (
     target: HTMLElement,
     props?: Record<string, any>,
-    extras?: { route?: UntypedRouteContext | undefined },
+    route?: UntypedRouteContext,
   ): ComponentInstance => {
     target.classList.add(selector);
     const root = target as ComponentRoot;
@@ -410,7 +406,7 @@ export function __registerComponent(
     const ctx: SetupContext = {
       root,
       props: (props || {}) as Readonly<any>,
-      route: extras?.route ?? _getRouteContext?.(),
+      route,
     };
     // What the setup and onMount create (computeds, effects, onCleanup functions) is destroyed with the component
     const owned: Owner = [];
@@ -467,14 +463,14 @@ export function __registerComponentLean(
   const factory = (
     target: HTMLElement,
     props?: Record<string, any>,
-    extras?: { route?: UntypedRouteContext | undefined },
+    route?: UntypedRouteContext,
   ): ComponentInstance => {
     target.classList.add(selector);
     const root = target as ComponentRoot;
     const ctx: SetupContext = {
       root,
       props: (props || {}) as Readonly<any>,
-      route: extras?.route ?? _getRouteContext?.(),
+      route,
     };
     const result = setup(ctx) as InternalComponentResult;
     // The template's elements are listed before the clone is inserted: the target may hold other nodes
@@ -604,6 +600,7 @@ export interface MountHandle {
  * @internal — use the public `mount()` from the runtime barrel instead.
  * @param component - What defineComponent returned, or (from the router) definePage
  * @param target - DOM element to mount to (defaults to document.body)
+ * @param route - From the router: the route a page is mounted for
  * @returns A MountHandle with the root element and a destroy() function
  * @throws {Error} If the component argument is not a valid defineComponent() or definePage() result
  */
@@ -611,18 +608,16 @@ export function mountComponent(
   component: Component<any> | Page,
   target: HTMLElement = document.body,
   props?: Record<string, any>,
-  extras?: { route?: UntypedRouteContext | undefined },
+  route?: UntypedRouteContext,
 ): MountHandle {
   // Both registrations (__registerComponent, __registerComponentLean) store the factory as __f on the ref.
-  const factory:
-    | ((t: HTMLElement, p?: Record<string, any>, e?: { route?: UntypedRouteContext | undefined }) => ComponentInstance)
-    | undefined = (component as unknown as ComponentRef | undefined)?.__f;
+  const factory = (component as unknown as ComponentRef | undefined)?.__f;
   if (!factory) {
     throw new Error('Invalid mount component');
   }
 
   const originalClassName = target.className;
-  const instance = factory(target, props, extras);
+  const instance = factory(target, props, route);
   return {
     root: instance.root,
     destroy: () => {

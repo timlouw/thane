@@ -161,12 +161,19 @@ describe('__registerComponent', () => {
     expect(seen.ctx.props).not.toBe(first);
   });
 
-  test('context: an explicit extras.route is used as ctx.route', () => {
+  test('context: the route the router mounts a page for is ctx.route, and a component has none', () => {
     const seen: { ctx?: any } = {};
     const ref = __registerComponent('x-a', loggingSetup(() => ({}), seen) as any, fakeTemplate('tpl'));
     const route = { path: '/r' } as any;
-    ref.__f(el(), undefined, { route });
+    ref.__f(el(), undefined, route);
     expect(seen.ctx.route).toBe(route);
+    ref.__f(el(), { a: 1 });
+    expect(seen.ctx.route).toBeUndefined();
+    const lean = __registerComponentLean('x-b', loggingSetup(() => ({}), seen) as any, fakeTemplate('tpl'));
+    lean.__f(el(), undefined, route);
+    expect(seen.ctx.route).toBe(route);
+    lean.__f(el());
+    expect(seen.ctx.route).toBeUndefined();
   });
 
   test('instance keys follow what the setup returns; every instance has a destroy, for what it owns', () => {
@@ -289,7 +296,7 @@ describe('__registerComponentLean', () => {
     const target = el();
     const props = { a: 1 };
     const route = { path: '/r' } as any;
-    ref.__f(target, props, { route });
+    ref.__f(target, props, route);
     expect(seen.ctx.root).toBe(target);
     expect(seen.ctx.props).toBe(props);
     expect(seen.ctx.route).toBe(route);
@@ -552,13 +559,13 @@ describe('mountComponent', () => {
     expect(log).toEqual([]);
   });
 
-  test('passes target, props and extras to the factory and returns { root, destroy }', () => {
+  test('passes target, props and the route to the factory and returns { root, destroy }', () => {
     const seen: { args?: unknown[] } = {};
     const target = el();
     const props = { a: 1 };
-    const extras = { route: { path: '/x' } as any };
-    const handle = mountComponent(fakeRef({}, seen), target, props, extras);
-    expect(seen.args).toEqual([target, props, extras]);
+    const route = { path: '/x' } as any;
+    const handle = mountComponent(fakeRef({}, seen), target, props, route);
+    expect(seen.args).toEqual([target, props, route]);
     expect(log).toEqual(['__f argc=3', 'classList.add comp']);
     expect(Object.keys(handle)).toEqual(['root', 'destroy']);
     expect(handle.root).toBe(target);

@@ -20,7 +20,7 @@
  */
 
 import type { MountHandle, Component, Page } from './component.js';
-import { mountComponent, unmount, __setRouteContextProvider, __setRouterMount } from './component.js';
+import { mountComponent, unmount, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
 import type { ReadonlySignal, Signal } from './types.js';
@@ -638,19 +638,18 @@ export const isActive: ((pattern: ActivePattern) => boolean) & Pick<ReadonlySign
       _currentPath.subscribe(callback, skipInitial),
   });
 
+/** The route as it is now, for the page, the guard or the head that a navigation is about to run: in a page */
 const createCurrentRouteContext = (): UntypedRouteContext => ({
   params: { ..._routeParams },
-  path: typeof window !== 'undefined' ? window.location.pathname : _currentPath(),
+  path: window.location.pathname,
   pattern: _currentRoutePattern,
-  searchParams: new URLSearchParams(typeof window !== 'undefined' ? window.location.search : ''),
+  searchParams: new URLSearchParams(window.location.search),
   search: _routeSearch,
-  hash: typeof window !== 'undefined' ? window.location.hash : '',
+  hash: window.location.hash,
   title: _currentRouteTitle,
-  state: typeof window !== 'undefined' ? window.history.state : undefined,
+  state: window.history.state,
   error: _routeError,
 });
-
-__setRouteContextProvider(createCurrentRouteContext);
 
 const readScrollPositionFromHistoryState = (state: unknown): { left: number; top: number } | null => {
   const s = (state as any)?.[SCROLL_STATE_KEY];
@@ -964,7 +963,7 @@ const loadRoute = async (): Promise<void> => {
 
     if (component) {
       try {
-        _currentHandle = mountComponent(component, target, undefined, { route: createCurrentRouteContext() });
+        _currentHandle = mountComponent(component, target, undefined, createCurrentRouteContext());
       } catch (error) {
         failure = error;
         failed = true;

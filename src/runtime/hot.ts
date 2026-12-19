@@ -18,7 +18,7 @@ import type { Signal } from './types.js';
 
 /** A component's factory, as `__registerComponent` returns it */
 interface Factory {
-  __f: (target: HTMLElement, props?: any, extras?: any) => Instance;
+  __f: (target: HTMLElement, props?: any, route?: any) => Instance;
 }
 
 /** A mounted component, as its parent (or a mount handle) holds it to destroy it */
@@ -33,7 +33,8 @@ interface Live {
   selector: string;
   target: HTMLElement;
   props: any;
-  extras: any;
+  /** The route the router mounted it for, when it is a page */
+  route: any;
   instance: Instance;
   bindings?: (() => void) | undefined;
   destroy?: (() => void) | undefined;
@@ -154,14 +155,14 @@ const mountSeeded = (
   factory: Factory,
   target: HTMLElement,
   props: any,
-  extras: any,
+  route: any,
   seed: Seed | undefined,
 ): { fresh: Instance; kept: Map<string, Signal<unknown>> } => {
   const outer = hot.mounting;
   const mounting: Mounting = { kept: new Map(), seed };
   hot.mounting = mounting;
   try {
-    return { fresh: factory.__f(target, props, extras), kept: mounting.kept };
+    return { fresh: factory.__f(target, props, route), kept: mounting.kept };
   } finally {
     hot.mounting = outer;
   }
@@ -197,14 +198,14 @@ export const hotRegister = (hot: HotRuntime, selector: string, factory: Factory)
       current: factory,
       live: new Set(),
       handle: {
-        __f: (target, props, extras) => {
+        __f: (target, props, route) => {
           // A child that a parent mounts as it mounts again takes the seed of the parent's old child of its
           // selector: the first one not taken yet
           const siblings = hot.mounting?.seed?.children;
           const at = siblings ? siblings.findIndex((child) => child.selector === selector) : -1;
           const seed = at === -1 ? undefined : siblings!.splice(at, 1)[0]!.seed;
-          const { fresh, kept } = mountSeeded(hot, entry.current, target, props, extras, seed);
-          const live: Live = { selector, target, props, extras, instance: { root: fresh.root }, signals: kept };
+          const { fresh, kept } = mountSeeded(hot, entry.current, target, props, route, seed);
+          const live: Live = { selector, target, props, route, instance: { root: fresh.root }, signals: kept };
           entry.live.add(live);
           adopt(entry, live, fresh);
           return live.instance;
@@ -227,7 +228,7 @@ export const hotRegister = (hot: HotRuntime, selector: string, factory: Factory)
     live.bindings?.();
     live.destroy?.();
     live.target.innerHTML = '';
-    const { fresh, kept } = mountSeeded(hot, factory, live.target, live.props, live.extras, seed);
+    const { fresh, kept } = mountSeeded(hot, factory, live.target, live.props, live.route, seed);
     live.signals = kept;
     adopt(existing, live, fresh);
   }
