@@ -1124,12 +1124,10 @@ const transformComponent = (
     edits.push({
       start: servicesImport.start,
       end: servicesImport.end,
-      replacement: newImport,
+      // Styles are switched on before a statement of the module runs: a `mount()` in the same file, which
+      // sets the component up at once, finds them on
+      replacement: hasStyles ? `${newImport}\n__enableComponentStyles();` : newImport,
     });
-  }
-
-  if (hasStyles) {
-    edits.push({ start: source.length, end: source.length, replacement: '\n__enableComponentStyles();\n' });
   }
 
   // Every other html template of the file is empty at run time: nothing reads a template as a value, and its

@@ -307,7 +307,8 @@ export const ComponentPrecompilerPlugin = (
           : transformed.includes(FN.HTML + '`')
             ? stripTemplateTags(transformed, filePath, options)
             : transformed;
-      return createLoaderResult(keyframes ? result + '\n' + KEYFRAME_SCOPING : result);
+      // Before the module's own statements, as the styles switch is: a `mount()` of the file comes after it
+      return createLoaderResult(keyframes ? KEYFRAME_SCOPING + result : result);
     };
 
     /** css`` templates compiled, and keyframe scoping added when one of them defines keyframes */
@@ -315,7 +316,7 @@ export const ComponentPrecompilerPlugin = (
       let keyframes = false;
       const options = { ...compileOptions(), onKeyframes: () => (keyframes = true) };
       const result = stripTemplateTags(code, filePath, options, parsed);
-      return keyframes ? result + '\n' + KEYFRAME_SCOPING : result;
+      return keyframes ? KEYFRAME_SCOPING + result : result;
     };
 
     const load = async (args: OnLoadArgs): Promise<OnLoadResult | undefined> => {

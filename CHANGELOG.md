@@ -176,6 +176,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 
 ### Fixed
 
+- **A component with styles has them when its own file mounts it.** `mount(App)` in the file that defines `App` ran before the call the compiler adds to switch component styles on, which stood at the end of the file: the component was set up without its styles, and they never arrived. The switch, and the one for a stylesheet's `@keyframes`, now stand before the file's own statements.
 - **A route's loader that gives no page shows the error route.** `component: () => import('./about.js').then((m) => m.About)` with a name the module does not export, which plain JavaScript or a cast lets through, left the outlet empty under the route's title, with no message. It now fails as a loader that throws does: the error route is shown, and the error says to pick the page from its module.
 - **`markActiveLinks()` marks a link written with a trailing slash.** `<a href="/about/">`, the address a host serves a prerendered page at, got no `aria-current="page"` on `/about`: the router reads the two as one path, and the link's was compared as written.
 - **`bind:value` and `bind:checked` in a `repeat()` row write the row's signal.** The list's listener declared the event a second time under its own name (`const _e = _e`), so every `input` or `change` in a row threw `Cannot access '_e' before initialization` and what was typed never reached the signal. A row's handler whose parameter was named `_e` threw the same way.
