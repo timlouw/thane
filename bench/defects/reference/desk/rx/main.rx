@@ -1,0 +1,205 @@
+// The reference support desk in ReactiveScript. What the server last said (`server`) is kept apart from the writes
+// in flight (`starring` and `reading`, guesses laid over every answer), so a star or a read mark shows the same in
+// every view. A write's guess lasts as long as its action, which ends when the tickets read after its save have
+// arrived: until then no answer replaces what the user chose. The view, the filter and the replies are sources of
+// the app, which outlives every view, so the filter keeps its text while another view shows.
+import pure { fetchTickets, fetchMessages } from "./api"
+import { setStarred, markRead, watchReplies, Ticket, Message } from "./api"
+
+type Star = { id: number; starred: boolean }
+
+fn label(t: Ticket) => t.unread && t.starred ? `${t.subject} (unread, starred)`
+  : t.unread ? `${t.subject} (unread)`
+  : t.starred ? `${t.subject} (starred)`
+  : t.subject
+// The star a ticket shows: its latest star in flight, else the server's
+fn starOf(stars: Star[], id: number, starred: boolean) =>
+  stars.reduce((s, x) => x.id == id ? x.starred : s, starred)
+
+component Counts(props: { tickets: Ticket[] }) {
+  unread = props.tickets.filter(t => t.unread).length
+  starred = props.tickets.filter(t => t.starred).length
+
+  <p>
+    <span data-testid="unread-count">{unread} unread</span>{" "}
+    <span data-testid="starred-count">{starred} starred</span>
+  </p>
+}
+
+component Rows(props: { tickets: Ticket[]; empty: string; onOpen: (t: Ticket) => void; onStar: (t: Ticket) => void }) {
+  if props.tickets.length == 0 {
+    <p>{props.empty}</p>
+  } else {
+    <ul>
+      {for t in props.tickets {
+        <li>
+          <span data-testid="ticket" onClick={() => { props.onOpen(t) }}>{label(t)}</span>{" "}
+          <button data-testid="star" onClick={() => { props.onStar(t) }}>{t.starred ? "unstar" : "star"}</button>
+        </li>
+      }}
+    </ul>
+  }
+}
+
+export default component App() {
+  // The first load is a question, shown through its `loading` and `errored` regions. A later read is an action
+  // that writes its answer to `later`: asked with `refresh first`, a read that failed would leave the question
+  // failed, and its `errored` region would take the lists away
+  first = await fetchTickets()
+  source later: Ticket[] | null := null
+  server = later ?? first
+  source starring: Star[] = []
+  source reading: number[] = []
+  tickets key id = server.map(t => ({
+    ...t,
+    starred: starOf(starring, t.id, t.starred),
+    unread: reading.includes(t.id) ? false : t.unread
+  }))
+  starredTickets = tickets.filter(t => t.starred)
+  source filter := ""
+  matching = tickets.filter(t => t.subject.toLowerCase().includes(filter.toLowerCase()))
+  source notice := ""
+  // A retry counts up as well as asking again: `refresh` alone is quiet (the failure would stay up until the new
+  // answer), and a `loading on(…)` that reads the count shows its fallback again
+  source tries := 0
+
+  source view := "inbox"
+  source openId: number | null := null
+  // Counts the openings: each one starts the ticket again, its feed and its replies
+  source visit := 0
+  // Counts what asks the messages (an opening, a retry), for the messages' `loading on(…)`
+  source asks := 0
+  source replies: Message[] := []
+  showing = view == "ticket" ? openId : null
+  messages = showing == null ? [] : await fetchMessages(showing)
+  // Read in the tickets' regions in the Ticket view, as the lists are
+  opened = tickets.find(t => t.id == openId)
+  at = tickets.findIndex(t => t.id == openId)
+  next = at >= 0 && tickets.length > at + 1 ? tickets[at + 1] : null
+
+  // The feed of the ticket the view shows: its cleanup closes it when the view is left or another ticket opened
+  effect (showing, visit) {
+    if ($0 == null) return
+    return watchReplies($0, r => { replies := rs => [...rs, r] })
+  }
+
+  action reload() {
+    try {
+      let answer = await fetchTickets()
+      later := answer
+    } catch (e) {
+      notice := `could not refresh: ${e.message}`
+    }
+  }
+
+  action star(id: number, value: boolean) {
+    // An action's own writes land when it ends: the notice is cleared now with `onFlush`
+    onFlush(() => { notice := "" })
+    guess starring := ss => [...ss, { id: id, starred: value }]
+    try {
+      await setStarred(id, value)
+      // What the server took, which stays if the read below fails
+      later := ts => (ts ?? first).map(t => t.id == id ? { ...t, starred: value } : t)
+    } catch (e) {
+      notice := `could not save star: ${e.message}`
+      return
+    }
+    await reload()
+  }
+
+  action markOpened(id: number) {
+    guess reading := rs => [...rs, id]
+    try {
+      await markRead(id)
+      later := ts => (ts ?? first).map(t => t.id == id ? { ...t, unread: false } : t)
+    } catch (e) {
+      notice := `could not mark read: ${e.message}`
+      return
+    }
+    await reload()
+  }
+
+  action open(t: Ticket) {
+    // The view changes now, not when the read mark the opening starts has been saved
+    onFlush(() => {
+      view := "ticket"
+      openId := t.id
+      visit := v => v + 1
+      asks := n => n + 1
+      replies := []
+    })
+    if (t.unread) markOpened(t.id)
+  }
+
+  <main>
+    <header>
+      {loading on(tries) fallback { <Counts tickets={[]} /> } {
+        errored fallback(e) { <Counts tickets={[]} /> } { <Counts tickets={tickets} /> }
+      }}
+      <nav>
+        <button data-testid="tab-inbox" onClick={() => { view := "inbox" }}>Inbox</button>
+        <button data-testid="tab-starred" onClick={() => { view := "starred" }}>Starred</button>
+        <button data-testid="refresh" onClick={() => { onFlush(() => { notice := "" }); reload() }}>Refresh</button>
+      </nav>
+      <p data-testid="notice">{notice}</p>
+    </header>
+    {if view == "inbox" {
+      <section data-testid="inbox">
+        <input data-testid="filter" value={filter} onInput={(e) => { filter := e.target.value }} />
+        {loading on(tries) fallback { <p>loading tickets</p> } {
+          errored fallback(e) {
+            <p>tickets error: {e.message}</p>
+            <button data-testid="retry-tickets" onClick={() => { tries := n => n + 1; refresh first }}>retry</button>
+          } {
+            <Rows tickets={matching} empty="no tickets" onOpen={t => { open(t) }} onStar={t => { star(t.id, !t.starred) }} />
+          }
+        }}
+      </section>
+    } else if view == "starred" {
+      <section data-testid="starred">
+        {loading on(tries) fallback { <p>loading tickets</p> } {
+          errored fallback(e) {
+            <p>tickets error: {e.message}</p>
+            <button data-testid="retry-tickets" onClick={() => { tries := n => n + 1; refresh first }}>retry</button>
+          } {
+            <Rows tickets={starredTickets} empty="no starred tickets" onOpen={t => { open(t) }} onStar={t => { star(t.id, !t.starred) }} />
+          }
+        }}
+      </section>
+    } else {
+      <section data-testid="ticket-view">
+        {loading on(tries) fallback { <p>loading tickets</p> } {
+          errored fallback(e) { <p>tickets error: {e.message}</p> } {
+            if opened != null {
+              <h2>
+                <span data-testid="subject">{opened.subject}</span>{" "}
+                <button data-testid="star" onClick={() => { star(opened.id, !opened.starred) }}>{opened.starred ? "unstar" : "star"}</button>
+              </h2>
+            }
+          }
+        }}
+        <div data-testid="messages">
+          {loading on(asks) fallback { <p>loading messages</p> } {
+            errored fallback(e) {
+              <p>messages error: {e.message}</p>
+              <button data-testid="retry-messages" onClick={() => { asks := n => n + 1; refresh messages }}>retry</button>
+            } {
+              <ul>
+                {for m in [...messages, ...replies] {
+                  <li data-testid="message">{m.author}: {m.text}</li>
+                }}
+              </ul>
+            }
+          }}
+        </div>
+        {loading on(tries) fallback { } {
+          errored fallback(e) { } {
+            if next != null {
+              <button data-testid="next" onClick={() => { open(next) }}>next</button>
+            }
+          }
+        }}
+      </section>
+    }}
+  </main>
+}

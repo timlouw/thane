@@ -1,0 +1,4 @@
+export type TicketsAnswer = { kind: string; tickets: { id: number; subject: string; unread: boolean; starred: boolean }[]; message: string }
+export type MessagesAnswer = { kind: string; messages: { id: number; author: string; text: string }[]; message: string }
+export pure fn askTickets(n: number): Promise<TicketsAnswer>
+export pure fn askMessages(id: number, n: number): Promise<MessagesAnswer>

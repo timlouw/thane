@@ -1,0 +1,3 @@
+I built the catalogue in `src/App.tsx`, with plain signals and two `createEffect`s that call `fetchProducts` and `fetchProduct`. Each effect ignores any answer that has been superseded. Category changes, retries, selection, `aria-current` and the selection-follows-list rule are all handled. `./test` passes 4/4 and `./check` shows no errors, but ESLint gives 3 `solid/components-return-once` warnings for the inline conditional expressions in the list and detail JSX.
+
+I didn't test the stale-answer cases or the "selection follows the list" rule beyond the visible tests. I was also unsure whether a `null` detail answer for the same product should clear when the list changes; I left that to the existing rule.

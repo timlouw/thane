@@ -1,0 +1,6 @@
+{"at":"2026-12-19T10:43:21.665Z","ms":15,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:43:23.334Z","ms":1233,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-19T10:43:32.592Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:46  PARSE  tag near '/section>'"}
+{"at":"2026-12-19T10:43:33.018Z","ms":115,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:43:35.851Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:43:37.283Z","ms":1108,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

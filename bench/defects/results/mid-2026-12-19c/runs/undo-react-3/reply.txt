@@ -1,0 +1,9 @@
+I built the tasks app in `src/App.tsx` plus a small external store in `src/store.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+It covers the optimistic changes and the undo stack of five. A decline removes the change and restores the undone entry in its place. Changes stay shown until the read that follows their accepted save arrives, and older reads that arrive late are ignored.
+
+Two choices the brief leaves open:
+- `saving` counts only saves in the air, not reads.
+- A restore after a delete takes the task's data from the last read, since the server list no longer has it.
+
+I wrote no tests of my own for the rarer paths (declined undo, out-of-order answers), so those are untested.

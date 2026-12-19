@@ -1,0 +1,5 @@
+I built the orders app in `src/App.tsx`. It has search, a per-page-and-search cache that shows at once while the page is re-read, loading and error states, retry, prev/next, pager, count, refresh and archive with a notice. `./check` is clean and the 4 visible tests pass. I used 2 of the 15 runs.
+
+I was unsure about two things:
+- **Racing reads of the same page and search:** the last read started wins, and an older answer arriving later is ignored.
+- **Refresh:** it also discards answers still in flight from before the click.

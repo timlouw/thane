@@ -1,0 +1,8 @@
+I built the task list in `src/main.rx`. `./check` is ok and all 4 visible tests pass (4 of 15 runs used), but I didn't run any test for declines, overlapping saves or the undo limit.
+
+It keeps the last server read, the changes in flight and an undo log as plain sources. It lays the changes over the read in one equation that every view reads. Each change is an action that saves, then re-reads and drops its overlay once that read lands. A declined change is removed from the overlay and the undo log, which also brings back whatever it pushed out of the five latest.
+
+Unsure:
+- What Undo can take back after a decline is my own reading of the brief. A declined sixth change brings back the oldest one it dropped.
+- What happens when saves are declined while reads are overlapping is unverified.
+- I wrote the app with `onFlush` for most writes, because plain writes in an action are held until the server answers.

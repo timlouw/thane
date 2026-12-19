@@ -1,0 +1,118 @@
+import pure { fetchPeople, fetchPerson } from "./api"
+import { savePerson, Person, Profile } from "./api"
+
+fn domainOk(d: string): boolean => d.length >= 3 && d.slice(1, d.length - 1).includes(".")
+fn emailOk(s: string): boolean => !s.includes(" ") && s.split("@").length == 2 && s.split("@")[0].length > 0 && domainOk(s.split("@")[1])
+
+component Form(props: { profile: Profile; onTook: () => void }) {
+  source name: string := peek(props.profile.name)
+  source email: string := peek(props.profile.email)
+  source savedName: string := peek(props.profile.name)
+  source savedEmail: string := peek(props.profile.email)
+  source serverName: string := ""
+  source serverEmail: string := ""
+  source status: string := ""
+  source saving: boolean := false
+
+  nameMsg = serverName != "" ? serverName : name.trim() == "" ? "name is required" : ""
+  emailMsg = serverEmail != "" ? serverEmail : email.trim() == "" ? "email is required" : emailOk(email) ? "" : "email is not valid"
+  dirty = name != savedName || email != savedEmail
+  canSave = nameMsg == "" && emailMsg == "" && dirty && !saving
+
+  action save(n: string, e: string) {
+    onFlush(() => { saving := true; status := "saving"; serverName := ""; serverEmail := "" })
+    try {
+      let r = await savePerson(props.profile.id, n, e)
+      if (r.ok) {
+        name := r.person.name
+        email := r.person.email
+        savedName := r.person.name
+        savedEmail := r.person.email
+        status := "saved"
+        props.onTook()
+      } else {
+        serverName := r.errors.name ?? ""
+        serverEmail := r.errors.email ?? ""
+        status := "please fix the marked fields"
+      }
+    } catch (err) {
+      status := "could not save: " + err.message
+    }
+    saving := false
+  }
+
+  <div>
+    <input data-testid="name" value={name} disabled={saving}
+      onInput={(ev) => { name := ev.target.value; serverName := ""; status := "" }} />
+    <span data-testid="name-message">{nameMsg}</span>
+    <input data-testid="email" value={email} disabled={saving}
+      onInput={(ev) => { email := ev.target.value; serverEmail := ""; status := "" }} />
+    <span data-testid="email-message">{emailMsg}</span>
+    <p data-testid="changes">{dirty ? "unsaved changes" : "no unsaved changes"}</p>
+    <button data-testid="save" disabled={!canSave} onClick={() => { save(name, email) }}>save</button>
+    <button data-testid="reset" disabled={saving}
+      onClick={() => { name := savedName; email := savedEmail; serverName := ""; serverEmail := ""; status := "" }}>reset</button>
+    <p data-testid="status">{status}</p>
+  </div>
+}
+
+export default component App() {
+  source rows: Person[] := []
+  source phase: string := "loading"
+  source perr: string := ""
+  source refreshErr: string := ""
+  source selected: number | null := null
+  source attempt: number := 0
+  source tick: number := 0
+
+  key = `${selected}:${attempt}`
+  profile = selected == null ? null : await fetchPerson(selected)
+
+  action loadPeople() {
+    let ready = phase == "ready"
+    onFlush(() => { refreshErr := ""; if (!ready) { phase := "loading" } })
+    try {
+      let r = await fetchPeople()
+      rows := r
+      phase := "ready"
+    } catch (e) {
+      if (ready) { refreshErr := e.message } else { perr := e.message; phase := "error" }
+    }
+  }
+
+  effect (tick) { loadPeople() }
+
+  <div>
+    <section data-testid="people">
+      {if phase == "loading" {
+        <p>loading people</p>
+      } else if phase == "error" {
+        <p>people error: {perr}</p>
+        <button data-testid="retry-people" onClick={() => { loadPeople() }}>retry</button>
+      } else {
+        <button data-testid="refresh" onClick={() => { loadPeople() }}>refresh</button>
+        {if refreshErr != "" { <p>could not refresh: {refreshErr}</p> }}
+        <ul>
+          {for p in rows {
+            <li data-testid="person" aria-current={p.id == selected ? "true" : undefined}
+              onClick={() => { selected := p.id }}>{p.name}</li>
+          }}
+        </ul>
+      }}
+    </section>
+    <section data-testid="profile">
+      {if selected == null {
+        <p>pick a person</p>
+      } else {
+        {errored fallback(e) {
+          <p>profile error: {e.message}</p>
+          <button data-testid="retry-profile" onClick={() => { attempt := attempt + 1; refresh profile }}>retry</button>
+        } {
+          {loading on(key) fallback { <p>loading profile</p> } {
+            <Form profile={profile} onTook={() => { tick := tick + 1 }} />
+          }}
+        }}
+      }}
+    </section>
+  </div>
+}

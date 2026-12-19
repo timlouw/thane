@@ -1,0 +1,5 @@
+I built the cart in `src/App.tsx`. `./check` is clean and all 4 visible tests pass; I used 6 of the 15 runs.
+
+It uses plain signals and no Solid optimistic APIs. Each changed line keeps an override holding the user's quantity, how many saves are in the air, and the fetch sequence it needs. The override clears only when a `fetchCart` that started after its last accepted save answers, and fetch answers older than one already applied are ignored. A declined save drops the override once no other saves for that line are in the air.
+
+I wasn't sure about two edge cases the brief doesn't spell out. The first is a decline while other saves for the same line are still in the air: I keep the latest choice in that case. The second is the `refresh` button while the first load is in error: I treat it like `retry-cart`. Only the visible tests ran, so the multi-save races and ordering cases are untested.

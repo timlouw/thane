@@ -1,0 +1,71 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+raw = await fetchCart()
+source known: CartLine[] := []
+source loaded: boolean := false
+source tries: number := 0
+source saves: number := 0
+source failure: string := ""
+source refreshFail: string := ""
+source choices: { id: number; quantity: number }[] = []
+
+view = raw catch (e) => known
+err: string = (raw.length >= 0 ? "" : "") catch (e) => e.message
+
+effect (raw catch (e) => null) {
+  if ($0 != null) { known := $0; loaded := true }
+}
+effect (err) {
+  if ($0 != "" && loaded) { refreshFail := "could not refresh: " + $0 }
+}
+
+fn chosen(cs: { id: number; quantity: number }[], id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+lines key id = view.map(l => ({ id: l.id, title: l.title, price: l.price, quantity: chosen(choices, l.id, l.quantity) })).filter(l => l.quantity > 0)
+total = lines.reduce((s, l) => s + l.price * l.quantity, 0)
+count = lines.reduce((s, l) => s + l.quantity, 0)
+status = saves > 0 ? "saving" : failure != "" ? failure : refreshFail
+
+fn money(n: number): string => "R" + n.toFixed(2)
+
+export action change(id: number, q: number) {
+  onFlush(() => { saves := s => s + 1; failure := ""; refreshFail := "" })
+  try {
+    guess choices := cs => [...cs, { id: id, quantity: q }]
+    await setQuantity(id, q)
+    refresh raw
+  } catch (e) {
+    failure := "could not save: " + e.message
+  }
+  onFlush(() => { saves := s => s - 1 })
+}
+
+export default component App() {
+  <div>
+    <div data-testid="cart">
+      {loading on(tries) fallback { <p>loading cart</p> } {
+        {if err != "" && !loaded {
+          <div>cart error: {err} <button data-testid="retry-cart" onClick={() => { tries := tries + 1; refresh raw }}>retry</button></div>
+        } else {
+          {if lines.length == 0 {
+            <p>cart is empty</p>
+          } else {
+            <ul>
+              {for l in lines {
+                <li>
+                  <span data-testid="line">{l.title} x{l.quantity} {money(l.price * l.quantity)}</span>
+                  <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+                  <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+                </li>
+              }}
+            </ul>
+          }}
+        }}
+      }}
+    </div>
+    <button data-testid="refresh" onClick={() => { onFlush(() => { refreshFail := "" }); refresh raw }}>refresh</button>
+    <p data-testid="status">{status}</p>
+    {loading fallback { <p data-testid="total">Total: R0.00</p> } { <p data-testid="total">Total: {money(total)}</p> }}
+    {loading fallback { <p data-testid="count">0 items</p> } { <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p> }}
+  </div>
+}

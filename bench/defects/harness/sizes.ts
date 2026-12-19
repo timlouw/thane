@@ -9,8 +9,8 @@
  *                     client (`src/api.js` and `src/flights.js`, the same in every arm)
  *
  * The three arms Vite builds are scored without its minifier; `build()` is asked for it here, for the one question
- * of how much a browser downloads. The counter uses no backend, but ReactiveScript's entry hands the client to the
- * app, so that arm's counter carries it.
+ * of how much a browser downloads. Thane's and Angular's production builds are minified as they are scored. The
+ * counter uses no backend, but ReactiveScript's entry hands the client to the app, so that arm's counter carries it.
  *
  * Usage: bun bench/defects/harness/sizes.ts
  */
@@ -57,6 +57,15 @@ const COUNTER: Record<Arm, string> = {
     '  const count = signal(0);\n' +
     '  return html`<button @click=${count(count() + 1)}>clicked ${count()}</button>`;\n' +
     '});\n',
+  angular:
+    "import { Component, signal } from '@angular/core';\n\n" +
+    '@Component({\n' +
+    "  selector: 'app-root',\n" +
+    '  template: `<button (click)="count.set(count() + 1)">clicked {{ count() }}</button>`,\n' +
+    '})\n' +
+    'export class App {\n' +
+    '  protected readonly count = signal(0);\n' +
+    '}\n',
 };
 
 const SVELTE_COUNTER =

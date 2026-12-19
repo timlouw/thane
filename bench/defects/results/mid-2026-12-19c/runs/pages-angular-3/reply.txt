@@ -1,0 +1,9 @@
+I built the Orders app as a single `App` component in `src/app/app.ts`, using signals. `./check` passes, and `./test` passes 4/4 visible tests; I used 2 of the 15 runs.
+
+It keeps each answer by page and search. It ignores answers that arrive late for a request that has since been superseded, and any that predate a refresh. Archived orders stay hidden while the archive is in the air or accepted, and come back if the server declines.
+
+Two things I was unsure about:
+- When two reads of the same page and search overlap, I keep the answer to the newest read, not whichever arrives last.
+- I don't change the total or the pager for hidden archived rows. They follow the server's answer, as the brief says.
+
+The visible tests don't cover retry, failures, or out-of-order answers, so those paths are untested.

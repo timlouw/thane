@@ -1,0 +1,8 @@
+I built the support desk in `src/App.tsx`, with the ticket state in `src/store.ts`. `./check` passes and all 4 visible tests pass; I used 3 of the 15 runs. The tickets sit in a small external store. It layers each pending star or read choice over the last server answer and drops that choice only once the refetch after its last save has arrived. Each ticket view fetches its own messages and keeps one reply feed, which it closes when you leave it.
+
+Three things I was unsure about:
+- If two star saves are in flight and the later one is declined, the declined value shows until the earlier save settles.
+- An out-of-order `fetchTickets` answer that is older than the one already shown is discarded.
+- Under StrictMode, the messages request is reused rather than sent twice.
+
+The hidden tests may expect different behaviour in these cases.

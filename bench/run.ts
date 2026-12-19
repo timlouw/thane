@@ -51,7 +51,7 @@ const isAppName = (s: string): s is AppName => Object.hasOwn(APPS, s);
 
 interface Options {
   label: string;
-  /** Existing labels re-measured round-robin with this one, in the order given. */
+  /** Existing labels re-measured round-robin with this one; each iteration starts one label later. */
   interleave: string[];
   app: AppName;
   only: string[];
@@ -487,7 +487,10 @@ async function main(): Promise<void> {
       // Whether the operation is a short one, from its first measurement: every line of it has one order
       let short: boolean | undefined;
       for (let i = 0; i < iterations; i++) {
-        for (const label of labels) {
+        // Each iteration starts one label later. A state of the browser that comes back every few pages (partial
+        // update runs 1.5 times slower on every third page) would keep to one label of three for the whole session.
+        for (let turn = 0; turn < labels.length; turn++) {
+          const label = labels[(i + turn) % labels.length]!;
           const url = `http://127.0.0.1:${server.port}/${label}/index.html`;
           const progress = `  ${bench.id.padEnd(24)} ${label.padEnd(14)} ${String(i + 1).padStart(2)}/${iterations}`;
           if (bench.type === 'cpu') {

@@ -1,0 +1,12 @@
+I built the task list in Thane. The store is `src/app/tasks.store.ts` and the component is `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass, with 13 of 15 runs left.
+
+Each change is held as a layer over the last list read from the server, so a task shows its latest choice until a read that follows its save arrives. A declined change is removed from that layer. Undo is rebuilt from a log of clicks, so a declined change or undo leaves it as if the click had never been made.
+
+The visible tests don't exercise any of these paths, so they are unchecked:
+- out-of-order answers
+- declined saves and declined undos
+- the five-change undo limit
+- a failed reload, which I made keep the rows as they are
+- the checkbox going back to its old state after a decline
+
+An older read that fails after a newer one has already arrived shows no message.

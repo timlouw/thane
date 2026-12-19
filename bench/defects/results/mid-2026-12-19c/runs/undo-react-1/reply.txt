@@ -1,0 +1,7 @@
+I built the tasks app in `src/App.tsx` and `src/store.ts`. It uses a plain external store, with no react-query. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+Every change (toggle, rename, delete, undo) is an overlay on the last list read from the server. It stays in the overlay until a `fetchTasks()` started after its save was accepted has arrived, and a declined change is simply dropped from the overlay. What Undo can take back is worked out from a log of the changes, and I wrote that code from the brief without testing it.
+
+I'm unsure about two edge cases:
+- **Undo's "before" value:** it is recomputed without the change being undone while that change is still in the overlay. Once it has dropped out, I use the value recorded when the change was made.
+- **Stale reads:** a `fetchTasks()` answer older than one already applied is ignored.

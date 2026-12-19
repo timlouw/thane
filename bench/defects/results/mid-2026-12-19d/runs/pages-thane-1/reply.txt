@@ -1,0 +1,8 @@
+I built the Orders app in `src/app/app.component.ts` and `src/app/orders.store.ts`. `./check` passes and the 4 visible tests pass (4 of 15 runs used).
+
+The store keeps one cached answer per page and search, plus the failures, the reads in flight and the archived ids. Every read is ordered, so the newest request for a page and search wins, and `refresh` makes all older answers inert. An archive hides the row at once, reloads the page shown when the server accepts, and restores the row and sets `notice` when it declines.
+
+I was unsure about three things:
+- **Newest read wins:** I read "latest answer" as the newest request for a page and search, not the last answer to arrive.
+- **Count with archived orders:** the count and pager use the server's total and do not subtract archived orders.
+- **Errors on async work:** `thane check` rejects signal writes after an `await` or in `.then()`, so I put the async work in `action()`s (`load` and `archive`) and handle errors with try/catch inside them.

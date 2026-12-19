@@ -1,0 +1,8 @@
+I built the support desk in `src/app/app.component.ts` (the view templates) and `src/app/desk.store.ts` (all state and saves). `./check` passes and the 4 visible tests pass; I used 3 of the 15 runs.
+
+The store keeps the server's last answer for the tickets. It lays the user's pending star and read choices over that answer until the tickets read after each save arrive. A declined save drops its choice and sets the notice. Answers for messages and replies are dropped if the ticket they belong to is no longer open, and at most one reply feed is open.
+
+I only tested the visible cases. The multi-save and out-of-order answer cases in the brief are untested. Three judgement calls:
+- A refresh clicked before the first load has succeeded shows `tickets error`, not a `could not refresh` notice.
+- If one star save is declined while another is still pending, the ticket keeps the latest choice until the last pending save settles.
+- A `fetchTickets` answer older than one already shown is ignored.

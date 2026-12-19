@@ -1,15 +1,16 @@
 /**
- * The four arms: what each framework's agent is given, and where its tools are. An arm's packages are installed
+ * The five arms: what each framework's agent is given, and where its tools are. An arm's packages are installed
  * once in `toolchains/<arm>` (harness/setup.ts) and every run directory links to them, so an agent starts with
  * a project that already builds. Each arm's agent may read the documentation its framework's npm package ships
  * and nothing else: that is the one rule for what an arm is given.
  */
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export type Arm = 'react' | 'solid' | 'rx' | 'thane';
-export const ARMS: Arm[] = ['react', 'solid', 'rx', 'thane'];
-export const SPECS = ['catalogue', 'cart', 'stock'] as const;
+export type Arm = 'react' | 'solid' | 'rx' | 'thane' | 'angular';
+export const ARMS: Arm[] = ['react', 'solid', 'rx', 'thane', 'angular'];
+export const SPECS = ['catalogue', 'cart', 'stock', 'pages', 'desk', 'form', 'undo'] as const;
 export type Spec = (typeof SPECS)[number];
 
 export const HARNESS = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,21 @@ const TSCONFIG = (jsx: Record<string, string>): string =>
     2,
   ) + '\n';
 
+/**
+ * The project files of `toolchains/angular/project`, by their path in a run directory: what `ng new` writes, less
+ * the router, the unit tests, the public folder with its icon and the editor's files, none of which the app uses
+ */
+const ANGULAR_PROJECT = join(ROOT, 'toolchains', 'angular', 'project');
+const projectFiles = (dir: string): Record<string, string> =>
+  Object.fromEntries(
+    readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [relative(dir, path).replace(/\\/g, '/'), readFileSync(path, 'utf8').replace(/\r\n/g, '\n')];
+      }),
+  );
+
 export interface ArmFacts {
   /** the name a results table gives the arm */
   title: string;
@@ -59,6 +75,11 @@ export interface ArmFacts {
   language: string;
   /** what `./check` runs, as the prompt names it */
   checker: string;
+  /**
+   * The console error by which the framework reports an error it caught and the app did not handle, when it catches
+   * errors itself: a test counts it as an error the page did not catch, as it counts one that reaches the window
+   */
+  caught?: RegExp;
 }
 
 export const FACTS: Record<Arm, ArmFacts> = {
@@ -123,5 +144,25 @@ export const FACTS: Record<Arm, ArmFacts> = {
       'mounts `App`, which `src/app/app.component.ts` must export. You may add files under `src/`. The only ' +
       'installed package is thane. Import the backend from `src/api.js` (`../api.js` from the app component).',
     checker: '`thane check`: the TypeScript compiler (strict), and the rules and template checks of the Thane compiler',
+  },
+  angular: {
+    title: 'Angular 22',
+    entry: 'src/app/app.ts',
+    apiTypes: 'api.d.ts',
+    files: projectFiles(ANGULAR_PROJECT),
+    language:
+      'Angular 22 with TypeScript. This directory is a project as `ng new` makes one (standalone components, ' +
+      'zoneless, no router): `src/main.ts` (given; do not change it) bootstraps `App` with the providers of ' +
+      '`src/app/app.config.ts`, and `src/app/app.ts` must export `App`, the root component, whose selector is ' +
+      '`app-root`. You may add files under `src/`. Installed packages you may use: @angular/core, @angular/common, ' +
+      '@angular/forms, @angular/platform-browser, rxjs. `AGENTS.md` in this directory is the guide `ng new` writes ' +
+      "for a coding agent, Angular's best practices: read it first. Import the backend from `src/api.js` " +
+      '(`../api.js` from the app component).',
+    checker:
+      'the Angular compiler (`ngc`: TypeScript, strict, and the templates type-checked with `strictTemplates`) and ' +
+      "ESLint with angular-eslint's recommended rules for TypeScript and for templates",
+    // Angular catches an error of a listener, of rendering or of an effect, and with the global listeners `ng new`
+    // provides an unhandled rejection too, and hands it to its ErrorHandler, which logs it as `ERROR <error>`
+    caught: /^ERROR\b/,
   },
 };

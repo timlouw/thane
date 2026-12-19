@@ -1,0 +1,7 @@
+I built the orders app in `src/main.rx`. `./check` is clean and all 4 visible tests pass; I used 3 of the 15 runs.
+
+It keeps its own cache of answers per page and search, so a page shown before shows again at once while it is read again. Search, `prev` and `next`, retry, refresh and archive are all done as the brief says. An archived order is hidden at once and stays hidden even if an answer still holds it. When the server declines, the row comes back and `notice` shows the message.
+
+Two things I am unsure about and no visible test covers:
+- When the server accepts an archive, I re-read `page` and `search` after the `await`. I assumed that gives the page shown at that moment. If the compiler gives the value from before, the re-read would ask for the wrong page.
+- A failed read clears its failure the moment a new read of that page starts. So `retry` disappears while the retry is in flight, and `could not refresh` turns into `refreshing`. The brief doesn't say which way this should go.

@@ -1,0 +1,5 @@
+I built the Orders app in `src/app/orders.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass.
+
+The store keeps answers per page and search, and applies only the newest request for each key. A refresh drops all kept answers and ignores replies that were already in the air. Archived ids stay hidden even if the server accepts and a later answer still lists them.
+
+I was unsure about two things: whether "latest answer" means the last request made or the last reply to arrive (I used the last request made), and the behaviour of overlapping archive actions. Neither is covered by the visible tests.

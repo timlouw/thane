@@ -1,0 +1,97 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+source lines: CartLine[] := []
+source phase: string := "loading"
+source loadError: string := ""
+source failure: string := ""
+source saving: number := 0
+source choices: { id: number; quantity: number; open: number }[] := []
+
+fn choiceOf(cs, id: number, q: number): number => cs.reduce((n, c) => c.id == id ? c.quantity : n, q)
+shown = lines.map(l => ({ ...l, quantity: choiceOf(choices, l.id, l.quantity) })).filter(l => l.quantity > 0)
+total = shown.reduce((s, l) => s + l.price * l.quantity, 0)
+count = shown.reduce((s, l) => s + l.quantity, 0)
+status = saving > 0 ? "saving" : failure
+
+action load() {
+  onFlush(() => { phase := "loading" })
+  try {
+    let c = await fetchCart()
+    lines := c
+    phase := "ok"
+  } catch (e) {
+    loadError := e.message
+    phase := "error"
+  }
+}
+
+action reload() {
+  onFlush(() => { failure := "" })
+  try {
+    let c = await fetchCart()
+    lines := c
+    phase := "ok"
+  } catch (e) {
+    onFlush(() => { failure := `could not refresh: ${e.message}` })
+  }
+}
+
+action change(id: number, q: number) {
+  onFlush(() => {
+    choices := cs => cs.some(c => c.id == id) ? cs.map(c => c.id == id ? { id: id, quantity: q, open: c.open + 1 } : c) : [...cs, { id: id, quantity: q, open: 1 }]
+    saving := n => n + 1
+    failure := ""
+  })
+  try {
+    await setQuantity(id, q)
+    onFlush(() => { saving := n => n - 1 })
+  } catch (e) {
+    onFlush(() => {
+      saving := n => n - 1
+      failure := `could not save: ${e.message}`
+    })
+    choices := cs => cs.map(c => c.id == id ? { id: id, quantity: c.quantity, open: c.open - 1 } : c).filter(c => c.open > 0)
+    return
+  }
+  try {
+    let c = await fetchCart()
+    lines := c
+    phase := "ok"
+  } catch (e) {
+    onFlush(() => { failure := `could not refresh: ${e.message}` })
+  }
+  choices := cs => cs.map(c => c.id == id ? { id: id, quantity: c.quantity, open: c.open - 1 } : c).filter(c => c.open > 0)
+}
+
+export default component App() {
+  effect () { load() }
+  <div>
+    <section data-testid="cart">
+      {if phase == "loading" {
+        <p>loading cart</p>
+      } else if phase == "error" {
+        <div>
+          <p>cart error: {loadError}</p>
+          <button data-testid="retry-cart" onClick={() => { load() }}>retry</button>
+        </div>
+      } else if shown.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in shown {
+            <li>
+              <span data-testid="line">{l.title} x{l.quantity} R{(l.price * l.quantity).toFixed(2)}</span>
+              <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+              <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </section>
+    <p data-testid="status">{status}</p>
+    <p data-testid="total">Total: R{total.toFixed(2)}</p>
+    <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p>
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+  </div>
+}

@@ -1,0 +1,9 @@
+I built the profile form in `src/App.tsx`, covering the whole brief: people list with refresh and retry, profile loading, live validation, server errors, unsaved-changes line, save, reset and status. `./check` is clean and the 4 visible tests pass; I used 4 of the 15 runs.
+
+It uses plain signals and request counters so stale answers are ignored. Fetches start in `onSettled`.
+
+I was unsure about two things the brief leaves open:
+- Clicking the already-picked person reloads that profile and drops what was typed, the same as picking anyone else.
+- A refresh while the first load is still in the air does nothing extra: the newest answer wins.
+
+The hidden tests may treat either case differently.

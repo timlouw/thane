@@ -1,0 +1,7 @@
+I built the cart as a single component in `src/app/app.ts`. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+- **Display:** Each changed line shows the user's latest quantity until all its saves and the refreshes after them have answered, or until a decline with nothing else pending puts it back to the server's quantity. Refresh answers older than one already shown are ignored.
+- **Unsure about:**
+  - If one save for a line is declined while later saves for the same line are still in the air, the line keeps showing the latest choice instead of reverting at once.
+  - A new refresh or change clears any earlier failure message.
+  - The `refresh` button before the first load finishes is treated like a load.

@@ -1,0 +1,3 @@
+I built the whole brief in one signals-based component, `src/app/app.ts`. It has the product list with an error state and retry, and the panel with the stock text, update count, low-stock badge, close, and pause/resume. `./check` passes and the 4 visible tests pass, using 2 of the 15 runs.
+
+At most one feed is open at a time. A feed's figures are ignored once it has been closed, so a stale figure never shows for another product. Resuming after a pause keeps the latest figure and the update count, and carries on from there. One thing I wasn't sure about: the brief doesn't say what a pause followed by close or a new pick should show, so both reset the panel the same way as an unpaused one.

@@ -1,0 +1,10 @@
+I built the support desk in `src/App.tsx`. `./check` is clean and all 4 visible tests pass, using 2 of the 15 runs.
+
+Ticket state is plain variables plus a version signal, rather than Solid's async primitives. A star or read mark is held as a per-ticket override until the refetch after its accepted save arrives. A declined save reverts the ticket to the server's last value and sets the notice. A ticket opening or closing uses a sequence number, so a stale message answer or reply never shows and only one feed is open.
+
+I was unsure about three things:
+- **Saves answering out of order:** the brief doesn't say what a ticket shows when an earlier save is declined after a later one. I keep showing the latest choice and only the notice changes.
+- **Failed refetch after an accepted save:** the override stays until a later fetch succeeds.
+- **Refresh while the first load has failed:** a failure then keeps `tickets error`, not a `could not refresh` notice.
+
+The hidden cases (out-of-order answers, repeated stars, reopening a ticket) are untested.

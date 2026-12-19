@@ -1,0 +1,7 @@
+I built the cart in `src/main.rx`. `./check` is clean and all 4 visible tests pass. Only the visible tests ran, so the hidden cases below are unchecked; I used 3 of the 15 runs.
+
+- **How it works:** the cart is read with `await fetchCart()`. A click calls an action that guesses the new quantity over the server's answer, calls `setQuantity`, and on success re-asks the cart. On a declined save the guess reverts. Overlapping saves are laid over the answer in order, so the latest choice shows. The last good cart is kept in a separate source, so a failed refresh leaves the lines as they are. `status` is built from a save counter plus the last save failure and the last refresh failure.
+- **Unsure about (untested):**
+  - Out-of-order answers when the same line is changed again before earlier saves have answered.
+  - Whether the retry button shows `loading cart` while the retry is in flight.
+  - Whether `could not refresh: …` shows again when the same refresh error repeats.

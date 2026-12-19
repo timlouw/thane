@@ -1,0 +1,88 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+import { Product, ProductDetail } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn found(it: ProductDetail | null, id: number): ProductDetail => it == null ? throw NotFound(id) : it
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+component Sync(props: { ids: number[]; onSync: (ids: number[]) => void }) {
+  effect (props.ids) { props.onSync($0) }
+  <span hidden></span>
+}
+
+export default component App() {
+  source category: string := "all"
+  source selected: number | null := null
+  source listTry: number := 0
+  source oneTry: number := 0
+
+  rows = listTry >= 0 ? await fetchProducts(category) : []
+  detail = selected == null ? null : oneTry >= 0 ? found(await fetchProduct(selected), selected) : null
+  listKey = `${category}:${listTry}`
+  oneKey = `${selected}:${oneTry}`
+
+  action reconcile(ids: number[]) {
+    if (selected != null && !ids.includes(selected)) {
+      selected := null
+    }
+  }
+
+  <main>
+    <div>
+      <button data-testid="category-all" onClick={() => { category := "all" }}>all</button>
+      <button data-testid="category-mugs" onClick={() => { category := "mugs" }}>mugs</button>
+      <button data-testid="category-shirts" onClick={() => { category := "shirts" }}>shirts</button>
+    </div>
+    {loading on(listKey) fallback {
+      <section>
+        <div data-testid="list">loading {category}</div>
+        <p data-testid="count">0 products</p>
+      </section>
+    } {
+      {errored fallback(e) {
+        <section>
+          <div data-testid="list">
+            <span>list error: {e.message}</span>{" "}
+            <button data-testid="retry-list" onClick={() => { listTry := listTry + 1 }}>retry</button>
+          </div>
+          <p data-testid="count">0 products</p>
+        </section>
+      } {
+        <section>
+          <div data-testid="list">
+            {if rows.length == 0 {
+              <p>no products</p>
+            } else {
+              <ul>
+                {for p in rows {
+                  <li data-testid="product" aria-current={selected == p.id ? "true" : "false"} onClick={() => { selected := p.id }}>{p.title} {money(p.price)}</li>
+                }}
+              </ul>
+            }}
+          </div>
+          <p data-testid="count">{rows.length == 1 ? "1 product" : `${rows.length} products`}</p>
+          <Sync ids={rows.map(r => r.id)} onSync={reconcile} />
+        </section>
+      }}
+    }}
+    <div data-testid="detail">
+      {if selected == null {
+        <p>select a product</p>
+      } else {
+        <div>
+          {loading on(oneKey) fallback { <p>loading #{selected}</p> } {
+            {errored fallback(e) { <p>detail error: {e.message}</p> } {
+              <div>
+                <h2>{detail.title}</h2>
+                <p>{money(detail.price)}</p>
+                <p>{detail.description}</p>
+              </div>
+            }}
+          }}
+          <button data-testid="retry-detail" onClick={() => { oneTry := oneTry + 1 }}>retry</button>
+        </div>
+      }}
+    </div>
+  </main>
+}

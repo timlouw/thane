@@ -1,0 +1,11 @@
+I built the catalogue in `src/main.rx`. `./check` is clean and all 4 visible tests pass, with 9 of 15 runs left; the rest of the brief is untested.
+
+The category buttons, list, count and detail are built to the brief:
+- **List and detail:** each has a `loading on(...)` region and an `errored` region, with retry counters that restart the fetch and show the loading text again.
+- **Count:** it sits inside the list's boundaries, so it reads `0 products` while loading or failed.
+- **Selection:** a small `Follow` component inside the list's success region clears the selection when the loaded rows don't contain it.
+
+Behaviours I'm unsure of, none tested:
+- Out-of-order answers and retry while a request is in flight.
+- The `aria-current` attribute: I set it to `"false"` on non-selected rows, so it is present but never `"true"`.
+- The `Follow` component sits beside a `<div>` as a second root in the success branch, which compiled and passed.

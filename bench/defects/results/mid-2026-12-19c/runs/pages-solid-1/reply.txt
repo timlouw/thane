@@ -1,0 +1,8 @@
+I built the orders app in `src/App.tsx`, with plain signals and promise handlers (no async memos). `./check` is clean and the 4 visible tests pass; I used 5 of the 15 runs.
+
+It covers every item in the brief: search on each change, kept answers per page and search, loading, error and status text, retry, prev/next, pager and count, refresh, archive with a notice, and `no orders`.
+
+Where the brief was ambiguous, I made these choices:
+- Only the latest request for a page and search may write its answer or failure. Older answers for the same page and search are ignored, and so is every answer still in the air when `refresh` is clicked.
+- The count and total come straight from the kept answer. Archived rows are filtered out of the displayed rows, but the total is not adjusted until the re-read lands.
+- `retry` appears whenever the shown page's latest read failed, and it goes away as soon as the re-read starts.

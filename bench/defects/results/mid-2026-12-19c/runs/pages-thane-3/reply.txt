@@ -1,0 +1,5 @@
+I built the Orders app in `src/app/orders.store.ts` (signals, with fetch and archive written as actions) and `src/app/app.component.ts` (the template). It covers the whole brief: search with no debounce, a per-page-and-search cache that shows kept answers while they are read again, status, retry, prev/next, pager, count, refresh, and archive with the archived ids filtered out of every answer. `./check` passes and `./test` passed 4/4. That was the visible tests only, so I haven't run the stale-answer and failure cases from the brief against a browser.
+
+Two judgment calls where the brief is open to reading:
+- **Stale answers:** an older request's answer is dropped if a newer request for the same page and search has already answered. Any answer that was in flight when `refresh` was clicked is ignored.
+- **`count`:** it shows the answer's `total` unchanged, without subtracting archived orders.

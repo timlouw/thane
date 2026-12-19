@@ -1,0 +1,10 @@
+// src/api.js, as .rx sees it. fetchTickets and fetchMessages are loaders (safe to ask from an equation);
+// setStarred and markRead write. watchReplies opens a live feed and returns the function that closes it: it is
+// called from imperative code (an effect, a handler).
+export type Ticket = { id: number; subject: string; unread: boolean; starred: boolean }
+export type Message = { id: number; author: string; text: string }
+export pure fn fetchTickets(): Promise<Ticket[]>
+export pure fn fetchMessages(id: number): Promise<Message[]>
+export fn setStarred(id: number, starred: boolean): Promise<{ id: number; starred: boolean }>
+export fn markRead(id: number): Promise<{ id: number; unread: boolean }>
+export fn watchReplies(id: number, listener: (reply: Message) => void): () => void

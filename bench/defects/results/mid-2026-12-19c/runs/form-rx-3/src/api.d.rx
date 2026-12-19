@@ -1,0 +1,9 @@
+// src/api.js, as .rx sees it. fetchPeople and fetchPerson are loaders (safe to ask from an equation);
+// savePerson writes.
+export type Person = { id: number; name: string }
+export type Profile = { id: number; name: string; email: string }
+export type FieldErrors = { name?: string; email?: string }
+export type SaveResult = { ok: true; person: Profile } | { ok: false; errors: FieldErrors }
+export pure fn fetchPeople(): Promise<Person[]>
+export pure fn fetchPerson(id: number): Promise<Profile>
+export fn savePerson(id: number, name: string, email: string): Promise<SaveResult>

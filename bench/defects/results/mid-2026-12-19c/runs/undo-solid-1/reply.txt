@@ -1,0 +1,7 @@
+I built the app in `src/App.tsx`. `./check` passes and all 4 visible tests pass, with 13 of 15 runs left. It keeps an ordered log of changes (toggle, rename, delete, and undo as a change of its own) and draws the rows from the last server list with the live changes laid over it. A change stays laid over until a read that began after its save was accepted has arrived. A declined change drops out, and a declined undo brings back the change it took back. The Undo count is rebuilt from that log, so it ignores declined changes and keeps the five-change limit.
+
+I was unsure about edge cases the brief leaves open, and the visible tests don't cover them:
+- **Reads arriving out of order:** a read that arrives after a newer one is ignored.
+- **Stale reload failure:** a failed read older than one already shown does not set the `could not reload` message.
+- **Undo of a change that is still in the air:** the undo shows its own saved value at once.
+- **`saving`:** it counts only change and undo saves, not reads.

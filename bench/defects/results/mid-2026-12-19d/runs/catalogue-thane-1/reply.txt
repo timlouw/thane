@@ -1,0 +1,7 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass, using 2 of the 15 runs. It has the category filter and the list with its count. It also has the detail pane with `retry-list` and `retry-detail`, and `aria-current` on the selected row. The list and the detail are each an async `computed`, so a stale answer should never show. An `effect` clears the selection when a loaded list lacks the selected product.
+
+I haven't checked these against tests, because the visible ones don't cover them:
+- Out-of-order answers.
+- Retry while loading.
+- Selection clearing after a category change.
+- Count and detail behaviour while a list reload is in flight (I assumed the old rows don't linger).

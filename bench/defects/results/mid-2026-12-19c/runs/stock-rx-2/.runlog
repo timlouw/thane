@@ -1,0 +1,4 @@
+{"at":"2026-12-19T10:52:45.576Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:51  UNHANDLED_FAILURE  a reader of title (in <App>) can fail with Error and no catch or errored boundary above it discharges Error — wrap it in `errored fallback(e) { … } { … }`, or catch it: `… catch (e) => …`"}
+{"at":"2026-12-19T10:52:46.040Z","ms":127,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:52:49.508Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:52:50.825Z","ms":986,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

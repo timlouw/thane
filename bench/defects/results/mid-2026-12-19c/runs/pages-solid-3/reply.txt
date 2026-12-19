@@ -1,0 +1,7 @@
+I built the Orders app in `src/App.tsx`. It has search, paging, kept answers per page and search, status, retry, refresh, and archive with a notice. `./check` is clean and `./test` passes 4/4, using 2 of the 15 runs.
+
+Plain signals and fetch callbacks drive it, not Solid resources. Each read carries a sequence number and an epoch, so a stale or pre-refresh answer is dropped. An older answer that arrives after a newer one for the same page and search is also ignored.
+
+Two readings of the brief I wasn't sure about:
+- **Failed refresh:** after a failed refresh with rows shown, I show `retry` as well as the status message.
+- **Archive accepted:** the archived order's id stays filtered out of every answer, kept or new.

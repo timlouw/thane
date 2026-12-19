@@ -20,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { type Arm, FACTS, HARNESS, ROOT, type Spec, isArm, isSpec, specDir, toolchain } from './arms.ts';
+import { ARMS, type Arm, FACTS, HARNESS, ROOT, SPECS, type Spec, isArm, isSpec, specDir, toolchain } from './arms.ts';
 import { linkPackages } from './build.ts';
 
 const RUNS_ALLOWED = 15;
@@ -39,6 +39,24 @@ const thaneGuide = (): string => {
     readFileSync(join(installed, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n')
   );
 };
+
+/**
+ * The guide an Angular project has at its root: the best practices the CLI's schematics write as `AGENTS.md` when
+ * `ng new` is asked to set a project up for a coding agent (`--ai-config`), from the installed schematics
+ */
+const angularGuide = (): string =>
+  readFileSync(
+    join(
+      toolchain('angular'),
+      'node_modules',
+      '@schematics',
+      'angular',
+      'ai-config',
+      'files',
+      '__bestPracticesName__.template',
+    ),
+    'utf8',
+  ).replace(/\r\n/g, '\n');
 
 export const promptFor = (arm: Arm, dir: string): string =>
   readFileSync(join(HARNESS, 'prompt.md'), 'utf8')
@@ -73,6 +91,7 @@ export function scaffold(
     writeFileSync(join(dir, file), text);
   }
   if (arm === 'thane') writeFileSync(join(dir, 'AGENTS.md'), thaneGuide());
+  if (arm === 'angular') writeFileSync(join(dir, 'AGENTS.md'), angularGuide());
   linkPackages(dir, arm);
   const cli = slashes(join(HARNESS, 'agent-cli.ts'));
   for (const command of ['check', 'test']) {
@@ -102,7 +121,7 @@ export function removeRun(dir: string): void {
 if (import.meta.main) {
   const [spec, arm, dir] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'));
   if (spec === undefined || arm === undefined || dir === undefined || !isSpec(spec) || !isArm(arm)) {
-    console.error('usage: scaffold.ts <catalogue|cart|stock> <react|solid|rx|thane> <dir> [--reference | --naive]');
+    console.error(`usage: scaffold.ts <${SPECS.join('|')}> <${ARMS.join('|')}> <dir> [--reference | --naive]`);
     process.exit(2);
   }
   const source = process.argv.includes('--reference')

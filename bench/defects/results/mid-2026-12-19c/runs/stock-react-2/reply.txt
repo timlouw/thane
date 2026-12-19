@@ -1,0 +1,5 @@
+I built the stock watcher in `src/App.tsx`. `./check` is clean and all 4 visible tests pass. I used 2 of the 15 runs.
+
+The panel is keyed by product id, so picking another product starts with fresh state and picking the same one changes nothing. Pause and close both close the feed.
+
+I did not use react-query, because plain `useEffect` was enough. One thing I'm unsure about: StrictMode runs the products effect twice on mount, so `fetchProducts` may be called twice at load. A hidden test that counts those calls could trip on that.

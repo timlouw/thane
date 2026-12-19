@@ -1,0 +1,3 @@
+I built the stock watcher as a single `App` component in `src/app/app.ts`. It covers the product list with its loading, error and retry states, and the panel with stock, update count, the low-stock badge, pause/resume and close. It keeps one feed open at a time and ignores figures from a closed feed, so a stale figure can't show for another product. `./check` passed and `./test` passed 4/4 (2 of 15 runs used).
+
+I wasn't sure about two things the visible tests don't cover. Each product row is a button carrying `data-testid="product"`. A product whose panel was closed with `close` can be picked again and starts a fresh feed.

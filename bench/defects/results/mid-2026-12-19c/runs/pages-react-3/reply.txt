@@ -1,0 +1,5 @@
+I built the orders app in `src/App.tsx`. It reads pages with react-query, keyed by page and search, so shown pages stay kept. It has search, prev/next, a pager and count, retry and refresh. Archiving hides the row at once, reads the page again when the server accepts, and restores the row with a notice when it declines. `./check` passes, and `./test` passes 4 of 4 visible tests (13 of 15 runs left).
+
+The visible tests cover only part of the brief, so I did not test the rest:
+- Some timing cases: a stale answer arriving after a page or search change, an archive accepted while another read is in the air, and a retry after a failure.
+- The retry button hides while a retry is in flight. I read "while the latest read has failed" that way, and it could differ from the hidden tests.

@@ -1,7 +1,7 @@
 # The defect benchmark
 
 How many reactive-state defects does a coding agent ship when it builds the same feature in React 19, Solid 2.0,
-ReactiveScript and Thane?
+ReactiveScript, Thane and Angular 22?
 
 An agent gets a brief, a fake backend, its framework's checker and four visible tests. What it leaves is then run
 against hidden tests, which drive the same brief under adversarial timing: answers that arrive out of order,
@@ -11,45 +11,62 @@ kind of defect the test looks for.
 The method is the one of ReactiveScript's own evaluation (`eval/` in
 [solidjs/reactivescript](https://github.com/solidjs/reactivescript): briefs, a fake backend whose answers the tests
 land in the order they choose, visible and hidden tests, a reference app and a naive one, a fresh agent for each
-run). This harness adds Solid 2.0 and Thane as arms and counts the defects by category.
+run). This harness adds Solid 2.0, Thane and Angular as arms and counts the defects by category.
 
 The results are in [docs/benchmarks/defects.md](../../docs/benchmarks/defects.md).
 
 ## The Five Kinds of Defect
 
-| Key     | Defect                             | What a test of it does                                                                      | Hidden tests                   |
-| :------ | :--------------------------------- | :------------------------------------------------------------------------------------------ | :----------------------------- |
-| `stale` | Stale UI after a state change      | Changes state and reads everything that is worked out from it: a count, a total, a mark      | catalogue 7, cart 4, stock 5   |
-| `race`  | Lost update from an async race     | Lands answers in another order than they were asked for, and reads what is shown after each  | catalogue 5, cart 3            |
-| `stuck` | UI stuck after a failure           | Fails a request, then tries again or does something else, and reads that the page recovered  | catalogue 8, cart 5, stock 2   |
-| `leak`  | Leaked subscription after unmount  | Closes, pauses or replaces what a feed was opened for, and counts the feeds still open       | stock 7                        |
-| `wiped` | Optimistic value wiped by a reload | Lands a read of the server while a change is still being saved, and reads the user's choice | cart 4                         |
+| Key     | Defect                             | What a test of it does                                                                                              | Hidden tests |
+| :------ | :--------------------------------- | :------------------------------------------------------------------------------------------------------------------ | -----------: |
+| `stale` | Stale UI after a state change      | Changes state and reads everything that is worked out from it: a count, a total, a mark                             |           40 |
+| `race`  | Lost update from an async race     | Lands answers in another order than they were asked for, and reads what is shown after each                         |           31 |
+| `stuck` | UI stuck after a failure           | Fails a request, then tries again or does something else, and reads that the page recovered                         |           41 |
+| `leak`  | Leaked subscription after unmount  | Closes, pauses or replaces what a feed was opened for, and counts the feeds still open                              |           11 |
+| `wiped` | A user's change wiped by a reload  | Lands a read of the server while the user's change is unsaved or being saved, and reads what the user chose or typed |           27 |
 
-## The Three Specs
+## The Seven Specs
 
 Each is a folder of `specs/`: `brief.md` (the whole requirement, and all an agent is told about the feature),
 `api.js` (the backend's functions) with its types for TypeScript (`api.d.ts`) and for ReactiveScript (`api.d.rx`),
 `fixtures.ts`, `visible.ts` (4 tests the agent runs) and `hidden.ts` (the judge).
 
-| Spec        | The feature                                                                                           | Hidden tests |
-| :---------- | :---------------------------------------------------------------------------------------------------- | -----------: |
-| `catalogue` | A category filter, the list of its products with a count, and the detail of the product selected      |           20 |
-| `cart`      | A cart whose quantities are saved: a change shows at once, is saved, and the cart is then read again  |           16 |
-| `stock`     | A list of products and a panel with the live stock of the one picked, from a feed the server pushes   |           14 |
+| Spec        | The feature                                                                                                                    | stale | race | stuck | leak | wiped | Hidden tests |
+| :---------- | :----------------------------------------------------------------------------------------------------------------------------- | ----: | ---: | ----: | ---: | ----: | -----------: |
+| `catalogue` | A category filter, the list of its products with a count, and the detail of the product selected                               |     7 |    5 |     8 |      |       |           20 |
+| `cart`      | A cart whose quantities are saved: a change shows at once, is saved, and the cart is then read again                           |     4 |    3 |     5 |      |     4 |           16 |
+| `stock`     | A list of products and a panel with the live stock of the one picked, from a feed the server pushes                            |     5 |      |     2 |    7 |       |           14 |
+| `pages`     | A list of orders read a page at a time, which keeps what it read: a page shown before shows at once while it is read again      |     6 |    6 |     7 |      |     4 |           23 |
+| `desk`      | A support desk: counts over three views, an inbox with a filter, the open ticket with its live replies, stars and read marks    |     6 |    5 |     5 |    4 |     6 |           26 |
+| `form`      | A profile form: fields checked as they are typed, a save the server can refuse field by field, and another person picked meanwhile |     7 |    7 |     6 |      |     5 |           25 |
+| `undo`      | A task list edited in place, with undo: a change shows at once, is saved and read again, and the latest five can be taken back   |     5 |    5 |     8 |      |     8 |           26 |
+|             |                                                                                                                                |    40 |   31 |    41 |   11 |    27 |          150 |
 
-## The Four Arms
+The first three are the benchmark's first specs. The other four are larger: state that several views share, a
+cache by key, a form with drafts, and a history of changes. `desk` and `undo` build on what `cart` and `stock`
+ask (a change shown before it is saved, a feed to close), so a mistake of that kind counts in more than one spec.
 
-| Arm     | Framework                                | The agent writes           | `./check` runs                                                           | Documentation it is given                                    |
-| :------ | :--------------------------------------- | :------------------------- | :----------------------------------------------------------------------- | :----------------------------------------------------------- |
-| `react` | React 19.3, with @tanstack/react-query   | `src/App.tsx`              | `tsc` (strict) and ESLint with eslint-plugin-react-hooks' recommended rules | none: the package ships none                                 |
-| `solid` | Solid 2.0.5                              | `src/App.tsx`              | `tsc` (strict) and ESLint with eslint-plugin-solid's Solid 2 rules       | `node_modules/solid-js/CHEATSHEET.md` and `skills/`          |
-| `rx`    | ReactiveScript 0.3.1 (on Solid 2.0)      | `src/main.rx`              | the ReactiveScript compiler's checker: its rules, and no types           | `node_modules/@reactivescript/compiler/guide/`               |
-| `thane` | Thane, packed from this working tree     | `src/app/app.component.ts` | `thane check`                                                            | `AGENTS.md` at the project's root, as `thane init` writes it |
+## The Five Arms
+
+| Arm       | Framework                              | The agent writes           | `./check` runs                                                                       | Documentation it is given                                            |
+| :-------- | :------------------------------------- | :------------------------- | :----------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
+| `react`   | React 19.3, with @tanstack/react-query | `src/App.tsx`              | `tsc` (strict) and ESLint with eslint-plugin-react-hooks' recommended rules          | none: the package ships none                                         |
+| `solid`   | Solid 2.0.5                            | `src/App.tsx`              | `tsc` (strict) and ESLint with eslint-plugin-solid's Solid 2 rules                   | `node_modules/solid-js/CHEATSHEET.md` and `skills/`                  |
+| `rx`      | ReactiveScript 0.3.1 (on Solid 2.0)    | `src/main.rx`              | the ReactiveScript compiler's checker: its rules, and no types                       | `node_modules/@reactivescript/compiler/guide/`                       |
+| `thane`   | Thane, packed from this working tree   | `src/app/app.component.ts` | `thane check`                                                                        | `AGENTS.md` at the project's root, as `thane init` writes it         |
+| `angular` | Angular 22.3 (zoneless), with rxjs     | `src/app/app.ts`           | `ngc` (strict, `strictTemplates`) and ESLint with angular-eslint's recommended rules | `AGENTS.md` at the project's root, as `ng new --ai-config` writes it |
 
 One rule decides what an arm's agent may read: the documentation its framework's npm package ships, where the
 package puts it, and nothing else. No arm gets a hint about the defects, and the prompt (`harness/prompt.md`) is the
-same text for all four but for the sentences that name the language, the entry file and the checker
+same text for all five but for the sentences that name the language, the entry file and the checker
 (`harness/arms.ts`).
+
+The Angular arm's run directory is the project `ng new` makes on Angular 22 (`toolchains/angular/project`), less
+the router, the unit tests, the public folder and the editor's files, which the app does not use. The CLI's
+schematics write their best practices for a coding agent as `AGENTS.md` when `ng new` is asked to set a project up
+for one (`--ai-config`; `@angular/core` ships the same text as `resources/best-practices.md`), and the arm gets that
+file, as the Thane arm gets the `AGENTS.md` of `thane init`. The app is built by the Angular CLI, `ng build` with
+the project's production or development configuration.
 
 Each arm's packages are pinned in `toolchains/<arm>/package.json` and installed once. A run directory links to
 them, so an agent starts in a project that already builds and installs nothing. `toolchains/svelte` is no arm:
@@ -93,7 +110,9 @@ function it returned is called, and a test pushes figures into it and counts the
 
 A test (`harness/app.ts`) clicks and types as a user does, finds elements by `data-testid`, and waits a moment
 before each read, so it does not depend on how many turns a framework takes to show an answer. A test also fails
-on any error the page did not catch.
+on any error the page did not catch. Angular catches an app's errors itself (of a listener, of rendering, and an
+unhandled rejection) and hands them to its ErrorHandler, which logs them as `ERROR …`: such a log counts as an error
+the page did not catch.
 
 ## Proving the Suite
 
@@ -115,8 +134,8 @@ bun bench/defects/harness/sizes.ts
 How much JavaScript an app ships in each arm, from a minified production build, as written and compressed with
 gzip and with Brotli: a counter, which is the least a framework ships, and the reference app of each spec. The
 three arms that Vite builds are scored without its minifier, and are built with it here; Vite's module-preload
-polyfill is left out. A reference app's bundle holds the app, what it uses of its framework, and the fake
-backend's client. Svelte's counter is built the same way, from `toolchains/svelte`. The figures are in
+polyfill is left out. Thane's and Angular's production builds are minified as they are scored. A reference app's
+bundle holds the app, what it uses of its framework, and the fake backend's client. Svelte's counter is built the same way, from `toolchains/svelte`. The figures are in
 [the comparison page](../../docs/comparison.md#size).
 
 ## Commands
@@ -125,10 +144,11 @@ All are run with Bun from the repository's root. The harness needs the repositor
 (`bun install`: it drives Chromium through `@playwright/test`) and Thane built (`bun run build`).
 
 ```bash
-bun bench/defects/harness/setup.ts                          # install each arm's packages; packs Thane from ./dist
+bun bench/defects/harness/setup.ts [arm…]                   # install each arm's packages; packs Thane from ./dist
 bun bench/defects/harness/sizes.ts                          # what a counter and each reference app ship
 bun bench/defects/harness/validate.ts                       # prove the suite
-bun bench/defects/harness/scaffold.ts cart thane <dir>      # a run directory; its prompt is <dir>/.prompt
+bun bench/defects/harness/scaffold.ts cart thane <dir>      # a run directory (arm: react, solid, rx, thane or
+                                                            # angular); its prompt is <dir>/.prompt
 bun bench/defects/harness/collect.ts <dir> <transcript> bench/defects/results/<name>/runs
 bun bench/defects/harness/score.ts bench/defects/results/<name>/runs
 bun bench/defects/harness/report.ts bench/defects/results/<name>/results.json
@@ -154,7 +174,8 @@ A run directory is named `<spec>-<arm>-<n>`. A results folder holds `runs/` (eac
   Medians are given with their ranges for that reason. A set is one model's runs, and its folder is named for the
   size of that model and the day (`large-2026-12-10`, and `mid` and `small` are the other sizes): `collect.ts`
   prices a session by it.
-- **Training data differs by arm.** A model has seen a great deal of React, some Solid 1, and next to nothing of
-  Solid 2.0, ReactiveScript or Thane. The documentation rule above is what each of the last three has instead.
+- **Training data differs by arm.** A model has seen a great deal of React and of Angular (less of the signals,
+  `resource()` and zoneless Angular of the last versions), some Solid 1, and next to nothing of Solid 2.0,
+  ReactiveScript or Thane. The documentation rule above is what each of the last three has instead.
 - **Thane is the arm of the repository the harness lives in.** Its version is the working tree's, and its guide is
   the one that ships with it.

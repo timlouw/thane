@@ -1,0 +1,7 @@
+I built the profile page in `src/main.rx`, and all 4 visible tests pass. I ran `./check` and `./test` 11 of 15 times, with four runs left. A single `App` component holds the people list, the pick, and the profile section. A `ProfileForm` component holds the draft fields, the field checks, the server messages, save, reset and status, and it is recreated for each loaded profile. The people list is plain sources plus an action, so a failed refresh keeps the rows and shows `could not refresh: <message>`.
+
+I didn't test these parts, because the visible tests don't reach them:
+- **Profile retry:** it bumps an `attempt` counter that the `fetchPerson` call reads, and the retry shows `loading profile`.
+- **Profile load failure:** it is caught as a sentinel value instead of going through an `errored` boundary. The compiler rejected the boundary version.
+- **Save and another pick:** I haven't confirmed that a save in flight stays isolated from the form after another person is picked, and that the list still refreshes afterwards. The form's state is dropped with it and the refresh runs from `onSettled`.
+- **Email check:** `.rx` has no regex literals, so the email rule uses string methods and only rejects the space character, not other whitespace.

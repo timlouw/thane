@@ -1,0 +1,4 @@
+I built the cart in `src/main.rx`. `./check` passes and `./test` passes 4/4, using 3 of the 15 runs. I didn't test the cases the visible tests don't cover: a declined save, overlapping saves, and a failed refresh. Those paths are untested.
+
+- **Design:** an `action` calls `fetchCart()` and writes the answer into a `cart` source, and answers that arrive out of order are dropped by an asked/applied counter. Each `more`/`less` click is an action. It guesses the new quantity into a `changes` list, which is laid over `cart` to build the lines, total and count. It calls `setQuantity`, then re-reads the cart in the same action, so the guess ends in the same frame the fresh cart lands.
+- **Unsure:** the `saving` count and failure messages are written with `onFlush`, so they land before the guess reverts. The language also says guesses on one list end together, so one of two overlapping saves may keep showing until the other ends.

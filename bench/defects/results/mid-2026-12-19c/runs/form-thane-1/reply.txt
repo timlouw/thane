@@ -1,0 +1,7 @@
+I built the profile editor in `src/app/app.component.ts`, with the state and async logic in `src/app/profile.store.ts`. `./check` passes and all 4 visible tests pass (3 of the 15 runs used).
+
+The store uses tokens so stale answers for the list, the profile and saves are ignored. A save answered after another person was picked only refreshes the list.
+
+I wasn't sure about two things.
+- Both inputs use `value=${…}` with an `@input` handler instead of `bind:value`, because the compiler drops a second `@input` on the same element.
+- I only exercised the hidden-test scenarios (races, failure and retry paths, reset, server messages) by reasoning, not by running them.

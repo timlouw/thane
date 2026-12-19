@@ -5,6 +5,9 @@
  *   solid  tsc --noEmit (strict) and ESLint with eslint-plugin-solid's Solid 2 rules
  *   rx     the ReactiveScript compiler's checker, on the whole program from src/main.rx
  *   thane  thane check: TypeScript (strict), and the Thane compiler's rules and template checks
+ *   angular  ngc --noEmit, the Angular compiler on the project's tsconfig.app.json (TypeScript strict, templates
+ *          type-checked: `strictTemplates` is on by default), and ESLint with angular-eslint's recommended rules
+ *          for TypeScript and for templates
  *
  * Usage: bun bench/defects/harness/check.ts <dir>
  */
@@ -57,7 +60,19 @@ export async function check(dirArg: string): Promise<Checked> {
     );
     return { ok: checked.ok, out: checked.out.trim() || 'ok' };
   }
-  const tsc = run([process.execPath, join(packages, 'typescript', 'bin', 'tsc'), '--noEmit', '-p', '.'], dir);
+  const tsc =
+    arm === 'angular'
+      ? run(
+          [
+            process.execPath,
+            join(packages, '@angular', 'compiler-cli', 'bundles', 'src', 'bin', 'ngc.js'),
+            '-p',
+            'tsconfig.app.json',
+            '--noEmit',
+          ],
+          dir,
+        )
+      : run([process.execPath, join(packages, 'typescript', 'bin', 'tsc'), '--noEmit', '-p', '.'], dir);
   const lint = run(
     [
       process.execPath,
@@ -69,7 +84,9 @@ export async function check(dirArg: string): Promise<Checked> {
     ],
     dir,
   );
-  return { ok: tsc.ok && lint.ok, out: `${tsc.out}${lint.out}`.trim() || 'ok' };
+  // ngc colours its report whatever it writes to: the colours go, as tsc and ESLint leave them out of a pipe
+  const compiled = tsc.out.replace(/\x1b\[[0-9;]*m/g, '');
+  return { ok: tsc.ok && lint.ok, out: `${compiled}${lint.out}`.trim() || 'ok' };
 }
 
 if (import.meta.main) {

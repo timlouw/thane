@@ -1,0 +1,9 @@
+I built the support desk in `src/app/app.ts` as one standalone signal-based component, covering the whole brief. `./check` passes and all 4 visible tests pass, using 6 of the 15 runs.
+
+It has the header with the counts, the tabs and the notice, the Inbox with its kept filter, the Starred view and the Ticket view. The Ticket view has a messages container, replies, a `next` button and a single reply feed that closes when the view is left. A star or read mark shows at once as an override over the last server tickets. The override is dropped only when a fetch started after its save was accepted arrives. A declined save reverts it, and fetch answers older than one already applied are ignored.
+
+Two things I was unsure about:
+- When a declined save follows an accepted one on the same ticket, I fall back to the last accepted value.
+- A failed refetch after a save keeps the accepted choice and shows `could not refresh`.
+
+None of the hidden-test areas (races, leaks, wiped values) is covered by the visible tests, so they are untested.

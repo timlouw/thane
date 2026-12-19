@@ -1,0 +1,8 @@
+I built the support desk in `src/app/`: `desk.ts` (a root service holding all state), `ticket-list.ts` (the row list shared by Inbox and Starred) and `app.ts`. `./check` passes and `./test` passes 4 of 4. I used 2 of the 15 runs.
+
+Stars and read marks are saved as overrides on top of the last server answer. An override stays until the tickets read after its save arrive, and a declined save drops it. Ticket reads are numbered, so an older answer never replaces a newer one. The reply feed is closed whenever the view is left or another ticket opens.
+
+Three spots in the brief were unclear, and I chose as follows:
+- **Refresh before any tickets have loaded:** a refresh that fails shows `tickets error` (the first-load failure message), not a `could not refresh` notice.
+- **Failed read after an accepted save:** if the read that follows an accepted save fails, the user's chosen value stays on screen until the next successful read.
+- **Declined save while earlier saves are still open:** when the declined save is the user's latest choice, the ticket goes back to the server's value straight away, even if earlier saves have not answered yet.

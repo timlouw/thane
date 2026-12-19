@@ -1,0 +1,5 @@
+I built the catalogue as one component in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass, using 2 of the 15 runs.
+
+The list and the detail are async computeds, and `reload()` drives both retry buttons. An effect clears the selection when a loaded list no longer contains the selected product.
+
+I haven't tested the stale-answer and race cases, such as an old category's answer arriving late. The code relies on Thane's async computeds to drop superseded runs, as the guide says they do. I'm also unsure the loading and failed states clear the rows the way the brief requires, because the list is gated on `list.loading()` and `list.error()`.

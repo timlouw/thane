@@ -6,11 +6,13 @@
  *   rx     `src/main.rx` mounted with createApp from @reactivescript/runtime, built by Vite with Solid's plugin,
  *          which loads ReactiveScript's compiler for `.rx` on its own
  *   thane  `src/main.ts` (given) mounts `App` of `src/app/app.component.ts`, built by `thane build`
+ *   angular  `src/main.ts` (given) bootstraps `App` of `src/app/app.ts`, built by the Angular CLI's `ng build`
+ *          with the project's `angular.json`: its `production` or its `development` configuration
  *
  * A development build is what an agent's `./test` runs, so that a framework's own warnings reach the console;
  * a run is scored on the production build. Vite's builds are not minified, so that an error names what it is in.
  * `minify` is the build `sizes.ts` measures: Vite's minifier on, and its module-preload polyfill, which is no part
- * of a framework, left out. `thane build --prod` always minifies.
+ * of a framework, left out. `thane build --prod` always minifies, and so does Angular's production configuration.
  *
  * Usage: bun bench/defects/harness/build.ts <dir> [--dev]
  */
@@ -47,7 +49,7 @@ export const run = (cmd: string[], cwd: string): { ok: boolean; out: string } =>
 const fromToolchain = async (arm: Arm, name: string): Promise<Record<string, unknown>> =>
   (await import(pathToFileURL(Bun.resolveSync(name, toolchain(arm))).href)) as Record<string, unknown>;
 
-const ENTRY: Record<Exclude<Arm, 'thane'>, string> = {
+const ENTRY: Record<Exclude<Arm, 'thane' | 'angular'>, string> = {
   react:
     'import { StrictMode, createElement } from "react";\n' +
     'import { createRoot } from "react-dom/client";\n' +
@@ -86,6 +88,27 @@ export async function build(dirArg: string, options: { dev?: boolean; minify?: b
       dir,
     );
     return built.ok ? { ok: true, dist: join(work, 'dist') } : { ok: false, stage: 'thane build', output: built.out };
+  }
+
+  if (arm === 'angular') {
+    // The CLI's own build of the project's `angular.json`; the application builder writes the page to `browser/`
+    const cli = join(toolchain(arm), 'node_modules', '@angular', 'cli', 'bin', 'ng.js');
+    const built = run(
+      [
+        process.execPath,
+        cli,
+        'build',
+        '--configuration',
+        dev ? 'development' : 'production',
+        '--output-path',
+        './.build/dist',
+        '--no-progress',
+      ],
+      dir,
+    );
+    return built.ok
+      ? { ok: true, dist: join(work, 'dist', 'browser') }
+      : { ok: false, stage: 'ng build', output: built.out };
   }
 
   writeFileSync(join(work, 'entry.js'), ENTRY[arm]);

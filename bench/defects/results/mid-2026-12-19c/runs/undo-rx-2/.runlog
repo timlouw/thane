@@ -1,0 +1,7 @@
+{"at":"2026-12-19T10:58:38.634Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:33  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-19T10:58:46.033Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:105  PARSE  expression near '}'"}
+{"at":"2026-12-19T10:58:51.309Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:58:55.713Z","ms":1546,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-19T10:59:06.227Z","ms":1497,"cmd":"test","ok":false,"build":true,"passed":4,"total":5}
+{"at":"2026-12-19T10:59:13.863Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:59:15.709Z","ms":1530,"cmd":"test","ok":true,"build":true,"passed":5,"total":5}

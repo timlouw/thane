@@ -1,0 +1,7 @@
+I built the cart in `src/app/app.ts`. `./check` is clean and all 4 visible tests pass (2 of 15 runs used).
+
+- **Optimistic quantities:** Each changed line keeps the quantity the user chose until the cart read after its last save arrives. Every click calls `setQuantity`. A save that is accepted starts a `fetchCart()`, and a fetch that arrives out of order is ignored.
+- **Declined saves:** A declined save puts the line back to the server's last quantity, but only when no other save or refresh is still pending for that line.
+- **Status, total and count:** They follow what the lines show. Status reads `saving`, or the last failure message until the next change or refresh starts.
+
+One judgment call: if the refresh after an accepted save fails, I keep the accepted quantity as the line's server value, so the line doesn't jump back to the old one. I'm unsure whether the hidden tests expect that.

@@ -1,0 +1,9 @@
+I built the support desk in `src/main.rx`, with a small helper `src/wrap.js` and `src/wrap.d.rx`. `./check` passes and all 4 visible tests pass (9 of 15 runs used).
+
+- **Design:** Tickets and messages load through the helper, which turns a rejected answer into a value. That lets a failed refresh leave the lists alone and show `could not refresh: …` in the notice. Stars and read marks are `guess` overlays laid over every answer. The saved ticket list is read again after a save is accepted by bumping a counter, because `refresh` on that equation gave an `INVALID_REFRESH_TARGET` warning and no refetch.
+- **Replies:** Each ticket view opens its reply feed in an effect and closes it when the view is left or another ticket opens.
+- **Unsure about (not covered by the visible tests):**
+  - Several star changes in flight, or one declined while others are pending. The language holds a declined guess until the other guesses on that list end, so it may revert later than the brief wants.
+  - The "loading tickets" display on retry.
+  - A reply arriving before its messages have loaded.
+  - Feed closing and the notice timing.

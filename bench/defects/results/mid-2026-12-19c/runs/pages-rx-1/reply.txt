@@ -1,0 +1,13 @@
+I built the orders app in `src/main.rx`. `./check` is clean and all 4 visible tests pass (2 of 15 runs used).
+
+The app keeps its own cache of answers and read states per page and search, in `source`s, and every show of a page runs one `read` action. I wrote it that way rather than as an `await` equation so a page you've seen before shows again at once, and so only the answer for the page and search shown can ever appear.
+
+The same design covers the rest of the brief:
+- **Search, prev and next:** the typed text and the page number are written with `onFlush`, so they land at once and aren't held by the read.
+- **Archive:** an archived id goes into a `gone` list that stays after the server accepts, and is removed only if the server declines.
+- **Refresh:** `refresh` wipes the kept answers and the notice before it reads again.
+
+I couldn't test these cases, because the visible tests don't cover them:
+- Two reads of the same page and search in flight at once: the flight helper settles both together, so I only reasoned about this.
+- Whether `onFlush` keeps behaving correctly when several actions are in flight together.
+- Whether an old read that lands after `refresh` should be dropped: mine would keep it, as the newest answer for its page and search.

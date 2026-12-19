@@ -1,0 +1,10 @@
+I built the support desk in `src/app/app.component.ts`, with the state in `src/app/desk.store.ts`. `./check` passes and `./test` passes 4/4. I used 3 of the 15 runs, and the hidden-test behaviours below are untested.
+
+The header, the three views and the ticket rows are in place, as are the messages, the reply feeds and the `next` button.
+
+Each star or read mark is a pending choice per ticket and field. It overrides the server's list until the re-fetch after its last accepted save arrives. A decline reverts the field to the server's last value and shows the notice. Overlapping saves keep the latest choice.
+
+Things I was unsure about, because no visible test covers them:
+- I drop a `fetchTickets` answer that is older than one already applied.
+- I show `loading messages` from the async computed's loading state, and only show messages whose ticket id matches the open one.
+- A re-fetch after a save that fails leaves the choice showing until the next successful read.

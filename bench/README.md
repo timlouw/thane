@@ -49,9 +49,12 @@ and interleave the two later. An interleaved run re-measures both labels and ove
 result folders, which is what you want: a comparison is only fair when both sides were measured
 in the same session.
 
-`--interleave` takes any number of existing labels. Every iteration measures the current label
-first and then each interleaved label in the order given, so drift on the machine affects them
-all equally. The comparison printed at the end uses the first interleaved label as the baseline:
+`--interleave` takes any number of existing labels. Every iteration measures each label once, and
+starts one label later than the iteration before, so drift on the machine affects them all
+equally. So does a state of the browser that comes back every few pages: partial update runs 1.5
+times slower on every third page, and in a session of three labels measured in one fixed order
+that was the same label every time. The comparison printed at the end uses the first interleaved
+label as the baseline:
 
 ```bash
 # Re-measure seven phases in one session (the current label is built or, with --no-build, reused)
@@ -335,3 +338,8 @@ Plug the machine in, close anything heavy, and leave it alone during a run. Take
 the candidate in the same sitting, or use `--interleave`. Expect script times on the small
 benchmarks to vary by about 0.1 to 0.2 ms between runs and totals by about 1 ms; the significance
 test exists so you do not have to eyeball that.
+
+Partial update has two speeds: every third page the harness opens runs it about 1.5 times slower
+(34 ms against 22 ms in total on an 8-core desktop), whatever build the page holds. The rotating
+order gives each label its share of those pages, so the medians compare, and a label's median is
+then in the upper half of its fast pages. One iteration says nothing.

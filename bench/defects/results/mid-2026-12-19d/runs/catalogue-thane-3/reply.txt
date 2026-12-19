@@ -1,0 +1,5 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass. It has the category buttons, the list with its loading, error and retry states, and the count. The detail view has retry-detail, and the selected row gets `aria-current`. Selection is cleared when a loaded list no longer contains the selected product.
+
+The list and the detail are each an async `computed`, and I rely on Thane aborting a superseded run so that only the current category or product can show. A `null` answer from `fetchProduct` is turned into an Error saying `product #<id> not found`, which the detail's error branch then shows.
+
+I did not test the stale-answer ordering, the retry buttons or the selection-clearing rule, because the visible tests don't cover them. The one thing I'm unsure of is whether `loading()` goes true on every `reload()`. I assumed it does.

@@ -1,0 +1,5 @@
+I built the whole support desk in `src/App.tsx`: header counts, the Inbox, Starred and Ticket views, and the messages, reply feed, next button, read marks and star saves. `./check` is clean and `./test` passes 4/4, using 3 of the 15 runs. The visible tests don't cover the save logic, and I only checked it by reading it, not by running it. That covers out-of-order answers, repeated star changes and declined saves.
+
+Two choices of mine the brief doesn't settle:
+- **Declined save with others still open:** if one save on a ticket is declined while another on the same field is still unanswered, the ticket shows the latest remaining choice, not the server's last value.
+- **Failed re-read after an accepted save:** the accepted value is applied locally and a `could not refresh` notice shows.

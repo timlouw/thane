@@ -1,0 +1,8 @@
+I built the profile form in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass; I used 3 of the 15 runs.
+
+The people list, profile loading, field checks, save, reset and status are all there. Loads and the save are `action()`s, because Thane rejects signal writes after an `await` anywhere else. Stale answers are ignored with a token counter, so only the last pick shows. A save that answers after another person was picked changes nothing in the form or status, but the list is still asked for again if the server took it.
+
+I was unsure about three things:
+- Whether concurrent `action()` calls (a quick re-pick, or overlapping fetches) behave as the brief needs. The visible tests don't cover them.
+- Whether `refresh` should act as a first load when the list never loaded. I made it do that.
+- Whether picking the person who is already picked should reload their profile. I made it reload.

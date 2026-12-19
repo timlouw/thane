@@ -1,0 +1,170 @@
+import pure { fetchTasks } from "./api"
+import { Task, renameTask, setDone, deleteTask, restoreTask } from "./api"
+
+type Ev = {
+  seq: number
+  kind: string
+  id: number
+  title: string
+  done: boolean
+  bTitle: string
+  bDone: boolean
+  undoOf: number
+  live: boolean
+  air: boolean
+  fail: string
+}
+
+source base: Task[] := []
+source status: string := "loading"
+source loadError: string := ""
+source log: Ev[] := []
+source message: string := ""
+source counter: number := 0
+
+live = log.filter(e => e.live)
+stack = log.reduce((s, e) => e.undoOf > 0 ? s.filter(x => x != e.undoOf) : [...s, e.seq].slice(-5), [])
+saving = log.some(e => e.air)
+
+fn isDeleted(evs, id: number) => evs.reduce((d, e) => e.id == id && e.kind == "delete" ? true : e.id == id && e.kind == "restore" ? false : d, false)
+fn titleOf(evs, t) => evs.reduce((v, e) => e.id == t.id && e.kind == "rename" ? e.title : v, t.title)
+fn doneOf(evs, t) => evs.reduce((v, e) => e.id == t.id && e.kind == "done" ? e.done : v, t.done)
+
+extra = live.filter(e => e.kind == "restore" && !base.some(t => t.id == e.id)).filter((e, i, a) => a.findIndex(x => x.id == e.id) == i).map(e => ({ id: e.id, title: e.title, done: e.done }))
+candidates = [...base, ...extra].sort((a, b) => a.id - b.id)
+rows: Task[] key id = candidates.filter(t => !isDeleted(live, t.id)).map(t => ({ id: t.id, title: titleOf(live, t), done: doneOf(live, t) }))
+doneCount = rows.filter(t => t.done).length
+
+fn mk(kind: string, id: number, title: string, done: boolean, bTitle: string, bDone: boolean, undoOf: number, fail: string): Ev =>
+  ({ seq: 0, kind: kind, id: id, title: title, done: done, bTitle: bTitle, bDone: bDone, undoOf: undoOf, live: true, air: true, fail: fail })
+
+action load() {
+  onFlush(() => { status := "loading" })
+  try {
+    let r = await fetchTasks()
+    onFlush(() => { base := r; status := "ready" })
+  } catch (err) {
+    onFlush(() => { loadError := err.message; status := "error" })
+  }
+}
+
+action perform(ev: Ev) {
+  let s = counter + 1
+  onFlush(() => {
+    log := l => [...l, { ...ev, seq: s }]
+    message := ""
+    counter := s
+  })
+  try {
+    if (ev.kind == "rename") {
+      await renameTask(ev.id, ev.title)
+    } else if (ev.kind == "done") {
+      await setDone(ev.id, ev.done)
+    } else if (ev.kind == "delete") {
+      await deleteTask(ev.id)
+    } else {
+      await restoreTask(ev.id)
+    }
+  } catch (err) {
+    onFlush(() => {
+      log := l => l.filter(x => x.seq != s)
+      message := ev.fail + ": " + err.message
+    })
+    return
+  }
+  onFlush(() => { log := l => l.map(x => x.seq == s ? { ...x, air: false } : x) })
+  try {
+    let r = await fetchTasks()
+    onFlush(() => {
+      base := r
+      log := l => l.map(x => x.seq == s ? { ...x, live: false } : x)
+    })
+  } catch (err) {
+    onFlush(() => { message := "could not reload: " + err.message })
+  }
+}
+
+action undo() {
+  if (stack.length > 0) {
+    let target = log.find(e => e.seq == stack[stack.length - 1])
+    let cur = rows.find(t => t.id == target.id)
+    let shown = cur == undefined ? target.title : cur.title
+    if (target.kind == "rename") {
+      perform(mk("rename", target.id, target.bTitle, false, "", false, target.seq, "could not rename \"" + shown + "\""))
+    } else if (target.kind == "done") {
+      perform(mk("done", target.id, "", target.bDone, "", false, target.seq, "could not mark \"" + shown + "\" " + (target.bDone ? "done" : "not done")))
+    } else {
+      perform(mk("restore", target.id, target.title, target.done, "", false, target.seq, "could not restore \"" + target.title + "\""))
+    }
+  }
+}
+
+component Row(props: { task: Task }) {
+  source open := false
+  source draft := ""
+  label = props.task.title + (props.task.done ? " (done)" : "")
+  <li>
+    <span data-testid="task">{label}</span>{" "}
+    <input type="checkbox" data-testid="done" checked={props.task.done} onChange={() => {
+      let d = !props.task.done
+      perform(mk("done", props.task.id, "", d, "", props.task.done, 0, "could not mark \"" + props.task.title + "\" " + (d ? "done" : "not done")))
+    }} />{" "}
+    <button data-testid="edit" onClick={() => { draft := props.task.title; open := true }}>edit</button>{" "}
+    <button data-testid="delete" onClick={() => {
+      perform(mk("delete", props.task.id, props.task.title, props.task.done, "", false, 0, "could not delete \"" + props.task.title + "\""))
+    }}>delete</button>
+    {if open {
+      <span>
+        <input data-testid="title-input" value={draft}
+          onInput={(e) => { draft := e.target.value }}
+          onKeyDown={(e) => {
+            if (e.key == "Enter") {
+              let t = draft.trim()
+              onFlush(() => { open := false })
+              if (t != "" && t != props.task.title) {
+                perform(mk("rename", props.task.id, t, false, props.task.title, false, 0, "could not rename \"" + props.task.title + "\""))
+              }
+            } else if (e.key == "Escape") {
+              onFlush(() => { open := false })
+            }
+          }} />{" "}
+        <button data-testid="save" onClick={() => {
+          let t = draft.trim()
+          onFlush(() => { open := false })
+          if (t != "" && t != props.task.title) {
+            perform(mk("rename", props.task.id, t, false, props.task.title, false, 0, "could not rename \"" + props.task.title + "\""))
+          }
+        }}>save</button>{" "}
+        <button data-testid="cancel" onClick={() => { onFlush(() => { open := false }) }}>cancel</button>
+      </span>
+    }}
+  </li>
+}
+
+export default component App() {
+  effect () { load() }
+  <main>
+    <div data-testid="tasks">
+      {if status == "loading" {
+        <p>loading tasks</p>
+      } else if status == "error" {
+        <p>tasks error: {loadError}</p>
+      } else if rows.length == 0 {
+        <p>no tasks</p>
+      } else {
+        <ul>
+          {for t in rows {
+            <Row task={t} />
+          }}
+        </ul>
+      }}
+    </div>
+    {if status == "error" {
+      <button data-testid="retry" onClick={() => { load() }}>retry</button>
+    }}
+    <p data-testid="count">{doneCount} of {rows.length} done</p>
+    <button data-testid="undo" disabled={stack.length == 0} onClick={() => { undo() }}>Undo ({stack.length})</button>
+    <p data-testid="saving">{saving ? "saving" : ""}</p>
+    <p data-testid="message">{message}</p>
+  </main>
+}

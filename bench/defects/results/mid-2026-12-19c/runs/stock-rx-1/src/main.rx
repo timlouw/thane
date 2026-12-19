@@ -1,0 +1,63 @@
+import pure { fetchProducts } from "./api"
+import { watchStock } from "./api"
+
+export default component App() {
+  source attempt: number := 0
+  products = attempt >= 0 ? await fetchProducts() : []
+  source selected: number := -1
+  source title: string := ""
+  source paused: boolean := false
+  source stock: number := -1
+  source updates: number := 0
+
+  effect (selected, paused) {
+    if ($0 < 0 || $1) { return }
+    let id = $0
+    let close = watchStock(id, (n) => {
+      stock := n
+      updates := u => u + 1
+    })
+    return () => { close() }
+  }
+
+  <main>
+    <section data-testid="products">
+      {loading on(attempt) fallback { <p>loading products</p> } {
+      {errored fallback(e) {
+        <div>
+          <p>products error: {e.message}</p>
+          <button data-testid="retry-products" onClick={() => { attempt := attempt + 1 }}>retry</button>
+        </div>
+      } {
+        {if true {
+          {for p in products {
+            <div data-testid="product" onClick={() => {
+              if (p.id != selected) {
+                selected := p.id
+                title := p.title
+                paused := false
+                stock := -1
+                updates := 0
+              }
+            }}>{p.title}</div>
+          }}
+      }}
+      }}
+      }}
+    </section>
+    <section data-testid="panel">
+      {if selected < 0 {
+        <p>pick a product</p>
+      } else {
+        <div>
+          <p>watching {title}</p>
+          <p data-testid="stock">{stock < 0 ? "stock: …" : stock == 0 ? "stock: sold out" : `stock: ${stock}`}</p>
+          <p data-testid="updates">{updates == 1 ? "1 update" : `${updates} updates`}</p>
+          {if stock >= 1 && stock <= 3 { <span data-testid="badge">low stock</span> }}
+          <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+          <button data-testid="close" onClick={() => { selected := -1; paused := false }}>close</button>
+        </div>
+      }}
+    </section>
+  </main>
+}

@@ -1,0 +1,10 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. The store has an async computed over `fetchCart`, plus an action that applies a keyed optimistic update and then calls `setQuantity`. `status`, `total` and `count` are computed from those. `./check` passes and the 4 visible tests pass; I used 6 of the 15 runs.
+
+I haven't tested several behaviours against the brief:
+- Out-of-order answers on one line.
+- A declined save reverting to the server's last quantity.
+- The last-failure `status` message (`could not save` / `could not refresh`) clearing when the next change or refresh starts.
+- `saving` showing while several saves are in flight.
+- A failed refresh keeping the lines on screen.
+
+I'm relying on the framework's `optimistic` and `reload` to do these.

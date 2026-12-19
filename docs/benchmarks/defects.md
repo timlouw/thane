@@ -17,7 +17,10 @@ This is a pilot: three specs, four frameworks and five runs of each, which is 60
 2026-12-10, with a large model and with a small one. A third set, on 2026-12-15, ran ReactiveScript and Thane
 alone with a model of the size between: [A Third Set](#a-third-set-reactivescript-and-thane). A fourth and a
 fifth, on 2026-12-19, ran Thane alone, before and after a change the fourth pointed to:
-[Two More Sets](#two-more-sets-thane-alone).
+[Two More Sets](#two-more-sets-thane-alone). A sixth, the same day, is the suite made larger: seven specs and
+Angular 22 as a fifth framework, 105 sessions: [A Sixth Set](#a-sixth-set-five-frameworks-seven-specs). A
+seventh ran its 21 Thane sessions again, after what the sixth found was fixed:
+[A Seventh Set](#a-seventh-set-thane-alone-after-the-sixth).
 
 ## The Result
 
@@ -410,6 +413,206 @@ The hidden tests of each kind that failed, of those that were run:
 The sets were run as the third ([above](#how-the-set-was-run)), with Thane alone. Each is scored against the Thane
 its sessions were given: commits `4a3d850` and `c7d141f`. In both, the audit names no session.
 
+## A Sixth Set: Five Frameworks, Seven Specs
+
+The first five sets had three specs, and with any but the small model they were at their ceiling. On 2026-12-19
+the suite was made larger and run whole: four more specs, each with more state than the first three together (a
+paged list that keeps what it read, a support desk whose state several views share, a form with validation and a
+save, a task list with undo), and Angular 22 as a fifth framework. 105 sessions, three of each spec in each
+framework, with the model of the size between, the third set's prompt and limits, and 450 hidden tests for each
+framework.
+
+|                                                        |   React 19 |  Solid 2.0 | ReactiveScript |      Thane | Angular 22 |
+| :----------------------------------------------------- | ---------: | ---------: | -------------: | ---------: | ---------: |
+| Runs with no defect                                    |   18 of 21 |   18 of 21 |       10 of 21 |   17 of 21 |   19 of 21 |
+| Hidden tests failed                                    |   6 of 450 |   5 of 450 |      29 of 450 |  18 of 450 |   4 of 450 |
+| Hidden tests failed, without the undo spec             |   0 of 372 |   0 of 372 |      21 of 372 |   1 of 372 |   0 of 372 |
+| Sessions whose first `./check` passed                  |   19 of 21 |   20 of 21 |        4 of 21 |   12 of 21 |   21 of 21 |
+| Runs of `./check` that failed                          |    2 of 23 |    1 of 27 |       32 of 64 |   16 of 38 |    0 of 24 |
+| Runs of `./test` that failed                           |    0 of 21 |    4 of 25 |       28 of 53 |    0 of 21 |    3 of 24 |
+| Runs of `./check` and `./test`: median (least to most) | 2 (2 to 3) | 2 (2 to 6) |    6 (2 to 11) | 2 (2 to 5) | 2 (2 to 6) |
+| All 21 sessions: minutes                               |       16.6 |       17.2 |           41.0 |       21.9 |       15.9 |
+| All 21 sessions: output tokens                         |    123,375 |    121,548 |        250,668 |    138,270 |    114,030 |
+| All 21 sessions: cost                                  |      $3.06 |      $3.74 |          $6.21 |      $3.84 |      $3.01 |
+
+The failed hidden tests of each run, by spec:
+
+| Spec      | Hidden tests | React 19 | Solid 2.0 | ReactiveScript |   Thane | Angular 22 |
+| :-------- | -----------: | -------: | --------: | -------------: | ------: | ---------: |
+| catalogue |           20 |  0, 0, 0 |   0, 0, 0 |        0, 0, 0 | 0, 0, 0 |    0, 0, 0 |
+| cart      |           16 |  0, 0, 0 |   0, 0, 0 |        1, 0, 0 | 0, 0, 1 |    0, 0, 0 |
+| stock     |           14 |  0, 0, 0 |   0, 0, 0 |        0, 1, 0 | 0, 0, 0 |    0, 0, 0 |
+| pages     |           23 |  0, 0, 0 |   0, 0, 0 |        0, 0, 2 | 0, 0, 0 |    0, 0, 0 |
+| desk      |           26 |  0, 0, 0 |   0, 0, 0 |        0, 1, 1 | 0, 0, 0 |    0, 0, 0 |
+| form      |           25 |  0, 0, 0 |   0, 0, 0 |        7, 7, 1 | 0, 0, 0 |    0, 0, 0 |
+| undo      |           26 |  2, 2, 2 |   1, 2, 2 |        4, 2, 2 | 7, 8, 2 |    0, 2, 2 |
+
+And by kind of defect, of the tests of that kind that were run:
+
+| Defect                             | React 19 | Solid 2.0 | ReactiveScript |    Thane | Angular 22 |
+| :--------------------------------- | -------: | --------: | -------------: | -------: | ---------: |
+| Stale UI after a state change      | 0 of 120 |  0 of 120 |       1 of 120 | 0 of 120 |   0 of 120 |
+| Lost update from an async race     |  6 of 93 |   5 of 93 |       16 of 93 |  9 of 93 |    4 of 93 |
+| UI stuck after a failure           | 0 of 123 |  0 of 123 |       8 of 123 | 8 of 123 |   0 of 123 |
+| Leaked subscription after unmount  |  0 of 33 |   0 of 33 |        0 of 33 |  0 of 33 |    0 of 33 |
+| Optimistic value wiped by a reload |  0 of 81 |   0 of 81 |        4 of 81 |  1 of 81 |    0 of 81 |
+
+- **Six of the seven specs are still at the ceiling for React, Solid 2.0 and Angular**, with no failed test in
+  372 each, and Thane has one, a cart that let an older save bring back its quantity. The four larger specs did
+  not move these four apart: a task list with undo did.
+- **Two tests of the undo spec fail in every framework.** A second change to a task while the first is still being
+  saved: the brief asks that the task shows its latest choice whatever order the answers arrive in. 14 of the 15
+  runs bring back an older toggle's mark, and 13 an older rename's title. These two tests are every test that
+  React, Solid 2.0 and Angular failed, all 15, and they are what the model at this size does not write in any
+  of the five. A reference app in each framework passes both.
+- **Ten of Thane's 18 failed tests are one sentence.** The brief gives the message for a declined toggle,
+  `could not mark "Buy milk" done: declined`. Two of the three Thane sessions on undo built their five messages
+  from one template and wrote `could not mark done "Buy milk": declined`, which five hidden tests read. No
+  session of another framework did. It is a slip in the wording, which the visible tests do not ask about, and
+  it counts as it was scored: but it is why Thane's 8 of 123 for a stuck UI is not eight UIs that were stuck.
+  Of the other eight, six are the two tests above.
+- **ReactiveScript's sessions have the most defects and the most work.** Its checker refused the first check of
+  17 of 21 sessions and half of all its checks, a session took a median of six runs of the two commands where
+  the others took two, and the set cost twice what React's did. Two of its three forms failed seven tests each,
+  in a spec that no other framework failed a test of.
+- **Thane's checker cost a session one more run, and none of its tests.** 12 of 21 first checks passed, against
+  19 to 21 for the three frameworks the model knows. The 16 checks that failed name a write after an `await`
+  outside an action (THANE423, in six), an action whose failure nothing shows (THANE421, in six), an unused
+  name (in six) and a `when()` branch that is no template (THANE014, in three). No Thane session had a run of
+  `./test` fail: once its check passed, its visible tests did.
+- **What the set does not show.** Three runs of each cell. React, Solid 2.0, Angular and Thane differ in one
+  spec, and there by one slip made twice. The set does say that the four are level on six specs, that
+  ReactiveScript is not, and what a framework's checker costs a session that has never seen the framework.
+
+### What the Sixth Set Found in Thane
+
+Four things, all fixed since. The set is scored against the Thane its sessions were given (commit `34ef0bd`).
+
+- **THANE421 asked for an element that could show nothing.** An action that catches its own failures and then
+  waits for another action (`await reload()`) was reported as one whose `error()` nothing reads. Two sessions,
+  a cart and a desk, passed the check by adding a hidden element that showed an error that cannot happen. A call
+  of an action never rejects, and the rule now knows it.
+- **A handler beside a two-way binding was dropped.** `<input bind:value=${name} @input=${check} />` kept the
+  binding and dropped `check`, with a line in the build's log. Two form sessions saw their handler never run
+  and wrote the binding out as `value=` and a handler. Both now run, the binding first.
+- **An attribute written twice was reduced to the first**, with a line in the build's log only. It is a build
+  error now (THANE009).
+- **A two-way binding in a list row threw on every event**, and never wrote its signal. No session wrote one:
+  it was found while the handler beside a binding was being fixed.
+
+Two more are about the guide and not the compiler. All three undo sessions were unsure whether a checkbox bound
+with `checked=${…}` goes back when its change is declined (it does: the binding sets the property), and wrote
+around it. And no session used `optimistic()`, where all ten carts of the fourth and fifth sets had: the guide's
+sentence about an action had since gained "it may write signals after an await", and the three carts of this set
+kept their own record of what was being saved, in two to three times the reference app's lines. One of the
+three is the cart with the defect.
+
+### How the Sixth Set Was Run
+
+As the third set ([above](#how-the-set-was-run)), with these differences:
+
+- **Five frameworks and seven specs.** Angular 22.3, zoneless and with signals, is the fifth: its run directory is
+  the project `ng new` makes, its checker is `ngc` with strict templates and ESLint with angular-eslint's
+  recommended rules, and its guide is the `AGENTS.md` that `ng new` writes. The four new specs were written for
+  this set, each with a reference app in all five frameworks that passes every test, and a naive draft that
+  fails hidden tests of every kind the spec has.
+- **Every checker and every visible test ran in Linux**, and the set was scored there.
+- **Rounds.** Seven rounds of 15 sessions, each with the five frameworks in equal number.
+- **The audit.** Three sessions are named and all count: two stopped a shell command of their own with the
+  client's own tool, and the third is named for an expression in a `sed` command that reads as a drive. Five
+  Solid sessions read their own output where the client had saved it. Three ReactiveScript sessions wrote tests
+  of their own into the visible tests' file for a run, and put the file back.
+- **Nothing was scored twice.** No hidden test failed once and passed when it was run again.
+- **Cost.** $19.86 at list prices.
+
+## A Seventh Set: Thane Alone, After the Sixth
+
+After the sixth set Thane changed where its sessions had tripped: the four fixes above, a guide that keeps loaded
+data in its async computed and shows a cart's `optimistic()` with a key, and build errors for what JSX writes
+and HTML reads another way. The same day the 21 Thane sessions were run again, with the sixth set's model, briefs,
+prompt, tests and limits.
+
+|                                                        |  Sixth set | Seventh set |
+| :----------------------------------------------------- | ---------: | ----------: |
+| Runs with no defect                                    |   17 of 21 |    16 of 21 |
+| Hidden tests failed                                    |  18 of 450 |   12 of 450 |
+| Hidden tests failed, without the undo spec             |   1 of 372 |    6 of 372 |
+| Sessions whose first `./check` passed                  |   12 of 21 |     6 of 21 |
+| Runs of `./check` that failed                          |   16 of 38 |    26 of 53 |
+| Runs of `./test` that failed                           |    0 of 21 |     3 of 28 |
+| Runs of `./check` and `./test`: median (least to most) | 2 (2 to 5) |  3 (2 to 7) |
+| All 21 sessions: minutes                               |       21.9 |        24.8 |
+| All 21 sessions: output tokens                         |    138,270 |     158,147 |
+| All 21 sessions: cost                                  |      $3.84 |       $4.46 |
+
+The failed hidden tests of each run, by spec, and by kind of defect:
+
+| Spec      | Hidden tests | Sixth set | Seventh set |
+| :-------- | -----------: | --------: | ----------: |
+| catalogue |           20 |   0, 0, 0 |     0, 0, 0 |
+| cart      |           16 |   0, 0, 1 |     0, 2, 0 |
+| stock     |           14 |   0, 0, 0 |     0, 0, 0 |
+| pages     |           23 |   0, 0, 0 |     0, 0, 4 |
+| desk      |           26 |   0, 0, 0 |     0, 0, 0 |
+| form      |           25 |   0, 0, 0 |     0, 0, 0 |
+| undo      |           26 |   7, 8, 2 |     2, 2, 2 |
+
+| Defect                             | Sixth set | Seventh set |
+| :--------------------------------- | --------: | ----------: |
+| Stale UI after a state change      |  0 of 120 |    4 of 120 |
+| Lost update from an async race     |   9 of 93 |     6 of 93 |
+| UI stuck after a failure           |  8 of 123 |    2 of 123 |
+| Leaked subscription after unmount  |   0 of 33 |     0 of 33 |
+| Optimistic value wiped by a reload |   1 of 81 |     0 of 81 |
+
+- **The apps are as good as the sixth set's, and the sessions worked more for them.** 16 runs with no defect
+  against 17. The slip in the wording of the sixth set's undo sessions did not come back: all three undo
+  sessions fail the two tests that fail in every framework, and nothing else. The first check passed in half as
+  many sessions, and a session ran one command more.
+- **Four of the twelve failed tests are one attribute that built and did nothing.** A pages session wrote its
+  pager as `disabled=${page() <= 1 ? '' : null}`, the way an attribute is switched on and off. Thane sets
+  `disabled` as a property, where the empty text is false, so neither button was ever disabled, and the guide's
+  "`null` or `undefined` leaves it out" invites that form. It is a type error since
+  ([below](#what-the-seventh-set-found-in-thane)).
+- **The carts use `optimistic()` again.** All three read the cart with an async computed and give its optimistic
+  value a key, where the three of the sixth set kept their own record of what was being saved. One of them
+  shows the cart with `when(cart, ready, { loading, failed })`, in which `failed` takes the place of `ready`:
+  its two failed tests are a refresh that fails and hides the lines. The guide has the form that keeps them, and
+  this session did not write it.
+- **THANE423 refused three times as many checks, where fewer were expected.** A write to a signal in a
+  `.then()` or after an `await`, outside an action, is named by 18 of the 26 checks that failed, against 6 of
+  16. The sessions of the four larger specs write their first load by hand, a `fetch` whose `.then()` writes a
+  signal the page reads, meet the rule, and twelve of them then move the load into an `action()`. The
+  reference apps read with an async computed and ask for it again with `reload()`, and the guide of 2,000 words
+  does not lead a session there for a list that the page also changes. This is open: the rule did its work,
+  since outside the undo spec no test of answers that arrive out of order failed, and it cost a session a check.
+- **The other failed checks** name an unused name (in seven), a `when()` branch that is no template (THANE014,
+  in six) and others once or twice. THANE421, which six checks of the sixth set named, is named by none.
+- **What the set does not show.** Three runs of each spec with one model. Sixteen clean runs against seventeen is
+  no difference, and twelve failed tests against eighteen is two slips against one. What it does show is which
+  rule the sessions meet most and what they do next, and one form that built and was wrong.
+
+### What the Seventh Set Found in Thane
+
+Two things, both fixed since. The set is scored against the Thane its sessions were given (commit `5b84888`).
+
+- **Text given to a true-or-false attribute built, and never switched it on.** `disabled`, `checked`,
+  `selected`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate` and `muted` are set as
+  properties. On an HTML element they now take `true`, `false`, `null` or `undefined`, and text or a number is
+  a type error where it is written (`TS1360`, naming `ThaneTrueOrFalse`). The guide says so beside the sentence
+  about `null`.
+- **THANE014's fix named the next error.** A cart wrote `` when(cart, () => html`${when(…)}`) ``, was told to
+  write the template itself, which is a template holding only a `when()` and an error of its own, and passed the
+  check with a condition that is always true. For a function that takes nothing and gives only a `when()`, the
+  fix now names that `when()` as the branch.
+
+The audit names one session, which counts: it stopped a shell command of its own with the client's own tool. One
+undo session added a test of its own to the visible tests' file. And one pages session passed THANE423 with no
+action and no async computed: it gave its callbacks by name to a helper of its own that calls `.then()`, which
+the rule does not follow. Its app has no defect. No hidden test failed once and passed when it was run again.
+The set cost $4.46 at list prices, and was run as the sixth ([above](#how-the-sixth-set-was-run)), with Thane
+alone.
+
 ## How It Was Run
 
 - **The sessions.** Each run was a fresh session of a coding agent's command-line client, started as a subagent
@@ -451,9 +654,10 @@ bun bench/defects/harness/validate.ts    # every reference app passes every test
 bun bench/defects/harness/report.ts bench/defects/results/large-2026-12-10/results.json
 bun bench/defects/harness/report.ts bench/defects/results/small-2026-12-10/results.json
 bun bench/defects/harness/report.ts bench/defects/results/mid-2026-12-15/results.json
+bun bench/defects/harness/report.ts bench/defects/results/mid-2026-12-19c/results.json
 ```
 
-The last two print the tables of this page from the scores. `bench/defects/results/` has both sets: each run as
+The last four print the tables of this page from the scores. `bench/defects/results/` has every set: each run as
 its session left it, with its run log, its reply and what the session cost.
 [The README](../../bench/defects/README.md) has the commands that make a run and score it.
 

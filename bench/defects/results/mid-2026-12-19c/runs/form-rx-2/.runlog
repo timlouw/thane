@@ -1,0 +1,9 @@
+{"at":"2026-12-19T10:57:02.927Z","ms":11,"cmd":"check","ok":false,"out":"src/main.rx:4  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-19T10:57:03.418Z","ms":121,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:57:11.975Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:4  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-19T10:57:12.413Z","ms":114,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-19T10:57:17.665Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:70  STALE_OWN_READ  phase is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; phase := v`) and read that, or write functionally (`phase := v => …`, W-6)"}
+{"at":"2026-12-19T10:57:22.629Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:57:26.417Z","ms":1018,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-19T10:57:32.062Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T10:57:33.685Z","ms":1307,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

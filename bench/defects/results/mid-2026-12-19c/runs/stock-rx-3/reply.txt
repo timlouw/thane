@@ -1,0 +1,11 @@
+I built the whole brief in `src/main.rx`. `./check` is ok and `./test` passes 4/4 (9 runs left).
+
+The app is one `App` component. It loads products with `await fetchProducts()`, wrapped in `loading on(tries)` and `errored`. The retry button bumps `tries` and calls `refresh products`. Picking a product resets the stock, the update count and the pause flag. An `effect (selected, paused)` opens `watchStock` and returns a cleanup that closes the feed, so pausing, closing or switching products closes it.
+
+I did not exercise these paths, because the visible tests don't cover them:
+- pause and resume
+- close
+- switching products
+- retry showing `loading products`
+
+I wasn't sure whether `refresh` plus `loading on(tries)` gives the loading text on retry. I also wasn't sure the effect cleanup and the reset writes interleave correctly when a product is switched.

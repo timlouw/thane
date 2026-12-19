@@ -1,0 +1,8 @@
+I built the Orders app in `src/main.rx`. `./check` is ok and all 4 visible tests pass (4 of 15 runs left).
+
+The app keeps its own cache of answers per page and search, so a page shown before shows again at once while it is read again. An effect copies the page and search into a source that the fetch reads. That way the pager and the cached rows update at once instead of waiting for the server. A second effect files each answer, or its failure, under its page and search key. The retry, refresh and archive-accepted re-reads use `refresh answer`. Archived ids are hidden at once with `onFlush` and shown again if the server declines.
+
+I could only check the cases the visible tests cover. The hidden-test cases I'm unsure about:
+- **Retry:** the button disappears as soon as it is clicked, not when the new read fails again.
+- **Reads that cross:** how answers that arrive out of order interact with the archive and refresh actions.
+- **Pager arithmetic:** I wrote it by hand because `Math` isn't available in .rx.

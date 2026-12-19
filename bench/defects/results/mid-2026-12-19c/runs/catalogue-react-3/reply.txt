@@ -1,0 +1,3 @@
+I built the catalogue in `src/App.tsx` with a category filter, the list with its count, and the detail panel. It follows the brief's `data-testid`s, texts, retry buttons and `aria-current`. `./check` is clean and the 4 visible tests pass.
+
+I didn't use react-query, because its cache would show old rows instead of `loading <category>` when you return to a category. Instead each request carries a sequence number, and an answer only shows if its number is still current. When a list answer arrives without the selected product, the selection is cleared. I'm least sure of the tricky ordering cases (out-of-order answers, retry while loading, a failure in one panel while the other loads), since only the 4 visible tests cover the app.

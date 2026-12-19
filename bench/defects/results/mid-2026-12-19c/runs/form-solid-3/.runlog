@@ -1,0 +1,4 @@
+{"at":"2026-12-19T11:02:38.495Z","ms":771,"cmd":"check","ok":true,"out":"./src/App.tsx\n  44:3  warning  The reactive variable 'askPeople' should be used within JSX, a tracked scope (like createEffect), or inside an event handler function, or else changes will be ignored  solid/reactivity\n\n✖ 1 problem (0 errors, 1 warning)"}
+{"at":"2026-12-19T11:02:39.374Z","ms":520,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-19T11:02:43.880Z","ms":773,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:02:45.469Z","ms":1293,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

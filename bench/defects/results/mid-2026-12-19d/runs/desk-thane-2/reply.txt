@@ -1,0 +1,6 @@
+I built the support desk in Thane. `./check` passes and the 4 visible tests pass. I wrote it in `src/app/app.component.ts` (header, Inbox, Starred and Ticket views) and `src/app/desk.store.ts` (tickets as an async computed, star and read saves as keyed optimistic actions, one reply feed at a time).
+
+I could only run the visible tests, so these parts are untested:
+- **Out-of-order answers:** the brief's "any order" cases depend on Thane's keyed `optimistic` and on how it handles a reload that starts while another is running.
+- **Refresh notice:** `could not refresh: …` comes from an `effect` that watches `tickets.error()`. It is the most likely thing to differ from the brief.
+- **Ticket row updates:** rows are meant to update when a new ticket list arrives, rather than remount.

@@ -1,0 +1,7 @@
+I built the cart in `src/app/app.ts` as a single standalone `App` component that uses signals. `./check` passes, and `./test` passes 4/4 of the visible tests. I used 2 of the 15 runs.
+
+- **Quantity changes:** Each changed line keeps the quantity the user chose until a `fetchCart()` that started after its last accepted save arrives. A fetch answer is ignored if a newer one has already been shown. A declined save reverts the line to the server's last quantity once none of its saves is still in the air.
+- **Choices I made where the brief was silent:**
+  - A failed first load shows only `cart error: <message>` and not a status line.
+  - A save that is declined while an earlier save of the same line is still in the air leaves the line showing the latest choice until the last save of that line answers.
+  - Overlapping saves and out-of-order answers are only covered by my reading of the brief, since the visible tests don't exercise them.

@@ -1,0 +1,5 @@
+I built the profile editor in `src/App.tsx`, using plain React state and effects. `./check` passes and the 4 visible tests passed. I did not re-run `./test` after the last lint fix, which only changed how the first people load is started.
+
+- **People:** each request for the list is numbered, and only the latest answer is applied. The refresh error stays until the list is next asked for.
+- **Profile:** a profile fetch whose answer arrives after another person was picked is dropped. An old save's answer doesn't touch the form, but the list is still re-asked if the server took it.
+- **Unsure:** clicking the already-picked person again does nothing; it does not refetch or drop what was typed. The brief only says that picking another person drops edits.

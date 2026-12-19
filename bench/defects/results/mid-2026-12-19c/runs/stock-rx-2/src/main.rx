@@ -1,0 +1,61 @@
+import pure { fetchProducts } from "./api"
+import { watchStock } from "./api"
+
+export default component App() {
+  source selected: number | null := null
+  source paused: boolean := false
+  source stock: number | null := null
+  source count: number := 0
+  products = await fetchProducts()
+  source title: string := ""
+  label = stock == null ? "…" : stock == 0 ? "sold out" : `${stock}`
+  low = stock != null && stock >= 1 && stock <= 3
+
+  effect (selected, paused) {
+    if ($0 == null || $1) { return }
+    let id = $0
+    let close = watchStock(id, (n) => {
+      stock := n
+      count := c => c + 1
+    })
+    return () => { close() }
+  }
+
+  <div>
+    <div data-testid="products">
+      {errored fallback(e) {
+        <div>
+          <p>products error: {e.message}</p>
+          <button data-testid="retry-products" onClick={() => { refresh products }}>retry</button>
+        </div>
+      } {
+        {loading fallback { <p>loading products</p> } {
+          {for p in products {
+            <div data-testid="product" onClick={() => {
+              if (peek(selected) != p.id) {
+                selected := p.id; title := p.title
+                paused := false
+                stock := null
+                count := 0
+              }
+            }}>{p.title}</div>
+          }}
+        }}
+      }}
+    </div>
+    <div data-testid="panel">
+      {if selected == null {
+        <p>pick a product</p>
+      } else {
+        <div>
+          <p>watching {title}</p>
+          <p data-testid="stock">stock: {label}</p>
+          <p data-testid="updates">{count == 1 ? "1 update" : `${count} updates`}</p>
+          {if low { <span data-testid="badge">low stock</span> }}
+          <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+          <button data-testid="close" onClick={() => { selected := null; paused := false; stock := null; count := 0 }}>close</button>
+        </div>
+      }}
+    </div>
+  </div>
+}

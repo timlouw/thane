@@ -1,0 +1,6 @@
+{"at":"2026-12-19T11:05:00.205Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:12  PARSE  expression near '/^[^ @]+@[^ @]+\\.[^ '"}
+{"at":"2026-12-19T11:07:14.320Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:07:18.981Z","ms":1086,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-19T11:07:30.381Z","ms":1131,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-19T11:07:38.238Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-19T11:07:39.873Z","ms":1311,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

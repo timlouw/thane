@@ -1,0 +1,10 @@
+I built the catalogue in `src/main.rx` as a single `App` component. `./check` is clean and the 4 visible tests pass (3 of 15 runs used).
+
+- **List and detail:** Each is a server read wrapped in `loading on(key)` inside `errored`. The key includes a retry counter, so a category change, a selection change or a retry shows "loading …" and drops the old content.
+- **Count:** It sits in its own `loading`/`errored` region and reads `0 products` while the list is loading or failed.
+- **Selection:** It is a source. An `effect` on the list clears the selection when the selected product isn't among the rows.
+
+I did not exercise these cases, so I'm unsure of them:
+- the selection reset when the category changes;
+- stale answers arriving out of order;
+- the `null` detail answer, which shows `product #<id> not found` through a declared `NotFound` error.

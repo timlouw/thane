@@ -154,6 +154,22 @@ const makeApp = (page: Page): App => {
         throw new Failure(`expected ${expected} [${id}] with ${name}="${value}", there are ${count}`);
       }
     },
+    async value(id, expected) {
+      await settle();
+      const found = page.locator(at(id));
+      if ((await found.count()) === 0) throw new Failure(`expected a [${id}] field, there is none`);
+      const value = await found.first().inputValue();
+      if (value !== expected) throw new Failure(`expected [${id}] to hold "${expected}", it holds "${value}"`);
+    },
+    async enabled(id, expected) {
+      await settle();
+      const found = page.locator(at(id));
+      const state = expected ? 'enabled' : 'disabled';
+      if ((await found.count()) === 0) throw new Failure(`expected an ${state} [${id}], there is none`);
+      if ((await found.first().isEnabled()) !== expected) {
+        throw new Failure(`expected [${id}] to be ${state}, it is ${expected ? 'disabled' : 'enabled'}`);
+      }
+    },
     async land(key, value) {
       await settle();
       await page.evaluate(([k, v]) => globalThis.__backend.land(k as string, v), [key, value] as const);
@@ -203,8 +219,11 @@ const makeApp = (page: Page): App => {
   return app;
 };
 
-/** One test on a fresh page of the app */
-export async function runTest(browser: Browser, url: string, test: Test): Promise<Outcome> {
+/**
+ * One test on a fresh page of the app. `caught` matches the console error by which a framework reports an error
+ * that it caught and the app did not handle (ArmFacts.caught): such an error counts as one the page did not catch
+ */
+export async function runTest(browser: Browser, url: string, test: Test, caught?: RegExp): Promise<Outcome> {
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
   const uncaught: string[] = [];
@@ -212,7 +231,9 @@ export async function runTest(browser: Browser, url: string, test: Test): Promis
   page.on('pageerror', (error) => uncaught.push(`uncaught: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() !== 'warning' && message.type() !== 'error') return;
-    logs.push(`${message.type()}: ${message.text().split('\n').slice(0, 6).join('\n  ')}`);
+    const text = message.text();
+    logs.push(`${message.type()}: ${text.split('\n').slice(0, 6).join('\n  ')}`);
+    if (message.type() === 'error' && caught?.test(text)) uncaught.push(`uncaught: ${text.split('\n')[0]}`);
   });
   try {
     await page.goto(url);

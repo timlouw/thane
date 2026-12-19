@@ -1,0 +1,127 @@
+import pure { fetchPeople, fetchPerson } from "./api"
+import { savePerson, Person, Profile } from "./api"
+
+type SaveRec = { ep: number; t: number; kind: string; name: string; email: string; nameErr: string; emailErr: string; message: string }
+type Typed = { ep: number; v: string; t: number }
+type Outcome = { ok: boolean; rows: Person[]; message: string }
+
+none: SaveRec = { ep: -1, t: -1, kind: "", name: "", email: "", nameErr: "", emailErr: "", message: "" }
+blank: Profile = { id: 0, name: "", email: "" }
+
+fn lastOf(ss: SaveRec[], ep: number, ok: boolean): SaveRec => ss.reduce((acc, s) => s.ep == ep && (!ok || s.kind == "ok") ? s : acc, none)
+fn domainOk(b: string): boolean => b.indexOf(".", 1) >= 1 && b.indexOf(".", 1) <= b.length - 2
+fn emailOk(v: string): boolean => v.split("@").length == 2 && v.split("@")[0].length > 0 && !v.includes(" ") && domainOk(v.split("@")[1])
+fn emailError(v: string): string => v.trim() == "" ? "email is required" : emailOk(v) ? "" : "email is not valid"
+
+// people
+source retries: number := 0
+source reloads: number := 0
+server = retries >= 0 && reloads >= 0 ? await fetchPeople() : []
+outcome: Outcome = ({ ok: true, rows: server, message: "" }) catch (e) => ({ ok: false, rows: [], message: e.message })
+source rows: Person[] := []
+source loaded: boolean := false
+source refreshMsg: string := ""
+effect (outcome) {
+  if ($0.ok) {
+    rows := $0.rows
+    loaded := true
+    refreshMsg := ""
+  } else {
+    refreshMsg := $0.message
+  }
+}
+shownRows key id = outcome.ok ? outcome.rows : rows
+
+// profile
+source selected: number := -1
+source ask: number := 0
+profile: Profile = selected < 0 || ask < 0 ? blank : await fetchPerson(selected)
+
+source clock: number := 0
+source nameT: Typed := { ep: -1, v: "", t: 0 }
+source emailT: Typed := { ep: -1, v: "", t: 0 }
+source saves: SaveRec[] := []
+source flights: number[] := []
+
+okRec = lastOf(saves, ask, true)
+lastRec = lastOf(saves, ask, false)
+baseName = okRec.ep >= 0 ? okRec.name : profile.name
+baseEmail = okRec.ep >= 0 ? okRec.email : profile.email
+nameEdited = nameT.ep == ask && nameT.t > okRec.t
+emailEdited = emailT.ep == ask && emailT.t > okRec.t
+nameShown = nameEdited ? nameT.v : baseName
+emailShown = emailEdited ? emailT.v : baseEmail
+nameSrv = lastRec.kind == "refused" && !(nameT.ep == ask && nameT.t > lastRec.t) ? lastRec.nameErr : ""
+emailSrv = lastRec.kind == "refused" && !(emailT.ep == ask && emailT.t > lastRec.t) ? lastRec.emailErr : ""
+nameMsg = nameSrv != "" ? nameSrv : nameShown.trim() == "" ? "name is required" : ""
+emailMsg = emailSrv != "" ? emailSrv : emailError(emailShown)
+dirty = nameShown != baseName || emailShown != baseEmail
+saving = flights.some(x => x == ask)
+canSave = nameMsg == "" && emailMsg == "" && dirty && !saving
+status = saving ? "saving" : lastRec.ep < 0 || (nameT.ep == ask && nameT.t > lastRec.t) || (emailT.ep == ask && emailT.t > lastRec.t) ? "" : lastRec.kind == "ok" ? "saved" : lastRec.kind == "refused" ? "please fix the marked fields" : `could not save: ${lastRec.message}`
+
+action save(ep: number, id: number, n: string, e: string, ct: number) {
+  onFlush(() => { flights := fs => [...fs, ep] })
+  try {
+    let r = await savePerson(id, n, e)
+    if (r.ok) {
+      saves := ss => [...ss, { ep: ep, t: ct, kind: "ok", name: r.person.name, email: r.person.email, nameErr: "", emailErr: "", message: "" }]
+      onFlush(() => { reloads := n => n + 1 })
+    } else {
+      saves := ss => [...ss, { ep: ep, t: ct, kind: "refused", name: "", email: "", nameErr: r.errors.name ?? "", emailErr: r.errors.email ?? "", message: "" }]
+    }
+  } catch (err) {
+    saves := ss => [...ss, { ep: ep, t: ct, kind: "failed", name: "", email: "", nameErr: "", emailErr: "", message: err.message }]
+  }
+  flights := fs => fs.filter(x => x != ep)
+}
+
+export default component App() {
+  <main>
+    <section data-testid="people">
+      {loading on(retries) fallback { <p>loading people</p> } {
+        {if !outcome.ok && !loaded {
+          <div>
+            <p>people error: {outcome.message}</p>
+            <button data-testid="retry-people" onClick={() => { retries := retries + 1 }}>retry</button>
+          </div>
+        } else {
+          <div>
+            <button data-testid="refresh" onClick={() => { onFlush(() => { refreshMsg := "" }); reloads := n => n + 1 }}>refresh</button>
+            {if refreshMsg != "" { <p>could not refresh: {refreshMsg}</p> }}
+            <ul>
+              {for p in shownRows {
+                <li data-testid="person" aria-current={selected == p.id ? "true" : undefined} onClick={() => { selected := p.id; ask := ask + 1 }}>{p.name}</li>
+              }}
+            </ul>
+          </div>
+        }}
+      }}
+    </section>
+    <section data-testid="profile">
+      {if selected < 0 {
+        <p>pick a person</p>
+      } else {
+        loading on(ask) fallback { <p>loading profile</p> } {
+          errored fallback(e) {
+            <div>
+              <p>profile error: {e.message}</p>
+              <button data-testid="retry-profile" onClick={() => { ask := ask + 1 }}>retry</button>
+            </div>
+          } {
+            <div>
+              <input data-testid="name" value={nameShown} disabled={saving} onInput={(ev) => { let c = clock + 1; nameT := { ep: ask, v: ev.target.value, t: c }; clock := c }} />
+              <span data-testid="name-message">{nameMsg}</span>
+              <input data-testid="email" value={emailShown} disabled={saving} onInput={(ev) => { let c = clock + 1; emailT := { ep: ask, v: ev.target.value, t: c }; clock := c }} />
+              <span data-testid="email-message">{emailMsg}</span>
+              <p data-testid="changes">{dirty ? "unsaved changes" : "no unsaved changes"}</p>
+              <button data-testid="save" disabled={!canSave} onClick={() => { save(ask, profile.id, nameShown, emailShown, clock) }}>save</button>
+              <button data-testid="reset" disabled={saving} onClick={() => { let c = clock + 1; nameT := { ep: ask, v: baseName, t: c }; emailT := { ep: ask, v: baseEmail, t: c }; clock := c }}>reset</button>
+              <p data-testid="status">{status}</p>
+            </div>
+          }
+        }
+      }}
+    </section>
+  </main>
+}

@@ -6,7 +6,8 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Category, Test } from './app.ts';
-import { type Built, build } from './build.ts';
+import { FACTS } from './arms.ts';
+import { type Built, armOf, build } from './build.ts';
 import { type Outcome, launch, runTest, serve } from './driver.ts';
 
 export interface Result extends Outcome {
@@ -30,6 +31,7 @@ export async function runFile(dir: string, file: string, options: { dev?: boolea
   const named = (test: Test): Pick<Result, 'name' | 'category'> =>
     test.category === undefined ? { name: test.name } : { name: test.name, category: test.category };
   const built = await build(dir, options);
+  const caught = FACTS[armOf(dir)].caught;
   if (!built.ok) {
     const error = `build failed (${built.stage})`;
     return { build: built, results: tests.map((test) => ({ ...named(test), ok: false, error, logs: [] })) };
@@ -42,7 +44,7 @@ export async function runFile(dir: string, file: string, options: { dev?: boolea
     const worker = async (): Promise<void> => {
       for (let i = next++; i < tests.length; i = next++) {
         const test = tests[i]!;
-        results[i] = { ...named(test), ...(await runTest(browser, server.url, test)) };
+        results[i] = { ...named(test), ...(await runTest(browser, server.url, test, caught)) };
       }
     };
     await Promise.all(Array.from({ length: Math.min(AT_ONCE, tests.length) }, worker));

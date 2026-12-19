@@ -1,0 +1,8 @@
+The app is built, and `./check` passes. `./test` passes all 4 visible tests, plus one concurrency test I added to `tests/visible.ts`: two toggles in the air with one declined. 10 of the 15 runs are left. I did not run the other brief cases (editor behaviour, undo of a delete or rename, the 5-change limit, declined undos, out-of-order answers, reload failure), so those are untested. The code is in `src/app/app.component.ts` and `src/app/tasks.store.ts`.
+
+The store keeps the last list read from the server plus an ordered log of changes. The rows are that list with every change not yet declined or settled laid on top. A change settles once a list read started after its save was accepted arrives. Undo is derived from the log: the 5 latest non-declined, non-undone changes, and an undo is a new change. A declined change drops out of the log, and a declined undo makes the change it took back available again.
+
+Things I was unsure about:
+- THANE423 stopped me writing signals after an await, so the saves and reads run inside `action()`s. I don't know whether `action()` serialises or cancels overlapping calls. The concurrency test passed, but only with two saves.
+- I use a stale-read guard: a list read that started earlier than one already shown is ignored.
+- The undo of a delete is shown from the task as it looked when it was deleted.

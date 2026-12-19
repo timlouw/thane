@@ -1,0 +1,7 @@
+I built the profile form in `src/main.rx`: the people list, a profile form (one `Form` component per picked person) and the save, reset and status controls. `./check` is clean and `./test` passes 4/4 visible tests, with 6 of 15 runs left.
+
+I could not test the rest of the brief. These parts are untested and I'm unsure about them:
+- **Retry and last-pick-wins:** `retry-profile` bumps a counter and calls `refresh profile`. Showing `loading profile` again on retry, and only the last-picked profile ever showing, depend on the language's own handling of stale answers.
+- **Save after switching person:** a save still in the air when another person is picked should change nothing in the new form. It relies on the old `Form` being disposed.
+- **People list:** the list is loaded by a manual `loadPeople` action, so overlapping refreshes are not ordered.
+- **Email check:** `.rx` has no regex literals, so I wrote the email check with string methods.

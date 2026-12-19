@@ -1,0 +1,109 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder, Order, OrderPage } from "./api"
+
+type Entry = { key: string; rows: Order[]; total: number }
+type Failure = { key: string; message: string }
+type Res = { rows: Order[]; total: number; error: string }
+type Want = { page: number; search: string }
+
+fn tag(a: OrderPage): Res => ({ rows: a.rows, total: a.total, error: "" })
+
+export default component App() {
+  source search: string := ""
+  source page: number := 1
+  source wanted: Want := { page: 1, search: "" }
+  source cache: Entry[] := []
+  source failed: Failure[] := []
+  source removed: number[] := []
+  source notice: string := ""
+
+  answer = await fetchOrders(wanted.page, wanted.search)
+  result = tag(answer)
+
+  shownKey = `${page}:${search}`
+  entries = cache.filter(e => e.key == shownKey)
+  failures = failed.filter(f => f.key == shownKey)
+  entry = entries[0]
+  failure = failures[0]
+  hasEntry = entries.length > 0
+  hasFailure = failures.length > 0
+  rows = hasEntry ? entry.rows.filter(r => !removed.includes(r.id)) : []
+  total = hasEntry ? entry.total : 0
+  pages = total <= 0 ? 1 : (total + 4 - (total + 4) % 5) / 5
+  source reading: boolean := true
+  status = hasEntry ? (hasFailure ? `could not refresh: ${failure.message}` : reading ? "refreshing" : "") : ""
+
+  effect (page, search) {
+    let k = `${$0}:${$1}`
+    wanted := { page: $0, search: $1 }
+    reading := true
+    failed := fs => fs.filter(f => f.key != k)
+  }
+
+  effect ((result catch (e) => ({ rows: [], total: 0, error: e.message })), wanted) {
+    let k = `${$1.page}:${$1.search}`
+    reading := false
+    if ($0.error) {
+      failed := fs => [...fs.filter(f => f.key != k), { key: k, message: $0.error }]
+    } else {
+      cache := cs => [...cs.filter(c => c.key != k), { key: k, rows: $0.rows, total: $0.total }]
+    }
+  }
+
+  action reload() {
+    onFlush(() => { cache := []; failed := []; notice := ""; reading := true })
+    refresh answer
+  }
+
+  action retry() {
+    onFlush(() => { failed := []; reading := true })
+    refresh answer
+  }
+
+  action archive(id: number) {
+    onFlush(() => { removed := rs => [...rs, id]; notice := "" })
+    try {
+      await archiveOrder(id)
+      onFlush(() => { reading := true })
+      refresh answer
+    } catch (e) {
+      removed := rs => rs.filter(x => x != id)
+      notice := `could not archive #${id}: ${e.message}`
+    }
+  }
+
+  <main>
+    <input data-testid="search" value={search} onInput={(e) => { search := e.target.value; page := 1 }} />
+    <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+    <div data-testid="status">{status}</div>
+    <div data-testid="notice">{notice}</div>
+    <div data-testid="orders">
+      {if hasEntry && rows.length == 0 {
+        <p>no orders</p>
+      }}
+      {if hasEntry && rows.length > 0 {
+          <ul>
+            {for r in rows {
+              <li>
+                <span data-testid="order">#{r.id} {r.customer} R{r.amount.toFixed(2)}</span>
+                <button data-testid="archive" onClick={() => { archive(r.id) }}>archive</button>
+              </li>
+            }}
+          </ul>
+      }}
+      {if !hasEntry && hasFailure {
+        <p>could not load orders: {failure.message}</p>
+      }}
+      {if !hasEntry && !hasFailure {
+        <p>loading orders</p>
+      }}
+    </div>
+    {if hasFailure {
+      <button data-testid="retry" onClick={() => { retry() }}>retry</button>
+    }}
+    <button data-testid="prev" disabled={page <= 1} onClick={() => { page := page - 1 }}>prev</button>
+    <button data-testid="next" disabled={!hasEntry || page >= pages} onClick={() => { page := page + 1 }}>next</button>
+    <div data-testid="pager">{hasEntry ? `Page ${page} of ${pages}` : `Page ${page}`}</div>
+    <div data-testid="count">{hasEntry ? `${total} ${total == 1 ? "order" : "orders"}` : ""}</div>
+  </main>
+}

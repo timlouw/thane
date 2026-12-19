@@ -1,0 +1,5 @@
+I built the app in `src/app/app.ts`, a single standalone component. `./check` is clean and all 4 visible tests pass; I used 2 of the 15 runs.
+
+Each change (toggle, rename, delete, undo) is a log entry, and the displayed list is the last server read with the unabsorbed changes applied on top. An entry is dropped when its save is declined, and absorbed once a fetch started after its save was accepted has arrived. Undo is derived from that log, so a declined change leaves the stack and the change a declined undo took back returns to it.
+
+The visible tests don't cover the declined-undo or stack-dropping rules, so those are untested. I was unsure about one edge case. After a failed reload, the accepted changes stay applied until a later read succeeds.

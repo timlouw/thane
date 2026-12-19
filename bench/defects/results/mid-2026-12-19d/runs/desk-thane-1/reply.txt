@@ -1,0 +1,6 @@
+I built the support desk in Thane. The store is `src/app/desk.store.ts` and the components are in `src/app/app.component.ts`. `./check` passes and the 4 visible tests passed; I used 5 of the 15 runs. After the last run I changed the message list key from `id` to the message's position in the list. This keeps a reply's id from colliding with a loaded message's id. I re-ran `./check` after that change, which passed, but not `./test`.
+
+Beyond the visible tests, I'm least sure about three things:
+- Saves: how overlapping stars and read marks are tracked until the follow-up ticket read lands, which covers the brief's "latest choice wins" rule.
+- Messages: the Ticket view's messages come from an async computed that reloads when the open ticket changes, so I haven't confirmed that reopening a ticket asks again or that "loading messages" always appears.
+- Notice: a failed ticket read after an accepted save shows `could not refresh: <message>`, which the brief doesn't specify.

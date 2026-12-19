@@ -1,0 +1,6 @@
+I built the support desk in `src/main.rx`, and `./check` is clean. `./test` passes 4/4 visible tests, with 8 of the 15 runs left.
+
+- **Tickets:** they load with `await fetchTickets()`, and a failed read becomes a sentinel row. A later failed refresh keeps the last good list and sets `notice`. Only a failed first load shows the error and `retry-tickets`.
+- **Stars and read marks:** each is a guess list laid over the server answer. The list holds until the re-read lands, and a declined save reverts it and sets `notice`.
+- **Views and replies:** the three views are `{if}` branches, and `filter` lives at module level so it survives view changes. Each ticket view opens its reply feed in an effect and closes it on cleanup.
+- **Not exercised:** the visible tests don't cover refresh failure, declined saves, several stars racing, or feed cleanup on `next`. I'm least sure of the "notice until next click" timing and the star-racing behaviour.

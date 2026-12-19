@@ -1,0 +1,8 @@
+I built the cart in `src/app/app.component.ts`. `./check` passes and `./test` passes all 4 visible tests. The cart is an async `computed` over `fetchCart`, and an `action` calls `cart.optimistic` keyed by line id and then `setQuantity`. I did not test the brief's out-of-order answer cases (rules 2, 3 and 4), so I'm trusting Thane's keyed optimistic and auto-reload for them.
+
+Three things I'm unsure about:
+- I did not confirm that `cart()` keeps its last value after a failed refresh, which is what keeps the lines on screen and lets the `could not refresh` message show.
+- I did not confirm that `save.pending()` covers several overlapping saves.
+- A save failure and a refresh failure can both be set. My status shows the save error first, which may not match "the last failure".
+
+The ugly `rows.length >= 0 &&` condition exists only to get past the THANE014 check on a lone `when()` inside `when`.

@@ -1,0 +1,5 @@
+I built the profile form in `src/App.tsx` with plain React state and no react-query. `./check` is clean and the 4 visible tests pass, using 2 of the 15 runs.
+
+- **Stale answers:** a request counter drops late answers for people and profiles, and a form that has been replaced ignores its own save answer except to ask for the list again.
+- **Same person clicked again:** this refetches the profile and drops what was typed. The brief doesn't say, so I followed it literally.
+- **Failed refresh with no rows yet:** this shows `people error`.

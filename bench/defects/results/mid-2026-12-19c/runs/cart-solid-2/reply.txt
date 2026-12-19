@@ -1,0 +1,8 @@
+I built the cart in `src/App.tsx`. `./check` is clean and the 4 visible tests pass. I used 2 of the 15 runs.
+
+Each line's chosen quantity is kept as an override until a cart read that started after that line's last save was accepted, with no saves in flight, has arrived. A declined save puts the line back to the server's last quantity. A cart read that arrives after a newer one has already been applied is ignored, and the status shows `saving`, then the last failure message, otherwise it is empty.
+
+Things I was unsure about, none covered by the visible tests:
+- Out-of-order answers, repeated clicks on one line and the refresh-failure path rest on my reading of the brief.
+- A decline on a line that still has an accepted save waiting for its refresh reverts to the server's last quantity at once; the pending refresh then corrects it.
+- Pressing `refresh` while the first load has failed behaves like `retry-cart`.
