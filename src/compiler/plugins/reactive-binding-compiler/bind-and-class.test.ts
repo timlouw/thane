@@ -16,6 +16,7 @@ export const App = defineComponent(() => {
   const name = signal('a');
   const agree = signal(false);
   const items = signal([{ id: 1, on: true, label: signal('x') }]);
+  const go = () => agree(true);
   return { template: html\`${template}\` };
 });
 `;
@@ -50,6 +51,55 @@ describe('bind:value and bind:checked', () => {
     );
     const row = compile('<ul>${repeat(items(), (it) => html`<li><input bind:value=${it.label} /></li>`)}</ul>');
     expect(row).toMatch(/it\.label\(_e\.target\.value\)/);
+  });
+
+  test("a row's binding writes the row's signal from the list's own listener, where the event is `_e` already", () => {
+    const row = compile('<ul>${repeat(items(), (it) => html`<li><input bind:value=${it.label} /></li>`)}</ul>');
+    expect(row).toContain('{ it.label(_e.target.value); }');
+    // `const _e = _e` reads itself before it is set: the listener would throw on every event
+    expect(row).not.toContain('const _e = _e');
+  });
+
+  test('a handler for the same event beside a binding: both run, the binding first wherever it is written', () => {
+    const WRITE = "addEventListener('input', (_e) => name(_e.target.value));";
+    for (const tag of ['<input bind:value=${name} @input=${go} />', '<input @input=${go} bind:value=${name} />']) {
+      const out = compile(tag);
+      expect(out).toContain('const __tpl = __T(`<input />`);');
+      expect(out).toContain(WRITE);
+      expect(out).toContain("addEventListener('input', go);");
+      expect(out.indexOf(WRITE)).toBeLessThan(out.indexOf("addEventListener('input', go);"));
+    }
+    const box = compile('<input type="checkbox" @change=${go} bind:checked=${agree} />');
+    expect(box.indexOf("addEventListener('change', (_e) => agree(_e.target.checked));")).toBeLessThan(
+      box.indexOf("addEventListener('change', go);"),
+    );
+    // In a row both are in the list's listener, in that order
+    const row = compile(
+      '<ul>${repeat(items(), (it) => html`<li><input @input=${go} bind:value=${it.label} /></li>`)}</ul>',
+    );
+    expect(row.indexOf('it.label(_e.target.value)')).toBeLessThan(row.indexOf('go(_e)'));
+    expect(row.indexOf('it.label(_e.target.value)')).not.toBe(-1);
+  });
+
+  test('an attribute written twice is THANE009: a browser keeps the first, and the other binding would be lost', () => {
+    const TWICE = (name: string, tag: string, fix: string): string =>
+      `THANE009: \`${name}\` is written twice on \`<${tag}>\`: a browser keeps the first and drops the other. ${fix}`;
+    expect(() => compile('<input @input=${go} @input=${name("")} />')).toThrow(
+      TWICE('@input', 'input', 'Write one `@input`, with a handler that does both.'),
+    );
+    const VALUE = TWICE('value', 'input', 'Write it once: `bind:value=${signal}` is the `value` binding too.');
+    expect(() => compile('<input value=${name()} bind:value=${name} />')).toThrow(VALUE);
+    expect(() => compile('<input bind:value=${name} value="x" />')).toThrow(VALUE);
+    expect(() => compile('<input bind:value=${name} bind:value=${name} />')).toThrow(VALUE);
+    expect(() => compile('<input type="checkbox" checked bind:checked=${agree} />')).toThrow(
+      TWICE('checked', 'input', 'Write it once: `bind:checked=${signal}` is the `checked` binding too.'),
+    );
+    expect(() => compile('<p class="a" class="b">x</p>')).toThrow(TWICE('class', 'p', 'Write it once.'));
+    expect(() => compile('<p class:on=${agree()} class:on=${!agree()}>x</p>')).toThrow(
+      TWICE('class:on', 'p', 'Write it once.'),
+    );
+    // Two listeners of one event that are not the same attribute are two listeners
+    expect(compile('<input @input=${go} @input.stop=${go} />')).toContain("addEventListener('input', go);");
   });
 
   test('any other bind: is THANE017', () => {

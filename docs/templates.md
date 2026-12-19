@@ -214,6 +214,11 @@ textarea, `change` for a select and a checkbox. The type check takes a writable 
 of a boolean for `bind:checked`: a `computed()` or a `Signal<number>` there is a type error. Any other `bind:` is a
 build error (THANE017).
 
+A handler for the same event may be written beside a binding. It runs after the binding has written the signal,
+wherever in the tag it stands: in `<input bind:value=${email} @input=${check} />`, `check` reads what was typed
+from `email()`. A field's `value` is bound once: `bind:value` beside a `value=${…}` is a build error
+([THANE009](lint-rules.md#thane009)), as any attribute written twice is.
+
 A field that starts from other state, such as the name of a loaded user, is bound to a
 [linked signal](signals.md#linked-signals): `const name = linked(() => user()?.name ?? '')` shows the loaded name,
 keeps what is typed, and shows the loaded name again when `user` changes.

@@ -587,6 +587,9 @@ const inlineRowHandler = (handlerExpr: string): string => {
     const body = arrow.isBlockBody ? arrow.body.slice(1, -1).trim() : arrow.body;
     const param = arrow.params.replace(/^\(|\)$/g, '').trim();
     if (param === '') return body;
+    // A parameter that has the listener's own name is the event already: `const _e = _e` reads itself before it
+    // is set. The listener of a `bind:value` is written with that name.
+    if (param === '_e') return `{ ${body}; }`;
     if (/^[A-Za-z_$][\w$]*$/.test(param)) return `{ const ${param} = _e; ${body}; }`;
     return `(${handlerExpr})(_e)`;
   }

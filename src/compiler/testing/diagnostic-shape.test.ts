@@ -298,6 +298,9 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<col /><div title=${open()}>x</div>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<button @click=${go} @click=${go}>x</button>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<input value="x" value=${open()} />'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<p title="a" title=${open()}>x</p>'],
   // A template that ends inside a quoted value, a tag and a comment
   [ErrorCode.TEMPLATE_STRUCTURE, `<p ${'data-label'.repeat(8)}="one>\${open()}</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><section class="${'wide '.repeat(40)}" @click=\${go}`],

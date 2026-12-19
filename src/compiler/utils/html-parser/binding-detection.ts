@@ -4,13 +4,14 @@
  * Finds signal bindings, events, and the when() and repeat() directives in parsed HTML.
  */
 
-import type { HtmlElement, BindingInfo } from './types.js';
+import type { AttributeInfo, HtmlElement, BindingInfo } from './types.js';
 import ts from 'typescript';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
 import { parseArrowFunction } from '../ast-utils.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { closestName } from '../closest-name.js';
 import { EVENT_MODIFIERS } from '../event-modifiers.js';
+import { boundListenerKey } from '../template-markup.js';
 
 /**
  * Shared argument parser for both when() and repeat() expressions.
@@ -936,7 +937,16 @@ export function findBindingsInAttributes(
     });
   }
 
-  for (const [name, attr] of element.attributes) {
+  // A two-way binding writes its signal before the element's own handler for the event runs, wherever in the
+  // tag each is written: the handler reads the value that was typed
+  const inOrder = new Set<AttributeInfo>();
+  for (const attr of element.attributes.values()) {
+    const bound = element.attributes.get(boundListenerKey(attr.name));
+    if (bound) inOrder.add(bound);
+    inOrder.add(attr);
+  }
+  for (const attr of inOrder) {
+    const name = attr.name;
     if (name.startsWith('bind:')) {
       throw new TemplateError(
         ErrorCode.DIRECTIVE_ATTRIBUTE,

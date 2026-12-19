@@ -851,6 +851,29 @@ A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, a
 the `catch` leave a failure that reaches `error()`, and the action is held to the rule. A function that the `catch`
 calls, and code before the `try` that throws without waiting, are not looked into.
 
+A call of another action of the file never rejects, so an action may wait for one outside its `try`: what that
+one threw is in its own `error()`, and the rule asks about it where it is declared.
+
+```typescript
+// ✅ GOOD — save catches its own failure, and reload's is reload's
+const reload = action(async () => {
+  try {
+    rows(await api.rows());
+  } catch {
+    status('Not loaded');
+  }
+});
+const save = action(async () => {
+  try {
+    await api.rename(name());
+  } catch {
+    status('Not saved');
+    return;
+  }
+  await reload();
+});
+```
+
 ---
 
 <a id="thane422"></a>
@@ -1335,7 +1358,7 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), or a template that ends inside a tag, a quoted value or a comment |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, or an attribute written twice on one element |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
@@ -1500,6 +1523,28 @@ html`<!-- the status <p>${status()}</p>`;
 // ✅ GOOD
 html`<p class="note">${status()}</p>`;
 html`<!-- the status --><p>${status()}</p>`;
+```
+
+An attribute written twice on one element is reported too. A browser keeps the first of the two and drops the
+other, and a binding in the one it drops would do nothing. `bind:value` is the `value` binding and
+`bind:checked` the `checked` one, so neither stands beside a `value=…` or a `checked`.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Write one `@click`, with a handler that does both.
+html`<button @click=${save} @click=${close}>Save</button>`;
+```
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Write it once: `bind:value=${signal}` is the `value` binding too.
+html`<input value=${name()} bind:value=${name} />`;
+```
+
+```typescript
+// ✅ GOOD — one handler; and a binding, with the field's own handler for the same event beside it
+html`<button @click=${saveAndClose}>Save</button>`;
+html`<input bind:value=${name} @input=${check} />`;
 ```
 
 <a id="thane010"></a>

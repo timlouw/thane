@@ -204,6 +204,42 @@ describe('THANE421: a failure that is read', () => {
     ).toEqual([]);
   });
 
+  test('an action that waits for another action of the file, whose call never rejects', () => {
+    const both = (
+      body: string,
+      reload = 'action(async () => {\n    try {\n      await api.load();\n    } catch {\n      failed("no");\n    }\n  })',
+    ): string[] =>
+      check(
+        `  const failed = signal('');\n  const reload = ${reload};\n  const save = action(async () => {\n${body}\n  });`,
+        '<p>${failed()}</p>',
+      );
+    // After its own try, in its catch, and returned
+    expect(
+      both(
+        '    try {\n      await api.save();\n    } catch {\n      failed("no");\n      return;\n    }\n    await reload();',
+      ),
+    ).toEqual([]);
+    expect(both('    try {\n      await api.save();\n    } catch {\n      await reload();\n    }')).toEqual([]);
+    expect(
+      both('    try {\n      await api.save();\n    } catch {\n      failed("no");\n    }\n    return reload();'),
+    ).toEqual([]);
+    // Only the action it waits for is asked about its own failure
+    expect(both('    await reload();', 'action(async () => api.load())')).toEqual([`4: ${UNREAD_FAILURE('reload')}`]);
+    // A function that is no action may reject, and so may a parameter that has an action's name
+    expect(
+      both(
+        '    try {\n      await api.save();\n    } catch {\n      failed("no");\n    }\n    await reload();',
+        'async () => api.load()',
+      ),
+    ).toEqual([`5: ${UNREAD_FAILURE('save')}`]);
+    expect(
+      check(
+        "  const failed = signal('');\n  const reload = action(async () => {\n    try {\n      await api.load();\n    } catch {\n      failed('no');\n    }\n  });\n  const save = action(async (reload: () => Promise<void>) => {\n    await reload();\n  });",
+        '<p>${failed()}</p>',
+      ),
+    ).toEqual([`11: ${UNREAD_FAILURE('save')}`]);
+  });
+
   test('near misses, still reported: a failure that can still reach `error()`', () => {
     const reported = (body: string, form = 'async () => {\n__\n  }'): string[] =>
       check(`  const failed = signal('');\n  const save = action(${form.replace('__', body)});`, '<p>${failed()}</p>');

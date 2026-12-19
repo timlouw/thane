@@ -2490,6 +2490,31 @@ test.describe('bind: and class:', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a handler beside a binding runs after the binding has written its signal', async ({ page }) => {
+    const probe = await mountProbe(page, 'bindAndClass');
+    // The handler is written before the binding in the tag, and after it on the checkbox
+    await page.locator('.bc-name').fill('grace');
+    await expect(page.locator('.bc-seen')).toHaveText('typed grace');
+    await page.locator('.bc-agree').check();
+    await expect(page.locator('.bc-seen')).toHaveText('ticked true');
+    await expect(page.locator('.bc-out')).toHaveText('grace agreed m');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test("a row's field shows the row's signal and writes it, and a handler beside it reads what was typed", async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'bindAndClass');
+    const fields = page.locator('.bc-row');
+    await expect(fields.nth(0)).toHaveValue('one');
+    await expect(fields.nth(1)).toHaveValue('two');
+    await fields.nth(1).fill('deux');
+    await expect(page.locator('.bc-row-out').nth(1)).toHaveText('deux');
+    await expect(page.locator('.bc-row-out').nth(0)).toHaveText('one');
+    await expect(page.locator('.bc-seen')).toHaveText('row deux');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('class:name toggles one class, next to the static ones', async ({ page }) => {
     await mountProbe(page, 'bindAndClass');
     const field = page.locator('.bc-name');

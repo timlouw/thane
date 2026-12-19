@@ -23,6 +23,13 @@
  *   const save = action(async () => {
  *     try { await api.save(form()); status('Saved'); } catch { status('Not saved'); }      // ✅
  *   });
+ *
+ * A call of another action of the file never rejects either, so waiting for one needs no `try`:
+ *
+ *   const save = action(async () => {
+ *     try { await api.save(form()); } catch { return status('Not saved'); }
+ *     await reload();                                                                      // ✅ reload is an action
+ *   });
  */
 
 import ts from 'typescript';
@@ -32,7 +39,7 @@ import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
 import { createReporter } from './lint-utils.js';
-import { bare, declaredBy, isThanes, ownNodes, usesOf, waits } from './async-utils.js';
+import { bare, declaredBy, isThanes, ownNodes, usesOf, waits, type FunctionWritten } from './async-utils.js';
 
 /** Whether a block has a `throw` of its own: not in a function written inside it */
 const throwsIn = (block: ts.Block | undefined): boolean => {
@@ -62,13 +69,45 @@ const guarded = (node: ts.Node, fn: ts.Node): boolean => {
   return false;
 };
 
+/** Whether a function declares `name` itself, as a parameter or a variable: the name is then not the file's */
+const declares = (fn: FunctionWritten, name: string): boolean => {
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found) return;
+    if (
+      (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) &&
+      ts.isIdentifier(node.name)
+    ) {
+      if (node.name.text === name) found = true;
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(fn);
+  return found;
+};
+
+/**
+ * Whether `value` is a call of one of the file's actions by its name. Such a call never rejects: what the action
+ * threw is in that action's own `error()`, which this rule asks about where that action is declared.
+ */
+const callsAction = (value: ts.Expression, actions: ReadonlySet<string>, fn: FunctionWritten): boolean => {
+  const called = bare(value);
+  return (
+    ts.isCallExpression(called) &&
+    ts.isIdentifier(called.expression) &&
+    actions.has(called.expression.text) &&
+    !declares(fn, called.expression.text)
+  );
+};
+
 /**
  * Whether the function an action is given catches every failure itself: written in the call with a body in
  * braces, it waits at least once, and every `await` of its own, and every `return` of a value, is in the `try`
  * block of a `try` whose `catch` and `finally` throw nothing. A value returned there is awaited, or no call: a
- * promise returned from a `try` rejects after the function has left it.
+ * promise returned from a `try` rejects after the function has left it. A call of one of the file's `actions`
+ * cannot reject, and may be awaited or returned anywhere.
  */
-const catchesItsFailures = (call: ts.CallExpression): boolean => {
+const catchesItsFailures = (call: ts.CallExpression, actions: ReadonlySet<string>): boolean => {
   const given = call.arguments[0] && bare(call.arguments[0]);
   if (!given || (!ts.isArrowFunction(given) && !ts.isFunctionExpression(given)) || !ts.isBlock(given.body)) {
     return false;
@@ -78,8 +117,10 @@ const catchesItsFailures = (call: ts.CallExpression): boolean => {
   ownNodes(given, (node) => {
     if (waits(node)) {
       waited = true;
-      if (!guarded(node, given)) open = true;
+      const safe = ts.isAwaitExpression(node) && callsAction(node.expression, actions, given);
+      if (!safe && !guarded(node, given)) open = true;
     } else if (ts.isReturnStatement(node) && node.expression) {
+      if (callsAction(node.expression, actions, given)) return;
       const value = bare(node.expression);
       const promised = ts.isCallExpression(value) || ts.isNewExpression(value);
       if (promised || !guarded(node, given)) open = true;
@@ -97,8 +138,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     (call) => ts.isIdentifier(call.expression) && call.expression.text === FN.ACTION && call.arguments.length > 0,
   );
 
+  const names = new Set(actions.map(({ name }) => name.text));
   for (const { name, call } of actions) {
-    if (catchesItsFailures(call)) continue;
+    if (catchesItsFailures(call, names)) continue;
     const uses = usesOf(name, sourceFile, filePath, types);
     if (!uses || uses.has('error') || uses.has('passed')) continue;
     const written = snippet(name.text, 32);

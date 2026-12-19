@@ -46,7 +46,7 @@ import { walkDirectives } from './directive-tree.js';
 import { itemRowSignals, refInRow } from './repeat-analysis.js';
 import { childProps } from './child-props.js';
 import { PROPS, initialValueMarkup, setTemplateScope } from '../../utils/html-parser/index.js';
-import { BIND_ATTRIBUTE } from '../../utils/template-markup.js';
+import { BIND_ATTRIBUTE, boundWrite } from '../../utils/template-markup.js';
 import { templateScopeOf, type KindAt } from './template-scope.js';
 import { signalsHeldAtBind } from './held-signals.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
@@ -545,7 +545,7 @@ const extractAndInlineFragment = (
       const rest = span.literal.rawText!;
       content =
         content.slice(0, content.length - written.length) +
-        ` ${property}=\${${signal}()} @${event}=\${(_e) => ${signal}(_e.target.${property})}` +
+        ` ${property}=\${${signal}()} @${event}=\${${boundWrite(signal, property)}}` +
         (quote && rest.startsWith(quote) ? rest.slice(1) : rest);
       continue;
     }

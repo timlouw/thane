@@ -13,7 +13,8 @@ import {
   whenInTagError,
   type BindingDetectionOptions,
 } from './binding-detection.js';
-import { PARSER_STATE } from '../../../contracts/index.js';
+import { BIND_PROPERTIES, PARSER_STATE } from '../../../contracts/index.js';
+import { boundListenerKey, isBoundWrite } from '../template-markup.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 
 /** The start of `text` as its file has it on one line: what an error is located by */
@@ -161,14 +162,29 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
     });
   };
 
-  /** Record the attribute; a duplicate is ignored, as browsers keep the first. */
+  /**
+   * Record the attribute. One written twice is an error: a browser keeps the first and drops the other, and so
+   * would the binding in it be. The listener of a two-way binding is no attribute of the element's own, and has
+   * a key of its own beside a handler written for the same event.
+   */
   const setAttribute = (value: string, end: number, valueStart: number, valueEnd: number) => {
-    if (currentElement!.attributes.has(attrName)) {
-      const message = `Duplicate attribute "${attrName}" on <${currentElement!.tagName}>: the first one is kept`;
-      diagnostics.push({ message, position: attrStart, severity: 'warning' });
-      return;
+    const attributes = currentElement!.attributes;
+    const key = attrName.startsWith('@') && isBoundWrite(value) ? boundListenerKey(attrName) : attrName;
+    if (attributes.has(key)) {
+      const tag = snippet(currentElement!.tagName, 30);
+      const bound = (BIND_PROPERTIES as readonly string[]).includes(attrName);
+      throw new TemplateError(
+        ErrorCode.TEMPLATE_STRUCTURE,
+        `\`${snippet(attrName, 30)}\` is written twice on \`<${tag}>\`: a browser keeps the first and drops the other.`,
+        attrName.startsWith('@')
+          ? `Write one \`${snippet(attrName, 30)}\`, with a handler that does both.`
+          : bound
+            ? `Write it once: \`bind:${attrName}=\${signal}\` is the \`${attrName}\` binding too.`
+            : 'Write it once.',
+        firstLine(html.slice(attrStart)),
+      );
     }
-    currentElement!.attributes.set(attrName, { name: attrName, value, start: attrStart, end, valueStart, valueEnd });
+    attributes.set(key, { name: attrName, value, start: attrStart, end, valueStart, valueEnd });
   };
 
   /** Close the open tag at `end` (just past its `>`), push the element and go back to text. */
