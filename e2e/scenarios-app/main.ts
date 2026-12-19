@@ -30,7 +30,6 @@ import { Infer8V3 } from './ports/infer-8-3.js';
 import { Region6V2 } from './ports/region-6-2.js';
 import { Store3V1 } from './ports/store-3-1.js';
 import { Surface1V1 } from './ports/surface-1-1.js';
-import { Surface1V3 } from './ports/surface-1-3.js';
 
 const ports: Record<string, Component<any>> = {
   'await-1-1': Await1V1,
@@ -54,7 +53,6 @@ const ports: Record<string, Component<any>> = {
   'region-6-2': Region6V2,
   'store-3-1': Store3V1,
   'surface-1-1': Surface1V1,
-  'surface-1-3': Surface1V3,
 };
 
 const win = window as any;

@@ -23,19 +23,19 @@ The scenarios are those of commit
 
 |                        | Programs |
 | ---------------------- | -------- |
-| Refused by the build   | 37       |
+| Refused by the build   | 38       |
 | Builds, and is correct | 17       |
-| Builds, and misbehaves | 5        |
+| Builds, and misbehaves | 4        |
 | **Ported**             | **59**   |
 | No equivalent in Thane | 16       |
 | **In scope**           | **75**   |
 
-Of the 37 that are refused, 29 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
+Of the 38 that are refused, 30 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
 [THANE431](../lint-rules.md#thane431)), and 8 by the type check alone: a method that the value does not have, an
 argument too many, a name that nothing declares.
 
-Of the 5 that misbehave, 1 throws in a development build and goes wrong without a word in a production build, and
-4 go wrong without a word.
+Of the 4 that misbehave, 1 throws in a development build and goes wrong without a word in a production build, and
+3 go wrong without a word.
 [What Misbehaves](#what-misbehaves) has each of them.
 
 ## What the Numbers Say, and What They Do Not
@@ -180,7 +180,7 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | S-store-4.1 | `INVALID_REFRESH_TARGET` | A plain signal is asked to load again. | refused by the type check (TS2339) |
 | S-surface-1.1 | `IO-2` | A computed logs. | builds, and is correct |
 | S-surface-1.2 | `W-2` | A computed writes a signal. | refused (THANE418) |
-| S-surface-1.3 | `SNAPSHOT_INITIALIZER` | A signal starts from a read of another signal. | builds, and misbehaves |
+| S-surface-1.3 | `SNAPSHOT_INITIALIZER` | A signal starts from a read of another signal. | refused (THANE417) |
 | S-region-1.1 | `W-1` | A handler writes a computed. | refused (THANE419) |
 | S-region-6.1 | `SNAPSHOT_ARGUMENT` | A function that sets up an effect is given one read of a signal, and its result is shown. | refused (THANE417) |
 | S-region-6.2 | `E-9` | A function that makes a signal is called in the view. | builds, and is correct |
@@ -197,10 +197,6 @@ expected failure.
   `` when(user.error() instanceof NotFound, html`…`) `` passes, and a failure of another class, such as the
   request itself, shows nothing. What to write: a `failed` template that shows something for any error, with the
   classes it knows inside it.
-- **A signal that starts from a read of another signal** (S-surface-1.3). `const email = signal(form().email)`
-  reads `form` once. [THANE417](../lint-rules.md#thane417) reports a setup variable that is read once and shown,
-  and does not report a signal's first value. What to write: `linked(() => form().email)`
-  ([SG-4](../reactivity-rules.md#sg-4)), or `untrack()` around the read when once is meant.
 - **A computed that calls a function which writes** (S-check-1.10). [THANE418](../lint-rules.md#thane418) refuses
   a write that is written in the computed's own function. One that a called function makes throws in a development
   build, with a message that names the computed, and happens in a production build

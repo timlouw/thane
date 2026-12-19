@@ -159,7 +159,10 @@ function sharedSubscribe<T>(this: SignalInternal<T>, callback: (val: T) => void,
   };
 }
 
-/** Create a reactive signal with an initial value. */
+/**
+ * Create a reactive signal with an initial value. The value is read once: a signal made in a setup that starts
+ * from another signal, `signal(form().email)`, is `linked(() => form().email)`, which follows it (THANE417).
+ */
 export const signal = <T>(initialValue: T): Signal<T> => {
   const fn = function reactiveFunction(newValue?: T): T {
     if (arguments.length === 0) {
@@ -741,7 +744,8 @@ function _flushWaiting(): void {
  * Auto-tracked side effect that re-runs when any read signal changes.
  * Returns a dispose function. What a run creates goes before the next run and when the effect is disposed: its
  * `onCleanup()` functions are run, and its computeds, linked signals and effects are disposed. What the function
- * returns is not used. An effect created in a component's setup is disposed with the component.
+ * returns is not used. An effect created in a component's setup is disposed with the component. One that only
+ * copies a value read from a signal into a signal of the setup is a `linked()` signal instead (THANE417).
  *
  * A run after the first waits until the write that caused it has notified its subscribers, so the effect reads
  * what they wrote, and a `batch()` that changes several of the signals it reads runs it once.

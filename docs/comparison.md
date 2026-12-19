@@ -499,8 +499,8 @@ expressed using the target's own lazy-loading primitive" [TSRX-F].
 - **Solid 2.0 also has** `<Reveal>`, which orders several loading regions; stores and projections; context; an
   async iterable in a memo; and rendering on a server, with streaming, hydration and server functions. Thane has
   none of these: it renders nothing on a server, and shared state is a module's signals.
-- **ReactiveScript checks more.** Of 75 programs that its checker refuses, Thane's build refuses 34 and 17 are
-  correct as Thane runs them; 8 build and misbehave, and 16 have nothing in Thane to be written with
+- **ReactiveScript checks more.** Of 75 programs that its checker refuses, Thane's build refuses 38 and 17 are
+  correct as Thane runs them; 4 build and misbehave, and 16 have nothing in Thane to be written with
   ([ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)).
 - **Svelte** has SvelteKit, with rendering on a server, and synchronized updates like Solid's holds.
 - **TSRX** runs on seven frameworks, and brings its syntax to a team that keeps React.
@@ -513,9 +513,9 @@ refuses, each written in Thane and built
 
 | What Thane does with it | Programs |
 | :---------------------- | -------: |
-| The build refuses it    |       34 |
+| The build refuses it    |       38 |
 | Builds, and is correct  |       17 |
-| Builds, and misbehaves  |        8 |
+| Builds, and misbehaves  |        4 |
 | No equivalent in Thane  |       16 |
 
 **The defect benchmark, a pilot.** A coding agent builds the same three features in four frameworks, and hidden

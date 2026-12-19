@@ -532,9 +532,19 @@ template calls. The variable is a `const` or a `let` of a setup or of the module
 - a prop: `props.label`, `const { label } = props`, or `({ props: { label } })` in the setup's parameter;
 - another such variable (`const next = double + 1`).
 
+It also reports, in a setup, what holds a value read once where a `linked` signal follows it
+([SG-4](reactivity-rules.md#sg-4)): a `signal()` whose first value reads a signal, `signal(form().email)`, and an
+effect whose one statement copies a value read from a signal into a signal of the setup,
+`effect(() => name(user()?.name ?? ''))`. The fix is `linked(() => form().email)`, which follows it and can still
+be written; `signal(untrack(() => form().email))` says that once is meant.
+
 Not reported:
 
-- a variable that is itself a signal, a computed, a function or a template (`const draft = signal(count())`);
+- a variable that is itself a signal, a computed, a function or a template (`const draft = signal(0)`);
+- a signal whose first value is a prop (`signal(props.initial)`), a signal made by the module, or in a function
+  the setup makes;
+- an effect that reads the signal it writes (`n(n() + 1)`), does more than one thing, writes in a condition, or
+  writes a signal the setup did not make;
 - a signal or a function that the variable holds, called in the template (`form.name()`);
 - what an event handler reads, and a function handed to a child (`onPick: () => pick(id)`), which run later;
 - a value read once on purpose, which is written with [`untrack()`](signals.md#untrack):

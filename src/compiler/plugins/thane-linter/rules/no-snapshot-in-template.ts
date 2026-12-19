@@ -22,6 +22,17 @@
  *
  * A signal of another module is known by its type, and so is a prop that is a value: without the build's type
  * check the rule sees the signals the file declares and `props.name()`.
+ *
+ * In a setup it also reports what holds a value read once where a `linked` signal follows it:
+ *
+ *   const email = signal(form().email);            // ❌ starts from `form`, and never follows it
+ *   effect(() => name(user()?.name ?? ''));        // ❌ a copy of `user`, a second way to write the same
+ *   const email = linked(() => form().email);      // ✅ follows `form`, and can still be written
+ *
+ * A signal's first value is reported where it reads a signal the file declares or the type check knows for one, as
+ * the setup runs (not inside `untrack(() => …)`). A prop is left alone (`signal(props.initial)`), and so is a
+ * signal the module makes. An effect is reported when its one statement writes a `const` signal of the setup with a
+ * value that reads a signal and not the signal written.
  */
 
 import ts from 'typescript';
@@ -39,6 +50,7 @@ import {
   readsDeclaredSignal,
   slotsOf,
 } from './lint-utils.js';
+import { isThanes } from './async-utils.js';
 
 type Setup = ts.ArrowFunction | ts.FunctionExpression;
 
@@ -442,7 +454,111 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     ts.forEachChild(node, visitRead);
   };
 
+  /**
+   * Whether a call without arguments of `callee` reads a signal, by its type or by its declaration in the file. A
+   * prop that is called counts only by its type: without it, it may be a function handed over.
+   */
+  const readsKnownSignal = (callee: ts.Expression): boolean => {
+    const kind = kindOf(callee);
+    if (isSignalKind(kind)) return true;
+    if (kind !== 'unknown') return false;
+    const called = bare(callee);
+    return ts.isIdentifier(called) && readsDeclaredSignal(called);
+  };
+
+  /** The first signal an expression reads as it is evaluated: not in a function or a template inside it */
+  const signalReadIn = (expression: ts.Node): string | undefined => {
+    let read: string | undefined;
+    const visit = (node: ts.Node): void => {
+      if (read !== undefined || ts.isTypeNode(node)) return;
+      if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isTaggedTemplateExpression(node)) return;
+      if (ts.isCallExpression(node) && node.arguments.length === 0 && readsKnownSignal(node.expression)) {
+        read = text(node);
+        return;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(expression);
+    return read;
+  };
+
+  /** What `linked(() => …)` is written with for a value: an object literal in parentheses */
+  const arrowBody = (value: ts.Expression): string =>
+    ts.isObjectLiteralExpression(bare(value)) && !ts.isParenthesizedExpression(value)
+      ? `(${text(value)})`
+      : text(value);
+
+  /** `signal(form().email)`: a signal whose first value is read from another, once, as the setup runs */
+  const startsFrom = (call: ts.CallExpression): void => {
+    const given = call.arguments[0];
+    const read = given && signalReadIn(given);
+    if (!read) return;
+    report(
+      call,
+      `\`${snippet(text(call), 40)}\` reads \`${snippet(read, 32)}\` once, in setup, and will not follow it.`,
+      `Write \`linked(() => ${snippet(arrowBody(given), 40)})\`, which follows it and can still be written, ` +
+        `or \`untrack()\` the read if once is meant.`,
+    );
+  };
+
+  /** `effect(() => name(user().name))`: an effect whose one statement copies a value into a signal of the setup */
+  const copies = (call: ts.CallExpression, setup: Setup): void => {
+    const given = call.arguments[0] && bare(call.arguments[0]);
+    if (!given || (!ts.isArrowFunction(given) && !ts.isFunctionExpression(given))) return;
+    if (given.parameters.length > 0 || call.arguments.length > 1) return;
+    let body: ts.Node = given.body;
+    if (ts.isBlock(body)) {
+      const [only, ...more] = body.statements;
+      if (!only || more.length > 0 || !ts.isExpressionStatement(only)) return;
+      body = only.expression;
+    }
+    const write = bare(body as ts.Expression);
+    if (!ts.isCallExpression(write) || !ts.isIdentifier(write.expression) || write.arguments.length !== 1) return;
+    const target = write.expression;
+    const value = write.arguments[0]!;
+    // A signal the setup makes with `signal(…)`, and not one it is given or one of the module
+    const found = resolve(target);
+    if (!found || !('variable' in found) || found.variable.setup !== setup) return;
+    const declaration = found.variable.declaration;
+    const init = declaration?.initializer;
+    if (found.keyword !== 'const' || !declaration || !ts.isIdentifier(declaration.name)) return;
+    if (!init || !thaneCall(bare(init), FN.SIGNAL)) {
+      return;
+    }
+    // What reads the signal it writes is more than a copy: `n(n() + 1)`
+    let readsTarget = false;
+    const visit = (node: ts.Node): void => {
+      if (ts.isIdentifier(node) && node.text === target.text && !isNameOnly(node)) readsTarget = true;
+      if (!readsTarget) ts.forEachChild(node, visit);
+    };
+    visit(value);
+    if (readsTarget || !signalReadIn(value)) return;
+    const name = snippet(target.text, 24);
+    const copied = snippet(text(value), 40);
+    report(
+      call,
+      `An effect that only copies \`${copied}\` into \`${name}\` is a second way to write a signal that follows another.`,
+      `Declare \`${name} = linked(() => ${snippet(arrowBody(value), 40)})\` in place of the signal and the effect.`,
+    );
+  };
+
+  /** The statements a setup runs once: what is not inside a function of it */
+  const visitSetup = (setup: Setup): void => {
+    const walk = (node: ts.Node): void => {
+      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        const callee = node.expression.text;
+        if (callee === FN.SIGNAL && isThanes(sourceFile, FN.SIGNAL)) startsFrom(node);
+        else if (callee === 'effect' && isThanes(sourceFile, 'effect')) copies(node, setup);
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(setup.body);
+  };
+
   const visit = (node: ts.Node): void => {
+    const setup = asSetup(node);
+    if (setup) visitSetup(setup);
     if (isTaggedWith(node, [FN.HTML])) {
       for (const slot of slotsOf(node)) {
         // A handler reads what it reads when the event comes

@@ -63,8 +63,6 @@ right and is marked as an expected failure:
   shows nothing for a failure of another class. [THANE420](lint-rules.md#thane420) asks that a failure is shown,
   and does not know which failures a template has a place for. Show something for any error, and the classes the
   template knows inside that.
-- `const email = signal(form().email)` reads `form` once, and nothing says so. `linked(() => form().email)` follows
-  it ([SG-4](reactivity-rules.md#sg-4)), and `untrack()` around the read says that once is meant.
 - A computed that calls a function which writes a signal builds. [THANE418](lint-rules.md#thane418) reads the
   computed's own function, and not the functions it calls. A development build throws when the computed runs, with
   a message that names the computed; a production build makes the write.

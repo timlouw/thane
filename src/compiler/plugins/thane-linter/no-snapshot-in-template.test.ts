@@ -138,13 +138,95 @@ describe('THANE417: a variable a setup read from a signal, shown in a template',
   });
 });
 
+/** What is reported for a signal that starts from `read`, given `given` */
+const STARTS = (given: string, read: string, written = given): string =>
+  `\`signal(${given})\` reads \`${read}\` once, in setup, and will not follow it. ` +
+  `Write \`linked(() => ${written})\`, which follows it and can still be written, or \`untrack()\` the read if once is meant.`;
+
+/** What is reported for an effect that only copies `value` into `name` */
+const COPIES = (value: string, name: string): string =>
+  `An effect that only copies \`${value}\` into \`${name}\` is a second way to write a signal that follows another. ` +
+  `Declare \`${name} = linked(() => ${value})\` in place of the signal and the effect.`;
+
+describe('THANE417: a signal of a setup that starts from a read of another signal', () => {
+  test('a read of a signal of the setup, and of the module, in the first value of a signal', () => {
+    expect(
+      lint(
+        component(
+          'const first = signal(items()[0]!.name); const mode = signal(`${theme()}-mode`);',
+          '<p>${first()} ${mode()}</p>',
+        ),
+      ),
+    ).toEqual([STARTS('items()[0]!.name', 'items()'), STARTS('`${theme()}-mode`', 'theme()')]);
+  });
+
+  test('an object literal, which the fix wraps for the arrow', () => {
+    expect(lint(component('const totals = signal({ count: count() });', '<p>${totals().count}</p>'))).toEqual([
+      STARTS('{ count: count() }', 'count()', '({ count: count() })'),
+    ]);
+  });
+
+  test('a signal made in a block of the setup, which runs once with it', () => {
+    expect(
+      lint(component('let draft = signal(0); if (count() > 0) { draft = signal(count()); }', '<p>${draft()}</p>')),
+    ).toEqual([STARTS('count()', 'count()')]);
+  });
+
+  test('an effect that only copies a value worked out from a signal into a signal of the setup', () => {
+    expect(
+      lint(
+        component(
+          "const name = signal(''); effect(() => name(items()[0]?.name ?? ''));\n" +
+            '  const next = signal(0); effect(() => {\n    next(count() + 1);\n  });',
+          '<p>${name()} ${next()}</p>',
+        ).replace('untrack }', 'untrack, effect }'),
+      ),
+    ).toEqual([COPIES("items()[0]?.name ?? ''", 'name'), COPIES('count() + 1', 'next')]);
+  });
+
+  describe('near misses, which build', () => {
+    const clean = (setup: string, template: string, before = ''): void =>
+      expect(lint(component(setup, template, before).replace('untrack }', 'untrack, effect }'))).toEqual([]);
+
+    test('a first value read once on purpose, or with no signal read', () => {
+      clean(
+        'const initial = signal(untrack(() => count())); const zero = signal(0); const all = signal(items);' +
+          ' const made = signal(make()); const list = signal([...[1, 2]]);',
+        '<p>${initial()} ${zero()} ${all()().length} ${made()} ${list().length}</p>',
+      );
+    });
+
+    test('without the type check, a prop: a value, and one that is called', () => {
+      clean('const label = signal(props.label); const size = signal(props.size());', '<p>${label()} ${size()}</p>');
+    });
+
+    test('a signal made in a function of the setup, which runs later, and one of the module', () => {
+      clean(
+        'const reset = () => { const fresh = signal(count()); return fresh; };',
+        '<button @click=${() => reset()}>${count()}</button>',
+        'const shared = signal(theme());',
+      );
+    });
+
+    test('an effect that reads what it writes, does more than copy, or writes a signal the setup did not make', () => {
+      clean(
+        "const n = signal(0); effect(() => n(n() + count())); const name = signal('');" +
+          " effect(() => { name(String(count())); console.log('copied'); });" +
+          " effect(() => { if (count() > 1) name('many'); }); effect(() => theme(String(count())));" +
+          " effect(() => name('fixed')); effect(() => name(untrack(() => String(count()))));",
+        '<p>${n()} ${name()}</p>',
+      );
+    });
+  });
+});
+
 describe('THANE417: what is not a snapshot shown in a template', () => {
   const clean = (setup: string, template: string, before = ''): void =>
     expect(lint(component(setup, template, before))).toEqual([]);
 
   test('a signal, a computed, a function, a template and a plain value', () => {
     clean(
-      'const draft = signal(count()); const double = computed(() => count() * 2); const next = () => count() + 1; ' +
+      'const draft = signal(0); const double = computed(() => count() * 2); const next = () => count() + 1; ' +
         "const badge = html`<b>${count()}</b>`; const title = 'Total'; const el = document.title;",
       '<p title=${title}>${draft()} ${double()} ${next()} ${badge} ${el}</p>',
     );
@@ -267,6 +349,16 @@ export const Called = defineComponent(() => {
     \${when(first(), () => html\`<b>on</b>\`)}<i>\${form.note}</i>\`;
 });
 `,
+  // Signals that start from a store's signal, a signal prop, a prop that is a value and a function of the store
+  'src/started.ts': `${HEAD}
+export const Started = defineComponent<${PROPS}>(({ props }) => {
+  const name = signal(user().name);
+  const label = signal(props.label);
+  const count = signal(props.count());
+  const now = signal(stamp());
+  return html\`<p title=\${label()}>\${name()} \${count()} \${now()}</p>\`;
+});
+`,
 };
 
 let project: TempProject;
@@ -342,5 +434,9 @@ describe('THANE417 with the type check', () => {
       '`form` was read once from `user()` in setup and will not update. ' +
         'Read `user()` in the template, or in a `computed` that the template calls.',
     ]);
+  });
+
+  test("a signal that starts from a store's signal or a signal prop; not from a prop that is a value", () => {
+    expect(lintFile('started.ts')).toEqual([STARTS('user().name', 'user()'), STARTS('props.count()', 'props.count()')]);
   });
 });

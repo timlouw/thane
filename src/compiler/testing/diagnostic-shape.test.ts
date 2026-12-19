@@ -122,6 +122,18 @@ export const App = defineComponent(({ props: { label } }) => {
   return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
 });`,
   ],
+  // A value read once where a linked signal follows it: the first value of a signal, and an effect that copies
+  [
+    ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+    `import { defineComponent, effect, signal, html } from 'thane';
+export const App = defineComponent(() => {
+  const ${'total'.repeat(20)} = signal(0);
+  const first = signal({ value: ${'total'.repeat(20)}() + ${LONG_CALL} });
+  const ${'copy'.repeat(20)} = signal(0);
+  effect(() => ${'copy'.repeat(20)}(${'total'.repeat(20)}() + ${LONG_CALL}));
+  return html\`<p>\${first().value} \${${'copy'.repeat(20)}()}</p>\`;
+});`,
+  ],
   // A signal written in a computed, in each wording: a computed that has a name, and one that has none; and
   // in the function of a linked signal, with a name and without one
   [

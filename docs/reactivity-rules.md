@@ -190,6 +190,43 @@ src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the lin
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
+A signal whose first value is read from another, which keeps that value when the other changes:
+
+```ts
+import { defineComponent, signal, html } from 'thane';
+
+export const EditUser = defineComponent(() => {
+  const user = signal({ id: 1, name: 'Ada' });
+  const name = signal(user().name);
+  return html`<input bind:value=${name} /><button @click=${user({ id: 2, name: 'Grace' })}>Next</button>`;
+});
+```
+
+```text
+src/main.ts:5:16 - error THANE417: `signal(user().name)` reads `user()` once, in setup, and will not follow it.
+  fix: Write `linked(() => user().name)`, which follows it and can still be written, or `untrack()` the read if once is meant.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```
+
+An effect that copies one signal into another, which is the second way to write the same:
+
+```ts
+import { defineComponent, signal, effect, html } from 'thane';
+
+export const EditUser = defineComponent(() => {
+  const user = signal({ id: 1, name: 'Ada' });
+  const name = signal('');
+  effect(() => name(user().name));
+  return html`<input bind:value=${name} /><button @click=${user({ id: 2, name: 'Grace' })}>Next</button>`;
+});
+```
+
+```text
+src/main.ts:6:3 - error THANE417: An effect that only copies `user().name` into `name` is a second way to write a signal that follows another.
+  fix: Declare `name = linked(() => user().name)` in place of the signal and the effect.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```
+
 <a id="sg-5"></a>
 
 ### SG-5. An effect cleans up with `onCleanup()`, and what its function returns is not used

@@ -231,15 +231,6 @@ test('S-surface-1.1 IO-2: a computed that logs runs once for each value', async 
   expect(await logged(page)).toEqual(['1', '2']);
 });
 
-test('S-surface-1.3 SNAPSHOT_INITIALIZER: a signal that starts from a read of another signal', async ({ page }) => {
-  await mount(page, 'surface-1-3');
-  await expect(app(page)).toHaveText('a@x');
-  await page.click('p');
-  // `signal(form().email)` read `form` once
-  test.fail();
-  expect(await frame(page)).toBe('b@x');
-});
-
 test('S-region-6.2 E-9: a function that makes a signal, called in the view', async ({ page }) => {
   await mount(page, 'region-6-2');
   await expect(app(page)).toHaveText('1');
