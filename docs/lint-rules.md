@@ -1809,6 +1809,8 @@ export const Badge = defineComponent<{ label?: ReadonlySignal<string> }>(({ prop
 ```
 
 A signal the component declares (`const count = signal(0)`) or imports is always there: `count?.()` binds as `count()`.
+An event binding subscribes to nothing and is not reported: `@click=${props.onClose?.()}`, where
+`onClose?: () => void`, calls the callback on the click when the parent passed one.
 
 ---
 
