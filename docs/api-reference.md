@@ -123,7 +123,7 @@ const rename = action(async (name: string) => {
 
 rename('Ada'); // a call never rejects
 rename.pending(); // true while a call is in flight
-rename.error(); // what the latest call threw
+rename.error(); // what a call threw, until the next call starts
 if (await rename('Ada')) navigate('/users'); // true when the function finished
 ```
 

@@ -203,8 +203,9 @@ export const change = action(async (id: number, quantity: number) => {
 ```
 
 A value given with a key takes the place of the one that is shown for that key, so one line has one optimistic
-value, the latest, until the cart that is read after its save is in. Without the key both values are kept, and the
-earlier choice shows again when the later save is the first to end.
+value, the latest, until the cart that is read after its save is in. When the later save throws while the earlier
+one is still in flight, the earlier choice shows again: it is what that save is expected to give. Without the key
+both values are kept, and the earlier choice shows again when the later save is the first to end.
 
 The value is a function of the one it covers, `(current) => …`, which is applied over each value that loads while
 the save is in flight. A value worked out from a read of the computed, `likes.optimistic((likes() ?? 0) + 1)`, is
