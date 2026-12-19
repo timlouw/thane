@@ -1771,6 +1771,8 @@ html`<div>${when(open(), props.label)}</div>`;
 html`<div>${when(open(), () => html`<p>Open</p>`)}</div>`;
 // ❌ BAD — a template around one when(), as a branch. fix: Write the `when()` itself there, without the template around it: `when(a(), A, when(b(), B, C))`.
 html`<div>${when(open(), html`<p>Open</p>`, html`${when(busy(), html`<p>Busy</p>`)}`)}</div>`;
+// ❌ BAD — a function that takes nothing and gives one when(). fix: Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.
+html`<div>${when(open(), () => html`${when(busy(), html`<p>Busy</p>`)}`)}</div>`;
 ```
 
 ```typescript
@@ -1779,6 +1781,7 @@ html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
 // ✅ GOOD — a branch that is another when(): open, or else busy, or else closed
 html`<div>${when(open(), html`<p>Open</p>`, when(busy(), html`<p>Busy</p>`, html`<p>Closed</p>`))}</div>`;
+html`<div>${when(open(), when(busy(), html`<p>Busy</p>`))}</div>`;
 ```
 
 For an async computed, `when()` is given the computed itself, what shows once it has loaded, and its options,

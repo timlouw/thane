@@ -176,8 +176,11 @@ A binding that gives `null` or `undefined` leaves its attribute out, and writes 
 `aria-current=${id === selected() ? 'page' : undefined}` is on the selected row and on no other. `true` and
 `false` are written as those words, which is what `aria-pressed`, `aria-expanded` and `draggable` take. For
 `class` and `value`, `null` and `undefined` are no class and an empty field: `value=${user()?.name}` is empty
-until the user has loaded. The other properties take the value for its truthiness: `null`, `undefined`,
-`false`, `0` and `''` turn `disabled` off, and any other value turns it on, the string `'false'` too.
+until the user has loaded. The other properties are true or false, and on an HTML element the type check takes
+nothing else for one: `disabled=${busy()}`. `null` and `undefined` switch it off. Text is not read as "present"
+there, since `''` is false to a property, so `disabled=${busy() ? '' : null}`, the way an attribute is switched
+on, would never disable anything: it is a type error (`TS1360`, naming `ThaneTrueOrFalse`), and so is a number.
+`hidden` also takes `'until-found'`, and a custom element's property takes what its class says.
 
 A binding writes its element when its signal changes, and at no other time, so what the user does to a field
 stays on screen until then. After a tick on `<input type="checkbox" checked=${done()} />`, the box is ticked
@@ -316,6 +319,7 @@ The type check that `thane build`, `thane dev` and `thane check` run (and the ed
 |:---------|:------|
 | Content, `<p>${value}</p>` | text, a number, `true` or `false`, nothing (`null`, `undefined`), or a template: an `html` template, a fragment, a child component call or a directive |
 | In a tag, `<p class=${value}>` | text, a number, `true` or `false` (written as those words), or nothing (`null`, `undefined`), which leaves the attribute out |
+| A true-or-false attribute of an HTML element, `<button disabled=${value}>` | `true`, `false` or nothing: `checked`, `selected`, `disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate`, `muted` |
 | An event attribute, `@click=${…}` | a handler for that event, or an expression that runs on it (see [Event Handling](event-handling.md)) |
 
 `true` and `false` in content show as those words: only `null` and `undefined` show nothing. So

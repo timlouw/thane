@@ -117,12 +117,13 @@ In a template:
 
 - Content `${…}` takes text, a number, a template, a child component call, `when()` or `repeat()`. A ternary or `??`
   of text is a value; `c && 'text'` shows `false`.
-- `name=${…}` binds an attribute (`null` or `undefined` leaves it out), `class:name=${condition}` toggles a class,
-  and `bind:value` takes a `Signal<string>` itself, `bind:checked` a `Signal<boolean>`.
+- `name=${…}` binds an attribute (`null` or `undefined` leaves it out; `disabled`, `checked` and such take `true`
+  or `false`), `class:name=${condition}` toggles a class, and `bind:value` takes a `Signal<string>` itself,
+  `bind:checked` a `Signal<boolean>`.
 - `@event=${…}` takes a handler (`${save}`, `${(e) => …}`) or an expression that runs on the event (`${draft('')}`).
-  `e.currentTarget` is the typed element; in a row, cast `e.target`. Modifiers chain (`@keydown.enter.prevent`):
-  `.prevent`, `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the keys `.enter`, `.tab`, `.delete`, `.esc`,
-  `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
+  `e.currentTarget` is typed; in a row, cast `e.target`. Modifiers chain (`@keydown.enter.prevent`): `.prevent`,
+  `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`,
+  `.space`, `.up`, `.down`, `.left`, `.right`.
 - A `repeat()` row is one element or one child component call; `key` is a property's name or `(item) => id`. A
   child given the row's item is mounted again for a new item object: keep a row's state in the list's component
   or a store.
@@ -234,7 +235,7 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE009 an attribute written twice, `<div />`, `<Badge />`, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options not written in the call: write both there.
 - THANE011 `empty` with a `${…}` or two roots: one static element.
-- THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
+- THANE012 a variable named like the compiler's own (`_subs`): rename it.
 - THANE013 two components with one selector: rename one.
 - THANE014 a `when()` branch that is missing or no template, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
@@ -272,10 +273,9 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE431 a `computed()` that reads a `const` declared after it: declare that one first.
 - THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: make it in the setup.
 
-A `TS1360` naming `ThaneContent`, `ThaneAttribute`, `ThaneBind` or `ThaneEventListener` is a `${…}` holding what its
-position does not take: an object, a promise, a function, a handler for another event.
+A `TS1360` naming a `Thane…` type is a `${…}` holding what its position does not take: an object, a promise, a
+function, a handler for another event.
 
 ## Not React, Solid or Lit
 
-No JSX, hooks, classes, decorators or shadow DOM. `class`, not `className`; `@click`, not `onClick`. A signal is one
-function, not a pair.
+No JSX, hooks, classes, decorators or shadow DOM. `@click`, not `onClick`. A signal is one function, not a pair.

@@ -358,4 +358,16 @@ describe('a when() written as a branch of a when()', () => {
       'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.',
     );
   });
+
+  test('and when all it gives is a `when()`, its fix is that `when()` as the branch', () => {
+    // The template itself would be the next error: a template that holds one when() and nothing else
+    const fix =
+      'Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.';
+    expect(refused('<div>${when(open(), () => html`${when(ready(), html`<b>A</b>`)}`)}</div>').fix).toBe(fix);
+    expect(refused('<div>${when(open(), () => html`\n  ${when(ready(), html`<b>A</b>`)}\n`)}</div>').fix).toBe(fix);
+    expect(refused('<div>${when(open(), () => when(ready(), html`<b>A</b>`))}</div>').fix).toBe(fix);
+    expect(refused('<div>${when(open(), () => html`<i>${when(ready(), html`<b>A</b>`)}</i>`)}</div>').fix).toBe(
+      'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.',
+    );
+  });
 });

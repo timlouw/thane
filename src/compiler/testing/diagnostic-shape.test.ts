@@ -368,6 +368,8 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, (a, b) => html\`<p>\${a}</p>\`)}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), (value) => { return html`<p>${value}</p>`; })}</div>'],
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, () => html\`<p>a</p>\`)}</div>`],
+  // A function that takes nothing and gives one when(): its fix is that when() as the branch
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, () => html\`\${when(open(), html\`<p>a</p>\`)}\`)}</div>`],
   // when() for an async computed, in each wording: an option it does not have (with and without one close to
   // it), options not written out, a third argument that is no options, a state and a ready that are no
   // templates, and a ready that is a function of two parameters
