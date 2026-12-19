@@ -184,6 +184,59 @@ describe('THANE421: a failure that is read', () => {
     expect(lint(unhandledActionFailure, `${IMPORTS}export const save = action(async () => api.save());\n`)).toEqual([]);
   });
 
+  test('an action that catches every failure itself, so that nothing reaches its `error()`', () => {
+    const left = (body: string): string[] =>
+      check(`  const failed = signal('');\n  const save = action(async () => {\n${body}\n  });`, '<p>${failed()}</p>');
+    expect(
+      left('    try {\n      await api.save();\n    } catch (error) {\n      failed(String(error));\n    }'),
+    ).toEqual([]);
+    expect(
+      left(
+        '    failed("");\n    try {\n      try {\n        await api.one();\n      } finally {\n        failed("one");\n      }\n' +
+          '      return await api.two();\n    } catch {\n      failed("no");\n    } finally {\n      failed("done");\n    }',
+      ),
+    ).toEqual([]);
+    expect(
+      check(
+        "  const failed = signal('');\n  const save = action(async function () {\n    try {\n      for await (const part of api.parts()) failed(part);\n    } catch {\n      failed('no');\n    }\n  });",
+        '<p>${failed()}</p>',
+      ),
+    ).toEqual([]);
+  });
+
+  test('near misses, still reported: a failure that can still reach `error()`', () => {
+    const reported = (body: string, form = 'async () => {\n__\n  }'): string[] =>
+      check(`  const failed = signal('');\n  const save = action(${form.replace('__', body)});`, '<p>${failed()}</p>');
+    const ONE = [`4: ${UNREAD_FAILURE('save')}`];
+    // A catch that rethrows, a finally that throws, and a try with no catch
+    expect(
+      reported(
+        '    try {\n      await api.save();\n    } catch (error) {\n      failed("no");\n      throw error;\n    }',
+      ),
+    ).toEqual(ONE);
+    expect(
+      reported(
+        '    try {\n      await api.save();\n    } catch {\n      failed("no");\n    } finally {\n      throw new Error("x");\n    }',
+      ),
+    ).toEqual(ONE);
+    expect(reported('    try {\n      await api.save();\n    } finally {\n      failed("done");\n    }')).toEqual(ONE);
+    // An await before the try, and one in the catch
+    expect(
+      reported('    await api.start();\n    try {\n      await api.save();\n    } catch {\n      failed("no");\n    }'),
+    ).toEqual(ONE);
+    expect(reported('    try {\n      await api.save();\n    } catch {\n      await api.log();\n    }')).toEqual(ONE);
+    // A promise returned from the try, which rejects after the function has returned
+    expect(
+      reported(
+        '    try {\n      await api.start();\n      return api.save();\n    } catch {\n      failed("no");\n    }',
+      ),
+    ).toEqual(ONE);
+    // No await at all, a body that is an expression, and a function given by its name
+    expect(reported('    try {\n      failed("");\n    } catch {\n      failed("no");\n    }')).toEqual(ONE);
+    expect(reported('', 'async () => api.save()')).toEqual(ONE);
+    expect(reported('', 'saveIt')).toEqual(ONE);
+  });
+
   test('an `action` that is not thane’s: one the file declares, and one it imports from elsewhere', () => {
     expect(
       lint(unhandledActionFailure, "const action = (name: string) => ({ name });\nconst add = action('add');\n"),
@@ -359,6 +412,71 @@ export async function load() {
     expect(check('  api.user().then(async (found) => {\n    await api.log();\n    user(found);\n  });')).toEqual([
       `8: ${WRITTEN('user(found)', 'in `.then()`')}`,
     ]);
+  });
+});
+
+/** What is reported for a call of `fn`, a function of the file that writes `signal`, in `where` */
+const CALLED = (fn: string, signal: string, where: string): string =>
+  `\`${fn}()\` writes \`${signal}\` ${where}, ${WHY} ${ACTION_FIX}`;
+
+describe('THANE423: a function of the file that writes, called when a promise has settled', () => {
+  const check = (setup: string, before = ''): string[] =>
+    lint(asyncWriteOutsideAction, `${before}${component(`${STATE}\n${setup}`)}`);
+
+  test('after an `await`, and in `.then()`: an arrow held by a `const`, and a function declaration', () => {
+    expect(
+      check(
+        '  const finish = () => loading(false);\n  function keep(found: unknown) { user(found); }\n' +
+          '  const load = async () => {\n    keep(await api.user());\n    finish();\n  };\n' +
+          '  api.user().then((found) => keep(found));',
+      ),
+    ).toEqual([
+      `9: ${CALLED('keep', 'user', 'after an `await`')}`,
+      `10: ${CALLED('finish', 'loading', 'after an `await`')}`,
+      `12: ${CALLED('keep', 'user', 'in `.then()`')}`,
+    ]);
+  });
+
+  test('a function of the module, whose write is in a callback it runs', () => {
+    const source = `${IMPORTS}const user = signal<unknown[]>([]);
+const keep = (rows: unknown[]) => { rows.forEach((row) => user([row])); };
+export async function load() {
+  keep(await api.rows());
+}
+`;
+    expect(lint(asyncWriteOutsideAction, source)).toEqual([`5: ${CALLED('keep', 'user', 'after an `await`')}`]);
+  });
+
+  describe('near misses, which build', () => {
+    test('before the first `await`, and a function that only reads', () => {
+      expect(
+        check(
+          '  const start = () => loading(true);\n  const busy = () => loading();\n' +
+            '  const load = async () => {\n    start();\n    await api.user();\n    busy();\n  };',
+        ),
+      ).toEqual([]);
+    });
+
+    test('in an action, and in a function that the async function makes or hands on', () => {
+      expect(
+        check(
+          '  const finish = () => loading(false);\n' +
+            '  const save = action(async () => {\n    await api.save();\n    finish();\n  });\n' +
+            '  const listen = async () => {\n    const socket = await api.open();\n    socket.onmessage = () => finish();\n  };',
+        ),
+      ).toEqual([]);
+    });
+
+    test('one call deep, an async function it calls, a write it schedules, and a name that is no function of the file', () => {
+      expect(
+        check(
+          '  const finish = () => loading(false);\n  const done = () => finish();\n' +
+            '  const reload = async () => { await api.user(); };\n  const later = () => setTimeout(() => loading(false), 0);\n' +
+            '  const load = async (report: () => void) => {\n    await api.user();\n    done();\n    void reload();\n    later();\n    report();\n    imported();\n  };',
+          "import { imported } from './imported.js';\n",
+        ),
+      ).toEqual([]);
+    });
   });
 });
 

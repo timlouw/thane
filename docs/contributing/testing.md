@@ -135,6 +135,7 @@ bun run bench:same baseline my-change          # the same code under other minif
 bun run bench:micro baseline my-change         # script time alone, to under a percent
 bun run bench:first-paint baseline my-change   # when the page first paints, over 50 cold loads of each
 bun run bench:first-paint --app a=dist-a b=dist-b --slow   # when any built app's content shows, slowed as Lighthouse slows it
+bun run bench:first-paint --app a=dist-a b=dist-b --slow --latency 150 --http2   # the same over HTTP/2, as a static host serves an app of many files
 ```
 
 See [bench/README.md](../../bench/README.md) for the workflow and how to read the results.

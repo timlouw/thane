@@ -296,7 +296,14 @@ against v020, load against load of the same round: median difference in ms, with
 - `--slow` slows the page as Lighthouse's mobile run does when it applies its throttling:
   562.5 ms of latency for each request, 1,474.56 kbit/s down and 675 up, and the processor four
   times slower. The browser starts at full speed; only the page is slowed. A load then takes
-  a second or more.
+  a second or more. `--latency 150` gives the latency of a request another value: 562.5 ms is
+  what Lighthouse applies for a link of 150 ms, and it is charged to every request.
+- `--http2` serves over HTTP/2, as a static host does. Over HTTP/1.1 a browser asks one host
+  for six files at a time, so an app of twenty files waits four times the latency for them; over
+  HTTP/2 it asks for all of them at once. Use it with `--app` and `--slow` for an app of more
+  than a few files. The lab makes a key and a certificate for `https://127.0.0.1` at each run,
+  keeps them nowhere, and tells its browsers to accept them. The official run is HTTP/1.1, and
+  the benchmark page is two files, so its figures do not need the option.
 - `--app name=dir [name=dir...]` measures any built app in place of the benchmark page. Each
   folder is served at the root of a port of its own (8793 on) as a static host serves it: the
   file, else the folder's `index.html`, else the root `index.html`, and every text file of 1 KB

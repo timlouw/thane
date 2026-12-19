@@ -14,7 +14,7 @@ esbuild then runs these plugins, in this order:
 Source (.ts, .css)
   │
   ├─ 1. Type Checker       → (build start) writes .thane/types, then runs the TypeScript check
-  ├─ 2. Thane Linter       → 21 lint rules (THANE400–THANE429) on each component and entry file, and on a file that creates a computed, an effect or an action, or waits for a promise
+  ├─ 2. Thane Linter       → 24 lint rules (THANE400–THANE432) on each component and entry file, and on a file that creates a computed, an effect or an action, or waits for a promise
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources

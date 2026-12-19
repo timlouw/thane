@@ -75,8 +75,9 @@ const _deriving: [derivation: () => unknown, component: string | undefined, link
 /**
  * Development builds: a signal is being written. While a computed works out its value that is an error, which
  * names the computed by its function and by its component: a write there happens whenever something reads the
- * computed, as often and in whatever order that is. The build reports the write it can see in the function
- * (THANE418); this one is reached through a function the computed calls.
+ * computed, as often and in whatever order that is. The build reports the write it can see in the function and
+ * in a function of its file that it calls (THANE418); this one is reached through a function the build did not
+ * follow.
  */
 function _refuseInComputed(): void {
   const deriving = _deriving[_deriving.length - 1];
@@ -159,7 +160,10 @@ function sharedSubscribe<T>(this: SignalInternal<T>, callback: (val: T) => void,
   };
 }
 
-/** Create a reactive signal with an initial value. */
+/**
+ * Create a reactive signal with an initial value. The value is read once: a signal made in a setup that starts
+ * from another signal, `signal(form().email)`, is `linked(() => form().email)`, which follows it (THANE417).
+ */
 export const signal = <T>(initialValue: T): Signal<T> => {
   const fn = function reactiveFunction(newValue?: T): T {
     if (arguments.length === 0) {
@@ -440,8 +444,12 @@ export function computed<T>(derivation: (signal: AbortSignal) => Promise<T>): As
  * notifies the join once, with the final value.
  * Returned value is a ReadonlySignal with `.dispose()` to unsubscribe. One created in a component's setup is
  * disposed with the component, and one created in an effect's run before the effect runs again.
- * The function reads signals and writes none: a write in it fails the build (THANE418), and a write that a
- * function it calls makes throws in a development build. Write in an `effect()`.
+ * The function reads signals and writes none: a write in it, or in a function of its file that it calls, fails
+ * the build (THANE418), and a write that a function of another module makes throws in a development build.
+ * Write in an `effect()`.
+ * Its first value is worked out as it is made, so what the function reads is declared above it (THANE431).
+ * The function can run again without a change in what it reads, so it makes no signal, computed or effect
+ * (THANE432): those are made once, in the setup, a store or the run of an async computed.
  * When the function throws, a read throws its error; a subscriber, such as a template binding, keeps the last
  * value, and the error is reported after the notification unless a read was given it.
  *
@@ -738,7 +746,8 @@ function _flushWaiting(): void {
  * Auto-tracked side effect that re-runs when any read signal changes.
  * Returns a dispose function. What a run creates goes before the next run and when the effect is disposed: its
  * `onCleanup()` functions are run, and its computeds, linked signals and effects are disposed. What the function
- * returns is not used. An effect created in a component's setup is disposed with the component.
+ * returns is not used. An effect created in a component's setup is disposed with the component. One that only
+ * copies a value read from a signal into a signal of the setup is a `linked()` signal instead (THANE417).
  *
  * A run after the first waits until the write that caused it has notified its subscribers, so the effect reads
  * what they wrote, and a `batch()` that changes several of the signals it reads runs it once.

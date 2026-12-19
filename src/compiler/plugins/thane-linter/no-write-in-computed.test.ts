@@ -160,6 +160,61 @@ describe('THANE418: a signal written in a computed', () => {
   });
 });
 
+/** What is reported for a call of `fn`, a function of the file that writes `signal`, in `where` */
+const CALLED = (fn: string, signal: string, where: string): string =>
+  `\`${fn}()\` writes \`${signal}\` inside ${where}, which only works out its value. ${FIX(signal)}`;
+
+describe('THANE418: a function of the file that writes, called in a computed', () => {
+  test('an arrow held by a `const`, and a function declaration', () => {
+    expect(
+      lint(
+        component(
+          'const bump = () => n(n() + 1); const x = computed(() => bump());\n' +
+            '  function mark(id: number) { if (id > 0) other(id); return id; }\n' +
+            '  const y = computed(() => items().map((item) => mark(item.id)));',
+        ),
+      ),
+    ).toEqual([CALLED('bump', 'n', 'the computed `x`'), CALLED('mark', 'other', 'the computed `y`')]);
+  });
+
+  test('a function of the module, a write in a callback the function runs, and a linked signal', () => {
+    expect(
+      lint(
+        component(
+          'const all = linked(() => { reset(); return n(); });',
+          'const reset = () => { [1].forEach((id) => theme(String(id))); };',
+        ).replace('effect, html', 'effect, html, linked'),
+      ),
+    ).toEqual([CALLED('reset', 'theme', 'the linked signal `all`')]);
+  });
+
+  describe('near misses, which build', () => {
+    const clean = (setup: string, before = ''): void => expect(lint(component(setup, before))).toEqual([]);
+
+    test('a function that only reads, and one whose write is in a function it makes or schedules', () => {
+      clean('const read = () => n() + 1; const x = computed(() => read());');
+      clean('const later = () => () => n(1); const x = computed(() => later());');
+      clean('const soon = () => setTimeout(() => n(1), 0); const x = computed(() => { soon(); return n(); });');
+    });
+
+    test('one call deep: a function that calls a function that writes', () => {
+      clean('const bump = () => n(n() + 1); const go = () => bump(); const x = computed(() => go());');
+    });
+
+    test('an async function, a `let` that may hold another, a parameter, and an import', () => {
+      clean('const save = async () => { n(1); }; const x = computed(() => { void save(); return n(); });');
+      clean('let bump = () => n(1); bump = () => 0; const x = computed(() => bump());');
+      clean('const x = computed(() => [() => n(1)].map((bump) => bump()));');
+      clean('const x = computed(() => bump());', "import { bump } from './bump.js';");
+    });
+
+    test('a function that writes, called outside a computed, or in a function the computed makes', () => {
+      clean('const bump = () => n(n() + 1); effect(() => bump()); bump();');
+      clean('const bump = () => n(n() + 1); const x = computed(() => ({ click: () => bump() }));');
+    });
+  });
+});
+
 describe('THANE418: what is not a write in a computed', () => {
   const clean = (setup: string, before = ''): void => expect(lint(component(setup, before))).toEqual([]);
 

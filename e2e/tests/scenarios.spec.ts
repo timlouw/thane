@@ -58,29 +58,6 @@ test('S-core-1.2 W-2: a write in the setup is there when the view is made', asyn
   await expect(app(page)).toHaveText('1');
 });
 
-test('S-core-1.3 C-1: two computeds that each read the other', async ({ page }) => {
-  const opened = await open(page, 'core-1-3');
-  // Mounting throws: the first computed reads the second before it exists
-  test.fail();
-  expect(opened.mountErrors).toEqual([]);
-});
-
-test('S-check-1.2 CYCLE: two computeds that read each other in branches no run takes together', async ({ page }) => {
-  const opened = await open(page, 'check-1-2');
-  // Mounting throws, as in S-core-1.3, though no run would close the cycle
-  test.fail();
-  expect(opened.mountErrors).toEqual([]);
-  expect(await frame(page)).toBe('2 2');
-});
-
-test('S-check-1.10 ACTION_CALLED_IN_OWNED_SCOPE: a computed that calls a function which writes', async ({ page }) => {
-  const opened = await open(page, 'check-1-10');
-  // A development build throws when the computed runs, and a production build writes: `n` is 2
-  test.fail();
-  expect(opened.mountErrors).toEqual([]);
-  expect(await frame(page)).toMatch(/ 1$/);
-});
-
 test('S-check-1.11 IO_IN_FN: a function the view calls logs once for each value', async ({ page }) => {
   await mount(page, 'check-1-11');
   expect(await logged(page)).toEqual(['1']);
@@ -229,22 +206,6 @@ test('S-fail-2.4 UNCAUGHT_ACTION_FAILURE: a handler of a child reads a prop that
   expect(opened.pageErrors).toEqual([]);
 });
 
-test('S-guess-equation.4 GUESS_WHILE_LOADING: an optimistic value made while its value loads again', async ({
-  page,
-}) => {
-  await mount(page, 'guess-equation-4');
-  const likes = page.locator('.send');
-  await answer(page, 'resolve', 'likes:1', 5);
-  await expect(likes).toHaveText('5');
-  await page.click('.next');
-  await page.click('.send');
-  await expect(likes).toHaveText('6');
-  await answer(page, 'resolve', 'likes:2', 40);
-  // The optimistic value was worked out from the old answer, and stays over the new one
-  test.fail();
-  expect(await likes.textContent()).toBe('41');
-});
-
 test('S-store-3.1 UNSTABLE_LIST_IDENTITY: rows without a key keep their elements', async ({ page }) => {
   await mount(page, 'store-3-1');
   await expect(app(page)).toHaveText('a!b!');
@@ -260,15 +221,6 @@ test('S-surface-1.1 IO-2: a computed that logs runs once for each value', async 
   await page.click('p');
   await expect(app(page)).toHaveText('2');
   expect(await logged(page)).toEqual(['1', '2']);
-});
-
-test('S-surface-1.3 SNAPSHOT_INITIALIZER: a signal that starts from a read of another signal', async ({ page }) => {
-  await mount(page, 'surface-1-3');
-  await expect(app(page)).toHaveText('a@x');
-  await page.click('p');
-  // `signal(form().email)` read `form` once
-  test.fail();
-  expect(await frame(page)).toBe('b@x');
 });
 
 test('S-region-6.2 E-9: a function that makes a signal, called in the view', async ({ page }) => {

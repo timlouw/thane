@@ -47,10 +47,11 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
   names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)), and every other type
   error fails the build too ([`thane build`](cli.md#thane-build)).
 - Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
-  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)). A write that a
-  function the computed calls makes is an error in a development build
+  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and so is a write
+  that a function of the same file makes when the computed calls it. A write that a function of another module
+  makes, or one that function calls in turn, is not seen by the build: it is an error in a development build
   ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)), and is still made in a production
-  build: it is the last of the open mistakes below.
+  build.
 
 ### Mistakes the Build Does Not Report
 
@@ -63,18 +64,6 @@ right and is marked as an expected failure:
   shows nothing for a failure of another class. [THANE420](lint-rules.md#thane420) asks that a failure is shown,
   and does not know which failures a template has a place for. Show something for any error, and the classes the
   template knows inside that.
-- `likes.optimistic((likes() ?? 0) + 1)`: an optimistic value that is worked out from a read of the computed is
-  one value, and it stays over a newer value that loads while the action waits. The function form,
-  `likes.optimistic((n) => (n ?? 0) + 1)`, is applied over each value that loads
-  ([AC-3](reactivity-rules.md#ac-3)).
-- `const email = signal(form().email)` reads `form` once, and nothing says so. `linked(() => form().email)` follows
-  it ([SG-4](reactivity-rules.md#sg-4)), and `untrack()` around the read says that once is meant.
-- Two computeds that read each other, with their types written (the type check refuses them without), throw
-  `ReferenceError: Cannot access 'b' before initialization` when the component is mounted. The message is
-  JavaScript's, and does not say that the two read each other.
-- A computed that calls a function which writes a signal builds. [THANE418](lint-rules.md#thane418) reads the
-  computed's own function, and not the functions it calls. A development build throws when the computed runs, with
-  a message that names the computed; a production build makes the write.
 
 ## Compiler Constraints
 
@@ -222,14 +211,15 @@ An app has one router. Calling `mount()` with `routes` while an earlier such mou
 
 Cycles are detected in development builds only: when subscribers keep setting each other's signals, a development build stops the cycle with an error after 500 rounds. A production build has no check, so there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and afterwards later writes may never be notified. See [Signals](signals.md#circular-dependencies).
 
-### Signals Made in a Computed Are Made Again
+### Signals Made in a Function a Computed Calls Are Made Again
 
 A computed's function can run again without a change in what it reads: a read while subscribers run computes
 again when any signal was written since. A signal made in that function is then made again with its first value,
-and a write to the one before it is lost, with nothing reported:
-`computed(() => items().map((item) => signal(item)))` is the form to avoid. Signals are made once, where their
-values arrive: in a setup, in a store module, or in the function of the async computed that loads them. See
-[A Computed Makes No Signals](signals.md#a-computed-makes-no-signals).
+and a write to the one before it is lost. The build refuses one made in the computed's own function and in the
+callbacks it runs ([THANE432](lint-rules.md#thane432)), but not one made in a function the computed calls:
+`computed(() => items().map(toRow))`, where `toRow` makes a signal, builds without a word. Signals are made once,
+where their values arrive: in a setup, in a store module, or in the function of the async computed that loads them.
+See [A Computed Makes No Signals](signals.md#a-computed-makes-no-signals).
 
 ### A Signal Notified Twice in One Cascade
 

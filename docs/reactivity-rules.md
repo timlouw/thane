@@ -190,6 +190,43 @@ src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the lin
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
+A signal whose first value is read from another, which keeps that value when the other changes:
+
+```ts
+import { defineComponent, signal, html } from 'thane';
+
+export const EditUser = defineComponent(() => {
+  const user = signal({ id: 1, name: 'Ada' });
+  const name = signal(user().name);
+  return html`<input bind:value=${name} /><button @click=${user({ id: 2, name: 'Grace' })}>Next</button>`;
+});
+```
+
+```text
+src/main.ts:5:16 - error THANE417: `signal(user().name)` reads `user()` once, in setup, and will not follow it.
+  fix: Write `linked(() => user().name)`, which follows it and can still be written, or `untrack()` the read if once is meant.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```
+
+An effect that copies one signal into another, which is the second way to write the same:
+
+```ts
+import { defineComponent, signal, effect, html } from 'thane';
+
+export const EditUser = defineComponent(() => {
+  const user = signal({ id: 1, name: 'Ada' });
+  const name = signal('');
+  effect(() => name(user().name));
+  return html`<input bind:value=${name} /><button @click=${user({ id: 2, name: 'Grace' })}>Next</button>`;
+});
+```
+
+```text
+src/main.ts:6:3 - error THANE417: An effect that only copies `user().name` into `name` is a second way to write a signal that follows another.
+  fix: Declare `name = linked(() => user().name)` in place of the signal and the effect.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```
+
 <a id="sg-5"></a>
 
 ### SG-5. An effect cleans up with `onCleanup()`, and what its function returns is not used
@@ -251,6 +288,81 @@ export const Clock = defineComponent(() => {
 src/main.ts:6:16 - error THANE428: `delay.subscribe((ms) => seen(ms))` is returned from an effect's function, and nothing calls what an effect returns.
   fix: Register it in the run instead, `onCleanup(delay.subscribe((ms) => seen(ms)))`, or give the function a body in braces if it is no cleanup.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
+```
+
+<a id="sg-6"></a>
+
+### SG-6. A computed reads what is declared before it
+
+A computed works out its first value as it is made, and so does a linked signal: what its function reads has to
+exist by then. Two computeds that read each other are a cycle, whichever comes first.
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+export const Cart = defineComponent(() => {
+  const price = signal(10);
+  const quantity = signal(2);
+  const total = computed(() => price() * quantity());
+  const label = computed(() => `Total: ${total()}`);
+  return html`<p>${label()}</p>`;
+});
+```
+
+A computed that reads one declared after it, which would throw `ReferenceError: Cannot access 'total' before
+initialization` as the component is made:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+export const Cart = defineComponent(() => {
+  const price = signal(10);
+  const quantity = signal(2);
+  const label = computed(() => `Total: ${total()}`);
+  const total = computed(() => price() * quantity());
+  return html`<p>${label()}</p>`;
+});
+```
+
+```text
+src/main.ts:6:42 - error THANE431: The computed `label` reads `total` as it is made, and `total` is declared after it, so the read throws.
+  fix: Declare `total` above it; if `total` reads it as well, work one of the two out from the signals both read.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+```
+
+<a id="sg-7"></a>
+
+### SG-7. Signals are made once, in a setup, a store or an async computed, and not in a computed
+
+A computed's function can run again without a change in what it reads, and what it makes is made again. Signals
+are made where their values arrive: in the setup, or in the run of the async computed that loads them.
+
+```ts
+import { defineComponent, signal, html, repeat } from 'thane';
+
+export const Todos = defineComponent(() => {
+  const rows = signal([{ id: 1, title: 'Milk' }].map((item) => ({ id: item.id, title: signal(item.title) })));
+  return html`<ul>${repeat(rows(), (row) => html`<li @click=${() => row.title(row.title() + '!')}>${row.title()}</li>`, { key: 'id' })}</ul>`;
+});
+```
+
+A signal for each row made in a computed, which starts over from its first title, and loses the write, when the
+computed runs again:
+
+```ts
+import { defineComponent, signal, computed, html, repeat } from 'thane';
+
+export const Todos = defineComponent(() => {
+  const items = signal([{ id: 1, title: 'Milk' }]);
+  const rows = computed(() => items().map((item) => ({ id: item.id, title: signal(item.title) })));
+  return html`<ul>${repeat(rows(), (row) => html`<li @click=${() => row.title(row.title() + '!')}>${row.title()}</li>`, { key: 'id' })}</ul>`;
+});
+```
+
+```text
+src/main.ts:5:76 - error THANE432: `signal(item.title)` makes a signal inside the computed `rows`: each run makes it anew, and what was written to it is lost.
+  fix: Make it once, in the setup or the store, or in the function of an async computed, which runs once for each load.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane432
 ```
 
 ## Templates
@@ -1474,8 +1586,7 @@ export const Cart = defineComponent(() => {
 ```
 
 A list worked out from a read of the computed is one fixed value: over a list that loads later it would show the
-old one again, without what another action added. The read may be `undefined` (AS-1), and the build refuses it by
-that:
+old one again, without what another action added. The build refuses it, with the function to write:
 
 ```ts
 import { action, computed, defineComponent, html, repeat, signal, when } from 'thane';
@@ -1489,7 +1600,7 @@ export const Todos = defineComponent(() => {
     return (await response.json()) as Todo[];
   });
   const add = action(async (title: string) => {
-    todos.optimistic([...todos(), { id: -Date.now(), title }]);
+    todos.optimistic([...(todos() ?? []), { id: -Date.now(), title }]);
     await fetch('/api/todos', { method: 'POST', body: title });
   });
   return html`
@@ -1504,7 +1615,9 @@ export const Todos = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:12:26 - error TS2488: Type 'Todo[] | undefined' must have a '[Symbol.iterator]()' method that returns an iterator.
+src/main.ts:12:5 - error THANE430: `todos.optimistic()` is worked out from `todos()`, and covers any value that loads before the save ends.
+  fix: Give it a function of the value it covers: `todos.optimistic((shown) => [...(shown ?? []), { id: -Date.now(), title }])`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
 ```
 
 <a id="ac-4"></a>
@@ -1551,6 +1664,62 @@ export const Profile = defineComponent(() => {
 
 ```text
 src/main.ts:5:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
+  fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+```
+
+An action that catches its own failures throws nothing, and its `error()` stays empty: every `await` of its
+function is in the `try` block of a `try` whose `catch` and `finally` throw nothing. What it caught is shown the way
+it chose:
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const status = signal('');
+  const save = action(async () => {
+    try {
+      const response = await fetch('/api/name', { method: 'PUT', body: name() });
+      status(response.ok ? 'Saved' : `Not saved: ${response.status}`);
+    } catch {
+      status('Not saved: no connection');
+    }
+  });
+  return html`
+    <input bind:value=${name} />
+    <button @click=${save()} disabled=${save.pending()}>Save</button>
+    ${when(status(), html`<p>${status()}</p>`)}
+  `;
+});
+```
+
+A `catch` that throws again hands the failure to `error()`, which something reads:
+
+```ts
+import { action, defineComponent, html, signal, when } from 'thane';
+
+export const Profile = defineComponent(() => {
+  const name = signal('Ada');
+  const status = signal('');
+  const save = action(async () => {
+    try {
+      await fetch('/api/name', { method: 'PUT', body: name() });
+    } catch (error) {
+      status('Not saved');
+      throw error;
+    }
+  });
+  return html`
+    <input bind:value=${name} />
+    <button @click=${save()} disabled=${save.pending()}>Save</button>
+    ${when(status(), html`<p>${status()}</p>`)}
+  `;
+});
+```
+
+```text
+src/main.ts:6:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
 ```
@@ -1666,8 +1835,9 @@ src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finall
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without
 `--prod`) reports each as it happens, with an error that starts with `[thane]`:
 
-- a signal written by a function that a computed calls, which is SG-3 where the build cannot read it
-  ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal));
+- a signal written by a function of another module that a computed calls, which is SG-3 where the build cannot
+  read it (a function of the same file is followed one call deep, and refused:
+  [THANE418](lint-rules.md#thane418)); see [A Computed Writes No Signal](signals.md#a-computed-writes-no-signal);
 - `${label()}` where `label` has a type the build cannot read and turns out to be no signal
   ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types));
 - signals that keep setting each other ([Circular Dependencies](signals.md#circular-dependencies));

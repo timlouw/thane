@@ -14,8 +14,9 @@ export const HeldFirstValues = defineComponent('hardening-held-first-values', ()
   const early = signal('first');
   early('setup');
   const fromEffect = signal('first');
+  // Written only once `early` has changed: an effect that copied it whole would be a `linked` signal (THANE417)
   effect(() => {
-    fromEffect(`effect after ${early()}`);
+    if (early() !== 'first') fromEffect(`effect after ${early()}`);
   });
   const fromCall = signal('first');
   const write = () => fromCall(fromCall() === 'first' ? 'call' : 'click');

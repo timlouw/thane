@@ -28,8 +28,22 @@ src/main.ts:5:28 - error THANE418: `n(2)` writes a signal inside the computed `m
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
-## 3. SNAPSHOT_INITIALIZER: misbehaves
+## 3. SNAPSHOT_INITIALIZER: refused (THANE417)
 
-A signal starts from a read of another signal. `signal(form().email)` reads once, and nothing says so: THANE417 is about a variable that a template shows, not about a signal's first value. The view keeps `a@x` when `form` changes. `linked(() => form().email)` follows it (SG-4).
+A signal starts from a read of another signal. `signal(form().email)` reads `form` once, as the setup runs, and the view would keep `a@x` when `form` changes. The build refuses it: a value that starts from another signal and is then written is `linked(() => form().email)`, which follows it (SG-4), and `untrack()` around the read says that once is meant.
 
-Port: `e2e/scenarios-app/ports/surface-1-3.ts`
+```ts
+import { defineComponent, html, signal } from 'thane';
+
+export const App = defineComponent('rs-surface-1-3', () => {
+  const form = signal({ email: 'a@x' });
+  const email = signal(form().email);
+  return html`<p @click=${form({ email: 'b@x' })}>${email()}</p>`;
+});
+```
+
+```text
+src/main.ts:5:17 - error THANE417: `signal(form().email)` reads `form()` once, in setup, and will not follow it.
+  fix: Write `linked(() => form().email)`, which follows it and can still be written, or `untrack()` the read if once is meant.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```

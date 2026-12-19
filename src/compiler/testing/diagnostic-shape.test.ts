@@ -122,6 +122,18 @@ export const App = defineComponent(({ props: { label } }) => {
   return { template: html\`<p title=\${label}>\${n} \${next} \${${'total'.repeat(20)}} \${shout()} \${loud()}</p>\` };
 });`,
   ],
+  // A value read once where a linked signal follows it: the first value of a signal, and an effect that copies
+  [
+    ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+    `import { defineComponent, effect, signal, html } from 'thane';
+export const App = defineComponent(() => {
+  const ${'total'.repeat(20)} = signal(0);
+  const first = signal({ value: ${'total'.repeat(20)}() + ${LONG_CALL} });
+  const ${'copy'.repeat(20)} = signal(0);
+  effect(() => ${'copy'.repeat(20)}(${'total'.repeat(20)}() + ${LONG_CALL}));
+  return html\`<p>\${first().value} \${${'copy'.repeat(20)}()}</p>\`;
+});`,
+  ],
   // A signal written in a computed, in each wording: a computed that has a name, and one that has none; and
   // in the function of a linked signal, with a name and without one
   [
@@ -133,6 +145,24 @@ const ${'double'.repeat(20)} = computed(() => ${'total'.repeat(20)}(${LONG_CALL}
 const list = [computed(() => count(1))];
 const draft = linked(() => count(2));
 const drafts = [linked(() => count(3))];`,
+  ],
+  // A function of the file that writes, called in a computed and after an `await`, with long names
+  [
+    ErrorCode.NO_WRITE_IN_COMPUTED,
+    `import { signal, computed } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+const ${'bump'.repeat(20)} = () => ${'total'.repeat(20)}(${LONG_CALL});
+const ${'double'.repeat(20)} = computed(() => ${'bump'.repeat(20)}());`,
+  ],
+  [
+    ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+    `import { signal } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+function ${'finish'.repeat(20)}() { ${'total'.repeat(20)}(${LONG_CALL}); }
+export const load = async () => {
+  await fetch('/api');
+  ${'finish'.repeat(20)}();
+};`,
   ],
   // A function an effect returns: written in a return, and as a branch of a condition
   [
@@ -201,6 +231,39 @@ const user = computed(async () => 1);
 const ${'profile'.repeat(20)} = computed(async () => 2);
 const team = computed(async () => user() + ${'profile'.repeat(20)}());
 const list = [computed(async () => user())];`,
+  ],
+  // An optimistic value worked out from a read of its computed, in each wording: a value, with a key and without
+  // one, and a function that reads the computed in place of the value it is given
+  [
+    ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,
+    `import { action, computed } from 'thane';
+const ${'profile'.repeat(20)} = computed(async () => 1);
+const list = computed(async () => [1]);
+export const save = action(async (id: number) => {
+  ${'profile'.repeat(20)}.optimistic(${'profile'.repeat(20)}() + ${LONG_CALL});
+  list.optimistic([...list(), id], { key: id });
+  list.optimistic((rows) => [...list(), ...rows]);
+});`,
+  ],
+  // A computed that reads a name declared after it, in each wording: a computed and a linked signal that have a
+  // name, and a computed that has none
+  [
+    ErrorCode.COMPUTED_READS_LATER_DECLARATION,
+    `import { computed, linked, signal } from 'thane';
+const ${'profile'.repeat(20)} = computed(() => ${'total'.repeat(20)}() * 2);
+const draft = linked(() => ${'total'.repeat(20)}());
+const list = [computed(() => ${'total'.repeat(20)}())];
+const ${'total'.repeat(20)} = signal(1);`,
+  ],
+  // What a computed makes, in each wording: a signal and an effect, in a computed and a linked signal that have a
+  // long name, and in a computed that has none
+  [
+    ErrorCode.NO_SIGNAL_IN_COMPUTED,
+    `import { computed, effect, linked, signal } from 'thane';
+const items = signal([1]);
+const ${'profile'.repeat(20)} = computed(() => items().map((item) => signal(${LONG_CALL})));
+const draft = linked(() => { effect(() => items()); return items(); });
+const list = [computed(() => signal(1))];`,
   ],
 ];
 
@@ -616,6 +679,8 @@ describe('every diagnostic', () => {
         ErrorCode.ASYNC_COMPUTED_STREAM,
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.NO_RETURNED_CLEANUP,
+        ErrorCode.COMPUTED_READS_LATER_DECLARATION,
+        ErrorCode.NO_SIGNAL_IN_COMPUTED,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,

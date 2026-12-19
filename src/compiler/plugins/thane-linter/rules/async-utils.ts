@@ -5,7 +5,7 @@ import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
 import { snippet } from '../../../errors.js';
 import type { CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { declaredSignal } from './lint-utils.js';
+import { declaredSignal, type DeclaredFunction } from './lint-utils.js';
 
 /** A function written where it is given: `async (signal) => …`, `async function () { … }` */
 export type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
@@ -129,6 +129,54 @@ export const signalWrites =
     const called = bare(callee);
     return ts.isIdentifier(called) && declaredSignal(called) === 'signal';
   };
+
+/** What runs the function it is given there and then: the methods of an array, `untrack()` and `batch()` */
+const RUNS_NOW = new Set([
+  'map',
+  'filter',
+  'find',
+  'findIndex',
+  'findLast',
+  'findLastIndex',
+  'some',
+  'every',
+  'reduce',
+  'reduceRight',
+  'forEach',
+  'flatMap',
+  'sort',
+  'toSorted',
+  'untrack',
+  'batch',
+]);
+
+/** Whether a function is given to a call that runs it as it is called: `rows.forEach((row) => …)` */
+const runsNow = (fn: ts.Node): boolean => {
+  const call = fn.parent;
+  if (!ts.isCallExpression(call) || !call.arguments.includes(fn as ts.Expression)) return false;
+  const callee = call.expression;
+  const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '';
+  return RUNS_NOW.has(name);
+};
+
+/**
+ * The first signal write that a function of the file (declaredFunction) makes as it is called: in its body, and
+ * in a callback it hands to a method of an array, `untrack()` or `batch()`, which run it there and then. Not what
+ * a function it makes or schedules (`setTimeout`) writes later, not a function it calls in turn, and nothing of
+ * an `async` function, whose writes come when it is awaited.
+ */
+export const writeIn = (
+  fn: DeclaredFunction,
+  writes: (callee: ts.Expression) => boolean,
+): ts.CallExpression | undefined => {
+  if (isAsync(fn) || !fn.body) return undefined;
+  const visit = (node: ts.Node): ts.CallExpression | undefined => {
+    if (ts.isFunctionLike(node) && !runsNow(node)) return undefined;
+    if (ts.isCallExpression(node) && node.arguments.length > 0 && writes(node.expression)) return node;
+    return ts.forEachChild(node, visit);
+  };
+  return visit(fn.body);
+};
 
 /** Whether `node` waits: an `await`, or a `for await`, which waits on each turn */
 export const waits = (node: ts.Node): boolean =>

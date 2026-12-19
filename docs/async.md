@@ -203,6 +203,11 @@ A value given with a key takes the place of the one that is shown for that key, 
 value, the latest, until the cart that is read after its save is in. Without the key both values are kept, and the
 earlier choice shows again when the later save is the first to end.
 
+The value is a function of the one it covers, `(current) => …`, which is applied over each value that loads while
+the save is in flight. A value worked out from a read of the computed, `likes.optimistic((likes() ?? 0) + 1)`, is
+the one that was on screen as the action started, and it would cover a newer one that loads meanwhile: the build
+refuses it, and its fix is the function written out ([THANE430](lint-rules.md#thane430)).
+
 `optimistic()` is written in the function given to `action()`: anywhere else nothing would take the value away
 again, and the build refuses it ([THANE425](lint-rules.md#thane425)). Several values over one computed, and two
 actions in flight on one list, are described under [Actions](api-reference.md#actions).
@@ -255,6 +260,7 @@ export const ask = action(async (question: string) => {
 | [THANE426](lint-rules.md#thane426)   | `for await`, a generator or `await using` in an async computed                                    | A signal that an effect's connection writes           |
 | [THANE427](lint-rules.md#thane427)   | `user()` of one async computed in the function of another                                         | `await user.load()`                                   |
 | [THANE429](lint-rules.md#thane429)   | A warning: an async function given to `computed()` by name                                        | Its body in the call, `computed(async (signal) => …)` |
+| [THANE430](lint-rules.md#thane430)   | `likes.optimistic((likes() ?? 0) + 1)`: an optimistic value worked out from a read of its computed | `likes.optimistic((shown) => (shown ?? 0) + 1)`       |
 
 ## Moving a Load Written by Hand
 

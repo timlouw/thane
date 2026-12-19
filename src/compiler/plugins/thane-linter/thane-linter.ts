@@ -39,7 +39,7 @@ const ENTRY_POINT_RULES = new Set(['THANE411']);
 const hasMountCall = (source: string): boolean => source.includes('mount(');
 
 /** Rule codes about a computed itself, which apply to every file that creates one: a store module is such a file */
-const COMPUTED_RULES = new Set(['THANE418', 'THANE420', 'THANE424', 'THANE427', 'THANE429']);
+const COMPUTED_RULES = new Set(['THANE418', 'THANE420', 'THANE424', 'THANE427', 'THANE429', 'THANE431', 'THANE432']);
 
 /** Quick string check for files that contain computed() calls */
 const hasComputedCall = (source: string): boolean => source.includes('computed(') || source.includes('linked(');
@@ -51,7 +51,7 @@ const EFFECT_RULES = new Set(['THANE428']);
 const hasEffectCall = (source: string): boolean => source.includes('effect(');
 
 /** Rule codes about an action itself, which apply to every file that creates one */
-const ACTION_RULES = new Set(['THANE421']);
+const ACTION_RULES = new Set(['THANE421', 'THANE430']);
 
 /** Quick string check for files that contain action() calls */
 const hasActionCall = (source: string): boolean => source.includes('action(');

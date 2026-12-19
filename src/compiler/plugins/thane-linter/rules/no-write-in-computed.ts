@@ -20,9 +20,12 @@
  * The function `linked()` is given works out a value in the same way, and is held to the same:
  * `linked(() => { last(count()); return count(); })` is reported.
  *
+ * A function of the same file that the computed calls is followed one call deep (writeIn): `const bump = () =>
+ * n(n() + 1)`, then `computed(() => bump())`, is reported at `bump()`.
+ *
  * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal (a
- * store's, a signal prop). A write that a function the computed calls makes is reported as it runs, by a
- * development build (signal.ts).
+ * store's, a signal prop). A write that a function the rule does not follow makes (one of another module) is
+ * reported as it runs, by a development build (signal.ts).
  */
 
 import ts from 'typescript';
@@ -30,7 +33,8 @@ import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter, declaredSignal } from './lint-utils.js';
+import { createReporter, declaredFunction, declaredSignal } from './lint-utils.js';
+import { writeIn } from './async-utils.js';
 import { FN } from '../../../utils/constants.js';
 
 /** What is given a function that works out a value: a computed, and a linked signal */
@@ -81,6 +85,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       : `a ${kind}`;
   };
 
+  const fix = (signal: ts.Expression): string =>
+    `Make \`${snippet(text(signal), 32)}\` a \`computed\` of its own, or write it in an \`effect()\`.`;
+
   const visitDerivation = (derivation: ts.ArrowFunction | ts.FunctionExpression): void => {
     const visit = (node: ts.Node): void => {
       // A computed inside is visited on its own
@@ -93,12 +100,23 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         return;
       }
       if (ts.isCallExpression(node) && node.arguments.length > 0 && writesSignal(node.expression)) {
-        const signal = snippet(text(node.expression), 32);
         report(
           node,
           `\`${snippet(text(node), 40)}\` writes a signal inside ${named(derivation)}, which only works out its value.`,
-          `Make \`${signal}\` a \`computed\` of its own, or write it in an \`effect()\`.`,
+          fix(node.expression),
         );
+      } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        // A function of the file that the computed calls, one call deep
+        const called = declaredFunction(node.expression);
+        const written = called && called !== derivation ? writeIn(called, writesSignal) : undefined;
+        if (written) {
+          report(
+            node,
+            `\`${snippet(node.expression.text, 20)}()\` writes \`${snippet(text(written.expression), 24)}\` inside ` +
+              `${named(derivation)}, which only works out its value.`,
+            fix(written.expression),
+          );
+        }
       }
       ts.forEachChild(node, visit);
     };

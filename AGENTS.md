@@ -19,17 +19,16 @@ export const openOnly = signal(false);
 // computed: follows the signals it reads
 export const shown = computed(() => todos().filter((todo) => !openOnly() || !todo.done()));
 export const left = computed(() => todos().filter((todo) => !todo.done()).length);
-export const firstDone = computed(() => todos().find((todo) => todo.done()));
-export const summary = () => `${left()} of ${todos().length} left`; // a plain function: a binding that calls it follows its reads
 // An async computed loads its value: tip() is undefined until then; tip.loading(), tip.error() (an Error),
-// tip.reload(). Reads are followed across each await; when(tip, …) shows each state
+// tip.reload(), await tip.load(). Reads are followed across each await; when(tip, …) shows each state
 export const tip = computed(async (signal) => {
   const response = await fetch(`/api/tip?left=${left()}`, { signal }); // aborted when a newer run starts
   return (await response.json()) as string;
 });
-// An action saves a change: a call never rejects, and has rate.pending() and rate.error(). tip.optimistic(…) shows
-// a value until tip has reloaded, or the save has thrown. With a row's key, cart.optimistic((rows) => …, { key: id }),
-// a row shows its latest choice whichever save ends first
+// An action saves a change; it may write signals after an await. A call never rejects: rate.pending() while one
+// runs, rate.error() until the next call. tip.optimistic(…) shows a value until the save throws, or returns and tip
+// has reloaded (it reloads tip). cart.optimistic((rows) => …, { key }) replaces the value shown for that key:
+// one key for each thing the user chooses
 export const rate = action(async (stars: number) => {
   tip.optimistic((shown) => `${shown} ★`);
   await fetch(`/api/rate/${stars}`, { method: 'POST' });
@@ -51,13 +50,13 @@ effect(() => localStorage.setItem('todos', `${left()} left of ${untrack(() => to
 ```ts
 // app/todo-list.component.ts
 import { defineComponent, html, onCleanup, ref, repeat, signal, when, type Fragment, type ReadonlySignal } from 'thane';
-import { add, clearDone, firstDone, left, openOnly, rate, shown, summary, tip } from './todos.store.js';
+import { add, clearDone, left, openOnly, rate, shown, tip } from './todos.store.js';
 import styles from './todo-list.component.css'; // or styles: css`…`; both are scoped
 
-// A signal prop is typed Signal or ReadonlySignal, passed without its call and read with it
+// A signal prop: typed Signal or ReadonlySignal, passed without its call, read with it
 const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
 
-// `export const Name`: the selector (todo-list) comes from the name. Props are the generic; a Fragment prop is a slot
+// `export const Name` gives the selector (todo-list). Props are the generic; a Fragment prop is a slot
 export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(({ props }) => {
   const draft = signal('');
   const input = ref<HTMLInputElement>();
@@ -70,7 +69,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
   // One return: a template, or this object. Read signals and props in the template, not into setup variables
   return {
     template: html`
-      <h1 title="${props.heading}: ${summary()}">${props.heading} ${Badge({ count: left })}</h1>
+      <h1 title="${props.heading}: ${left()} left">${props.heading} ${Badge({ count: left })}</h1>
       <form @submit.prevent=${save}>
         <input ${input} bind:value=${draft} @keydown.esc=${draft('')} />
         <button disabled=${draft().trim() === ''}>Add</button>
@@ -88,7 +87,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
         )}
       </ul>
       ${when(left() === 0, html`<p>All done</p>`, html`<p>${left()} left</p>`)}
-      ${when(firstDone(), (todo) => html`<button @click=${clearDone}>Clear "${todo.title}" too</button>`)}
+      <button @click=${clearDone}>Clear done</button>
       ${when(tip, (text) => html`<p class:busy=${tip.loading()} @click=${rate(5)}>${text}</p>`, {
         loading: html`<p>Loading</p>`,
         failed: html`<p>${tip.error()?.message} <button @click=${tip.reload()}>Retry</button></p>`,
@@ -124,8 +123,10 @@ In a template:
   Modifiers chain (`@keydown.enter.prevent`): `.prevent`, `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the
   keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
 - A `repeat()` row is one element or one child component call, written in the call; `key` is a property's name or
-  `(item) => id`; `empty` is one static element.
-- In `` when(value, (v) => html`…`) `` `v` is the value without `null`; given `tip` itself, what it loaded.
+  `(item) => id`; `empty` is one static element. A child given the row's item is mounted again for a new item
+  object: keep a row's state in the list's component or a store.
+- In `` when(value, (v) => html`…`) `` `v` is the value without `null`; given `tip` itself, what it loaded. A
+  hidden branch's components are destroyed.
 - `when(tip, ready, { loading, failed })` keeps `ready` on screen while `tip` reloads; a failed reload shows
   `failed` instead. Loading on every run: `` when(tip.loading(), html`…`, when(tip, ready, { failed })) ``. To keep
   `ready` then: `` when(tip(), ready, when(tip.error(), failed, html`…`)) ``.
@@ -143,7 +144,7 @@ export default defineRoutes({
     component: () => import('./todo.page.js').then((m) => m.TodoPage),
     meta: (route) => ({ title: `Todo ${route.params.id}` }),
     search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchString, searchFlag, searchOneOf
-    canEnter: () => todos().length > 0 || '/', // true, false, or a path to go to
+    canEnter: () => todos().length > 0 || '/', // true, false or a path
   },
   '/all': { redirectTo: '/' },
   notFound: { component: NotFound }, // required; `error` is optional
@@ -213,33 +214,32 @@ registerGlobalStyles(css`
   }
 `);
 markActiveLinks(); // aria-current="page" on the current links
-// mount(App) without a router, mount(routes) without a shell; optional: transition, target, props
+// mount(App): no router; mount(routes): no shell. Options: target, props; with routes, transition
 mount(Shell, { routes, transition: viewTransition });
 ```
 
-`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it. A setup's argument is its
-`ComponentContext` (`props`, `root`) or `PageContext` (`route`, `root`); `root` is the host element. Other types:
+`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it. A setup gets a
+`ComponentContext` (`props`, `root`) or a `PageContext` (`route`, `root`); `root` is the host element. Other types:
 `Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. `thane/router` also has `setMeta()` (a head from loaded
 data), `metaName()`, `metaProperty()` and `linkTag()`.
 
 ## `thane check`
 
-`thane check` (`bun run check` in an app `thane init` made) prints everything a build would, type errors included,
-and builds nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says.
-`thane dev` serves the app, `thane build --prod` builds it. Each code and its fix:
+`thane check` (`bun run check` after `thane init`) prints what a build would, type errors included, and builds
+nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says. Each code and its fix:
 
 - THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
-- THANE009 markup the browser's parser moves or drops (a `<div>` in a `<table>`): valid HTML.
-- THANE010 a row or options not written in the `repeat()` call (a function's name, braces, a destructured item): write both there.
+- THANE009 markup the browser's parser moves or drops (a `<div>` in a `<table>`, a `${…}` in a `<textarea>`): valid HTML; `<textarea value=${…}>`.
+- THANE010 a `repeat()` row or options not written in the call: write both there.
 - THANE011 `empty` with a `${…}` or two roots: one static element.
 - THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
 - THANE013 two components with one selector: rename one.
-- THANE014 a `when()` branch that is missing, no template or `` () => html`…` ``, or options without an async computed: `` when(c, html`…`) ``.
+- THANE014 a `when()` branch that is missing or no template, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
 - THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; in a row, `e.target`.
-- THANE017 `bind:text`, or `class:name` without a condition: only `bind:value`, `bind:checked` and `class:name=${…}` exist.
-- THANE018 `found?.()` in a binding: `` when(found, (s) => html`${s()}`) ``.
+- THANE017 `bind:text`, or `class:name` without a condition: `bind:value`, `bind:checked`, `class:name=${…}`.
+- THANE018 `found?.()` or `found && found()` in a binding: `` when(found, (s) => html`${s()}`) ``.
 - THANE200 no `tsconfig.json`: one that extends `thane/tsconfig.json`.
 - THANE202 a bug in the compiler: report it.
 - THANE203 a source `tsconfig.json` leaves out: add its folder to `include`.
@@ -251,22 +251,25 @@ and builds nothing. Work is done when it ends with `Check passed.` Do what a cod
 - THANE409 `export { Local as Name }`: export the component where it is declared.
 - THANE411 two `mount()` calls on one target: a `target` each.
 - THANE412 a setup with two `return`s: one, with `when()` in the template.
-- THANE413 `import { html as h }` or `import * as thane`: thane's names as they are.
+- THANE413 `import { html as h }` or `import * as thane`: thane's own names.
 - THANE414 a signal without its call (`${count}`, `@click=${open}`): `${count()}`, `@click=${open(true)}`.
 - THANE415 an unknown key in the setup's object: `template`, `styles`, `onMount`, `onDestroy`.
-- THANE417 a setup variable filled from a signal or prop (`const n = count() * 2`) and shown in the template: read it there, or a `computed()`; `untrack()` for once.
-- THANE418 a `computed()` or `linked()` that writes a signal: a `computed()` of its own, or the write in an `effect()`.
-- THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads, where it is declared.
-- THANE420 an async computed shown without its failure: a `failed` template, or a read of `tip.error()`.
-- THANE421 an action whose `error()` nothing reads: show `rate.error()`.
+- THANE417 a setup variable or `signal()` filled from a signal or prop: read it in the template, a `computed()`, or `linked(() => count())`.
+- THANE418 a `computed()` or `linked()` that writes a signal: a `computed()` of its own, or an `effect()`.
+- THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads.
+- THANE420 an async computed shown without its failure: a `failed` template, or `tip.error()`.
+- THANE421 an action whose `error()` nothing reads: show `rate.error()`, or `catch` in the action.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
-- THANE423 a signal written in `.then()` or after an `await`: a load in `computed(async …)`, a save in `action()`.
+- THANE423 a signal written in `.then()` or after an `await`: load in `computed(async …)`, save in `action()`.
 - THANE424 a `fetch()` in an async computed without its `signal`: `fetch(url, { signal })`.
 - THANE425 `tip.optimistic()` outside an action: in the function given to `action()`.
-- THANE426 `for await`, a generator or `await using` in an async computed: values that keep arriving are a `signal()` an `effect()` writes.
+- THANE426 `for await` or a generator in an async computed: a `signal()` an `effect()` writes.
 - THANE427 `tip()` in another async computed: `await tip.load()`.
 - THANE428 a cleanup returned from an `effect()`: `onCleanup(fn)` in it.
-- THANE429 an async function given to `computed()` by name: its body in the call, `computed(async (signal) => …)`.
+- THANE429 an async function given to `computed()` by name: `computed(async (signal) => …)`.
+- THANE430 `tip.optimistic(tip() + 1)`: `tip.optimistic((shown) => shown + 1)`.
+- THANE431 a `computed()` that reads a `const` declared after it: declare that one first.
+- THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: make it in the setup.
 
 A `TS1360` naming `ThaneContent`, `ThaneAttribute` or `ThaneEventListener` is a `${…}` holding what its position
 does not take: an object, a promise, a function, a handler for another event.
@@ -274,4 +277,4 @@ does not take: an object, a promise, a function, a handler for another event.
 ## Not React, Solid or Lit
 
 No JSX, hooks, classes, decorators or shadow DOM. `class`, not `className`; `@click`, not `onClick`. A signal is one
-function, `count()` and `count(1)`, not a pair.
+function, not a pair.

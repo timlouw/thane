@@ -251,9 +251,10 @@ What is open:
   Thane carts use `optimistic()`, and the other eight keep the choice in signals of their own. Since then a
   value for one line is given with the line's key, `cart.optimistic(next, { key: id })`, the reference cart is
   written with it, and so are all ten carts of the [fourth and fifth sets](#two-more-sets-thane-alone).
-- **Two rules can be met without what they ask for.** THANE421 is satisfied by an element that reads `error()`
-  and shows nothing, and THANE423 does not see a signal that is written after an `await` by a function the
-  code calls.
+- **Two rules can be met without what they ask for.** THANE421 was satisfied by an element that reads `error()`
+  and shows nothing, and THANE423 did not see a signal that is written after an `await` by a function the code
+  calls. Since then an action that catches its own failures needs no read of `error()`, and THANE423 follows a
+  function of the same file, one call deep.
 
 ## A Third Set: ReactiveScript and Thane
 

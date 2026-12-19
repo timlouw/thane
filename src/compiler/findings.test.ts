@@ -316,7 +316,7 @@ describe('Finding 12: a write inside a computed', () => {
     );
   }, 60000);
 
-  test('a write that a function the computed calls makes builds: a development build reports it as it runs', async () => {
+  test('fails the build with THANE418: a write that a function of the same file makes, when the computed calls it', async () => {
     const output = await build(
       component([
         'const n = signal(1);',
@@ -325,6 +325,32 @@ describe('Finding 12: a write inside a computed', () => {
         'const dbl = computed(() => record(n()) * 2);',
         'return html`<p>${dbl()}</p><p>${other()}</p>`;',
       ]),
+    );
+    expect(output).not.toStartWith('resolved');
+    expect(output).toContain('`record()` writes `other` inside the computed `dbl`, which only works out its value.');
+  }, 60000);
+
+  test('a write that a function of another module makes builds: a development build reports it as it runs', async () => {
+    const output = await build(
+      [
+        "import { defineComponent, signal, computed, html, mount } from 'thane';",
+        "import { other, record } from './record.js';",
+        "export const App = defineComponent('finding-app', () => {",
+        '  const n = signal(1);',
+        '  const dbl = computed(() => record(n()) * 2);',
+        '  return html`<p>${dbl()}</p><p>${other()}</p>`;',
+        '});',
+        "mount(App, { target: document.getElementById('app')! });",
+        '',
+      ].join('\n'),
+      {
+        'src/record.ts': [
+          "import { signal } from 'thane';",
+          'export const other = signal(0);',
+          'export const record = (value: number): number => other(value);',
+          '',
+        ].join('\n'),
+      },
     );
     expect(output).toStartWith('resolved');
   }, 60000);

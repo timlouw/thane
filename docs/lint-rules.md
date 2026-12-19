@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 21 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE429; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 24 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE432; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -71,6 +71,9 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE427 | [plain-read-in-async-computed](#thane427)    | Error    |
 | THANE428 | [no-returned-cleanup](#thane428)             | Error    |
 | THANE429 | [async-computed-by-name](#thane429)          | Warning  |
+| THANE430 | [optimistic-reads-its-computed](#thane430)   | Error    |
+| THANE431 | [computed-reads-later-declaration](#thane431) | Error    |
+| THANE432 | [no-signal-in-computed](#thane432)           | Error    |
 
 ---
 
@@ -529,9 +532,19 @@ template calls. The variable is a `const` or a `let` of a setup or of the module
 - a prop: `props.label`, `const { label } = props`, or `({ props: { label } })` in the setup's parameter;
 - another such variable (`const next = double + 1`).
 
+It also reports, in a setup, what holds a value read once where a `linked` signal follows it
+([SG-4](reactivity-rules.md#sg-4)): a `signal()` whose first value reads a signal, `signal(form().email)`, and an
+effect whose one statement copies a value read from a signal into a signal of the setup,
+`effect(() => name(user()?.name ?? ''))`. The fix is `linked(() => form().email)`, which follows it and can still
+be written; `signal(untrack(() => form().email))` says that once is meant.
+
 Not reported:
 
-- a variable that is itself a signal, a computed, a function or a template (`const draft = signal(count())`);
+- a variable that is itself a signal, a computed, a function or a template (`const draft = signal(0)`);
+- a signal whose first value is a prop (`signal(props.initial)`), a signal made by the module, or in a function
+  the setup makes;
+- an effect that reads the signal it writes (`n(n() + 1)`), does more than one thing, writes in a condition, or
+  writes a signal the setup did not make;
 - a signal or a function that the variable holds, called in the template (`form.name()`);
 - what an event handler reads, and a function handed to a child (`onPick: () => pick(id)`), which run later;
 - a value read once on purpose, which is written with [`untrack()`](signals.md#untrack):
@@ -586,13 +599,31 @@ checked like a component's. The signal is one the file declares with `signal()`,
 last two are known by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
 
+It also follows a function of the same file that the computed calls, one call deep: a function declaration, or an
+arrow or function expression that a `const` holds. A write in its body, or in a callback it hands to a method of an
+array, `untrack()` or `batch()`, is reported at the call:
+
+<!-- fails: THANE418 -->
+```typescript
+// ❌ BAD — reading `next` writes `count`, through `bump`
+const count = signal(0);
+const bump = () => count(count() + 1);
+const next = computed(() => bump());
+```
+
+```text
+`bump()` writes `count` inside the computed `next`, which only works out its value.
+```
+
 Not reported:
 
 - a function the computed makes and hands on, which writes when it is called
   (`computed(() => ({ label: name(), pick: () => picked(id()) }))`);
-- a write in an `effect()`, an event handler or a setup.
+- a write in an `effect()`, an event handler or a setup;
+- in a function the computed calls: a write in a function that one makes or schedules (`setTimeout`), a function
+  that one calls in turn, and an `async` function, a `let`, a parameter or an import.
 
-A write that a function the computed calls makes is not in the computed's own text, so the build does not see it. A
+The build does not see a write that it does not follow, such as one that a function of another module makes. A
 development build (`thane dev`, and `thane build` without `--prod`) reports it as it runs: the write throws, and
 the computed gives that error the way it gives any error of its function, to whatever reads it, or as a reported
 error when only a binding follows it ([Computed Signals](signals.md#computed-signals)). The error names the
@@ -798,6 +829,28 @@ It is reported where the action is declared, `const save = action(…)`, when no
 An action that is handed on, as a prop, as an argument of a function or in an object, is not reported: what
 receives it may read the error, and the build does not follow it there.
 
+An action that catches its own failures is not reported either, as nothing reaches its `error()`: its function is
+written in the call with a body in braces, waits at least once, and every `await` of its own is in the `try` block
+of a `try` whose `catch` and `finally` have no `throw`. A value it returns is returned there too, and is awaited
+(`return await api.save()`): a promise returned from a `try` rejects after the function has left it.
+
+```typescript
+// ✅ GOOD — the failure is caught, and shown through a signal of its own
+const status = signal('');
+const save = action(async () => {
+  try {
+    await api.rename(name());
+    status('Saved');
+  } catch {
+    status('Not saved');
+  }
+});
+```
+
+A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
+the `catch` leave a failure that reaches `error()`, and the action is held to the rule. A function that the `catch`
+calls, and code before the `try` that throws without waiting, are not looked into.
+
 ---
 
 <a id="thane422"></a>
@@ -941,8 +994,16 @@ effect(() => {
 });
 ```
 
-A write made by a function that the code calls (`.then((found) => setUser(found))`) is not in the code's own text,
-and the build does not see it.
+A function of the same file that is called there, a function declaration or what a `const` holds, is followed one
+call deep, as THANE418 does: `.then((found) => keep(found))`, or `finish()` after an `await`, is reported at the
+call when that function writes a signal as it runs.
+
+```text
+`finish()` writes `loading` after an `await`, outside an action: nothing knows which call was started last, or that one failed.
+```
+
+A function of another module, an `async` function and a function that one calls in turn are not followed, and the
+build does not see what they write.
 
 A project with loads written by hand can move them over one at a time: `"lint": { "THANE423": "warning" }` in
 `thane.config.json` shows each of them and lets the build go on ([Lint Severities](cli.md#lint-severities)).
@@ -1122,6 +1183,145 @@ It reports a `computed()` whose argument is not a function written in the call, 
 gives a promise, in every file of the build. The rest of an async computed holds for it: the newest run wins, and
 `signal` is aborted when a run is overtaken. Code that several async computeds share is a function that each calls
 from its own body: `computed(async (signal) => format(await loadUser(id(), signal), shout()))`.
+
+---
+
+<a id="thane430"></a>
+
+## THANE430 — optimistic-reads-its-computed
+
+**Severity:** Error
+
+An optimistic value is applied over each value its async computed loads until the save has ended
+([AC-3](reactivity-rules.md#ac-3)). One that is worked out from a read of the computed is the value that was on
+screen when the action started: when a newer value loads while the save waits (another id, a reload), the old one
+plus the change covers it, until the save has ended and the computed has loaded again.
+
+<!-- fails: THANE430 -->
+```typescript
+// ❌ BAD — the count of before the click, over any count that loads while the save waits
+const likes = computed(async (signal) => api.likes(id(), signal));
+
+export const like = action(async () => {
+  likes.optimistic((likes() ?? 0) + 1);
+  await api.like(id());
+});
+```
+
+```typescript
+// ✅ GOOD — a function of the value it covers, applied over each value that loads
+const likes = computed(async (signal) => api.likes(id(), signal));
+
+export const like = action(async () => {
+  likes.optimistic((shown) => (shown ?? 0) + 1);
+  await api.like(id());
+});
+```
+
+```text
+src/pages/likes.ts:5:3 - error THANE430: `likes.optimistic()` is worked out from `likes()`, and covers any value that loads before the save ends.
+  fix: Give it a function of the value it covers: `likes.optimistic((shown) => (shown ?? 0) + 1)`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
+```
+
+It reports an `optimistic()` of an async computed whose first argument calls that same computed: a value worked out
+from it, as above, or a function that reads it in place of the value it is given
+(`cart.optimistic((lines) => [...cart(), line])`), whose fix is to read `lines`. The async computed is one the file
+declares with `computed(async …)`, or a store's, which is known by its type.
+
+Not reported: a value that reads other signals (`likes.optimistic(id() + 1)`), and the computed's `loading()` and
+`error()`. A value given with a key ([Actions](api-reference.md#actions)) is held to the same, and the fix keeps
+the key.
+
+---
+
+<a id="thane431"></a>
+
+## THANE431 — computed-reads-later-declaration
+
+**Severity:** Error
+
+A `computed()` works out its first value as it is made, and so does a `linked()` signal
+([SG-6](reactivity-rules.md#sg-6)). A name it reads that is declared further down does not exist yet: the read throws
+`ReferenceError: Cannot access 'total' before initialization`, and the computed keeps that error for every read.
+
+<!-- fails: THANE431 -->
+```typescript
+// ❌ BAD — `total` does not exist yet when `label` works out its first value
+const price = signal(10);
+const quantity = signal(2);
+const label = computed(() => `Total: ${total()}`);
+const total = computed(() => price() * quantity());
+```
+
+```typescript
+// ✅ GOOD — declared in the order they are worked out
+const price = signal(10);
+const quantity = signal(2);
+const total = computed(() => price() * quantity());
+const label = computed(() => `Total: ${total()}`);
+```
+
+```text
+src/store.ts:3:40 - error THANE431: The computed `label` reads `total` as it is made, and `total` is declared after it, so the read throws.
+  fix: Declare `total` above it; if `total` reads it as well, work one of the two out from the signals both read.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+```
+
+Two computeds that read each other cannot be put in order: whichever comes first reads the other before it exists,
+and once both exist, each would be worked out from the other. The fix is to work one of the two out from the
+signals both read. A read in a branch that may not run is reported as well, as the order is wrong either way.
+
+It reports a read, in the function of a `computed()` or `linked()`, of a `const` or `let` declared after the call in
+the same scope or one around it, where the function runs before that line: in its body, and in the callback of an
+array method it calls (`.map()`, `.filter()`, `.find()`, `.reduce()`, `.sort()` and the like).
+
+Not reported: an async computed, which starts on its first read; a read inside a function the computed only makes
+(`() => total()`); a function declaration, which exists from the start of its scope; and a computed made inside a
+function that is called later, such as a setup or a factory, reading a name of the module declared after that
+function.
+
+---
+
+<a id="thane432"></a>
+
+## THANE432 — no-signal-in-computed
+
+**Severity:** Error
+
+A computed's function can run again without a change in what it reads: a read while subscribers run computes again
+when any signal was written since ([A Computed Makes No Signals](signals.md#a-computed-makes-no-signals)). What
+the function makes is made again. A signal or a linked signal starts over from its first value, and what was
+written to the one before is lost; a computed or an effect is one more on each run, and the ones before are not
+disposed.
+
+<!-- fails: THANE432 -->
+```typescript
+// ❌ BAD — a row's signal is made again when `rows` runs again, and a write to it is lost
+const items = signal([{ id: 1, done: false }]);
+const rows = computed(() => items().map((item) => signal(item)));
+```
+
+```typescript
+// ✅ GOOD — made once: in the setup or the store, or in the run of an async computed, once for each load
+const rows = signal([{ id: 1, done: false }].map((item) => signal(item)));
+export const loaded = computed(async (abort) => (await api.items(abort)).map((item) => signal(item)));
+```
+
+```text
+src/store.ts:2:51 - error THANE432: `signal(item)` makes a signal inside the computed `rows`: each run makes it anew, and what was written to it is lost.
+  fix: Make it once, in the setup or the store, or in the function of an async computed, which runs once for each load.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane432
+```
+
+It reports a call of `signal()`, `computed()`, `linked()` or `effect()` in the function a `computed()` or a
+`linked()` is given, and in a callback that function runs (`.map((item) => signal(item))`). A computed made there
+is reported once, and its own function is held to the same.
+
+Not reported: the function of an async computed, which runs once for a load; a function the computed makes and
+hands on (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared elsewhere that
+the computed calls; and a function of the file's own, or one imported from another module, that has the name of
+one of the four.
 
 ---
 

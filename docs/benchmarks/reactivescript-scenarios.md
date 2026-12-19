@@ -23,19 +23,18 @@ The scenarios are those of commit
 
 |                        | Programs |
 | ---------------------- | -------- |
-| Refused by the build   | 34       |
+| Refused by the build   | 39       |
 | Builds, and is correct | 17       |
-| Builds, and misbehaves | 8        |
+| Builds, and misbehaves | 3        |
 | **Ported**             | **59**   |
 | No equivalent in Thane | 16       |
 | **In scope**           | **75**   |
 
-Of the 34 that are refused, 26 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
-[THANE425](../lint-rules.md#thane425)), and 8 by the type check alone: a method that the value does not have, an
+Of the 39 that are refused, 31 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
+[THANE431](../lint-rules.md#thane431)), and 8 by the type check alone: a method that the value does not have, an
 argument too many, a name that nothing declares.
 
-Of the 8 that misbehave, 2 throw when the component is mounted, in every build; 1 throws in a development build
-and goes wrong without a word in a production build; and 5 go wrong without a word.
+The 3 that misbehave go wrong without a word.
 [What Misbehaves](#what-misbehaves) has each of them.
 
 ## What the Numbers Say, and What They Do Not
@@ -111,13 +110,13 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | --- | --- | --- | --- |
 | S-core-1.1 | `W-1` | An effect writes a computed. | refused (THANE419) |
 | S-core-1.2 | `W-2` | A signal is written as a statement of the component's body. | builds, and is correct |
-| S-core-1.3 | `C-1` | Two computeds each read the other. | builds, and misbehaves |
-| S-check-1.2 | `CYCLE` | Two computeds read each other in branches that no run takes together. | builds, and misbehaves |
+| S-core-1.3 | `C-1` | Two computeds each read the other. | refused (THANE431) |
+| S-check-1.2 | `CYCLE` | Two computeds read each other in branches that no run takes together. | refused (THANE431) |
 | S-check-1.3 | `CYCLE` | A cycle through `pre` of another equation. | no equivalent |
 | S-check-1.4 | `PRE_OF_NON_REACTIVE` | `pre` of a function. | no equivalent |
 | S-check-1.5 | `ROW_NARROWER_THAN_INFERRED` | An async value is declared with a type that leaves out that it may still be loading. | refused by the type check (TS2322) |
 | S-check-1.8 | `ARGUMENT_COUNT` | A function that takes one argument is called with two. | refused by the type check (TS2554) |
-| S-check-1.10 | `ACTION_CALLED_IN_OWNED_SCOPE` | A computed calls a function that writes a signal. | builds, and misbehaves |
+| S-check-1.10 | `ACTION_CALLED_IN_OWNED_SCOPE` | A computed calls a function that writes a signal. | refused (THANE418) |
 | S-check-1.11 | `IO_IN_FN` | A function that the view calls also logs. | builds, and is correct |
 | S-check-1.12 | `REACTIVE_WRITE_IN_OWNED_SCOPE` | A function made in the component's body writes a signal. | builds, and is correct |
 | S-check-1.13 | `ASYNC_STORE_SETTER` | A draft block asks its question again. | no equivalent |
@@ -174,13 +173,13 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | S-guess-equation.1 | `WRITE_TO_NON_SOURCE` | A handler writes a computed. | refused (THANE419) |
 | S-guess-equation.2 | `WRITE_TO_NON_SOURCE` | A child's action puts an optimistic value over a prop. | refused by the type check (TS2339) |
 | S-guess-equation.3 | `GUESS_ON_DEFERRED` | An optimistic value over a deferred equation. | no equivalent |
-| S-guess-equation.4 | `GUESS_WHILE_LOADING` | An action makes an optimistic value from the value on screen, while a new value loads. | builds, and misbehaves |
+| S-guess-equation.4 | `GUESS_WHILE_LOADING` | An action makes an optimistic value from the value on screen, while a new value loads. | refused (THANE430) |
 | S-store-2.1 | `ST-3a` | A draft block writes another source. | no equivalent |
 | S-store-3.1 | `UNSTABLE_LIST_IDENTITY` | A list of records that are made anew on each change, with no key. | builds, and is correct |
 | S-store-4.1 | `INVALID_REFRESH_TARGET` | A plain signal is asked to load again. | refused by the type check (TS2339) |
 | S-surface-1.1 | `IO-2` | A computed logs. | builds, and is correct |
 | S-surface-1.2 | `W-2` | A computed writes a signal. | refused (THANE418) |
-| S-surface-1.3 | `SNAPSHOT_INITIALIZER` | A signal starts from a read of another signal. | builds, and misbehaves |
+| S-surface-1.3 | `SNAPSHOT_INITIALIZER` | A signal starts from a read of another signal. | refused (THANE417) |
 | S-region-1.1 | `W-1` | A handler writes a computed. | refused (THANE419) |
 | S-region-6.1 | `SNAPSHOT_ARGUMENT` | A function that sets up an effect is given one read of a signal, and its result is shown. | refused (THANE417) |
 | S-region-6.2 | `E-9` | A function that makes a signal is called in the view. | builds, and is correct |
@@ -197,25 +196,6 @@ expected failure.
   `` when(user.error() instanceof NotFound, html`…`) `` passes, and a failure of another class, such as the
   request itself, shows nothing. What to write: a `failed` template that shows something for any error, with the
   classes it knows inside it.
-- **An optimistic value worked out from the value on screen** (S-guess-equation.4).
-  `likes.optimistic((likes() ?? 0) + 1)`, made while `likes` loads the answer to a new question, is the old answer
-  plus one. It stays over the new answer until the save has finished and `likes` has loaded again. What to write:
-  the function form, `likes.optimistic((n) => (n ?? 0) + 1)`, which is applied over each value that loads
-  ([AC-3](../reactivity-rules.md#ac-3)).
-- **A signal that starts from a read of another signal** (S-surface-1.3). `const email = signal(form().email)`
-  reads `form` once. [THANE417](../lint-rules.md#thane417) reports a setup variable that is read once and shown,
-  and does not report a signal's first value. What to write: `linked(() => form().email)`
-  ([SG-4](../reactivity-rules.md#sg-4)), or `untrack()` around the read when once is meant.
-- **A computed that calls a function which writes** (S-check-1.10). [THANE418](../lint-rules.md#thane418) refuses
-  a write that is written in the computed's own function. One that a called function makes throws in a development
-  build, with a message that names the computed, and happens in a production build
-  ([A Computed Writes No Signal](../signals.md#a-computed-writes-no-signal)).
-- **Two computeds that read each other** (S-core-1.3, S-check-1.2). Written without types, both fail the type
-  check, which cannot work out either type (TS7022). With the types written they build, and mounting throws
-  `ReferenceError: Cannot access 'b' before initialization`, because a computed works out its value when it is
-  made. The failure is at once and in every build, and its message is JavaScript's: it does not say that two
-  computeds read each other. S-check-1.2 reads the second computed in a branch that only the first run takes, so
-  it runs when the second is declared first; ReactiveScript refuses it in either order.
 
 ## What Has No Equivalent
 

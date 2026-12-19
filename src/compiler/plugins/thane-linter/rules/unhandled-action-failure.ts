@@ -17,6 +17,12 @@
  * The reads are those of every file, from the build's type check. An action that is handed on (a prop, an
  * argument, a member of an object) may have its `error()` read wherever it arrives, and is not reported. Without
  * a type check the rule knows the one file, and says nothing of an action the file exports.
+ *
+ * An action that catches its own failures throws nothing, and is not reported (catchesItsFailures):
+ *
+ *   const save = action(async () => {
+ *     try { await api.save(form()); status('Saved'); } catch { status('Not saved'); }      // ✅
+ *   });
  */
 
 import ts from 'typescript';
@@ -26,7 +32,61 @@ import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
 import { createReporter } from './lint-utils.js';
-import { declaredBy, isThanes, usesOf } from './async-utils.js';
+import { bare, declaredBy, isThanes, ownNodes, usesOf, waits } from './async-utils.js';
+
+/** Whether a block has a `throw` of its own: not in a function written inside it */
+const throwsIn = (block: ts.Block | undefined): boolean => {
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isThrowStatement(node)) found = true;
+    else ts.forEachChild(node, visit);
+  };
+  if (block) ts.forEachChild(block, visit);
+  return found;
+};
+
+/** Whether `node` is in the `try` block of a `try` inside `fn` whose `catch` and `finally` throw nothing */
+const guarded = (node: ts.Node, fn: ts.Node): boolean => {
+  for (let inner = node, outer = node.parent; outer && outer !== fn; inner = outer, outer = outer.parent) {
+    if (
+      ts.isTryStatement(outer) &&
+      outer.tryBlock === inner &&
+      outer.catchClause &&
+      !throwsIn(outer.catchClause.block) &&
+      !throwsIn(outer.finallyBlock)
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+
+/**
+ * Whether the function an action is given catches every failure itself: written in the call with a body in
+ * braces, it waits at least once, and every `await` of its own, and every `return` of a value, is in the `try`
+ * block of a `try` whose `catch` and `finally` throw nothing. A value returned there is awaited, or no call: a
+ * promise returned from a `try` rejects after the function has left it.
+ */
+const catchesItsFailures = (call: ts.CallExpression): boolean => {
+  const given = call.arguments[0] && bare(call.arguments[0]);
+  if (!given || (!ts.isArrowFunction(given) && !ts.isFunctionExpression(given)) || !ts.isBlock(given.body)) {
+    return false;
+  }
+  let waited = false;
+  let open = false;
+  ownNodes(given, (node) => {
+    if (waits(node)) {
+      waited = true;
+      if (!guarded(node, given)) open = true;
+    } else if (ts.isReturnStatement(node) && node.expression) {
+      const value = bare(node.expression);
+      const promised = ts.isCallExpression(value) || ts.isNewExpression(value);
+      if (promised || !guarded(node, given)) open = true;
+    }
+  });
+  return waited && !open;
+};
 
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.UNHANDLED_ACTION_FAILURE, 'error');
@@ -37,7 +97,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     (call) => ts.isIdentifier(call.expression) && call.expression.text === FN.ACTION && call.arguments.length > 0,
   );
 
-  for (const { name } of actions) {
+  for (const { name, call } of actions) {
+    if (catchesItsFailures(call)) continue;
     const uses = usesOf(name, sourceFile, filePath, types);
     if (!uses || uses.has('error') || uses.has('passed')) continue;
     const written = snippet(name.text, 32);

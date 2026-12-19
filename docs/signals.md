@@ -153,10 +153,10 @@ With an `async` function, `computed()` is an async computed: a value that is loa
 ### A Computed Writes No Signal
 
 A computed works out its value from the signals it reads, and writes none: a write there would happen whenever
-something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and a
-write that a function it calls makes throws in a development build, which makes it an error of the computed's
-function. A value that depends on other signals is a computed of its own, and a side effect is an
-[effect](#effects):
+something reads the computed. A write in its function fails the build ([THANE418](lint-rules.md#thane418)), and
+so does one that a function of the same file makes when the computed calls it. A write that a function of another
+module makes throws in a development build, which makes it an error of the computed's function. A value that
+depends on other signals is a computed of its own, and a side effect is an [effect](#effects):
 
 <!-- fails: THANE418 -->
 ```typescript
@@ -186,10 +186,13 @@ effect(() => {
 A computed's function can run more often than the signals it reads change: a read while subscribers run computes
 again when any signal was written since ([above](#computed-signals)). For the same signals it gives an equal value
 each time, so nothing shows, unless it makes something that is meant to be kept. A signal made in the function is
-made again, with its first value, and what was written to the one before it is lost:
+made again, with its first value, and what was written to the one before it is lost. So the build refuses a
+`signal()`, `computed()`, `linked()` or `effect()` made in the function of a computed or a linked signal, and in a
+callback that function runs ([THANE432](lint-rules.md#thane432)):
 
+<!-- fails: THANE432 -->
 ```typescript
-// ❌ a write to a row's signal is lost when `rows` computes again, which nothing reports
+// ❌ a write to a row's signal would be lost when `rows` computes again
 const items = signal([{ id: 1, done: false }]);
 const rows = computed(() => items().map((item) => signal(item)));
 ```
@@ -206,7 +209,31 @@ export const loaded = computed(async (abort) => (await api.items(abort)).map((it
 ```
 
 The same holds for anything else whose identity matters, such as an object that a later write changes in place: a
-computed gives values, worked out from signals.
+computed gives values, worked out from signals. The build reads the computed's own function: a signal made in a
+function that it calls is made again all the same, and is not reported.
+
+### A Computed Reads What Is Declared Before It
+
+A computed works out its first value as it is made, and so does a [linked signal](#linked-signals). A `const` or a
+`let` declared after it does not exist yet, so a read of one throws JavaScript's
+`ReferenceError: Cannot access 'b' before initialization`. The build refuses the read, with both names
+([THANE431](lint-rules.md#thane431)), also in a branch that the first run might not take:
+
+<!-- fails: THANE431 -->
+```typescript
+// ❌ `b` does not exist when `a` works out its value
+const a = computed(() => b() + 1);
+const b = computed(() => count() * 2);
+```
+
+```typescript
+// ✅ declared in the order they are read
+const b = computed(() => count() * 2);
+const a = computed(() => b() + 1);
+```
+
+Two computeds that read each other are refused whichever comes first: they are a cycle, and one of them is worked
+out from the signals both read instead.
 
 ### Disposing a Computed
 

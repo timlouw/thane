@@ -30,8 +30,10 @@
  * function does: a connection's handler, `socket.onmessage = (message) => price(…)`, writes when the connection
  * says so.
  *
- * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal. A write
- * that a function the code calls makes is not seen.
+ * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal. A
+ * function of the same file that is called there is followed one call deep (writeIn), and reported at the call:
+ * `finish()` after an `await`, where `const finish = () => loading(false)`. A write that a function of another
+ * module makes is not seen.
  */
 
 import ts from 'typescript';
@@ -40,8 +42,8 @@ import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter } from './lint-utils.js';
-import { bare, callAround, isAsync, isThanes, ownNodes, reaches, signalWrites, waits } from './async-utils.js';
+import { createReporter, declaredFunction } from './lint-utils.js';
+import { bare, callAround, isAsync, isThanes, ownNodes, reaches, signalWrites, waits, writeIn } from './async-utils.js';
 
 /** The methods of a promise that are given what runs when it has settled */
 const SETTLED = new Set(['then', 'catch', 'finally']);
@@ -71,6 +73,20 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     report(node, `\`${snippet(text(node), 40)}\` writes a signal ${where}, ${WHY}`, FIX);
   };
 
+  /** The write that a call of a function of the file makes, one call deep (writeIn) */
+  const writeOfCall = (node: ts.Node): ts.CallExpression | undefined => {
+    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return undefined;
+    const called = declaredFunction(node.expression);
+    return called && writeIn(called, isSignal);
+  };
+
+  const call = (node: ts.CallExpression, written: ts.CallExpression, where: string): void => {
+    if (reported.has(node)) return;
+    reported.add(node);
+    const fn = snippet(text(node.expression), 20);
+    report(node, `\`${fn}()\` writes \`${snippet(text(written.expression), 20)}\` ${where}, ${WHY}`, FIX);
+  };
+
   const visit = (node: ts.Node): void => {
     if (
       ts.isCallExpression(node) &&
@@ -84,6 +100,10 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         if (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) {
           ownNodes(given, (inner) => {
             if (isWrite(inner)) write(inner, `in ${method}`);
+            else {
+              const written = writeOfCall(inner);
+              if (written) call(inner as ts.CallExpression, written, `in ${method}`);
+            }
           });
         } else if (isSignal(given)) {
           report(given, `\`${snippet(text(given), 32)}\` is given to ${method}, which writes it ${WHY}`, FIX);
@@ -95,12 +115,20 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       const fn = node as ts.FunctionLikeDeclaration;
       const waiting: ts.Node[] = [];
       const writes: ts.CallExpression[] = [];
+      const calls: [ts.CallExpression, ts.CallExpression][] = [];
       ownNodes(fn, (inner) => {
         if (waits(inner)) waiting.push(inner);
         else if (isWrite(inner)) writes.push(inner);
+        else {
+          const written = writeOfCall(inner);
+          if (written) calls.push([inner as ts.CallExpression, written]);
+        }
       });
       for (const written of writes) {
         if (waiting.some((wait) => reaches(wait, written, fn))) write(written, 'after an `await`');
+      }
+      for (const [called, written] of calls) {
+        if (waiting.some((wait) => reaches(wait, called, fn))) call(called, written, 'after an `await`');
       }
     }
     ts.forEachChild(node, visit);

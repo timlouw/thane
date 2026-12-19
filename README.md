@@ -67,7 +67,7 @@ The evidence, and what each piece of it shows:
   every example, so the page cannot say what the compiler does not do.
 - **[Another checker's list of mistakes](docs/benchmarks/reactivescript-scenarios.md).** ReactiveScript's
   specification has 75 programs about writes and async values that its checker refuses. Written in Thane, the
-  build refuses 34, 17 build and are correct, 8 build and misbehave, and 16 need something Thane does not have.
+  build refuses 39, 17 build and are correct, 3 build and misbehave, and 16 need something Thane does not have.
 - **[A defect benchmark](docs/benchmarks/defects.md).** A coding agent that had never seen Thane built three
   features from a guide of 1,999 words and `thane check`, on two models. In 30 sessions no hidden test failed:
   the same as in React, which the models know well, though a Thane session wrote about twice as much to get
