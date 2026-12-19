@@ -11,10 +11,11 @@ The codes that are about what changes on a page (signals, bindings, props, condi
 actions) are also the failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the
 form that builds.
 
-A project sets the severity of any rule, or turns it off, with `lint` in `thane.config.json`:
+A project sets the severity of any rule and of THANE419, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)). What the compiler itself reports is
-always an error: the [template errors](#template-errors), and THANE404 for a ternary, an `&&` or a `.map()` of
-templates.
+always an error: the [template errors](#template-errors), the
+[errors of an async computed or an action](#async-computed-and-action-errors), THANE404 for a ternary, an `&&` or a
+`.map()` of templates, and the [build errors](#build-errors). Any other code in `lint` stops the command with an error.
 
 The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
 

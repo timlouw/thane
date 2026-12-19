@@ -61,7 +61,7 @@ export interface CLIOptions {
   legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
   /** Write esbuild metafile to dist for bundle analysis (default: false) */
   analyze?: boolean | undefined;
-  /** The severity of each lint rule and compiler warning, by code (config file only) */
+  /** The severity of each lint rule and of THANE419, by code (config file only) */
   lint?: import('../errors.js').LintSeverities | undefined;
   /** `thane check --json`: each diagnostic as one JSON object on a line, and nothing else */
   json?: boolean | undefined;
@@ -122,7 +122,7 @@ export interface ThaneBuildOptions {
   /** Write esbuild metafile to dist for bundle analysis (default: false) */
   analyze?: boolean | undefined;
   /**
-   * The severity of lint rules and compiler warnings, by code: `"off"`, `"warning"` or `"error"`,
+   * The severity of the lint rules and of THANE419, by code: `"off"`, `"warning"` or `"error"`,
    * e.g. `{ "THANE405": "off", "THANE411": "error" }`
    */
   lint?: import('../errors.js').LintSeverities | undefined;
