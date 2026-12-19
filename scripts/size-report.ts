@@ -68,7 +68,7 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
   'lean component + mount (min app)': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponentLean } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponentLean];`,
   'full component + styles + dc': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableComponentStyles, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableComponentStyles, __dc];`,
   'styles with keyframes': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableKeyframeScoping, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableKeyframeScoping, __dc];`,
-  'when/whenElse + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
+  'when() + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
   'keyed reconciler, keys by name, no row index': {
     contents: `import { createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [createKeyedReconciler];`,
     define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false', __THANE_ROW_MOUNTS__: 'false' },
