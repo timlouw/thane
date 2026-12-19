@@ -2,7 +2,8 @@
  * First-paint lab: when a page first paints, and when its content shows, on a cold load. By default the page is
  * the benchmark's, served the way the official js-framework-benchmark server serves a framework.
  *
- *   bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--slow] [--headed] [--busy-ok]
+ *   bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--slow] [--latency 150]
+ *                            [--http2] [--headed] [--busy-ok]
  *   bun bench/first-paint.ts --app <name>=<dir> [<name>=<dir>...] [--path /about] [--ready <selector>] [...]
  *
  * The official figure ("first paint", benchmark 43) is one cold load per run, which moves by more between two
@@ -32,7 +33,12 @@
  *
  * `--slow` slows the page's network and processor as Lighthouse's mobile run does when it applies its throttling
  * (`mobileSlow4G` in its constants): 562.5 ms of latency for each request, 1,474.56 kbit/s down and 675 up, and
- * a processor four times slower. Only the page is slowed, after the browser has started.
+ * a processor four times slower. Only the page is slowed, after the browser has started. `--latency <ms>` gives
+ * the latency of a request another value: 562.5 ms is what Lighthouse applies for a link of 150 ms.
+ *
+ * `--http2` serves over HTTP/2, as a static host does, with a certificate the lab makes for itself and the browser
+ * is told to accept. Over HTTP/1.1 a browser asks for six files at a time, so a page of twenty files waits four
+ * times the latency for them; over HTTP/2 it asks for all of them at once. The official run is HTTP/1.1.
  *
  * `--app` measures any built app instead: each label is `name=dir`, the output folder of a production build,
  * served at the root of a port of its own as a static host serves it (the file; else the folder's `index.html`;
@@ -45,8 +51,10 @@
  * way.
  */
 import { chromium } from '@playwright/test';
+import { createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer } from 'node:http';
+import { createSecureServer } from 'node:http2';
 import type { AddressInfo } from 'node:net';
 import { cpus } from 'node:os';
 import { basename, dirname, extname, join, resolve, sep } from 'node:path';
@@ -82,7 +90,7 @@ const fail = (message: string): never => {
   process.exit(1);
 };
 
-const USAGE = `usage: bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--slow] [--headed] [--busy-ok]
+const USAGE = `usage: bun bench/first-paint.ts <baseline> [<label>...] [--samples 50] [--only fresh|running] [--slow] [--latency <ms>] [--http2] [--headed] [--busy-ok]
        bun bench/first-paint.ts --app <name>=<dir> [<name>=<dir>...] [--path /] [--ready <selector>] [the options above]`;
 const args = process.argv.slice(2);
 const given: string[] = [];
@@ -91,6 +99,8 @@ let starts = Object.keys(STARTS) as Start[];
 let headed = false;
 let busyOk = false;
 let slow = false;
+let latency: number | undefined;
+let http2 = false;
 let appMode = false;
 let path = '/';
 let ready: string | undefined;
@@ -101,6 +111,8 @@ for (let i = 0; i < args.length; i++) {
   else if (arg === '--headed') headed = true;
   else if (arg === '--busy-ok') busyOk = true;
   else if (arg === '--slow') slow = true;
+  else if (arg === '--latency') latency = Number(args[++i]);
+  else if (arg === '--http2') http2 = true;
   else if (arg === '--app') appMode = true;
   else if (arg === '--path') path = args[++i] ?? '';
   else if (arg === '--ready') ready = args[++i];
@@ -113,10 +125,14 @@ if (
   samples < 1 ||
   !starts.every((start) => start in STARTS) ||
   !path.startsWith('/') ||
-  (!appMode && (path !== '/' || ready !== undefined))
+  (!appMode && (path !== '/' || ready !== undefined)) ||
+  (latency !== undefined && !(latency >= 0))
 ) {
   fail(USAGE);
 }
+if (latency !== undefined && !slow) fail(`--latency is the latency of --slow: give both\n${USAGE}`);
+/** The link and processor of this run's page: Lighthouse's, with the latency asked for */
+const link = { ...SLOW, latency: latency ?? SLOW.latency };
 
 /** A label: its name, the folder it is served from, and where its page is opened once its server listens */
 type Label = { name: string; dir: string; url: string };
@@ -215,12 +231,76 @@ const appAnswer = (root: string): ((pathname: string) => Answer | undefined) => 
   };
 };
 
+// ---------------------------------------------------------------------------
+// A certificate for HTTP/2, which a browser speaks over TLS alone
+// ---------------------------------------------------------------------------
+
+/** One DER element: its tag, its length, its content */
+const der = (tag: number, ...parts: Buffer[]): Buffer => {
+  const body = Buffer.concat(parts);
+  const length =
+    body.length < 128
+      ? [body.length]
+      : body.length < 256
+        ? [0x81, body.length]
+        : [0x82, body.length >> 8, body.length & 255];
+  return Buffer.concat([Buffer.from([tag, ...length]), body]);
+};
+
+/**
+ * A key and a certificate for https://127.0.0.1, signed with the key itself and good for a day. It is made here
+ * for each run and kept nowhere, so the lab needs no openssl and leaves no key behind; the browser of a load is
+ * told to accept it.
+ */
+const selfSigned = (): { key: string; cert: string } => {
+  const sequence = (...parts: Buffer[]) => der(0x30, ...parts);
+  const oid = (...bytes: number[]) => der(0x06, Buffer.from(bytes));
+  const time = (date: Date) => der(0x17, Buffer.from(`${date.toISOString().replace(/[-:T]/g, '').slice(2, 14)}Z`));
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const ecdsaWithSha256 = sequence(oid(0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02));
+  const name = sequence(der(0x31, sequence(oid(0x55, 0x04, 0x03), der(0x0c, Buffer.from('127.0.0.1')))));
+  const serial = randomBytes(8);
+  serial[0] = (serial[0]! & 0x7f) | 0x01; // a positive integer with no leading zero
+  const day = 86_400_000;
+  // subjectAltName with the address: what a browser checks a certificate against
+  const altName = sequence(oid(0x55, 0x1d, 0x11), der(0x04, sequence(der(0x87, Buffer.from([127, 0, 0, 1])))));
+  const body = sequence(
+    der(0xa0, der(0x02, Buffer.from([2]))), // version 3
+    der(0x02, serial),
+    ecdsaWithSha256,
+    name,
+    sequence(time(new Date(Date.now() - day)), time(new Date(Date.now() + day))),
+    name,
+    publicKey.export({ type: 'spki', format: 'der' }),
+    der(0xa3, sequence(altName)),
+  );
+  const signature = createSign('SHA256').update(body).sign(privateKey);
+  const certificate = sequence(body, ecdsaWithSha256, der(0x03, Buffer.from([0]), signature));
+  return {
+    key: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
+    cert: `-----BEGIN CERTIFICATE-----\n${certificate
+      .toString('base64')
+      .match(/.{1,64}/g)!
+      .join('\n')}\n-----END CERTIFICATE-----\n`,
+  };
+};
+
+/** What the lab needs of a server, of a request and of its response, over either protocol */
+type Server = { address(): AddressInfo | string | null; close(closed: () => void): unknown };
+type Request = { url?: string };
+type Response = {
+  writeHead(status: number, headers?: Record<string, string | number>): unknown;
+  end(body: string | Buffer): unknown;
+};
+
+// Node's HTTP/2 server, as Bun runs it. Bun's own (Bun.serve) hung at 10 Mbit/s without a processor slowdown.
 const serve = async (answer: (pathname: string) => Answer | undefined, port: number): Promise<Server> => {
-  const server = createServer((req, res) => {
+  const handle = (req: Request, res: Response): void => {
     const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://localhost').pathname);
     const found = answer(pathname);
     if (!found) {
-      res.writeHead(404).end(`Not found: ${pathname}`);
+      res.writeHead(404);
+      res.end(`Not found: ${pathname}`);
       return;
     }
     res.writeHead(200, {
@@ -234,14 +314,16 @@ const serve = async (answer: (pathname: string) => Answer | undefined, port: num
         : {}),
     });
     res.end(found.body);
-  });
+  };
+  const server = http2 ? createSecureServer({ ...selfSigned(), allowHTTP1: false }, handle) : createServer(handle);
   await new Promise<void>((listening, failed) => {
     server.once('error', failed);
     server.listen(port, '127.0.0.1', listening);
   });
   return server;
 };
-const originOf = (server: Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+const originOf = (server: Server) =>
+  `${http2 ? 'https' : 'http'}://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 const servers: Server[] = [];
 /** Answers a label's path, for the sizes printed at the start */
@@ -298,7 +380,8 @@ const load = async (label: Label, start: Start): Promise<Figures> => {
     ...(executablePath ? { executablePath } : {}),
   });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    // The lab's own certificate is signed by nobody a browser knows
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, ignoreHTTPSErrors: http2 });
     if (start === 'running') {
       // Two frames of the blank page a new tab opens with: the browser's first frame is behind it
       await page.evaluate(
@@ -311,11 +394,11 @@ const load = async (label: Label, start: Start): Promise<Figures> => {
       await cdp.send('Network.enable');
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
-        latency: SLOW.latency,
-        downloadThroughput: (SLOW.downKbps * 1024) / 8,
-        uploadThroughput: (SLOW.upKbps * 1024) / 8,
+        latency: link.latency,
+        downloadThroughput: (link.downKbps * 1024) / 8,
+        uploadThroughput: (link.upKbps * 1024) / 8,
       });
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: SLOW.cpu });
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: link.cpu });
     }
     await page.goto(label.url, { waitUntil: 'networkidle', timeout: 120_000 });
     if (appMode) {
@@ -374,11 +457,11 @@ const served = (label: Label): string => {
   return `${each.join('; ')}${appMode ? `. In all ${raw} B, ${sent} B sent` : ''}`;
 };
 console.log(
-  `cold loads on ${appMode ? `ports from 8793, ${path}` : originOf(servers[0]!)}: ${samples} of each label${starts.length > 1 ? ' each way' : ''}, in turn`,
+  `cold loads on ${appMode ? `ports from 8793, ${path}` : originOf(servers[0]!)}${http2 ? ' over HTTP/2' : ''}: ${samples} of each label${starts.length > 1 ? ' each way' : ''}, in turn`,
 );
 if (slow) {
   console.log(
-    `slowed as Lighthouse's mobile run: ${SLOW.latency} ms a request, ${SLOW.downKbps} kbit/s down, ${SLOW.upKbps} up, the processor ${SLOW.cpu}x`,
+    `slowed as Lighthouse's mobile run: ${link.latency} ms a request, ${link.downKbps} kbit/s down, ${link.upKbps} up, the processor ${link.cpu}x`,
   );
 }
 for (const label of labels) console.log(`  ${label.name}: ${served(label)}`);
@@ -466,7 +549,7 @@ for (const start of starts) {
 const resultsDir = join(benchDir, 'results', 'first-paint');
 mkdirSync(resultsDir, { recursive: true });
 const where = appMode && path !== '/' ? `_${path.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '')}` : '';
-const resultsName = `${labels.map((label) => label.name).join('_')}${where}${slow ? '_slow' : ''}.json`;
+const resultsName = `${labels.map((label) => label.name).join('_')}${where}${slow ? '_slow' : ''}${http2 ? '_http2' : ''}.json`;
 writeFileSync(
   join(resultsDir, resultsName),
   JSON.stringify(
@@ -474,7 +557,8 @@ writeFileSync(
       measuredAt: new Date().toISOString(),
       samples,
       busiest,
-      slow: slow ? SLOW : false,
+      slow: slow ? link : false,
+      protocol: http2 ? 'h2' : 'http/1.1',
       ...(appMode ? { path, ready, dirs: Object.fromEntries(labels.map((label) => [label.name, label.dir])) } : {}),
       labels: labels.map((label) => label.name),
       times,
