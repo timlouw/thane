@@ -147,8 +147,9 @@ const readPage = async (
 ): Promise<Snapshot | undefined> => {
   const tab = await browser.newTab();
   try {
-    /** The page's requests that have not ended, but for those held without an answer */
-    const running = new Set<string>();
+    /** The page's requests that have not ended, each with its address, but for those held without an answer */
+    const running = new Map<string, string>();
+    /** The addresses held without an answer */
     const held = new Set<string>();
     /** The workers the page started, by the request of each one's script, which bears the worker's id */
     const workers = new Set<string>();
@@ -163,8 +164,8 @@ const readPage = async (
     const ended = ({ requestId }: { requestId: string }): void => {
       if (running.delete(requestId)) lastChange = Date.now();
     };
-    tab.on('Network.requestWillBeSent', ({ requestId }: { requestId: string }) => {
-      if (!held.has(requestId) && !workers.has(requestId)) running.add(requestId);
+    tab.on('Network.requestWillBeSent', ({ requestId, request }: { requestId: string; request: { url: string } }) => {
+      if (!held.has(request.url) && !workers.has(requestId)) running.set(requestId, request.url);
       lastChange = Date.now();
     });
     tab.on('Network.loadingFinished', ended);
@@ -210,12 +211,12 @@ const readPage = async (
         if (/^(data|blob|about):$/.test(url.protocol) || (own && (!asked || isFile(url.pathname)))) {
           void tab.send('Fetch.continueRequest', { requestId: paused.requestId }).catch(() => undefined);
         } else if (asked) {
-          // What the app asks a server for stays without an answer: the page is read while that data loads
+          // What the app asks a server for stays without an answer: the page is read while that data loads.
+          // Held by its address, and not by its id: a request to another origin is stopped at its preflight,
+          // which has an id of its own, and the request that waits for it would count as running to the limit
           unanswered.add(own ? url.pathname : url.origin);
-          if (paused.networkId) {
-            held.add(paused.networkId);
-            running.delete(paused.networkId);
-          }
+          held.add(paused.request.url);
+          for (const [id, address] of running) if (address === paused.request.url) running.delete(id);
         } else {
           // Another site's script, stylesheet, font or image: the page loads without it
           void tab
@@ -238,7 +239,12 @@ const readPage = async (
       // The build has failed on another page, and closed the browser
       if (tab.lost) throw tab.lost;
       if (Date.now() - started > SETTLE_TIMEOUT) {
-        notes.push(`${path}: still loading after ${SETTLE_TIMEOUT / 1000} s, and written as it was then`);
+        const waiting = [
+          ...new Set([...running.values()].map((address) => address.replace(/^(data:[^;,]*).*$/s, '$1…'))),
+        ];
+        const named =
+          waiting.length > 0 ? ` (${waiting.slice(0, 3).join(', ')}${waiting.length > 3 ? ', …' : ''})` : '';
+        notes.push(`${path}: still loading after ${SETTLE_TIMEOUT / 1000} s${named}, and written as it was then`);
         break;
       }
       await pause(25);
