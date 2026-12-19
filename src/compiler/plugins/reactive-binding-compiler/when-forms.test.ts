@@ -130,9 +130,9 @@ describe("THANE016: a when() in an element's tag", () => {
     );
   });
 
-  test('a void element and a self-closed one are written as they are', () => {
+  test('a void element is written as it is', () => {
     expect(lineOf(refused('<input ${when(open())} value="1">'))).toBe('${when(open(), html`<input value="1">`)}');
-    expect(lineOf(refused('<my-el ${when(open())} />'))).toBe('${when(open(), html`<my-el />`)}');
+    expect(lineOf(refused('<br ${when(open())} />'))).toBe('${when(open(), html`<br />`)}');
   });
 
   test('an element too long for the line is written as its tags around an ellipsis', () => {

@@ -137,6 +137,7 @@ describe('THANE404 diagnostics', () => {
       'const k = html`${fmt(html`${html`<k/>`}`)}`;',
       "const g = html`<p title=${on() ? html`<g/>` : ''}>${on() ? a : b ? html`<h/>` : null}</p>`;",
       'const f = html`${on() ? fmt(html`<f/>`) : html`<f2/>`}${xs.map((i) => { return html`<f3/>`; })}`;',
+      'const n = html`<p title=${html`<n>${fmt(html`<n2/>`)}</n>`}>x</p>`;',
     ];
     expect(run(noNestedHtmlTags, src)).toStrictEqual([
       error(src, 3, 'html`<e/>', message('html`<e/>`')),
@@ -147,6 +148,12 @@ describe('THANE404 diagnostics', () => {
       // A template inside a branch's call, and a .map() row with a block body, are plain values
       error(src, 9, 'html`<f/>', message('html`<f/>`')),
       error(src, 9, 'html`<f3/>', message('html`<f3/>`')),
+      // The whole ${} of a tag is the value of an attribute, and what is inside it is read as before
+      error(src, 10, 'html`<n>', [
+        'The template `html`<n>${fmt(html`<n2/>`)}</n>`` is written as a value in a tag, where it is not compiled: an attribute takes text.',
+        'Write the text as the value, `title=${label()}`, and markup in the content of the element.',
+      ]),
+      error(src, 10, 'html`<n2/>', message('html`<n2/>`')),
     ]);
   });
 });
@@ -167,6 +174,12 @@ describe('THANE405 diagnostics', () => {
       `\`${name}\` is a template or not, decided by \`${operator}\` when the code runs, and the compiler reads templates at build time.`,
       'Decide in the template that uses it: `${when(condition, html`…`)}`.',
     ] as const;
+  // A stylesheet has no `when()`: its fix is one stylesheet and a class
+  const stylesheet = (name: string) =>
+    [
+      ternary(name)[0],
+      'Write one stylesheet with both sets of rules, and choose on the element: `class:name=${condition}`.',
+    ] as const;
 
   test('reports ternaries and logical expressions whose operands contain html or css', () => {
     const src = [
@@ -182,7 +195,7 @@ describe('THANE405 diagnostics', () => {
     ];
     expect(run(noConditionalTemplateInit, src)).toStrictEqual([
       warning(src, 1, 'a =', ternary('a')),
-      warning(src, 2, 'b =', ternary('b')),
+      warning(src, 2, 'b =', stylesheet('b')),
       warning(src, 4, 'd =', logical('d', '??')),
       warning(src, 6, 'g =', logical('g', '&&')),
       warning(src, 7, 'h =', ternary('h')),

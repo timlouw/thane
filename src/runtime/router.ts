@@ -357,10 +357,10 @@ interface RouterConfig {
  */
 type ValidateRoutes<T extends Record<string, Route>, C extends CustomMetaFields> = {
   [K in keyof T]: K extends 'notFound' | 'error'
-    ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]>
+    ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]> & CheckProps<T[K]>
     : K extends `/:${string}`
       ? never
-      : CheckRoute<T[K], C> & CheckPage<T[K], K & string> & CheckLoader<T[K]>;
+      : CheckRoute<T[K], C> & CheckPage<T[K], K & string> & CheckLoader<T[K]> & CheckProps<T[K]>;
 };
 
 /** The pattern of the page a value is; never for what is no page */
@@ -397,6 +397,23 @@ type CheckPage<R, K extends string> = R extends { component: infer Comp }
   ? [PatternOf<Loaded<Comp>>] extends [K]
     ? unknown
     : { component: Comp extends () => Promise<infer X> ? () => Promise<Misplaced<X, K>> : Misplaced<Comp, K> }
+  : unknown;
+
+/** What the type checker shows for a route's component that needs props */
+type NeedsProps =
+  "The router gives a page no props, and this component needs some: read the route with definePage('/users/:id', ({ route }) => …)";
+/**
+ * A component that needs props is an error as a route's component: the router mounts a page with none, so each
+ * would be undefined. A page, and a component that takes no props or only optional ones, pass.
+ */
+type CheckProps<R> = R extends { component: infer Comp }
+  ? 0 extends 1 & Loaded<Comp>
+    ? unknown
+    : Loaded<Comp> extends Page | (() => unknown)
+      ? unknown
+      : Loaded<Comp> extends (props: never) => unknown
+        ? { component: Comp extends () => Promise<unknown> ? () => Promise<NeedsProps> : NeedsProps }
+        : unknown
   : unknown;
 
 /** Each head field a route sets, typed as the field is: a field that does not exist is `never` */

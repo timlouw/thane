@@ -82,6 +82,32 @@ describe('rewriteTemplates', () => {
     );
   });
 
+  test('the whole value of a true-or-false attribute of an HTML element is typed as true or false', () => {
+    expect(rewritten('<button disabled=${busy()} title=${t}>x</button>')).toBe(
+      inTemplate(
+        '<button disabled=${(busy()) satisfies ThaneTrueOrFalse} title=${(t) satisfies ThaneAttribute}>x</button>',
+      ),
+    );
+    expect(rewritten('<input type="checkbox" checked="${on()}" READONLY=${locked()} />')).toBe(
+      inTemplate(
+        '<input type="checkbox" checked="${(on()) satisfies ThaneTrueOrFalse}" READONLY=${(locked()) satisfies ThaneTrueOrFalse} />',
+      ),
+    );
+    // `hidden` has one word of its own
+    expect(rewritten('<p hidden=${state()}>x</p>')).toBe(
+      inTemplate("<p hidden=${(state()) satisfies ThaneTrueOrFalse | 'until-found'}>x</p>"),
+    );
+    // Part of a value is text, a custom element's property takes what its class says, and data-disabled is
+    // another attribute
+    expect(
+      rewritten('<a class="x" open="${a} b"></a><my-tabs selected=${id()}></my-tabs><b data-disabled=${d}></b>'),
+    ).toBe(
+      inTemplate(
+        '<a class="x" open="${(a) satisfies ThaneAttribute} b"></a><my-tabs selected=${(id()) satisfies ThaneAttribute}></my-tabs><b data-disabled=${(d) satisfies ThaneAttribute}></b>',
+      ),
+    );
+  });
+
   test("a value alone in a tag is checked as a ref for the tag's element; one in quotes is an attribute's", () => {
     expect(rewritten('<input ${input} class="a ${c}" title=\'${t}\' />')).toBe(
       inTemplate(

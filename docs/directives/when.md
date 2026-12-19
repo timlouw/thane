@@ -123,7 +123,8 @@ signal read or a short expression of one; give a long one a `computed()`.
 The function's body is a template, or a `when()` that goes on from the value:
 `` when(user(), (u) => when(u.admin, html`<b>Admin</b>`, html`<i>Member</i>`)) ``. A branch that reads nothing of
 the value is the template itself: a function that takes no parameter, `` () => html`…` ``, is a build error
-(THANE014).
+(THANE014). When all such a branch holds is another `when()`, that `when()` is the branch:
+`` when(cart, when(lines().length > 0, html`…`, html`<p>Empty</p>`), { loading: html`…` }) ``.
 
 A signal that may be missing is a condition too: for `const found = products().find((p) => p().id === id)`, a
 `Signal<Product> | undefined`, the branch reads the signal while there is one, and follows it:

@@ -176,8 +176,11 @@ A binding that gives `null` or `undefined` leaves its attribute out, and writes 
 `aria-current=${id === selected() ? 'page' : undefined}` is on the selected row and on no other. `true` and
 `false` are written as those words, which is what `aria-pressed`, `aria-expanded` and `draggable` take. For
 `class` and `value`, `null` and `undefined` are no class and an empty field: `value=${user()?.name}` is empty
-until the user has loaded. The other properties take the value for its truthiness: `null`, `undefined`,
-`false`, `0` and `''` turn `disabled` off, and any other value turns it on, the string `'false'` too.
+until the user has loaded. The other properties are true or false, and on an HTML element the type check takes
+nothing else for one: `disabled=${busy()}`. `null` and `undefined` switch it off. Text is not read as "present"
+there, since `''` is false to a property, so `disabled=${busy() ? '' : null}`, the way an attribute is switched
+on, would never disable anything: it is a type error (`TS1360`, naming `ThaneTrueOrFalse`), and so is a number.
+`hidden` also takes `'until-found'`, and a custom element's property takes what its class says.
 
 A binding writes its element when its signal changes, and at no other time, so what the user does to a field
 stays on screen until then. After a tick on `<input type="checkbox" checked=${done()} />`, the box is ticked
@@ -260,7 +263,8 @@ html`<span>${count() > 0 ? 'Positive' : 'Zero or negative'}</span>`;
 ```
 
 A ternary chooses between values. Between templates, the conditional is [`when()`](directives/when.md): see
-[Coming from React or Lit](#coming-from-react-or-lit).
+[Coming from React or Lit](#coming-from-react-or-lit). Text is chosen with a ternary and not with `&&`:
+`${count() > 0 && 'Positive'}` would show the text `false`, and is a build error (THANE404).
 
 ## Nullish Coalescing
 
@@ -315,6 +319,7 @@ The type check that `thane build`, `thane dev` and `thane check` run (and the ed
 |:---------|:------|
 | Content, `<p>${value}</p>` | text, a number, `true` or `false`, nothing (`null`, `undefined`), or a template: an `html` template, a fragment, a child component call or a directive |
 | In a tag, `<p class=${value}>` | text, a number, `true` or `false` (written as those words), or nothing (`null`, `undefined`), which leaves the attribute out |
+| A true-or-false attribute of an HTML element, `<button disabled=${value}>` | `true`, `false` or nothing: `checked`, `selected`, `disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate`, `muted` |
 | An event attribute, `@click=${…}` | a handler for that event, or an expression that runs on it (see [Event Handling](event-handling.md)) |
 
 `true` and `false` in content show as those words: only `null` and `undefined` show nothing. So
@@ -431,9 +436,21 @@ html`
 | `a ? A : b ? B : C`         | `when(a, A, when(b, B, C))`              |
 | `items.map((item, i) => A)` | `repeat(items, (item, i) => A)`          |
 
-`A`, `B` and `C` are templates: an `html` template, a fragment or a child component call. A ternary or an `&&` of
-text is a value, and stays one: `${n > 0 ? 'Positive' : 'None'}` is a text binding, and so is a `.map()` whose
-result is text (`${tags().map((tag) => tag.name).join(', ')}`).
+`A`, `B` and `C` are templates: an `html` template, a fragment or a child component call. A ternary of text is a
+value, and stays one: `${n > 0 ? 'Positive' : 'None'}` is a text binding, and so is a `.map()` whose result is
+text (`${tags().map((tag) => tag.name).join(', ')}`). Text after `&&` is a build error with the ternary to write,
+`${n > 0 ? 'Open' : ''}`: where React shows nothing for `false`, a text binding shows the word.
+
+A template is HTML, and not JSX. These are build errors too, each with the line to write:
+
+| Written                          | Write                               | Code     |
+| :------------------------------- | :---------------------------------- | :------- |
+| `<Badge count=${n()} />`         | `${Badge({ count: n() })}`          | THANE009 |
+| `<div class="spacer" />`         | `<div class="spacer"></div>`        | THANE009 |
+| `<>…</>`                         | the elements, side by side          | THANE009 |
+| `className=…`, `htmlFor=…`       | `class=…`, `for=…`                  | THANE006 |
+| `onClick=${save}`                | `@click=${save}`                    | TS1360   |
+| `style=${{ color: tone() }}`     | `` style=${`color: ${tone()}`} ``   | TS1360   |
 
 A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with
 `when(found, (s) => html`…`)`, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
@@ -488,7 +505,7 @@ const tpl = html`<div>...</div>`;
 
 ### Markup the Browser Rebuilds
 
-The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, anything but options in a `<select>`, and a template that ends inside a tag, a quoted value or a comment.
+The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, anything but options in a `<select>`, a template that ends inside a tag, a quoted value or a comment, an end tag that ends no element, and an element that is not void closed with `/>` (`<div />` is read as `<div>`, so write `<div></div>`; `<input />` and the elements of an `<svg>` end with `/>`).
 
 ### Names That Start With `_`
 

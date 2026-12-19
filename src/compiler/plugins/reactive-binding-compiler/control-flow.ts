@@ -206,6 +206,28 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
   return form ? { form, directive: (width) => build(node, width) } : null;
 };
 
+/**
+ * THANE404 for `${open() && 'Open'}` in content, text written after `&&`: while the condition is not truthy the
+ * page shows the condition's own value, and that is the text `false` or `0`. Null for any other expression.
+ */
+const textAfterAnd = (expr: ts.Expression, sourceFile: ts.SourceFile): TemplateError | null => {
+  const node = unwrap(expr);
+  if (!isAnd(node)) return null;
+  const right = unwrap(node.right);
+  if (!ts.isStringLiteralLike(right) && !ts.isTemplateExpression(right)) return null;
+  const condition = node.left.getText(sourceFile);
+  const text = right.getText(sourceFile);
+  const fix = `\${${condition} ? ${text} : ''}`;
+  return new TemplateError(
+    ErrorCode.NO_NESTED_HTML_TAGS,
+    `\`\${${snippet(expr.getText(sourceFile), 60)}}\` shows the left side of its \`&&\` while that is not truthy: the text \`false\`, or \`0\`.`,
+    fix.length <= LINE_MAX
+      ? `Write \`${fix}\`.`
+      : "Write it as a ternary that gives '' otherwise: `${open() ? 'Open' : ''}`.",
+    expr.getText(sourceFile),
+  ).at(expr.getStart(sourceFile));
+};
+
 /** The longest line a fix sentence prints: `Write \`…\`.` around it stays within a sentence's length */
 const LINE_MAX = 150;
 
@@ -219,7 +241,7 @@ export const controlFlowError = (
   kinds: BranchKinds,
 ): TemplateError | null => {
   const flow = desugar(expr, sourceFile, kinds);
-  if (!flow) return null;
+  if (!flow) return textAfterAnd(expr, sourceFile);
   const written = expr.getText(sourceFile);
   const line = [undefined, 48, 32, 20, 12]
     .map((width) => `\${${flow.directive(width).replace(/\s+/g, ' ')}}`)
@@ -249,6 +271,22 @@ const isSimple = (expr: ts.Expression): boolean => {
   return false;
 };
 
+/** Whether a branch function gives a `when()`, or a template that holds one `when()` and nothing else */
+const holdsOneWhen = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean => {
+  if (!ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return false;
+  const body = unwrap(fn.body);
+  if (isWhen(body)) return true;
+  if (!isHtml(body) || !ts.isTemplateExpression(body.template)) return false;
+  const { head, templateSpans } = body.template;
+  const [span, ...others] = templateSpans;
+  return (
+    others.length === 0 &&
+    isWhen(unwrap(span!.expression)) &&
+    head.text.trim() === '' &&
+    span!.literal.text.trim() === ''
+  );
+};
+
 /**
  * The narrowing form's then-branch, `(value) => html\`…\``: the parameter's name, the text that reads the value
  * again (the condition, in parentheses unless it is a name, a call or a member of one), and the body template.
@@ -268,9 +306,12 @@ export const narrowing = (
     throw new TemplateError(
       ErrorCode.WHEN_ARGUMENTS,
       `The then-branch of \`${snippet(written)}\` is a function ${what}.`,
-      // A function that takes nothing reads nothing of the value: the template is what was meant
+      // A function that takes nothing reads nothing of the value: the template is what was meant, or the
+      // `when()` that is all the template holds
       !param
-        ? 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
+        ? holdsOneWhen(fn)
+          ? 'Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.'
+          : 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
         : loaded
           ? 'Write it `(value) => html`…``: it receives what the async computed has loaded.'
           : "Write it `(value) => html`…``: it receives the condition's value while it is truthy.",

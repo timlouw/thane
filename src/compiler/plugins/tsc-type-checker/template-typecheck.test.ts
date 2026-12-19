@@ -119,6 +119,20 @@ const CASES: Record<string, string> = {
     '});',
     '',
   ].join('\n'),
+  // True-or-false attributes: a condition, nothing, and hidden's own word; text and a number are errors
+  'src/flags.ts': [
+    "import { defineComponent, html, signal } from 'thane';",
+    '',
+    'export const Flags = defineComponent(() => {',
+    '  const busy = signal(false);',
+    '  const count = signal(0);',
+    '  const label = signal<string | undefined>(undefined);',
+    '  return {',
+    '    template: html`<button disabled=${busy()} hidden=${busy() ? "until-found" : false}>a</button><input checked=${label() === undefined ? undefined : true} /><my-tabs selected=${label()}></my-tabs><button disabled=${busy() ? "" : null}>b</button><details open=${count()}></details><input required="${label()}" />`,',
+    '  };',
+    '});',
+    '',
+  ].join('\n'),
   // Refs: one for the tag's element, one for a wider type, one on a custom element; a canvas ref on an input
   'src/refs.ts': [
     "import { defineComponent, html, ref, signal, when } from 'thane';",
@@ -283,6 +297,18 @@ describe('template event handlers in the type check', () => {
     expect(errors[0]).toContain('ReadonlySignal<string>');
     expect(errors[1]).toContain(`src/binds.ts:${at('src/binds.ts', 'age} />')} - error TS1360`);
     expect(errors[1]).toContain('Signal<number>');
+  });
+
+  test('a true-or-false attribute takes true or false: text, which would not switch it on, is an error', () => {
+    // `disabled=${busy() ? "" : null}` is how an attribute is switched on and off, and `disabled` is set as a
+    // property: the empty text is false there, and the button was never disabled
+    const errors = errorsIn('src/flags.ts');
+    expect(errors).toHaveLength(3);
+    expect(errors[0]).toContain(`src/flags.ts:${at('src/flags.ts', 'busy() ? "" : null')} - error TS1360`);
+    expect(errors[0]).toContain("does not satisfy the expected type 'ThaneTrueOrFalse'");
+    expect(errors[1]).toContain(`src/flags.ts:${at('src/flags.ts', 'count()}></details>')} - error TS1360`);
+    expect(errors[1]).toContain("Type 'number' does not satisfy the expected type 'ThaneTrueOrFalse'");
+    expect(errors[2]).toContain(`src/flags.ts:${at('src/flags.ts', 'label()}" />')} - error TS1360`);
   });
 
   test("a ref is checked against its tag's element; any other value alone in a tag is an error, a when() too", () => {

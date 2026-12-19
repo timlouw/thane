@@ -46,8 +46,8 @@ describe('THANE414 — a signal in a template without its call', () => {
 
   test('in an event slot: the signal would be called with the event, and set to it', () => {
     expect(messages(noUncalledSignal, '<input @input=${query} /><b @keydown.enter="${query}">x</b>')).toEqual([
-      'THANE414 error: `@input=${query}` calls the signal `query` with the event, which sets it to the event. Write a handler: `@input=${() => query(…)}`.',
-      'THANE414 error: `@keydown=${query}` calls the signal `query` with the event, which sets it to the event. Write a handler: `@keydown=${() => query(…)}`.',
+      'THANE414 error: `@input=${query}` calls the signal `query` with the event, which sets it to the event. Write a handler that sets it: `@input=${(e) => query(e.currentTarget.value)}`.',
+      'THANE414 error: `@keydown=${query}` calls the signal `query` with the event, which sets it to the event. Write the call the event runs, with the value to set: `@keydown=${query(…)}`.',
     ]);
   });
 

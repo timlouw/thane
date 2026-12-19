@@ -10,6 +10,7 @@
  *   html`${Card({ body: html`<p>${note()}</p>` })}`               // ✅ a slot
  *
  *   html`<div title=${show() ? html`<b>a</b>` : ''}>x</div>`      // ❌ THANE404: in a tag
+ *   html`<div title=${html`<b>a</b>`}>x</div>`                    // ❌ THANE404: the value of an attribute
  *   html`<div>${label(html`<b>a</b>`)}</div>`                     // ❌ THANE404: a plain value
  *
  * JavaScript control flow of templates in content is THANE404 too, and the compiler reports it, with the
@@ -103,6 +104,16 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           if (flow) {
             for (const branch of flow.branches) visit(branch, !isTaggedWith(unwrap(branch), [FN.HTML]));
             for (const other of flow.rest) visit(other, true);
+            continue;
+          }
+          // A template that is the whole `${}` of a tag is the value of an attribute, which takes text
+          if (inTag && isTaggedWith(span.expression, [FN.HTML])) {
+            report(
+              span.expression,
+              `The template \`${snippet(span.expression.getText(sourceFile), 32)}\` is written as a value in a tag, where it is not compiled: an attribute takes text.`,
+              'Write the text as the value, `title=${label()}`, and markup in the content of the element.',
+            );
+            visit(span.expression, false);
             continue;
           }
           // A template that is the whole `${}` is inlined; anything else in a `${}` is inside this one

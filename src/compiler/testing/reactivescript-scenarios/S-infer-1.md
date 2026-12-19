@@ -48,6 +48,6 @@ export const App = defineComponent('rs-infer-1-2', () => {
 
 ```text
 src/main.ts:8:11 - error THANE425: `saved.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
-  fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.
+  fix: Call it in the function given to `action()`: `const save = action(async () => { saved.optimistic(…); await … });`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
 ```

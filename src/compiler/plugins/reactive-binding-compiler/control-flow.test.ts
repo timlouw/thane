@@ -149,12 +149,42 @@ describe('JavaScript control flow of templates is THANE404, with the directive t
     expect(error.near).toBe('open() && html`<p>on</p>`');
   });
 
-  test('a ternary and an && of text are values: text bindings, in content and in attributes', () => {
-    const out = compile('<p class=${open() ? "on" : "off"}>${open() ? \'yes\' : \'no\'} ${open() && "shown"}</p>');
+  test('a ternary of text is a value, and so is an && in an attribute: text bindings', () => {
+    const out = compile(
+      '<p class=${open() ? "on" : "off"} hidden=${open() && "until-found"}>${open() ? \'yes\' : \'no\'}</p>',
+    );
     expect(out).not.toContain('__bindIf');
     expect(out).toContain('open() ? "on" : "off"');
     expect(out).toContain("open() ? 'yes' : 'no'");
-    expect(out).toContain('open() && "shown"');
+    expect(out).toContain('open() && "until-found"');
+  });
+
+  test('text written after && in content is THANE404: it shows `false` while the condition is false', () => {
+    const error = refused('<p>${open() && "shown"}</p>');
+    expect(error.code).toBe('THANE404');
+    expect(error.problem).toBe(
+      '`${open() && "shown"}` shows the left side of its `&&` while that is not truthy: the text `false`, or `0`.',
+    );
+    expect(error.fix).toBe('Write `${open() ? "shown" : \'\'}`.');
+    expect(refused('<p>${count() > 0 && `${count()} left`}</p>').fix).toBe(
+      "Write `${count() > 0 ? `${count()} left` : ''}`.",
+    );
+    // What && gives is not text written in the call: a value, as before
+    expect(compile('<p>${open() && label()}</p>')).toContain('open() && label()');
+  });
+
+  test('a template, a fragment or a component as the value of an attribute stays a value: no markup is written into the tag', () => {
+    // The type check refuses each (TS1360), and THANE404 the template. Their markup written into the tag gave
+    // `<p title=<b>new</b>>`, and the parser's error about that
+    const out = compile('<p title=${html`<b>new</b>`} lang=${spinner} dir=${Card()}>x</p>');
+    expect(out).toContain('html`<b>new</b>`');
+    expect(out).not.toContain('title=<b>');
+    expect(out).not.toContain('lang=<i');
+    expect(out).not.toContain('<x-card');
+    // In content each is what it was
+    const content = compile('<p>${html`<b>new</b>`}${spinner}${Card()}</p>');
+    expect(content).toContain('<b>new</b><i class="spin"></i>');
+    expect(content).toContain('x-card');
   });
 
   test('.map() of text, and of a call that is no component, is a text binding', () => {
@@ -325,6 +355,18 @@ describe('a when() written as a branch of a when()', () => {
       'The then-branch of `when(open(), () => html`<b>A</b>`)` is a function that takes no parameter.',
     );
     expect(error.fix).toBe(
+      'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.',
+    );
+  });
+
+  test('and when all it gives is a `when()`, its fix is that `when()` as the branch', () => {
+    // The template itself would be the next error: a template that holds one when() and nothing else
+    const fix =
+      'Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.';
+    expect(refused('<div>${when(open(), () => html`${when(ready(), html`<b>A</b>`)}`)}</div>').fix).toBe(fix);
+    expect(refused('<div>${when(open(), () => html`\n  ${when(ready(), html`<b>A</b>`)}\n`)}</div>').fix).toBe(fix);
+    expect(refused('<div>${when(open(), () => when(ready(), html`<b>A</b>`))}</div>').fix).toBe(fix);
+    expect(refused('<div>${when(open(), () => html`<i>${when(ready(), html`<b>A</b>`)}</i>`)}</div>').fix).toBe(
       'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.',
     );
   });

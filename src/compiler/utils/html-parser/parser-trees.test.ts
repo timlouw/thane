@@ -171,7 +171,7 @@ describe('when() in a tag', () => {
     expect(refused('<p class="b" ${when(a() && b())}>y</p>')).toBe('THANE016 ${when(a() && b())}');
     expect(refused('<input ${when(on())} value=1>')).toBe('THANE016 ${when(on())}');
     expect(refused('<input ${when(on())}/>')).toBe('THANE016 ${when(on())}');
-    expect(refused('<my-el ${when(a())} />')).toBe('THANE016 ${when(a())}');
+    expect(refused('<my-el ${when(a())}></my-el>')).toBe('THANE016 ${when(a())}');
   });
 
   // A brace inside a string does not end the directive (it did before)
@@ -200,15 +200,25 @@ describe('comments and markup declarations', () => {
 });
 
 describe('void and self-closing tags', () => {
-  tree('void, void self-closed, non-void self-closed', '<br><img src="a.png"/><div/><input disabled/><hr />', [
+  tree('void, and void self-closed', '<br><img src="a.png"/><input disabled/><hr />', [
     '<br> tag 0-3 open-end 4 close 4-4 void',
     '<img> tag 4-8 open-end 22 close 22-22 void self-closing',
     '  attr src="a.png" 9-20 value 14-19',
-    '<div> tag 22-26 open-end 28 close 28-28 self-closing',
-    '<input> tag 28-34 open-end 45 close 45-45 void',
-    '  attr disabled="" 35-44 value 44-44',
-    '<hr> tag 45-48 open-end 51 close 51-51 void self-closing',
+    '<input> tag 22-28 open-end 39 close 39-39 void',
+    '  attr disabled="" 29-38 value 38-38',
+    '<hr> tag 39-42 open-end 45 close 45-45 void self-closing',
   ]);
+  tree(
+    'self-closed in an <svg>, and an element of SVG in a template of its own',
+    '<svg><path d="M0 0"/></svg><circle r="2"/>',
+    [
+      '<svg> tag 0-4 open-end 5 close 21-27',
+      '  <path> tag 5-10 open-end 21 close 21-21 self-closing',
+      '    attr d="M0 0" 11-19 value 14-18',
+      '<circle> tag 27-34 open-end 42 close 42-42 self-closing',
+      '  attr r="2" 35-40 value 38-39',
+    ],
+  );
   tree('text after a void element belongs to the parent', '<p>a<br>b<img src=x>c</p>', [
     '<p> tag 0-2 open-end 3 close 21-25',
     '  text "a" 3-4',
@@ -238,6 +248,41 @@ describe('a template that ends inside a tag, a quoted value or a comment is THAN
   const TAG = ' is never closed: the template ends inside it.';
 
   for (const [what, html, problem, fix, near] of [
+    [
+      'an end tag that ends no element',
+      '<div><span>x</div></span>',
+      '`</span>` ends no element: no `<span>` is open where it stands.',
+      'Remove it, or write the `<span>` it was meant to end.',
+      '</span>',
+    ],
+    [
+      'the end of a fragment as JSX writes one',
+      '<><p>a</p><p>b</p></>',
+      '`</>` ends no element: a template has no `<>…</>` around its elements.',
+      'Write the elements side by side: a template takes several of them.',
+      '</>',
+    ],
+    [
+      'an element that is not void, self-closed',
+      '<section><div class="spacer" /><p>after</p></section>',
+      '`<div />` does not end the `<div>`: in HTML `/>` is read as `>`, so what follows is put inside it.',
+      'Write `<div></div>`.',
+      '<div class="spacer" /><p>after</p></section>',
+    ],
+    [
+      'a custom element self-closed',
+      '<router-outlet />',
+      '`<router-outlet />` does not end the `<router-outlet>`: in HTML `/>` is read as `>`, so what follows is put inside it.',
+      'Write `<router-outlet></router-outlet>`.',
+      '<router-outlet />',
+    ],
+    [
+      'a component written as an element',
+      '<p><Badge count=${n()} /></p>',
+      '`<Badge>` is written as an element: the browser makes an unknown `<badge>` of it, and no component is mounted.',
+      'Place the component with a call in the content: `${Badge({ … })}`, with its props in the object.',
+      '<Badge count=${n()} /></p>',
+    ],
     [
       'a value without its closing quote',
       '<p class="a>${label()}</p>',
@@ -319,12 +364,6 @@ describe('unclosed and orphaned tags', () => {
     '  text "open" 24-28',
     'warning @5: Unclosed tag <span> (implicitly closed by </div>)',
     'error @21: Unclosed tag <p> (reached end of template)',
-  ]);
-  tree('orphaned closing tags', '</b><div>x</div></i>', [
-    '<div> tag 4-8 open-end 9 close 10-16',
-    '  text "x" 9-10',
-    'error @0: Orphaned closing tag </b> with no matching open tag',
-    'error @16: Orphaned closing tag </i> with no matching open tag',
   ]);
   tree('closing tags match case-insensitively', '<DIV>x</div>', [
     '<DIV> tag 0-4 open-end 5 close 6-12',
@@ -683,5 +722,16 @@ describe('errors thrown by binding detection', () => {
     );
     // With no value too
     expect(refusal('<details ?open></details>')).toContain('THANE006: `?open` is not a binding');
+  });
+
+  test('and the two attributes JSX has another name for, which HTML reads as attributes of their own', () => {
+    expect(refusal('<p className=${open() ? "on" : "off"}>x</p>')).toBe(
+      'THANE006: `className` on `<p>` is the name JSX has for `class`: HTML reads it as an attribute of its own, `classname`. Write `class=…`.',
+    );
+    expect(refusal('<label htmlFor="name">Name</label>')).toBe(
+      'THANE006: `htmlFor` on `<label>` is the name JSX has for `for`: HTML reads it as an attribute of its own, `htmlfor`. Write `for=…`.',
+    );
+    // Any other attribute is the same in HTML however its letters are cased
+    expect(refusal('<input tabIndex="1" readOnly />')).toBe('');
   });
 });

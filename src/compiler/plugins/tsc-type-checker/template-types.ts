@@ -11,6 +11,9 @@
  *   is reported once, by the compiler, with the `repeat()` to write (THANE404);
  * - an attribute's value, `<p class=${value}>`: `(value) satisfies ThaneAttribute`, text, a number, true or false,
  *   or nothing;
+ * - the whole value of an attribute of an HTML element that is written as a true-or-false property,
+ *   `<button disabled=${value}>`: `(value) satisfies ThaneTrueOrFalse`. Text there is taken for its truthiness, so
+ *   `disabled=${busy() ? '' : null}`, which is how an attribute is switched on, never disabled anything;
  * - alone in an element's tag, `<input ${value}>`: `__thaneTag<'input'>()(value)`, an element ref for that kind
  *   of element;
  * - a two-way binding, `<input bind:value=${name}>`: `(name) satisfies ThaneBind<'value'>`, a writable signal of a
@@ -45,6 +48,8 @@ export const TEMPLATE_TYPES_DECLARATION =
   "type ThaneContent = string | number | boolean | null | undefined | import('thane').Fragment | ReadonlyArray<import('thane').Fragment>;\n" +
   "/** What a `${…}` in an element's tag gives an attribute: text, a number, true or false, or nothing (null or undefined) */\n" +
   'type ThaneAttribute = string | number | boolean | null | undefined;\n' +
+  '/** What `disabled=${…}`, `checked=${…}` and the other true-or-false attributes take: they are set as properties, and text does not switch one on */\n' +
+  'type ThaneTrueOrFalse = boolean | null | undefined;\n' +
   "/** The element of a tag: lib.dom's for its name, never (no check) for one lib.dom does not know */\n" +
   'type ThaneElement<K extends string> = K extends keyof HTMLElementTagNameMap ? HTMLElementTagNameMap[K] : K extends keyof SVGElementTagNameMap ? SVGElementTagNameMap[K] : never;\n' +
   '/** A `${…}` alone in a tag: a ref for that kind of element */\n' +
@@ -107,6 +112,13 @@ const isListenerValue = (expression: ts.Expression, sourceFile: ts.SourceFile): 
   if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return true;
   return /^[A-Za-z_$][\w$.]*$/.test(expression.getText(sourceFile));
 };
+
+/**
+ * The attribute a substitution starts the value of, when it is one that the compiler writes as a true-or-false
+ * property of an HTML element (html-utils.ts has the table)
+ */
+const FLAG_ATTRIBUTE =
+  /\s(checked|selected|disabled|open|hidden|readonly|required|multiple|indeterminate|muted)=(["']?)$/i;
 
 /** The text of a template literal part, as written. */
 const rawText = (part: ts.TemplateLiteralLikeNode): string => part.rawText ?? part.text;
@@ -176,7 +188,21 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         if (bound) return wrap('(', `) satisfies ThaneBind<'${bound[1]!}'>`);
         // Any other bind: is the compiler's to report (THANE017), which names the two there are
         if (/\sbind:[\w-]*=["']?$/.test(before)) return;
-        if (inAttributeValue(markup)) return wrap('(', ') satisfies ThaneAttribute');
+        if (inAttributeValue(markup)) {
+          // The whole value of a true-or-false attribute. A custom element's property of that name takes what
+          // its class says, and `hidden` has one word of its own
+          const flag = FLAG_ATTRIBUTE.exec(before);
+          const ends = flag ? after.slice(flag[2]!.length) : '';
+          const alone =
+            !!flag &&
+            after.startsWith(flag[2]!) &&
+            (/^[\s/>]/.test(ends) || (ends === '' && ts.isTemplateTail(span.literal)));
+          if (flag && alone && !openTagName(markup).includes('-')) {
+            const word = flag[1]!.toLowerCase() === 'hidden' ? " | 'until-found'" : '';
+            return wrap('(', `) satisfies ThaneTrueOrFalse${word}`);
+          }
+          return wrap('(', ') satisfies ThaneAttribute');
+        }
         wrap(`__thaneTag<'${openTagName(markup)}'>()(`, ')');
       });
     }

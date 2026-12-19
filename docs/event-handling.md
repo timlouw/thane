@@ -22,8 +22,9 @@ called, and so would `@click=${open() ? close : show}`. Pass the handler itself,
 `@click=${(e) => (open() ? close : show)(e)}`.
 
 A signal as the reference is a build error ([THANE414](lint-rules.md#thane414)): `@input=${query}` would call the
-signal with the event, and set it to the event. Write a handler, `@input=${(e) => query(e.currentTarget.value)}`, or
-the call the event runs, `@click=${open(true)}`.
+signal with the event, and set it to the event. Write a handler that sets it,
+`@input=${(e) => query(e.currentTarget.value)}`, or the call the event runs, `@click=${open(true)}`. The error
+prints the first for a field's `input` and `change`, and the second for any other event.
 
 ## Inline Handlers
 

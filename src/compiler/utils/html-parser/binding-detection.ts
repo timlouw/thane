@@ -963,6 +963,16 @@ export function findBindingsInAttributes(
         name,
       );
     }
+    // The two attributes JSX has another name for: HTML reads `className` as an attribute `classname` of its own
+    const inHtml = name === 'className' ? 'class' : name === 'htmlFor' ? 'for' : undefined;
+    if (inHtml) {
+      throw new TemplateError(
+        ErrorCode.PREFIXED_ATTRIBUTE,
+        `\`${name}\` on \`<${snippet(element.tagName, 30)}>\` is the name JSX has for \`${inHtml}\`: HTML reads it as an attribute of its own, \`${name.toLowerCase()}\`.`,
+        `Write \`${inHtml}=…\`.`,
+        name,
+      );
+    }
     // The prefixes other frameworks bind with: Vue's `:src`, Lit's `.value` and `?disabled`
     if (/^[:.?]/.test(name)) {
       throw new TemplateError(

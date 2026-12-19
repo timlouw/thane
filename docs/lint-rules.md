@@ -157,7 +157,8 @@ const styles = css`
 An `html` template inside another is compiled where it is the whole `${…}` (it is inlined), an argument of a
 directive (a `when()` branch, a `repeat()` row or its `empty` template), or the value of a child component's prop
 (a slot, see [Slots](components.md#slots)). Anywhere else, such as an argument of your own function or an
-attribute's value, it would be a plain value, and it is reported.
+attribute's value, it would be a plain value, and it is reported. An attribute takes text: a template written as
+its value (``title=${html`<b>New</b>`}``) is reported with that fix, and the type check says the same (`TS1360`).
 
 <!-- fails: THANE404 -->
 ```typescript
@@ -193,10 +194,25 @@ html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>`)}</ul>`;
 
 A branch that shows nothing (`null`, `undefined`, `false`, `''`) is left out, a chain of ternaries becomes a
 `when()` in the else-branch of another, and text beside a template becomes the template that shows it:
-``open() ? html`<b>on</b>` : 'off'`` is written ``when(open(), html`<b>on</b>`, html`off`)``. A ternary or an `&&`
-of text is a value, and is not reported: `${n > 0 ? 'Positive' : 'None'}` is a text binding. A `.map()` of text is
-not reported under this code either: it is an array, which the type check refuses in content (`TS1360`), so join
-it, `${names().map(label).join(', ')}`. A line too long for a message has its templates cut short.
+``open() ? html`<b>on</b>` : 'off'`` is written ``when(open(), html`<b>on</b>`, html`off`)``. A ternary of text is
+a value, and is not reported: `${n > 0 ? 'Positive' : 'None'}` is a text binding. A `.map()` of text is not
+reported under this code either: it is an array, which the type check refuses in content (`TS1360`), so join it,
+`${names().map(label).join(', ')}`. A line too long for a message has its templates cut short.
+
+Text written after `&&` in content is reported too. While its left side is not truthy the binding shows that left
+side, which is the text `false`, or `0` for a count, where React shows nothing. The fix is the ternary. In an
+attribute's value an `&&` is a value like any other.
+
+<!-- fails: THANE404 -->
+```typescript
+// ❌ BAD — shows `false` while nothing is left. fix: Write `${left() > 0 ? 'In stock' : ''}`.
+html`<p>${left() > 0 && 'In stock'}</p>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<p>${left() > 0 ? 'In stock' : ''}</p>`;
+```
 
 ---
 
@@ -220,6 +236,24 @@ const content = show && html`<div>Content</div>`;
 ```typescript
 // ✅ GOOD — the template chooses, with when()
 html`<div>${when(isAdmin(), html`<p>Admin</p>`, html`<p>User</p>`)}</div>`;
+```
+
+A stylesheet chosen the same way is reported with a fix of its own, since a stylesheet has no `when()`: write one
+stylesheet with both sets of rules, and choose on the element with `class:name=${condition}`.
+
+<!-- fails: THANE405 -->
+```typescript
+// ❌ BAD
+const styles = compact ? css`.card { padding: 4px; }` : css`.card { padding: 16px; }`;
+```
+
+```typescript
+// ✅ GOOD — both sets of rules, and the element says which applies
+const styles = css`
+  .card { padding: 16px; }
+  .card.compact { padding: 4px; }
+`;
+html`<div class="card" class:compact=${compact()}>…</div>`;
 ```
 
 ---
@@ -1367,9 +1401,9 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And the two attributes JSX has another name for, `className` and `htmlFor`: write `class` and `for` |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, or an attribute written twice on one element |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), or a component written as an element (`<Badge />`) |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
@@ -1410,6 +1444,28 @@ html`<button ?disabled=${busy()}>Save</button>`;
 ```typescript
 // ✅ GOOD
 html`<img src=${url()} /><input value=${name()} /><button disabled=${busy()}>Save</button>`;
+```
+
+The two attributes that JSX has another name for are reported under this code too: `className` and `htmlFor`. A
+template is HTML, where they are attributes of their own (`classname`, `htmlfor`) that nothing reads, so the
+element would get no class and the label no field. Every other attribute is the same in HTML however its letters
+are cased (`tabIndex`, `readOnly`).
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD — fix: Write `class=…`.
+html`<p className=${tone()}>Saved</p>`;
+```
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD — fix: Write `for=…`.
+html`<label htmlFor="email">Email</label>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<p class=${tone()}>Saved</p><label for="email">Email</label>`;
 ```
 
 <a id="thane007"></a>
@@ -1535,6 +1591,46 @@ html`<!-- the status <p>${status()}</p>`;
 // ✅ GOOD
 html`<p class="note">${status()}</p>`;
 html`<!-- the status --><p>${status()}</p>`;
+```
+
+An end tag that ends no element is reported, and so is an element closed with `/>` that is not a void element.
+A browser drops an end tag with nothing open to end, and it reads `/>` as `>`: `<div />` opens a `<div>` that
+what follows is put inside, to the end of its parent. Void elements (`<input />`, `<br />`, `<img />`) and the
+elements of an `<svg>` (`<path />`) end with `/>` as before. The fragment JSX writes, `<>…</>`, is reported the
+same way: a template takes several elements side by side, with nothing around them.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Write `<div></div>`.
+html`<section><div class="spacer" /><p>${status()}</p></section>`;
+```
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — the </span> ends nothing: the </div> before it ended the <span> too
+html`<div><span>${status()}</div></span>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<section><div class="spacer"></div><p>${status()}</p></section>`;
+html`<div><span>${status()}</span></div>`;
+```
+
+A component written as an element is reported too. `<Badge count=${n()} />` is an unknown element, `<badge>`, to
+the browser, and no component is mounted: a component is placed with a call in the content
+([Child Components](templates.md#child-components-in-templates)). An element's name is written in lower case; a
+name of HTML in capitals (`<DIV>`) is the same element, and is left alone.
+
+<!-- fails: THANE009 -->
+```typescript
+// ❌ BAD — fix: Place the component with a call in the content: `${Badge({ … })}`, with its props in the object.
+html`<p><Badge count=${count()} /></p>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<p>${Badge({ count: count() })}</p>`;
 ```
 
 An attribute written twice on one element is reported too. A browser keeps the first of the two and drops the
@@ -1675,6 +1771,8 @@ html`<div>${when(open(), props.label)}</div>`;
 html`<div>${when(open(), () => html`<p>Open</p>`)}</div>`;
 // ❌ BAD — a template around one when(), as a branch. fix: Write the `when()` itself there, without the template around it: `when(a(), A, when(b(), B, C))`.
 html`<div>${when(open(), html`<p>Open</p>`, html`${when(busy(), html`<p>Busy</p>`)}`)}</div>`;
+// ❌ BAD — a function that takes nothing and gives one when(). fix: Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.
+html`<div>${when(open(), () => html`${when(busy(), html`<p>Busy</p>`)}`)}</div>`;
 ```
 
 ```typescript
@@ -1683,6 +1781,7 @@ html`<div>${when(open(), html`<p>Open</p>`)}</div>`;
 html`<div>${when(open(), html`<p>${props.label}</p>`)}</div>`;
 // ✅ GOOD — a branch that is another when(): open, or else busy, or else closed
 html`<div>${when(open(), html`<p>Open</p>`, when(busy(), html`<p>Busy</p>`, html`<p>Closed</p>`))}</div>`;
+html`<div>${when(open(), when(busy(), html`<p>Busy</p>`))}</div>`;
 ```
 
 For an async computed, `when()` is given the computed itself, what shows once it has loaded, and its options,

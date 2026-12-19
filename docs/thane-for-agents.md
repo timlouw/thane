@@ -104,7 +104,10 @@ by a rule or by its types, so the first `thane check` turns the draft around:
 
 | The React habit                                      | In Thane                                                                |
 | :--------------------------------------------------- | :---------------------------------------------------------------------- |
-| JSX, `className`, `onClick`                          | An `html` template, `class`, `@click`                                   |
+| JSX, `className`, `onClick`                          | An `html` template, `class` (THANE006), `@click`                        |
+| `<Badge count={n} />`                                | `${Badge({ count: n() })}`: a component is a call (THANE009)            |
+| `<div />`, `<>…</>`                                  | `<div></div>`, and elements side by side (THANE009)                     |
+| `cond && 'text'`                                     | `cond ? 'text' : ''`: a text binding shows `false` (THANE404)           |
 | `useState`, and a component that runs again          | `signal()`: `count()` reads, `count(1)` writes, and the setup runs once |
 | `const double = count * 2` in the component's body   | `computed(() => count() * 2)`, or the read in the template (THANE417)   |
 | `cond ? <A /> : <B />`, `cond && <A />`              | `when(cond, A, B)`, `when(cond, A)` (THANE404)                          |

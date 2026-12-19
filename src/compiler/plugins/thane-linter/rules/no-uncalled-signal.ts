@@ -123,7 +123,11 @@ export const uncalledSignals = (
                   start,
                   position: 'event',
                   message: `\`@${event}=\${${name}}\` calls the signal \`${name}\` with the event, which sets it to the event.`,
-                  fix: `Write a handler: \`@${event}=\${() => ${name}(…)}\`.`,
+                  // What a field's own events set is the field's value, which only the event holds
+                  fix:
+                    event === 'input' || event === 'change'
+                      ? `Write a handler that sets it: \`@${event}=\${(e) => ${name}(e.currentTarget.value)}\`.`
+                      : `Write the call the event runs, with the value to set: \`@${event}=\${${name}(…)}\`.`,
                 }
               : {
                   node: signal,

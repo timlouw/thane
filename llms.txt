@@ -53,7 +53,7 @@ import { defineComponent, html, onCleanup, ref, repeat, signal, when, type Fragm
 import { add, clearDone, left, openOnly, rate, shown, tip } from './todos.store.js';
 import styles from './todo-list.component.css'; // or styles: css`…`; both are scoped
 
-// A signal prop: typed Signal or ReadonlySignal, passed without its call, read with it
+// A signal prop is typed Signal or ReadonlySignal
 const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
 
 // `export const Name` gives the selector (todo-list). Props are the generic; a Fragment prop is a slot
@@ -66,7 +66,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
   };
   const empty = html`<li class="empty">None</li>`; // a fragment: a const (exportable), placed as ${empty}
 
-  // One return: a template, or this object. Read signals and props in the template, not into setup variables
+  // One return: a template, or this object
   return {
     template: html`
       <h1 title="${props.heading}: ${left()} left">${props.heading} ${Badge({ count: left })}</h1>
@@ -116,17 +116,19 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
 In a template:
 
 - Content `${…}` takes text, a number, a template, a child component call, `when()` or `repeat()`. A ternary or `??`
-  of text is a value.
-- `name=${…}` binds an attribute (`null` or `undefined` leaves it out), `class:name=${condition}` toggles a class,
-  and `bind:value` and `bind:checked` take a writable signal itself.
+  of text is a value; `c && 'text'` shows `false`.
+- `name=${…}` binds an attribute (`null` or `undefined` leaves it out; `disabled`, `checked` and such take `true`
+  or `false`), `class:name=${condition}` toggles a class, and `bind:value` takes a `Signal<string>` itself,
+  `bind:checked` a `Signal<boolean>`.
 - `@event=${…}` takes a handler (`${save}`, `${(e) => …}`) or an expression that runs on the event (`${draft('')}`).
-  Modifiers chain (`@keydown.enter.prevent`): `.prevent`, `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the
-  keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`, `.space`, `.up`, `.down`, `.left`, `.right`.
-- A `repeat()` row is one element or one child component call, written in the call; `key` is a property's name or
-  `(item) => id`. A child given the row's item is mounted again for a new item object: keep a row's state in the
-  list's component or a store.
-- In `` when(value, (v) => html`…`) `` `v` is the value without `null`; given `tip` itself, what it loaded. A
-  hidden branch's components are destroyed.
+  `e.currentTarget` is typed; in a row, cast `e.target`. Modifiers chain (`@keydown.enter.prevent`): `.prevent`,
+  `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`,
+  `.space`, `.up`, `.down`, `.left`, `.right`.
+- A `repeat()` row is one element or one child component call; `key` is a property's name or `(item) => id`. A
+  child given the row's item is mounted again for a new item object: keep a row's state in the list's component
+  or a store.
+- In `` when(value, (v) => html`…`) `` `v` is the value while truthy (not `0`, `''`); given `tip` itself, what it
+  loaded. A hidden branch's components are destroyed.
 - `when(tip, ready, { loading, failed })` keeps `ready` on screen while `tip` reloads; a failed reload shows
   `failed` instead. Loading on every run: `` when(tip.loading(), html`…`, when(tip, ready, { failed })) ``. To keep
   `ready` then: `` when(tip(), ready, when(tip.error(), failed, html`…`)) ``.
@@ -137,7 +139,7 @@ import { defineRoutes, searchNumber } from 'thane/router';
 import { NotFound } from './shell.component.js';
 import { todos } from './todos.store.js';
 
-// Types navigate(), href(), isActive(); each page goes at its own pattern
+// Types navigate(), href(), isActive()
 export default defineRoutes({
   '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
   '/todos/:id': {
@@ -147,7 +149,7 @@ export default defineRoutes({
     canEnter: () => todos().length > 0 || '/', // true, false or a path
   },
   '/all': { redirectTo: '/' },
-  notFound: { component: NotFound }, // required; `error` is optional
+  notFound: { component: NotFound }, // `error` is optional
 });
 ```
 
@@ -214,7 +216,7 @@ registerGlobalStyles(css`
   }
 `);
 markActiveLinks(); // aria-current="page" on current links
-// mount(App): no router; mount(routes): no shell. Options: target, props; with routes, transition
+// mount(App): no router; mount(routes): no shell. Options: target, props; with routes, transition, scrollRestoration
 mount(Shell, { routes, transition: viewTransition });
 ```
 
@@ -228,12 +230,12 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 `thane check` (`bun run check` after `thane init`) prints what a build would, type errors included, and builds
 nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says. Each code and its fix:
 
-- THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`: no prefix, `src=${…}`.
+- THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`, `className`: no prefix, `src=${…}`; `class`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
-- THANE009 an attribute written twice, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<textarea value=${…}>`.
+- THANE009 an attribute written twice, `<div />`, `<Badge />`, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options not written in the call: write both there.
 - THANE011 `empty` with a `${…}` or two roots: one static element.
-- THANE012 a variable named like the compiler's own (`_subs`, `_b3`): rename it.
+- THANE012 a variable named like the compiler's own (`_subs`): rename it.
 - THANE013 two components with one selector: rename one.
 - THANE014 a `when()` branch that is missing or no template, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
@@ -271,10 +273,9 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE431 a `computed()` that reads a `const` declared after it: declare that one first.
 - THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: make it in the setup.
 
-A `TS1360` naming `ThaneContent`, `ThaneAttribute` or `ThaneEventListener` is a `${…}` holding what its position
-does not take: an object, a promise, a function, a handler for another event.
+A `TS1360` naming a `Thane…` type is a `${…}` holding what its position does not take: an object, a promise, a
+function, a handler for another event.
 
 ## Not React, Solid or Lit
 
-No JSX, hooks, classes, decorators or shadow DOM. `class`, not `className`; `@click`, not `onClick`. A signal is one
-function, not a pair.
+No JSX, hooks, classes, decorators or shadow DOM. `@click`, not `onClick`. A signal is one function, not a pair.
