@@ -213,10 +213,27 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
 
   return {
     async newTab() {
-      const { targetId } = (await send('Target.createTarget', { url: 'about:blank' })) as { targetId: string };
-      const { sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as {
-        sessionId: string;
-      };
+      // A context of its own, as a new private window has: the page meets no storage, cookie or cache that
+      // another page of the build left, and is opened as a first visit sees it
+      const { browserContextId } = (await send('Target.createBrowserContext')) as { browserContextId: string };
+      const dispose = (): Promise<void> =>
+        send('Target.disposeBrowserContext', { browserContextId }).then(
+          () => undefined,
+          () => undefined,
+        );
+      let targetId: string;
+      let sessionId: string;
+      try {
+        ({ targetId } = (await send('Target.createTarget', { url: 'about:blank', browserContextId })) as {
+          targetId: string;
+        });
+        ({ sessionId } = (await send('Target.attachToTarget', { targetId, flatten: true })) as {
+          sessionId: string;
+        });
+      } catch (error) {
+        await dispose();
+        throw error;
+      }
       return {
         send: (method, params) => send(method, params, sessionId),
         on(event, listener) {
@@ -226,6 +243,7 @@ export const launchBrowser = async (executable: string): Promise<Browser> => {
         async close() {
           for (const key of [...listeners.keys()]) if (key.startsWith(`${sessionId} `)) listeners.delete(key);
           await send('Target.closeTarget', { targetId }).catch(() => undefined);
+          await dispose();
         },
       };
     },

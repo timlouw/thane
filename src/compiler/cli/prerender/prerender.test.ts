@@ -232,3 +232,20 @@ if (location.pathname === '/loop') for (;;) Math.random();`;
     });
   }, 90_000);
 });
+
+describe.skipIf(!findBrowser())('each page the build opens', () => {
+  test('is a first visit: it meets nothing another page stored', async () => {
+    const main = `const visits = Number(localStorage.getItem('visits') ?? 0);
+localStorage.setItem('visits', String(visits + 1));
+document.cookie = 'seen=' + location.pathname;
+document.body.dataset.visits = visits + ' ' + document.cookie;`;
+    const routes = ['/', '/a', '/b', '/c', '/d', '/e'];
+    await withApp(main, routes, async ({ dist, pages }) => {
+      const { written } = await prerender({ distDir: dist, base: '/', pages });
+      expect(written).toHaveLength(routes.length);
+      for (const page of pages) {
+        expect(await readFile(join(dist, page.file), 'utf8')).toContain(`<body data-visits="0 seen=${page.route}"`);
+      }
+    });
+  }, 60_000);
+});
