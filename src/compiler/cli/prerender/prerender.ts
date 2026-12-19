@@ -127,8 +127,11 @@ const readPage = async (
 ): Promise<Snapshot | undefined> => {
   const tab = await browser.newTab();
   try {
-    /** The requests that were let through and have not ended */
+    /** The page's requests that have not ended, but for those held without an answer */
     const running = new Set<string>();
+    const held = new Set<string>();
+    /** The workers the page started, by the request of each one's script, which bears the worker's id */
+    const workers = new Set<string>();
     const unanswered = new Set<string>();
     let loaded = false;
     let lastChange = Date.now();
@@ -140,7 +143,17 @@ const readPage = async (
     const ended = ({ requestId }: { requestId: string }): void => {
       if (running.delete(requestId)) lastChange = Date.now();
     };
+    tab.on('Network.requestWillBeSent', ({ requestId }: { requestId: string }) => {
+      if (!held.has(requestId) && !workers.has(requestId)) running.add(requestId);
+      lastChange = Date.now();
+    });
     tab.on('Network.loadingFinished', ended);
+    // A worker's script is loaded on the worker's own side, which reports its end there: the request has done
+    // its part here once the worker is there (it is, also when its script fails to load)
+    tab.on('Target.attachedToTarget', ({ targetInfo }: { targetInfo: { targetId: string } }) => {
+      workers.add(targetInfo.targetId);
+      ended({ requestId: targetInfo.targetId });
+    });
     tab.on('Network.loadingFailed', ended);
     tab.on('Runtime.exceptionThrown', ({ exceptionDetails }: { exceptionDetails: any }) => {
       const text = exceptionDetails?.exception?.description ?? exceptionDetails?.text ?? 'an error';
@@ -161,11 +174,14 @@ const readPage = async (
         const asked = /^(XHR|Fetch|EventSource)$/.test(paused.resourceType);
         lastChange = Date.now();
         if (/^(data|blob|about):$/.test(url.protocol) || (own && (!asked || isFile(url.pathname)))) {
-          if (paused.networkId) running.add(paused.networkId);
           void tab.send('Fetch.continueRequest', { requestId: paused.requestId }).catch(() => undefined);
         } else if (asked) {
           // What the app asks a server for stays without an answer: the page is read while that data loads
           unanswered.add(own ? url.pathname : url.origin);
+          if (paused.networkId) {
+            held.add(paused.networkId);
+            running.delete(paused.networkId);
+          }
         } else {
           // Another site's script, stylesheet, font or image: the page loads without it
           void tab
@@ -179,6 +195,7 @@ const readPage = async (
     await tab.send('Runtime.enable');
     await tab.send('Network.enable');
     await tab.send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+    await tab.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: NO_WEBSOCKET });
     await tab.send('Page.navigate', { url: origin + path });
 

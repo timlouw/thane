@@ -235,6 +235,21 @@ if (location.pathname === '/loop') for (;;) Math.random();`;
   }, 90_000);
 });
 
+describe.skipIf(!findBrowser())('a page that starts a worker', () => {
+  test('comes to rest as any page does, and what the worker asks a server for gets no answer', async () => {
+    const main = `new Worker('/worker.js').addEventListener('message', ({ data }) => (document.body.dataset.worker = data));`;
+    await withApp(main, ['/'], async ({ dist, pages }) => {
+      writeFileSync(join(dist, 'worker.js'), "postMessage('started'); fetch('/api/data');");
+      const started = Date.now();
+      const { written, notes } = await prerender({ distDir: dist, base: '/', pages });
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(written).toEqual(['index.html']);
+      expect(notes).toEqual(['/: written while it waits for /api/data (a build asks no server)']);
+      expect(await readFile(join(dist, 'index.html'), 'utf8')).toContain(' data-worker="started"');
+    });
+  }, 60_000);
+});
+
 describe.skipIf(!findBrowser())('each page the build opens', () => {
   test('is a first visit: it meets nothing another page stored', async () => {
     const main = `const visits = Number(localStorage.getItem('visits') ?? 0);
