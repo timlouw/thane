@@ -11,7 +11,7 @@ import { buildAndReadJs, PROD_BUILD } from '../../testing/build-project.js';
 
 const KID = `import { defineComponent } from 'thane';
 
-export const ShapeKid = defineComponent<{ label: string }>('lookup-shape-kid', ({ props }) => ({
+export const ShapeKid = defineComponent<{ label: string }>(({ props }) => ({
   template: html\`<em class="kid">\${props.label}</em>\`,
   onDestroy: () => {},
 }));
@@ -22,7 +22,7 @@ const app = (signals: string, template: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 import { ShapeKid } from './kid.js';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
 ${signals}
   return { template: html\`${template}\` };
 });

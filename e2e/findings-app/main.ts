@@ -20,14 +20,14 @@ import { Finding9 } from './probes/finding-9.js';
 import { Finding10 } from './probes/finding-10.js';
 import { Finding11 } from './probes/finding-11.js';
 import { Finding12 } from './probes/finding-12.js';
-import { KeyedList } from './probes/keyed-list.js';
+import { FindingsKeyedList } from './probes/keyed-list.js';
 import { AsyncComputedProbe } from './probes/async-computed.js';
 import { WhenStates } from './probes/when-states.js';
-import { Actions } from './probes/actions.js';
+import { ActionsProbe } from './probes/actions.js';
 import { FailureShownLate } from './probes/failure-shown-late.js';
-import { RowMounts } from './probes/row-mounts.js';
-import { NamedLikeElements } from './probes/named-like-elements.js';
-import { OptionalFunctionProp } from './probes/optional-function-prop.js';
+import { FindingsRowMounts } from './probes/row-mounts.js';
+import { FindingsNamedLikeElements } from './probes/named-like-elements.js';
+import { FindingsOptionalFunctionProp } from './probes/optional-function-prop.js';
 
 const probes: Record<string, Component<any>> = {
   finding1: Finding1,
@@ -43,14 +43,14 @@ const probes: Record<string, Component<any>> = {
   finding10: Finding10,
   finding11: Finding11,
   finding12: Finding12,
-  keyedList: KeyedList,
+  keyedList: FindingsKeyedList,
   asyncComputed: AsyncComputedProbe,
   whenStates: WhenStates,
-  actions: Actions,
+  actions: ActionsProbe,
   failureShownLate: FailureShownLate,
-  rowMounts: RowMounts,
-  namedLikeElements: NamedLikeElements,
-  optionalFunctionProp: OptionalFunctionProp,
+  rowMounts: FindingsRowMounts,
+  namedLikeElements: FindingsNamedLikeElements,
+  optionalFunctionProp: FindingsOptionalFunctionProp,
 };
 
 const win = window as any;

@@ -1,8 +1,7 @@
 import { defineComponent, html } from 'thane';
 import { navigate } from 'thane/router';
 
-export const HomePage = defineComponent(
-  'meta-home',
+export const MetaHome = defineComponent(
   () =>
     html`<main>
       <h1 class="home">Home</h1>

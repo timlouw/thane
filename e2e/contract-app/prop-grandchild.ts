@@ -5,7 +5,7 @@ type PropGrandchildProps = {
 };
 
 // The leaf reads its prop directly in the template: `props.valueA()` is a tracked signal read
-export const PropGrandchild = defineComponent<PropGrandchildProps>('prop-grandchild', ({ props }) => {
+export const PropGrandchild = defineComponent<PropGrandchildProps>(({ props }) => {
   return html`
     <div data-testid="prop-grandchild-root">
       <span data-testid="prop-grandchild-a" data-a=${props.valueA()}>${props.valueA()}</span>

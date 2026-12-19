@@ -14,17 +14,17 @@ const FILES: Record<string, string> = {
   'src/main.ts': `import { AppShell } from './app-shell';\nconsole.log(AppShell);\n`,
   'src/app-shell.ts': `export const AppShell = defineComponent(() => ({ template: html\`<p>a</p>\` }));\n`,
   'src/widgets/card.ts': [
-    `export const Card = defineComponent('x-card', () => ({ template: html\`<p>c</p>\` }));`,
-    `export const Other = defineComponent('x-other', () => ({ template: html\`<p>o</p>\` }));`,
-    `const Hidden = defineComponent('x-hidden', () => ({ template: html\`<p>h</p>\` }));`,
+    `export const Card = defineComponent(() => ({ template: html\`<p>c</p>\` }));`,
+    `export const Other = defineComponent(() => ({ template: html\`<p>o</p>\` }));`,
+    `const Hidden = defineComponent(() => ({ template: html\`<p>h</p>\` }));`,
     `export const notAComponent = Math.max(1, 2);`,
     '',
   ].join('\n'),
-  'src/types.d.ts': `export const Ghost = defineComponent('x-ghost', () => ({ template: html\`\` }));\n`,
+  'src/types.d.ts': `export const Ghost = defineComponent(() => ({ template: html\`\` }));\n`,
   'src/readme.md': 'not scanned\n',
-  'node_modules/pkg/index.ts': `export const Nm = defineComponent('x-nm', () => ({ template: html\`\` }));\n`,
-  'dist/out.ts': `export const Dist = defineComponent('x-dist', () => ({ template: html\`\` }));\n`,
-  '.git/hook.ts': `export const Git = defineComponent('x-git', () => ({ template: html\`\` }));\n`,
+  'node_modules/pkg/index.ts': `export const Nm = defineComponent(() => ({ template: html\`\` }));\n`,
+  'dist/out.ts': `export const Dist = defineComponent(() => ({ template: html\`\` }));\n`,
+  '.git/hook.ts': `export const Git = defineComponent(() => ({ template: html\`\` }));\n`,
   'coverage/c.ts': '',
   'deep/a/b/c/leaf.ts': `export const LeafNode = defineComponent(() => ({ template: html\`\` }));\n`,
 };
@@ -66,16 +66,16 @@ test('createBuildContext scans the working directory', async () => {
   const bySelector = Object.fromEntries([...ctx.componentsBySelector].map(([k, d]) => [k, [d.name, rel(d.filePath)]]));
   expect(byName).toEqual({
     AppShell: ['app-shell', 'src/app-shell.ts', true],
-    Card: ['x-card', 'src/widgets/card.ts', true],
-    Other: ['x-other', 'src/widgets/card.ts', true],
-    Hidden: ['x-hidden', 'src/widgets/card.ts', false],
+    Card: ['card', 'src/widgets/card.ts', true],
+    Other: ['other', 'src/widgets/card.ts', true],
+    Hidden: ['hidden', 'src/widgets/card.ts', false],
     LeafNode: ['leaf-node', 'deep/a/b/c/leaf.ts', true],
   });
   expect(bySelector).toEqual({
     'app-shell': ['AppShell', 'src/app-shell.ts'],
-    'x-card': ['Card', 'src/widgets/card.ts'],
-    'x-other': ['Other', 'src/widgets/card.ts'],
-    'x-hidden': ['Hidden', 'src/widgets/card.ts'],
+    'card': ['Card', 'src/widgets/card.ts'],
+    'other': ['Other', 'src/widgets/card.ts'],
+    'hidden': ['Hidden', 'src/widgets/card.ts'],
     'leaf-node': ['LeafNode', 'deep/a/b/c/leaf.ts'],
   });
 });

@@ -62,7 +62,7 @@ const buildData = (count: number): RowData[] => {
   return data;
 };
 
-export const Benchmark = defineComponent('bench-mark', () => {
+export const BenchmarkApp = defineComponent(() => {
   const rows = signal<RowData[]>([]);
   const selected = signal<number>(0);
 

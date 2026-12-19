@@ -205,6 +205,13 @@ describe('THANE409 — no-aliased-component-export', () => {
     expect(codes(d)).toEqual([ErrorCode.NO_ALIASED_COMPONENT_EXPORT]);
   });
 
+  test('fails with a selector written in the call', () => {
+    const src = `export const MyApp = defineComponent('my-app', () => ({ template: html\`<div/>\` }));`;
+    const d = noAliasedComponentExport.check(parse(src), 'test.ts');
+    expect(d).toHaveLength(1);
+    expect(codes(d)).toEqual([ErrorCode.NO_ALIASED_COMPONENT_EXPORT]);
+  });
+
   test('fails with a second, default export of a page that is exported by name', () => {
     const src = `
       export const HomePage = definePage('/', () => html\`<div/>\`);

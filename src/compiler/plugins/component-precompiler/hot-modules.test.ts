@@ -322,7 +322,7 @@ describe('the updates of a change', () => {
     'src/page.ts': [
       "import { defineComponent, html } from 'thane';",
       "const more = () => import('./more.js');",
-      "export const HotPage = defineComponent('hot-page', () => ({",
+      'export const HotPage = defineComponent(() => ({',
       '  template: html`<i @click=${more}>page</i>`,',
       '}));',
       '',
@@ -333,7 +333,7 @@ describe('the updates of a change', () => {
     'src/typed.ts': [
       "import { defineComponent, html } from 'thane';",
       "import { clicksLabel } from './format.js';",
-      "export const HotTyped = defineComponent('hot-typed', () => ({",
+      'export const HotTyped = defineComponent(() => ({',
       '  template: html`<b>${clicksLabel()}</b>`,',
       '}));',
       '',
@@ -352,7 +352,7 @@ describe('the updates of a change', () => {
       "import { clicks } from './store.js';",
       "import './theme.js';",
       "import styles from './label.css';",
-      "export const HotLabel = defineComponent('hot-label', () => ({",
+      'export const HotLabel = defineComponent(() => ({',
       '  template: html`<b>${clicks()}</b>`,',
       '  styles,',
       '}));',

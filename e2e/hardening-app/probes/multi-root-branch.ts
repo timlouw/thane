@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // when() branches with more than one root node. The first section's then-branch has
 // two root elements; the second section's then-branch is text only.
-export const MultiRootBranch = defineComponent('hardening-multi-root-branch', () => {
+export const HardeningMultiRootBranch = defineComponent(() => {
   const two = signal(true);
   const text = signal(true);
   const n = signal(1);

@@ -100,7 +100,7 @@ describe('a row collects only its own directives', () => {
     const js = await buildAndReadJs(
       `
 import { defineComponent, signal, mount } from 'thane';
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const rows = signal([{ id: 1, tags: ['t1', 't2'] }]);
   const show = signal(true);
   return {
@@ -120,7 +120,7 @@ mount(App);
 /** A child component in its own file (one component per file, THANE407), with a name no other fixture uses. */
 const KID = [
   "import { defineComponent } from 'thane';",
-  "export const RwNestKid = defineComponent<{ label: string }>('rw-nest-kid', ({ props }) => ({ template: html`<em>${props.label}</em>` }));",
+  'export const RwNestKid = defineComponent<{ label: string }>(({ props }) => ({ template: html`<em>${props.label}</em>` }));',
 ].join('\n');
 
 /**
@@ -132,7 +132,7 @@ const buildRows = (template: string, mode: 'dev' | 'prod' = 'dev'): Promise<stri
     [
       "import { defineComponent, signal, mount } from 'thane';",
       "import { RwNestKid } from './kid.js';",
-      "export const App = defineComponent('test-app', () => {",
+      'export const App = defineComponent(() => {',
       "  const rows = signal([{ id: 1, first: 'John', last: 'Doe', on: true, tags: ['a'] }]);",
       "  const sigRows = signal([signal({ id: 1, on: true, name: 's1' })]);",
       '  const show = signal(true);',

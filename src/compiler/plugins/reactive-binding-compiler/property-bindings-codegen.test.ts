@@ -6,7 +6,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 const componentApp = (markup: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const on = signal(false);
   const name = signal('alice');
   const maybe = signal(null);
@@ -20,7 +20,7 @@ mount(App);
 const rowApp = (row: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const rows = signal([{ id: 1, label: 'A', on: false, note: null }]);
   return {
     template: html\`<ul>\${repeat(rows(), (item) => html\`${row}\`, { key: "id" })}</ul>\`,

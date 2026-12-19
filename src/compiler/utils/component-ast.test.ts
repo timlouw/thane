@@ -30,7 +30,7 @@ const setupText = (source: string) => {
 };
 
 describe('getSetupFunction', () => {
-  test('one argument: the setup is the first', () => {
+  test('a component: the setup is the first argument', () => {
     expect(setupText('defineComponent(() => ({ template: html`` }))')).toEqual([
       'ArrowFunction',
       '() => ({ template: html`` })',
@@ -39,31 +39,38 @@ describe('getSetupFunction', () => {
       'FunctionExpression',
       'function () { return {}; }',
     ]);
+    expect(setupText("defineComponent(() => ({}), __tpl, 'extra')")).toEqual(['ArrowFunction', '() => ({})']);
   });
 
-  test('two or more arguments: the setup is the second', () => {
-    expect(setupText("defineComponent('x-card', (ctx) => ({}))")).toEqual(['ArrowFunction', '(ctx) => ({})']);
-    expect(setupText("defineComponent('x-card', function setup() { return {}; })")).toEqual([
+  test("a page: the setup is the second argument, after its route's pattern", () => {
+    expect(setupText("definePage('/users/:id', (ctx) => ({}))")).toEqual(['ArrowFunction', '(ctx) => ({})']);
+    expect(setupText("definePage('/users/:id', function setup() { return {}; })")).toEqual([
       'FunctionExpression',
       'function setup() { return {}; }',
     ]);
-    expect(setupText("defineComponent('x-card', () => ({}), __tpl, 'extra')")).toEqual(['ArrowFunction', '() => ({})']);
+    expect(setupText("definePage('/users/:id', () => ({}), __tpl)")).toEqual(['ArrowFunction', '() => ({})']);
   });
 
-  test('the argument is chosen by count alone: a function first of two is not the setup', () => {
-    expect(setupText('defineComponent(() => ({}), other)')).toBeUndefined();
+  test('a component whose call starts with a selector (THANE409): the setup is the second argument', () => {
+    expect(setupText("defineComponent('x-card', () => ({}))")).toEqual(['ArrowFunction', '() => ({})']);
+    expect(setupText('defineComponent(`x-card`, () => ({}))')).toEqual(['ArrowFunction', '() => ({})']);
+  });
+
+  test('the argument is chosen by its place alone: a function first of two is not the setup of a page', () => {
+    expect(setupText('definePage(() => ({}), other)')).toBeUndefined();
+    expect(setupText('defineComponent(other, () => ({}))')).toBeUndefined();
   });
 
   test('anything other than an arrow function or function expression gives undefined', () => {
     expect(setupText('defineComponent(setup)')).toBeUndefined();
-    expect(setupText("defineComponent('x-card', setup)")).toBeUndefined();
+    expect(setupText("definePage('/users/:id', setup)")).toBeUndefined();
     expect(setupText("defineComponent('x-card')")).toBeUndefined();
     expect(setupText('defineComponent()')).toBeUndefined();
-    expect(setupText("defineComponent('x-card', (() => ({})))")).toBeUndefined();
+    expect(setupText('defineComponent((() => ({})))')).toBeUndefined();
   });
 
   test('returns the argument node itself', () => {
-    const call = firstCall("defineComponent('x-card', () => ({}))");
+    const call = firstCall("definePage('/users/:id', () => ({}))");
     expect(getSetupFunction(call)).toBe(call.arguments[1] as ts.ArrowFunction);
   });
 });

@@ -15,7 +15,7 @@ A computed writes a signal. A computed works out its value and writes no signal 
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-surface-1-2', () => {
+export const App = defineComponent(() => {
   const n = signal(1);
   const m = computed(() => n(2));
   return html`<p>${m()}</p>`;
@@ -35,7 +35,7 @@ A signal starts from a read of another signal. `signal(form().email)` reads `for
 ```ts
 import { defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-surface-1-3', () => {
+export const App = defineComponent(() => {
   const form = signal({ email: 'a@x' });
   const email = signal(form().email);
   return html`<p @click=${form({ email: 'b@x' })}>${email()}</p>`;

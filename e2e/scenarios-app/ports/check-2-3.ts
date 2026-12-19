@@ -1,7 +1,7 @@
 // S-check-2, rejected variant 3 (EFFECT_WRITES_OWN_SOURCE): an effect that adds one to the signal it reads
 import { defineComponent, effect, html, signal } from 'thane';
 
-export const Check2V3 = defineComponent('rs-check-2-3', () => {
+export const Check2V3 = defineComponent(() => {
   const n = signal(0);
   effect(() => {
     try {

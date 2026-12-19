@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // Directives at the top level of the template: a when() with one branch and a when() with two that
 // are direct children of the component root, next to a static element.
-export const TopLevelBranches = defineComponent('hardening-top-level-branches', () => {
+export const HardeningTopLevelBranches = defineComponent(() => {
   const t = signal('t0');
   const a = signal(true);
   const b = signal(false);

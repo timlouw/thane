@@ -8,7 +8,7 @@ type Row = { id: number; note: string | null; look?: string };
 // attribute that follows a signal of the component (the selected row). true and false are written as those words.
 // `class` and `value` are written as properties: null and undefined are no class and an empty field, not the word.
 // The spec drives the signals through `window.__probe`.
-export const AttributeLeftOut = defineComponent('hardening-attribute-left-out', () => {
+export const HardeningAttributeLeftOut = defineComponent(() => {
   const note = signal<string | null>(null);
   const first = signal<string | undefined>(undefined);
   const on = signal(false);

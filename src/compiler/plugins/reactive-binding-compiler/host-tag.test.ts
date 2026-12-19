@@ -37,14 +37,6 @@ describe('The element a child component is mounted in', () => {
     expect(out).toMatch(/__registerComponent(?:Lean)?\('dialog'/);
   });
 
-  test('a selector written by hand follows the same rule', () => {
-    const out = compile(
-      "const Confirm = defineComponent('dialog', () => html`<span>in</span>`);",
-      '<div>${Confirm({})}</div>',
-    );
-    expect(out).toContain('<dialog-></dialog->');
-  });
-
   test('a host that compiled code creates, where the parser keeps none in the template, has the same name', () => {
     const out = compile(child('Option'), '<select>${Option({})}</select>');
     expect(out).toContain("document.createElement('option-')");

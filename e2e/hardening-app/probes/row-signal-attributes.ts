@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // Rows whose attributes read a signal of the component, not the row's item: a boolean attribute (disabled), a
 // property (value), and a class before another attribute, which a bare `class=` would swallow
-export const RowSignalAttributes = defineComponent('hardening-row-signal-attributes', () => {
+export const HardeningRowSignalAttributes = defineComponent(() => {
   const off = signal(false);
   const note = signal('n');
   const tone = signal('calm');

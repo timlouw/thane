@@ -153,7 +153,7 @@ describe('the router guard step', () => {
   const app = (route: string) => `
 import { defineComponent, html, mount } from 'thane';
 import { defineRoutes } from 'thane/router';
-export const Home = defineComponent('home-page', () => ({ template: html\`<p>home</p>\` }));
+export const Home = defineComponent(() => ({ template: html\`<p>home</p>\` }));
 const Routes = defineRoutes({ '/': { component: Home }, ${route} notFound: { component: Home } });
 mount(Routes);
 `;
@@ -176,7 +176,7 @@ describe('the router link handling', () => {
   const app = (markup: string) => `
 import { defineComponent, html, mount } from 'thane';
 import { defineRoutes } from 'thane/router';
-export const Home = defineComponent('home-page', () => ({ template: html\`${markup}\` }));
+export const Home = defineComponent(() => ({ template: html\`${markup}\` }));
 const Routes = defineRoutes({ '/': { component: Home }, '/about': { component: Home }, notFound: { component: Home } });
 mount(Routes);
 `;

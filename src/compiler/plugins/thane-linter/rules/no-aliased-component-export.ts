@@ -1,7 +1,7 @@
 /**
  * THANE409 — no-aliased-component-export
  *
- * A component is exported where it is declared:
+ * A component is exported where it is declared, and has the one name it is declared under:
  *
  *   export const MyCounter = defineComponent(() => { ... });  // ✅
  *
@@ -11,6 +11,10 @@
  *   const _Internal = defineComponent(() => { ... });
  *   export { _Internal as MyCounter };  // ❌ THANE409
  *
+ * A selector written in the call is a second name too, and `defineComponent` takes none:
+ *
+ *   export const MyCounter = defineComponent('ui-counter', () => { ... });  // ❌ THANE409
+ *
  * A re-export of a component another file declares is fine: a file of re-exports (a barrel) works, and
  * child calls follow it to the component's own file.
  */
@@ -19,6 +23,7 @@ import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
+import { writtenSelector, writtenSelectorWords } from '../../../utils/ast-utils.js';
 import { createReporter, definitionWords, isDefineComponentExpr } from './lint-utils.js';
 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
@@ -32,6 +37,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       for (const decl of node.declarationList.declarations) {
         if (ts.isIdentifier(decl.name) && decl.initializer && isDefineComponentExpr(decl.initializer)) {
           componentVarNames.set(decl.name.text, definitionWords(decl.initializer));
+          // A selector written in the call: the component's selector comes from its name
+          const written = writtenSelector(decl.initializer);
+          if (written) report(written, ...writtenSelectorWords(decl.name.text, written.text));
         }
       }
     }
@@ -103,7 +111,7 @@ export const noAliasedComponentExport: LintRuleDefinition = {
     code: ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
     name: 'no-aliased-component-export',
     severity: 'error',
-    description: 'A component is exported where it is declared, under its own name.',
+    description: 'A component is exported where it is declared, under its own name, which gives its selector.',
   },
   check,
 };

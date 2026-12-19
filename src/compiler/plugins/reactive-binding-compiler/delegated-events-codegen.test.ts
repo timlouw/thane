@@ -8,7 +8,7 @@ describe('Delegated row events dispatch by cell', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const rows = signal([{ id: 1, label: 'A' }]);
   const select = (id: number) => {};
   const remove = (id: number) => {};

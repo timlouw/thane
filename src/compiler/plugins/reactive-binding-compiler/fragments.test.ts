@@ -13,7 +13,7 @@ const DEV = { strictTypeCheck: false };
 
 const KID =
   "import { defineComponent } from 'thane';\n" +
-  "export const FragKid = defineComponent<{ n: number }>('frag-kid', ({ props }) => ({ template: html`<em>${props.n}</em>` }));\n";
+  'export const FragKid = defineComponent<{ n: number }>(({ props }) => ({ template: html`<em>${props.n}</em>` }));\n';
 
 /** A component whose setup declares `declarations` and returns `template`, built in development mode */
 const build = (declarations: string, template: string): Promise<string> =>
@@ -22,7 +22,7 @@ const build = (declarations: string, template: string): Promise<string> =>
       "import { defineComponent, signal, mount, html, when, repeat } from 'thane';",
       "import { FragKid } from './kid.js';",
       'const spinner = html`<span class="spin"></span>`;',
-      "export const App = defineComponent('frag-app', () => {",
+      'export const App = defineComponent(() => {',
       '  const loading = signal(true);',
       '  const rows = signal([1, 2]);',
       `  ${declarations}`,
@@ -105,7 +105,7 @@ const buildWithPieces = (
     [
       "import { defineComponent, signal, mount, html, when, repeat } from 'thane';",
       imports,
-      "export const App = defineComponent('frag-app', () => {",
+      'export const App = defineComponent(() => {',
       '  const loading = signal(true);',
       '  const rows = signal([1, 2]);',
       `  return { template: html\`${template}\` };`,

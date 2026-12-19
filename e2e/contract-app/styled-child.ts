@@ -7,7 +7,7 @@ import { defineComponent, html, css } from 'thane';
  * (`.leak-target`) so we can verify that class-based scoping prevents cross-
  * component style leaking.
  */
-export const StyledChild = defineComponent('styled-child', () => ({
+export const StyledChild = defineComponent(() => ({
   template: html`
     <div data-testid="css-child-styled">child-blue</div>
     <div data-testid="css-child-isolated" class="leak-target">child-bg</div>

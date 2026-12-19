@@ -1,15 +1,15 @@
 import { defineComponent, signal, html, when, repeat } from 'thane';
-import { ProbeCard } from '../shared/probe-card.js';
+import { HardeningProbeCard } from '../shared/probe-card.js';
 
 // A child component inside a when() inside a repeat() row.
-export const RowWhenChild = defineComponent('hardening-row-when-child', () => {
+export const HardeningRowWhenChild = defineComponent(() => {
   const rows = signal([{ id: 1 }]);
   const show = signal(true);
   // prettier-ignore
   return html`<ul>
       ${repeat(
         rows(),
-        (r) => html`<li class="when-child-row" data-row=${r.id}>${when(show(), html`<div>${ProbeCard({ label: 'row-card' })}</div>`)}</li>`, { key: "id" },
+        (r) => html`<li class="when-child-row" data-row=${r.id}>${when(show(), html`<div>${HardeningProbeCard({ label: 'row-card' })}</div>`)}</li>`, { key: "id" },
       )}
     </ul>`;
 });

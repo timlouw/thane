@@ -1,7 +1,7 @@
 import { defineComponent, signal, html } from 'thane';
 import { visitCount, sharedMessage } from '../store.js';
 
-export const HomePage = defineComponent('home-page', () => {
+export const HomePage = defineComponent(() => {
   visitCount(visitCount() + 1);
 
   const localCount = signal(0);

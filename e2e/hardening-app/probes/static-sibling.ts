@@ -2,7 +2,7 @@ import { defineComponent, signal, html, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
 
 // A static sibling before a repeat() in the same container.
-export const StaticSibling = defineComponent('hardening-static-sibling', () => {
+export const HardeningStaticSibling = defineComponent(() => {
   const items = signal(['a', 'b']);
   expose('staticSibling', { items });
   return html`<ul class="static-sibling">

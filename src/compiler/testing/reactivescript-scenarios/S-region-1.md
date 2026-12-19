@@ -9,7 +9,7 @@ A handler writes a computed. A computed is only read (SG-1).
 ```ts
 import { computed, defineComponent, html, signal, when } from 'thane';
 
-export const App = defineComponent('rs-region-1-1', () => {
+export const App = defineComponent(() => {
   const open = signal(true);
   const total = computed(() => 1);
   return html`<div @click=${total(2)}>${when(open(), html`<p>${total()}</p>`)}</div>`;

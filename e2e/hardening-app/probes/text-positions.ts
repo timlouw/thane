@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // Text bindings at the start, middle and end of mixed text, two in a row, next to developer
 // comments, inside <pre>, as sole content, and at the top level of the template.
-export const TextPositions = defineComponent('hardening-text-positions', () => {
+export const HardeningTextPositions = defineComponent(() => {
   const a = signal('A');
   const b = signal('B');
   expose('textPositions', { a, b });

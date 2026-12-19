@@ -294,7 +294,7 @@ const fixture = (): string => {
   ];
   return [
     "import { defineComponent, signal, mount } from 'thane';",
-    "export const H52App = defineComponent('h52-spacing-app', () => {",
+    'export const H52App = defineComponent(() => {',
     "  const a = signal('A');",
     "  const b = signal('B');",
     "  const label = signal('L');",

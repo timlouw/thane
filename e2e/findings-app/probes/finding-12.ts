@@ -9,7 +9,7 @@ const price = (amount: number): string => `R${amount.toFixed(2)}`;
 // Finding 12: a `when()` whose condition stands on the state of an async computed, and whose branch calls a
 // function on the value. Selecting another product starts the next load while the branch is on screen: the
 // branch goes before anything in it reads the value again, so `price()` is never given the price of `false`.
-export const Finding12 = defineComponent('finding-12', () => {
+export const Finding12 = defineComponent(() => {
   const selected = signal<number | null>(null);
   const detail = computed(async (signal) => {
     const id = selected();

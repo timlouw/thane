@@ -1,6 +1,6 @@
 import { defineComponent, html } from 'thane';
 
-export const NotFoundPage = defineComponent('not-found-page', () => {
+export const NotFoundPage = defineComponent(() => {
   return html`
     <section data-testid="not-found-page">
       <h2 data-testid="page-title">404 — Not Found</h2>

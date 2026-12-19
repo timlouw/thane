@@ -6,7 +6,7 @@ import { DestroyTracker } from './destroy-tracker';
  * When the conditional hides, the child's cleanup should fire.
  * When the parent is destroyed, all children should be cleaned up.
  */
-export const DestroyParentConditional = defineComponent('destroy-parent-conditional', ({ props }) => {
+export const DestroyParentConditional = defineComponent(({ props }) => {
   const showChild = signal(true);
   const toggle = () => showChild(!showChild());
 

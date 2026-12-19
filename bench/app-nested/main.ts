@@ -1,3 +1,3 @@
 import { mount } from 'thane';
-import { Nested } from './nested.js';
-mount(Nested);
+import { BenchNested } from './nested.js';
+mount(BenchNested);

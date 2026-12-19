@@ -6,7 +6,7 @@ type Row = { id: number; label: string };
 // A when() inside a repeat() row whose condition reads only a component signal. The branch's
 // initializer found nothing in the pre-rendered row template, so the attribute binding inside stayed
 // empty until the branch had been hidden and shown once.
-export const RowWhenSignal = defineComponent('hardening-row-when-signal', () => {
+export const HardeningRowWhenSignal = defineComponent(() => {
   const rows = signal<Row[]>([
     { id: 1, label: 'one' },
     { id: 2, label: 'two' },

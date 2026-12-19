@@ -10,7 +10,7 @@ A function that sets up an effect is given one read of a signal, and its result 
 import { defineComponent, effect, html, signal } from 'thane';
 import { log } from './prelude.js';
 
-export const App = defineComponent('rs-region-6-1', () => {
+export const App = defineComponent(() => {
   const watch = (v: number) => {
     effect(() => log(v));
     return v;

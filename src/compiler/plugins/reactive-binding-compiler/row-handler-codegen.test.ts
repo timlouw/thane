@@ -6,7 +6,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 const app = (row: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const rows = signal([{ id: 1, label: 'A' }]);
   const clicks = signal(0);
   const bump = () => clicks(clicks() + 1);
@@ -63,7 +63,7 @@ describe('Only a function or a reference is a listener; any other expression run
   const component = (button: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const clicks = signal(0);
   const bump = () => clicks(clicks() + 1);
   const pick = (id, then) => then(id);

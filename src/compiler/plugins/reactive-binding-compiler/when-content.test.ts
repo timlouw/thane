@@ -164,7 +164,7 @@ describe('generated initializer for when() content', () => {
     const source = `
 import { defineComponent, signal } from 'thane';
 
-export const NestedApp = defineComponent('nested-app', () => {
+export const NestedApp = defineComponent(() => {
   const gate = signal(true);
   const show = signal(true);
   return {

@@ -10,7 +10,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 const app = (row: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, name: 'A' }]);
   const a = signal(0);
   return { template: html\`<ul>\${repeat(items(), (item) => html\`${row}\`)}</ul>\` };

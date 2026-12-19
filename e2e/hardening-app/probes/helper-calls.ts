@@ -4,7 +4,7 @@ import { expose } from '../shared/expose.js';
 // Calls to the component's own functions in a template. A zero-argument function is not a signal:
 // `total()` follows the signals it reads, and `label()` renders once. A helper called with arguments
 // follows its body's signals too.
-export const HelperCalls = defineComponent('hardening-helper-calls', () => {
+export const HardeningHelperCalls = defineComponent(() => {
   const price = signal(2);
   const qty = signal(3);
   const currency = signal('EUR');

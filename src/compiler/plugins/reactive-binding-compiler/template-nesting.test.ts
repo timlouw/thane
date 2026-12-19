@@ -15,7 +15,7 @@ import { defineComponent, mount } from 'thane';
 const loading = html\`<div data-testid="loading-piece">Loading...</div>\`;
 const shell = html\`<section data-testid="loading-shell">\${loading}</section>\`;
 
-export const FixtureApp = defineComponent('fixture-app', () => ({
+export const FixtureApp = defineComponent(() => ({
   template: html\`<main data-testid="fixture-root">\${shell}</main>\`,
 }));
 
@@ -37,7 +37,7 @@ test('an html`` template written as a whole ${} is inlined', async () => {
   const js = await buildAndReadJs(`
 import { defineComponent, mount, signal } from 'thane';
 
-export const FixtureApp = defineComponent('fixture-app', () => {
+export const FixtureApp = defineComponent(() => {
   const n = signal(1);
   return { template: html\`<main>\${html\`<div data-testid="nested">\${n()}</div>\`}</main>\` };
 });
@@ -52,7 +52,7 @@ test('an html`` template in a ternary in content fails the build (THANE404)', as
   const source = `
 import { defineComponent, mount } from 'thane';
 
-export const FixtureApp = defineComponent('fixture-app', () => ({
+export const FixtureApp = defineComponent(() => ({
   template: html\`<main>\${Math.random() > 1 ? html\`<div data-testid="bad-nested">nested</div>\` : 'text'}</main>\`,
 }));
 

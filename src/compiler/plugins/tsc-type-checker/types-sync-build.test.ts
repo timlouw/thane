@@ -32,7 +32,7 @@ const ROUTED_APP = [
   "import { defineComponent, html, mount } from 'thane';",
   "import { defineRoutes } from 'thane/router';",
   '',
-  "export const Home = defineComponent('home-page', () => ({ template: html`<p>home</p>` }));",
+  'export const Home = defineComponent(() => ({ template: html`<p>home</p>` }));',
   '',
   'const Routes = defineRoutes({',
   "  '/': { component: Home },",

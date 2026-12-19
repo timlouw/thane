@@ -8,7 +8,7 @@ type ChildCounterProps = {
   onChildIncrement?: (value: number) => void;
 };
 
-export const ChildCounter = defineComponent<ChildCounterProps>('child-counter', ({ props }) => {
+export const ChildCounter = defineComponent<ChildCounterProps>(({ props }) => {
   const local = signal(0);
 
   const incrementLocal = () => {

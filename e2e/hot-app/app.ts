@@ -4,7 +4,7 @@ import { HotLabel } from './label.js';
 import { themeName } from './theme.js';
 import styles from './app.css';
 
-export const HotApp = defineComponent('hot-app', () => {
+export const HotApp = defineComponent(() => {
   const opened = signal(0);
   return {
     template: html`<main>

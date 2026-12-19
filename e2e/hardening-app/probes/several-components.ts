@@ -1,7 +1,7 @@
 import { defineComponent, signal, html, css, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
 
-// Several components in one file. LocalPill is not exported: SeveralComponents mounts it at the top
+// Several components in one file. LocalPill is not exported: HardeningSeveralComponents mounts it at the top
 // level and in its rows. ExportedCount is exported next to it. Each has a signal named `count` with its
 // own initial value, and LocalPill's styles apply to its own elements only.
 const LocalPill = defineComponent<{ label: string }>(({ props }) => {
@@ -22,7 +22,7 @@ export const ExportedCount = defineComponent(() => {
   return html`<b class="exported-count-value">${count()}</b>`;
 });
 
-export const SeveralComponents = defineComponent('hardening-several-components', () => {
+export const HardeningSeveralComponents = defineComponent(() => {
   const count = signal(1);
   const items = signal([
     { id: 1, label: 'a' },

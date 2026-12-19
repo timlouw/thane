@@ -9,7 +9,7 @@ An effect writes a computed. A computed is only read (SG-1).
 ```ts
 import { computed, defineComponent, effect, html, signal } from 'thane';
 
-export const App = defineComponent('rs-core-1-1', () => {
+export const App = defineComponent(() => {
   const count = signal(0);
   const double = computed(() => count() * 2);
   effect(() => {
@@ -39,7 +39,7 @@ Two computeds each read the other. Written without types, the type check refuses
 ```ts
 import { computed, defineComponent, html, type ReadonlySignal } from 'thane';
 
-export const App = defineComponent('rs-core-1-3', () => {
+export const App = defineComponent(() => {
   const a: ReadonlySignal<number> = computed(() => b() + 1);
   const b: ReadonlySignal<number> = computed(() => a() + 1);
   return html`<p>${a()}</p>`;

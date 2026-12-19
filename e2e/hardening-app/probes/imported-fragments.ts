@@ -10,7 +10,7 @@ import {
 
 // Fragments another module exports. The static one is written out in place; the ones with bindings
 // are mounted at the top level, in a when() branch and in rows, and follow their module's signals.
-export const ImportedFragments = defineComponent('hardening-imported-fragments', () => {
+export const HardeningImportedFragments = defineComponent(() => {
   const open = signal(true);
   const rows = signal([1, 2]);
   expose('importedFragments', { open, rows, tone: exportedTone, tags: exportedTags });

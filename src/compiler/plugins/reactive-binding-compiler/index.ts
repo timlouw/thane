@@ -6,6 +6,7 @@ import {
   findSignalInitializers,
   findComponentDeclarations,
   type ComponentDeclaration,
+  writtenSelector,
   findExportedFragments,
   type FragmentDeclaration,
   isHtmlTemplate,
@@ -1422,7 +1423,7 @@ const compileComponent = (
   templateName: string,
 ): CompiledComponent => {
   const { source, sourceFile, edits, options } = file;
-  const { call: dcCall, statement, selector, explicitSelector: hasExplicitSelector } = component;
+  const { call: dcCall, statement, selector } = component;
 
   // The name the selector is emitted under: its own, or the short name planned for this build.
   const emittedSelector = options.selectorMap?.get(selector) ?? selector;
@@ -1492,16 +1493,6 @@ const compileComponent = (
     }
   }
 
-  // An explicit selector is a string literal in the source: write the emitted name over it
-  if (hasExplicitSelector && emittedSelector !== selector) {
-    const selectorArg = dcCall.arguments[0]!;
-    edits.push({
-      start: selectorArg.getStart(sourceFile),
-      end: selectorArg.getEnd(),
-      replacement: `'${emittedSelector}'`,
-    });
-  }
-
   // Styles and non-empty lifecycle hooks, read once from the component's return object.
   // They decide the styles import and call, and the registration function: the lean variant when
   // the component has no styles and no lifecycle hooks, so esbuild can tree-shake the styles
@@ -1528,14 +1519,14 @@ const compileComponent = (
   const injectBindings = compiled.hasAnyBindings && returnObj !== undefined;
   const injectReturnedBindings = compiled.hasAnyBindings && returnedTemplate !== undefined;
 
-  // `defineComponent<…>(` becomes the registration call; a selector derived from the name goes in
-  // as its first argument. A page's own first argument, its route's pattern, is for the types: the selector
-  // is written over it
-  const pattern = component.page ? dcCall.arguments[0] : undefined;
+  // `defineComponent<…>(` becomes the registration call, and the selector goes in as its first argument. A
+  // page's own first argument, its route's pattern, is for the types: the selector is written over it. So it is
+  // over a selector written in a component's call, which the lint rule reports (THANE409)
+  const pattern = component.page ? dcCall.arguments[0] : writtenSelector(dcCall);
   edits.push({
     start: dcCall.expression.getStart(sourceFile),
     end: pattern ? pattern.getEnd() : dcCall.arguments.pos,
-    replacement: `${registerFnName}(` + (hasExplicitSelector ? '' : `'${emittedSelector}'` + (pattern ? '' : ', ')),
+    replacement: `${registerFnName}('${emittedSelector}'` + (pattern ? '' : ', '),
   });
 
   if (returnObj) {

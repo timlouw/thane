@@ -16,7 +16,7 @@ const name = computed(async () => {
   return found.name;
 });
 
-export const Fail1V1 = defineComponent('rs-fail-1-1', () => {
+export const Fail1V1 = defineComponent(() => {
   const failed = html`
     ${when(name.error() instanceof BadId, html`<p>bad id</p>`)}
     ${when(name.error() instanceof NotFound, html`<p>(nobody)</p>`)}

@@ -11,7 +11,7 @@ const last = signal(0);
 const record = recordInto(last);
 
 // Its computed writes as soon as it is read: a development build does not mount it
-export const WriteInComputed = defineComponent('hardening-write-in-computed', () => {
+export const HardeningWriteInComputed = defineComponent(() => {
   const count = signal(1);
   const double = computed(() => record(count()) * 2);
   return html`<div>
@@ -21,7 +21,7 @@ export const WriteInComputed = defineComponent('hardening-write-in-computed', ()
 });
 
 // Its computed writes once `count` is above 1: it mounts, and the error comes with the write
-export const WriteInComputedLater = defineComponent('hardening-write-in-computed-later', () => {
+export const HardeningWriteInComputedLater = defineComponent(() => {
   const count = signal(1);
   const double = computed(() => (count() > 1 ? record(count()) : count()) * 2);
   expose('writeInComputedLater', { count });

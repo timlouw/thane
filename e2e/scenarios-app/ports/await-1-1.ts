@@ -2,7 +2,7 @@
 import { action, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const Await1V1 = defineComponent('rs-await-1-1', () => {
+export const Await1V1 = defineComponent(() => {
   const status = signal('');
   const place = action(async () => {
     try {

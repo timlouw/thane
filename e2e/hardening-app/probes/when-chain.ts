@@ -5,7 +5,7 @@ import { expose } from '../shared/expose.js';
 // reads its value, a when() as the body of a branch function, and an async computed shown as loading on every run
 // and then by its state, and as a condition on its value, which keeps what loaded when a reload fails. The spec
 // answers each run of the computed through `window.__probe`.
-export const WhenChain = defineComponent('hardening-when-chain', () => {
+export const HardeningWhenChain = defineComponent(() => {
   const step = signal<'a' | 'b' | 'c'>('a');
   const user = signal<{ name: string } | null>(null);
   const id = signal(1);

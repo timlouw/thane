@@ -10,7 +10,7 @@ An async value is shown, and nothing shows that it failed. Thane has no place th
 import { computed, defineComponent, html, signal } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-fail-3-1', () => {
+export const App = defineComponent(() => {
   const raw = signal('ok');
   const detail = computed(async (signal) => ask('detail', signal));
   return html`<div><p>${raw()}</p> <p>${detail()}</p></div>`;

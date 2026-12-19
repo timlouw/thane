@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // Element refs: the input is focused from onMount through its ref; a ref in a when() branch is the element
 // while the branch shows and null while it is hidden; a handler reads another element through its ref.
-export const ElementRefs = defineComponent('hardening-element-refs', () => {
+export const HardeningElementRefs = defineComponent(() => {
   const input = ref<HTMLInputElement>();
   const panel = ref<HTMLDivElement>();
   const canvas = ref<HTMLCanvasElement>();

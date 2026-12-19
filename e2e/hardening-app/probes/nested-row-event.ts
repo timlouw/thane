@@ -1,7 +1,7 @@
 import { defineComponent, signal, html, repeat } from 'thane';
 
 // An event handler on an element in a nested repeat() row.
-export const NestedRowEvent = defineComponent('hardening-nested-row-event', () => {
+export const HardeningNestedRowEvent = defineComponent(() => {
   const groups = signal([{ id: 1, tags: ['a', 'b'] }]);
   const picked = signal('none');
   return html`<div>

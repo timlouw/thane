@@ -24,7 +24,7 @@ afterAll(() => {
 });
 
 const app = (body: string, imports = ''): string =>
-  `import { defineComponent, html, mount } from 'thane';\n${imports}\nexport const App = defineComponent('x-app', () => ({ template: html\`<div>${body}</div>\` }));\nmount(App);\n`;
+  `import { defineComponent, html, mount } from 'thane';\n${imports}\nexport const App = defineComponent(() => ({ template: html\`<div>${body}</div>\` }));\nmount(App);\n`;
 
 test('a rebuild compiles a call to a component whose file was added after the first build', async () => {
   writeFileSync(join(root, 'src', 'main.ts'), app('<p>no card yet</p>'));
@@ -46,13 +46,13 @@ test('a rebuild compiles a call to a component whose file was added after the fi
 
       writeFileSync(
         join(root, 'src', 'card.ts'),
-        "import { defineComponent, html } from 'thane';\nexport const Card = defineComponent('x-card', () => ({ template: html`<p>card</p>` }));\n",
+        "import { defineComponent, html } from 'thane';\nexport const XCard = defineComponent(() => ({ template: html`<p>card</p>` }));\n",
       );
-      writeFileSync(join(root, 'src', 'main.ts'), app('${Card({})}', "import { Card } from './card.js';"));
+      writeFileSync(join(root, 'src', 'main.ts'), app('${XCard({})}', "import { XCard } from './card.js';"));
       const second = (await ctx.rebuild()).outputFiles![0]!.text;
 
       expect(second).toContain('<x-card></x-card>');
-      expect(second).toContain('Card.__f(');
+      expect(second).toContain('XCard.__f(');
       expect(buildContext.componentsBySelector.has('x-card')).toBe(true);
     } finally {
       await ctx.dispose();

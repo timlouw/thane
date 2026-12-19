@@ -6,7 +6,7 @@ type Product = { id: number; title: string };
 // A failure whose message is in the branch that the end of loading puts on the page, the way a page that shows
 // "loading" first and the rest after is written. When the run failed nothing read `error()` yet: the failure was
 // thrown as an error nothing caught, although the page shows it a moment later.
-export const FailureShownLate = defineComponent('failure-shown-late', () => {
+export const FailureShownLate = defineComponent(() => {
   const products = computed(async (signal): Promise<Product[]> => {
     await later(0, signal);
     throw new Error('the list is down');

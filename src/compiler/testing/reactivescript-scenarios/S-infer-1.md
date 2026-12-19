@@ -10,7 +10,7 @@ An action awaits a save that can fail, and nothing shows that it failed. A call 
 import { action, computed, defineComponent, html, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-1-1', () => {
+export const App = defineComponent(() => {
   const liked = computed(async (signal) => ask('liked', signal));
   const like = action(async () => {
     liked.optimistic('yes');
@@ -36,7 +36,7 @@ An effect makes an optimistic value. An optimistic value belongs to the action t
 import { computed, defineComponent, effect, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-1-2', () => {
+export const App = defineComponent(() => {
   const draft = signal('a');
   const saved = computed(async (signal) => ask('saved', signal));
   effect(() => {

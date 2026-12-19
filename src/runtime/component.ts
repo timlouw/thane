@@ -346,8 +346,9 @@ export function __enableKeyframeScoping(): void {
 // ============================================================================
 
 /**
- * Define a component: its setup function, and its selector when it is not the one derived from the name it is
- * declared under. The compiler turns each call into the component's code; run uncompiled, it throws.
+ * Define a component by its setup function. Its selector, the class of its host element, is derived from the name
+ * it is declared under: `MyCounter` is `my-counter`. The compiler turns each call into the component's code; run
+ * uncompiled, it throws.
  *
  * @example
  * export const MyCounter = defineComponent(() => ({
@@ -355,7 +356,6 @@ export function __enableKeyframeScoping(): void {
  * }));
  */
 export function defineComponent<P extends ComponentProps = {}>(setup: SetupFunction<P>): Component<P>;
-export function defineComponent<P extends ComponentProps = {}>(selector: string, setup: SetupFunction<P>): Component<P>;
 export function defineComponent(): never {
   throw new Error(
     "[thane] defineComponent() ran uncompiled. The compiler turns each component's defineComponent() call into the " +

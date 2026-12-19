@@ -1,6 +1,6 @@
 import { defineComponent, mount, html } from 'thane';
 
-const BrowserErrorApp = defineComponent('browser-error-app', () => {
+const BrowserErrorApp = defineComponent(() => {
   return {
     template: html`<main data-testid="browser-error-app">Intentional browser error relay test</main>`,
     onMount: () => {

@@ -1,10 +1,10 @@
 import { defineRoutes } from 'thane/router';
-import { HomePage, NotFoundPage } from './pages/home.js';
+import { PaHome, PaNotFound } from './pages/home.js';
 
 const Routes = defineRoutes({
-  '/': { component: HomePage, meta: { title: 'Routes alone' } },
-  '/later': { component: () => import('./pages/later.js').then((m) => m.LaterPage), meta: { title: 'Later' } },
-  'notFound': { component: NotFoundPage },
+  '/': { component: PaHome, meta: { title: 'Routes alone' } },
+  '/later': { component: () => import('./pages/later.js').then((m) => m.PaLater), meta: { title: 'Later' } },
+  'notFound': { component: PaNotFound },
 });
 
 export default Routes;

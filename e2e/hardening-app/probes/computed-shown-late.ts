@@ -3,7 +3,7 @@ import { computed, defineComponent, html, signal, when } from 'thane';
 // Two computeds that change while nothing on the page reads them, are then shown by a branch that opens, and go
 // back to their first values. A computed measured a change against the value its last followers were given, which
 // was its first: it found none, told no one, and the branch kept what it had opened with.
-export const ComputedShownLate = defineComponent('hardening-computed-shown-late', () => {
+export const HardeningComputedShownLate = defineComponent(() => {
   const open = signal(false);
   const busy = signal(false);
   const state = computed(() => (busy() ? 'busy' : 'idle'));

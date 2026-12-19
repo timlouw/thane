@@ -11,7 +11,7 @@ const DEV = { config: { strictTypeCheck: false } };
 
 const app = (setup: string, template: string): string => `
 import { defineComponent, signal, mount } from 'thane';
-export const App = defineComponent('names-app', (ctx) => {
+export const App = defineComponent((ctx) => {
 ${setup}
   return { template: html\`${template}\` };
 });

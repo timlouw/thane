@@ -26,7 +26,7 @@ A failure is tested against a class that nothing declares. The type check knows 
 import { computed, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-fail-1-4', () => {
+export const App = defineComponent(() => {
   const id = signal(1);
   const user = computed(async (signal) => ask(`u:${id()}`, signal));
   const failed = html`${when(user.error() instanceof Missing, html`<p>missing</p>`)}`;

@@ -2,7 +2,7 @@ import { defineComponent, signal, html, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
 
 // Two-way bindings (an input, a checkbox, a select, a row's input), a handler beside one, and class toggles
-export const BindAndClass = defineComponent('hardening-bind-and-class', () => {
+export const HardeningBindAndClass = defineComponent(() => {
   const name = signal('ada');
   const agree = signal(false);
   const size = signal('m');

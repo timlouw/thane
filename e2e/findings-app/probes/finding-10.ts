@@ -3,7 +3,7 @@ import { later } from '../shared/async-store.js';
 
 // Finding 10: a load that fails. Written as an async computed that `when()` shows, the failure has a branch of
 // its own: the page says that it failed, and no error is left uncaught.
-export const Finding10 = defineComponent('finding-10', () => {
+export const Finding10 = defineComponent(() => {
   const status = computed(async (signal) => {
     await later('answered', signal);
     throw new Error('boom');

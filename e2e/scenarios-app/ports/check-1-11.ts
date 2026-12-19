@@ -2,7 +2,7 @@
 import { defineComponent, html, signal } from 'thane';
 import { log } from './prelude.js';
 
-export const Check1V11 = defineComponent('rs-check-1-11', () => {
+export const Check1V11 = defineComponent(() => {
   const noisy = (v: number) => {
     log(v);
     return v;

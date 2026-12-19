@@ -2,7 +2,7 @@
 import { defineComponent, html, signal } from 'thane';
 import { log } from './prelude.js';
 
-export const Infer5V3 = defineComponent('rs-infer-5-3', () => {
+export const Infer5V3 = defineComponent(() => {
   const form = signal({ name: '', email: '' });
   const fill = () => {
     form({ ...form(), name: 'Ann' });

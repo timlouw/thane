@@ -6,7 +6,6 @@ import { DestroyTracker } from './destroy-tracker';
  * Tests recursive destroy: parent → child → grandchild chain.
  */
 export const DestroyGrandchild = defineComponent(
-  'destroy-grandchild',
   () => html`
     <div data-testid="destroy-grandchild-root"> ${DestroyTracker({ trackerId: 'grandchild-tracker' })} </div>
   `,

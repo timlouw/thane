@@ -2,7 +2,7 @@ import { defineComponent, signal, html, when, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
 
 // A when() inside a nested repeat() row whose content reads the inner item.
-export const NestedRowWhen = defineComponent('hardening-nested-row-when', () => {
+export const HardeningNestedRowWhen = defineComponent(() => {
   const groups = signal([{ id: 1, tags: ['a'] }]);
   const show = signal(true);
   expose('nestedRowWhen', { show });

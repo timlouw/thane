@@ -176,20 +176,20 @@ const withApp = async (
   build: Partial<BuildConfig> = {},
 ): Promise<void> => {
   const name = (route: string): string => route.replace(/[^a-z]/gi, '') || 'home';
-  const component = (route: string): string => `Page_${name(route)}`;
+  const component = (route: string): string => `Page${name(route).replace(/^./, (first) => first.toUpperCase())}`;
   const app = `import { defineComponent, html } from 'thane';
 import { defineRoutes } from 'thane/router';
 ${[...routes, '/missing']
   .map(
     (route) =>
-      `const ${component(route)} = defineComponent('t-${name(route)}', () => ({ template: html\`<h1 class="page">${name(route)}</h1>\` }));`,
+      `const ${component(route)} = defineComponent(() => ({ template: html\`<h1 class="page">${name(route)}</h1>\` }));`,
   )
   .join('\n')}
 export const Routes = defineRoutes({
 ${routes.map((route) => `  '${route}': { component: ${component(route)} },`).join('\n')}
   notFound: { component: ${component('/missing')} },
 });
-export const Shell = defineComponent('t-shell', () => ({ template: html\`<router-outlet></router-outlet>\` }));
+export const Shell = defineComponent(() => ({ template: html\`<router-outlet></router-outlet>\` }));
 `;
   const entry = `import { mount } from 'thane';
 import { Routes, Shell } from './app';

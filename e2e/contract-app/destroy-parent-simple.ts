@@ -6,7 +6,6 @@ import { DestroyTracker } from './destroy-tracker';
  * Tests the concise arrow shorthand path + top-level child mount.
  */
 export const DestroyParentSimple = defineComponent(
-  'destroy-parent-simple',
   () => html`
     <div data-testid="destroy-simple-root">
       <span>Simple parent</span>

@@ -8,7 +8,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 const component = (styles: string, imports = ''): string => `
 import { css, defineComponent, html, mount } from 'thane';
 ${imports}
-export const Card = defineComponent('x-card', () => ({
+export const Card = defineComponent(() => ({
   template: html\`<p class="pulse">card</p>\`,
   styles: ${styles},
 }));

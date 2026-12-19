@@ -10,7 +10,7 @@ A handler writes a signal, awaits a save, and writes the signal again. ReactiveS
 import { defineComponent, html, signal } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-2-1', () => {
+export const App = defineComponent(() => {
   const status = signal('');
   const save = async () => {
     status('saving');
@@ -35,7 +35,7 @@ The same, with the first write in a function that the handler calls. The write a
 import { defineComponent, html, signal } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-2-2', () => {
+export const App = defineComponent(() => {
   const saving = signal(false);
   const save = async () => {
     const start = () => {

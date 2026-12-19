@@ -27,7 +27,7 @@ mount(Routes);
 const PAGE = `
 import { defineComponent } from 'thane';
 
-export const Page = defineComponent('route-pages-page', () => ({ template: html\`<p>page</p>\` }));
+export const Page = defineComponent(() => ({ template: html\`<p>page</p>\` }));
 `;
 
 const routes = (entries: string, options = ''): string => `
@@ -96,7 +96,7 @@ describe('route pages in a production build', () => {
     const page = (name: string): string =>
       `import { defineComponent, html, signal } from 'thane';\n` +
       `const shown = signal('${name}');\n` +
-      `export const ${name} = defineComponent('route-pages-${name.toLowerCase()}', () => html\`<p>\${shown()}</p>\`);\n`;
+      `export const ${name} = defineComponent(() => html\`<p>\${shown()}</p>\`);\n`;
     const lazy = (name: string): string => `() => import('./${name.toLowerCase()}.js').then((m) => m.${name})`;
     const project = await createTempProject(MAIN, {
       'src/routes.ts': [
@@ -151,7 +151,7 @@ describe('route pages in a production build', () => {
 
   test('an app of one file names no script but its entry, in production too', async () => {
     const project = await createTempProject(
-      "import { defineComponent, html, mount } from 'thane';\nconst App = defineComponent('route-pages-one', () => html`<p>one</p>`);\nmount(App);\n",
+      "import { defineComponent, html, mount } from 'thane';\nconst App = defineComponent(() => html`<p>one</p>`);\nmount(App);\n",
     );
     try {
       await runBuild(createTestBuildConfig(project, { strictTypeCheck: false, ...PROD_BUILD }));

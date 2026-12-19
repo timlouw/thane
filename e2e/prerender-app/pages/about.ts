@@ -1,6 +1,6 @@
 import { css, defineComponent, html, signal } from 'thane';
 
-export const AboutPage = defineComponent('pr-about', () => {
+export const PrAbout = defineComponent(() => {
   const clicks = signal(0);
   return {
     template: html`

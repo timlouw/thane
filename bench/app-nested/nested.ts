@@ -90,7 +90,7 @@ const buildData = (count: number): RowData[] => {
   return data;
 };
 
-export const Nested = defineComponent('bench-nested', () => {
+export const BenchNested = defineComponent(() => {
   const rows = signal<RowData[]>([]);
 
   const run = () => {
