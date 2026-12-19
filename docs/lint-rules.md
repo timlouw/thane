@@ -1139,7 +1139,7 @@ otherwise.
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
 | THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own (a page's selector is always the one derived from its name: rename it) |
-| THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
+| THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, a branch that is a template around one `when()` and nothing else, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
@@ -1395,6 +1395,8 @@ html`<div>${when(open())}</div>`;
 html`<div>${when(open(), props.label)}</div>`;
 // ❌ BAD — a function that takes nothing. fix: Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.
 html`<div>${when(open(), () => html`<p>Open</p>`)}</div>`;
+// ❌ BAD — a template around one when(), as a branch. fix: Write the `when()` itself there, without the template around it: `when(a(), A, when(b(), B, C))`.
+html`<div>${when(open(), html`<p>Open</p>`, html`${when(busy(), html`<p>Busy</p>`)}`)}</div>`;
 ```
 
 ```typescript

@@ -16,7 +16,7 @@ export const ControlFlow = defineComponent('hardening-control-flow', () => {
     </section>
     <section class="flow-and">${when(open(), html`<b class="flow-and-on">shown</b>`)}</section>
     <section class="flow-chain">
-      ${when(n() > 2, html`<b>many</b>`, html`${when(n() > 0, html`<i>some</i>`, html`<u>none</u>`)}`)}
+      ${when(n() > 2, html`<b>many</b>`, when(n() > 0, html`<i>some</i>`, html`<u>none</u>`))}
     </section>
     <ul class="flow-map">
       ${repeat(items(), (item, i) => html`<li class="flow-row">${i}:${item}</li>`)}

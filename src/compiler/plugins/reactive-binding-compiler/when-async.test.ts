@@ -121,10 +121,15 @@ describe('when() for an async computed', () => {
     const written = compile(
       '<div>${when(user, (u) => when(u.id > 1, html`<b>${u.name}</b>`, html`<i>first</i>`), { failed: html`<u>no</u>` })}</div>',
     );
-    const held = compile(
-      '<div>${when(user, (u) => html`${when(u.id > 1, html`<b>${u.name}</b>`, html`<i>first</i>`)}`, { failed: html`<u>no</u>` })}</div>',
-    );
-    expect(written.replace(/when-async-\d+/g, '')).toBe(held.replace(/when-async-\d+/g, ''));
+    // The template around it is refused: the when() itself is the one way to write it
+    expect(() =>
+      compile(
+        '<div>${when(user, (u) => html`${when(u.id > 1, html`<b>${u.name}</b>`, html`<i>first</i>`)}`, { failed: html`<u>no</u>` })}</div>',
+      ),
+    ).toThrow('is a template that holds one `when()` and nothing else');
+    expect(() =>
+      compile('<div>${when(user, html`<b>ok</b>`, { failed: html`${when(user.error(), html`<u>no</u>`)}` })}</div>'),
+    ).toThrow('is a template that holds one `when()` and nothing else');
     expect(written).toContain('user().id > 1');
     expect(written).toContain('= user().name)');
   });
@@ -365,8 +370,9 @@ describe('as a branch of a condition', () => {
   test('`when(user.loading(), A, when(user, ready, { failed }))` is the template that holds the states', () => {
     const states = 'when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Failed</p>` })';
     const written = compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, ${states})}</div>`);
-    const held = compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, html\`\${${states}}\`)}</div>`);
-    expect(written.replace(/when-async-\d+/g, '')).toBe(held.replace(/when-async-\d+/g, ''));
+    expect(() => compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, html\`\${${states}}\`)}</div>`)).toThrow(
+      'is a template that holds one `when()` and nothing else',
+    );
     // Loading on every run, and then the value or the failure
     expect(written).toContain('user.loading()');
     expect(written).toContain('user.error() !== undefined');

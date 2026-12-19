@@ -169,7 +169,7 @@ export const NestedApp = defineComponent('nested-app', () => {
   const show = signal(true);
   return {
     template: html\`
-      \${when(gate(), html\`\${when(show(), html\`<p>then</p>\`)}\`, html\`<p>else</p>\`)}
+      \${when(gate(), when(show(), html\`<p>then</p>\`), html\`<p>else</p>\`)}
     \`,
   };
 });

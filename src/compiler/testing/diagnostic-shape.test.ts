@@ -276,6 +276,7 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(open(), html\`a\`, html\`b\`, html\`c\`, ${LONG_CALL})}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(open(), ${LONG_TEXT})}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), html`a`, "b")}</div>'],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(open(), html\`a\`, html\`\${when(${LONG_CALL}, html\`b\`)}\`)}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, (a, b) => html\`<p>\${a}</p>\`)}</div>`],
   [ErrorCode.WHEN_ARGUMENTS, '<div>${when(open(), (value) => { return html`<p>${value}</p>`; })}</div>'],
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(${LONG_CALL}, () => html\`<p>a</p>\`)}</div>`],
