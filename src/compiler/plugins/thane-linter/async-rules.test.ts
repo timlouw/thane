@@ -416,7 +416,7 @@ const STATE =
   '  const user = signal<unknown>(null);\n  const loading = signal(false);\n  const failed = signal<unknown>(null);';
 const WHY = 'outside an action: nothing knows which call was started last, or that one failed.';
 const ACTION_FIX =
-  'Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.';
+  'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.';
 const WRITTEN = (write: string, where: string): string => `\`${write}\` writes a signal ${where}, ${WHY} ${ACTION_FIX}`;
 
 describe('THANE423: a signal written when a promise has settled, outside an action', () => {

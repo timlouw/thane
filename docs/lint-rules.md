@@ -980,7 +980,7 @@ export const user = computed(async (signal) => api.user(id(), signal));
 ```
 
 ```typescript
-// ✅ GOOD — a change that is saved: an action may write after an `await`
+// ✅ GOOD — a change the user makes, saved by an action, which may write after an `await`
 const saved = signal('');
 
 export const rename = action(async (name: string) => {
@@ -990,12 +990,12 @@ export const rename = action(async (name: string) => {
 ```
 
 A load written by hand in an `action()` builds, and keeps the first fault: the calls of an action run side by side,
-and the one that answers last writes last. An action is for a change the user makes; a value that is loaded is an
-async computed.
+and the one that answers last writes last. An action is for saving a change the user makes. A value that is loaded
+is an async computed, whose `loading()` and `error()` take the place of the signals the load wrote by hand.
 
 ```text
 src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.
+  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 

@@ -154,7 +154,7 @@ describe('Finding 9: two loads written with `.then()`, where the one that answer
       '`result(value)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.',
     );
     expect(output).toContain(
-      'Load a value with `computed(async (signal) => …)`, or save a change in an `action(async () => …)`, which may write after an `await`.',
+      'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.',
     );
   }, 60000);
 
