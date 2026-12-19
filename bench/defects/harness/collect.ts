@@ -35,7 +35,18 @@ const PRICES: Record<string, { input: number; output: number; read: number; writ
 
 /** The tools a session may use: files, search and a shell. `SubagentHandback` is how a session gives its reply */
 const ALLOWED_TOOLS = new Set(['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Bash', 'PowerShell', 'SubagentHandback']);
-const LEFT_OUT = new Set(['node_modules', '.build', '.prompt', 'check', 'test', 'tests', 'BRIEF.md', 'AGENTS.md']);
+/** `.angular` is the Angular CLI's build cache */
+const LEFT_OUT = new Set([
+  'node_modules',
+  '.build',
+  '.angular',
+  '.prompt',
+  'check',
+  'test',
+  'tests',
+  'BRIEF.md',
+  'AGENTS.md',
+]);
 
 interface Usage {
   input_tokens?: number;

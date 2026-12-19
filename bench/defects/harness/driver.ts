@@ -203,8 +203,11 @@ const makeApp = (page: Page): App => {
   return app;
 };
 
-/** One test on a fresh page of the app */
-export async function runTest(browser: Browser, url: string, test: Test): Promise<Outcome> {
+/**
+ * One test on a fresh page of the app. `caught` matches the console error by which a framework reports an error
+ * that it caught and the app did not handle (ArmFacts.caught): such an error counts as one the page did not catch
+ */
+export async function runTest(browser: Browser, url: string, test: Test, caught?: RegExp): Promise<Outcome> {
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
   const uncaught: string[] = [];
@@ -212,7 +215,9 @@ export async function runTest(browser: Browser, url: string, test: Test): Promis
   page.on('pageerror', (error) => uncaught.push(`uncaught: ${error.message}`));
   page.on('console', (message) => {
     if (message.type() !== 'warning' && message.type() !== 'error') return;
-    logs.push(`${message.type()}: ${message.text().split('\n').slice(0, 6).join('\n  ')}`);
+    const text = message.text();
+    logs.push(`${message.type()}: ${text.split('\n').slice(0, 6).join('\n  ')}`);
+    if (message.type() === 'error' && caught?.test(text)) uncaught.push(`uncaught: ${text.split('\n')[0]}`);
   });
   try {
     await page.goto(url);
