@@ -12,7 +12,7 @@ import { ask } from './prelude.js';
 
 type Row = { id: number; title: string };
 
-export const App = defineComponent('rs-infer-7-1', () => {
+export const App = defineComponent(() => {
   const rows = computed(async (signal) => ask<Row[]>('rows', signal).catch(() => []));
   const keep = action(async (row: Row) => {
     await ask('move').catch(() => '');
@@ -38,7 +38,7 @@ import { ask } from './prelude.js';
 
 type Row = { id: number; title: string };
 
-export const App = defineComponent('rs-infer-7-2', () => {
+export const App = defineComponent(() => {
   const rows = computed(async (signal) => ask<Row[]>('rows', signal).catch(() => []));
   const dup = action(async (i: number) => {
     const first = rows()?.[i];
@@ -63,7 +63,7 @@ An action copies, after its `await`, a row of one loaded list into another. What
 import { action, computed, defineComponent, html, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-7-3', () => {
+export const App = defineComponent(() => {
   const todo = computed(async (signal) => ask('todo', signal).catch(() => ''));
   const done = computed(async (signal) => ask('done', signal).catch(() => ''));
   const finish = action(async (id: number) => {

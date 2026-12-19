@@ -18,7 +18,7 @@ const ROW = '(it) => html`<li>${it.label}</li>`';
 /** A component whose template is `<ul>${list}</ul>`, over items `{ id, label, kids }`. */
 const app = (list: string): string => `
 import { defineComponent, signal, mount } from 'thane';
-export const H54App = defineComponent('h54-empty-template-app', () => {
+export const H54App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A', kids: [{ id: 2, n: 'k' }] }]);
   return { template: html\`<ul>\${${list}}</ul>\` };
 });

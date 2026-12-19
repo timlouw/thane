@@ -10,7 +10,7 @@ import { PostBuildPlugin } from './post-build-processor.js';
 const APP = `
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => ({
+export const App = defineComponent(() => ({
   template: html\`<div>x</div>\`,
 }));
 mount(App);

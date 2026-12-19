@@ -2,7 +2,7 @@ import { defineComponent, signal, html, when, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
 
 // A repeat() inside a when() inside a repeat() row.
-export const RowWhenRepeat = defineComponent('hardening-row-when-repeat', () => {
+export const HardeningRowWhenRepeat = defineComponent(() => {
   const rows = signal([{ id: 1, tags: ['t1', 't2'] }]);
   const show = signal(true);
   expose('rowWhenRepeat', { show });

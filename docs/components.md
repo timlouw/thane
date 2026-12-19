@@ -28,13 +28,9 @@ The compiler auto-derives the CSS selector from the name the component is declar
 
 The host element a parent's template gets for a child is named by the selector too, `<my-button class="my-button">`. It is never one of the browser's own elements: a component declared as `Dialog`, `Link`, `Input` or `Header` is mounted in `<dialog- class="dialog">`, `<link->`, `<input->` or `<header->`, the selector with a hyphen after it. The browser's `<dialog>` would hide the component until it is opened, its `<input>` shows nothing that is put inside it, and its `<header>` is a landmark of the page. A host is an inline element, as any element the browser does not know is; `:host { display: block; }` in the component's styles makes it a block.
 
-### Explicit Selector
-
-Pass a string as the first argument to set the selector manually:
-
-```typescript
-export const MyButton = defineComponent('custom-button', () => html`<button>Click me</button>`);
-```
+The name is the only place a selector comes from. `defineComponent` takes no selector of its own: a string before
+the setup is a build error (THANE409), and the way to another selector is another name (`CustomButton` →
+`custom-button`).
 
 
 ## Props
@@ -367,8 +363,7 @@ export const Orders = defineComponent(() => {
 
 A private component's selector is derived from its name like an exported one's (`OrderRow` → `order-row`).
 Selectors must differ across the app: two components with one selector would share their host class, its styles
-and its hot updates, so the build fails for them (THANE013). Give one of them another name or a selector of its
-own.
+and its hot updates, so the build fails for them (THANE013). Give one of them another name.
 
 ## One Return
 

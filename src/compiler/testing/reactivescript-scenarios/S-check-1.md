@@ -9,7 +9,7 @@ Two computeds read each other in branches that no run takes together. ReactiveSc
 ```ts
 import { computed, defineComponent, html, signal, type ReadonlySignal } from 'thane';
 
-export const App = defineComponent('rs-check-1-2', () => {
+export const App = defineComponent(() => {
   const m = signal(true);
   const a: ReadonlySignal<number> = computed(() => (m() ? b() : 1));
   const b: ReadonlySignal<number> = computed(() => (m() ? 2 : a()));
@@ -39,7 +39,7 @@ An async value is declared with a type that leaves out that it may still be load
 import { computed, defineComponent, html, signal, when, type ReadonlySignal } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-check-1-5', () => {
+export const App = defineComponent(() => {
   const id = signal(1);
   const user: ReadonlySignal<string> = computed(async (signal) => ask(`u:${id()}`, signal));
   return html`<p>${user()}</p>`;
@@ -66,7 +66,7 @@ A function that takes one argument is called with two. The type check counts the
 ```ts
 import { defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-check-1-8', () => {
+export const App = defineComponent(() => {
   const n = signal(0);
   const go = (by: number) => n(n() + by);
   return html`<button @click=${go(1, 2)}>${n()}</button>`;
@@ -84,7 +84,7 @@ A computed calls a function that writes a signal. A computed works out its value
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-check-1-10', () => {
+export const App = defineComponent(() => {
   const n = signal(1);
   const bump = () => n(n() + 1);
   const x = computed(() => bump());
@@ -121,7 +121,7 @@ A handler writes a computed. A computed is only read (SG-1).
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-check-1-14', () => {
+export const App = defineComponent(() => {
   const n = signal(1);
   const double = computed(() => n() * 2);
   return html`<button @click=${double(4)}>${double()}</button>`;
@@ -142,7 +142,7 @@ An effect makes an optimistic value. An optimistic value belongs to the action t
 import { computed, defineComponent, effect, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-check-1-15', () => {
+export const App = defineComponent(() => {
   const name = signal('Ann');
   const shown = computed(async (signal) => ask(`shown:${name()}`, signal));
   effect(() => {
@@ -166,7 +166,7 @@ A plain signal is asked to load again. Only an async computed has `reload()`.
 ```ts
 import { defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-check-1-16', () => {
+export const App = defineComponent(() => {
   const base = signal(1);
   return html`<button @click=${base.reload()}>${base()}</button>`;
 });
@@ -183,7 +183,7 @@ An action reloads one of its arguments, which is a number. ReactiveScript's `aff
 ```ts
 import { action, defineComponent, html, when } from 'thane';
 
-export const App = defineComponent('rs-check-1-17', () => {
+export const App = defineComponent(() => {
   const go = action(async (n: number) => {
     n.reload();
   });

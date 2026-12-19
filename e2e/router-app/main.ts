@@ -1,10 +1,10 @@
 import { mount } from 'thane';
 import { markActiveLinks, navigate, viewTransition } from 'thane/router';
-import { Shell } from './shell.js';
+import { RouterShell } from './shell.js';
 import Routes from './routes.js';
 
 markActiveLinks();
-mount(Shell, {
+mount(RouterShell, {
   routes: Routes,
   scrollRestoration: true,
   // The transition specs open the app with ?transitions; the other specs swap the pages at once

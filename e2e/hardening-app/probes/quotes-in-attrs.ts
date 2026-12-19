@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // Double quotes inside an attribute expression, in rows and at component level: the row analysis
 // wrote such a binding back as a quoted value, where the expression's own quotes ended it.
-export const QuotesInAttrs = defineComponent('hardening-quotes-in-attrs', () => {
+export const HardeningQuotesInAttrs = defineComponent(() => {
   const items = signal([
     { id: 1, on: true, label: 'A' },
     { id: 2, on: false, label: 'B' },

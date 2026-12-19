@@ -8,7 +8,7 @@ const asked = signal(false);
 const loaded = computed(async () => (asked() ? (await import('./more.js')).more : ''));
 
 // The component the hot update test changes: its text and its colour. Its taps are kept when it is swapped.
-export const HotLabel = defineComponent<{ n: number }>('hot-label', ({ props }) => {
+export const HotLabel = defineComponent<{ n: number }>(({ props }) => {
   const taps = signal(0);
   const tap = () => {
     taps(taps() + 1);

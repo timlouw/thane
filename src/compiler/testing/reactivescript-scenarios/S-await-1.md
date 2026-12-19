@@ -18,7 +18,7 @@ import { ask } from './prelude.js';
 
 class Declined extends Error {}
 
-export const App = defineComponent('rs-await-1-2', () => {
+export const App = defineComponent(() => {
   const status = signal('');
   const place = action(async () => {
     const r = await ask('checkout').catch((e: unknown) => {

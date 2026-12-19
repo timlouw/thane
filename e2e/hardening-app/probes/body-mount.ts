@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // A component whose template starts with text and holds a list, bindings and an event,
 // mounted into document.body after the nodes the page already has (`&target=body`).
-export const BodyMount = defineComponent('hardening-body-mount', () => {
+export const HardeningBodyMount = defineComponent(() => {
   const t = signal('t0');
   const items = signal(['a', 'b']);
   const clicks = signal(0);

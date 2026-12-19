@@ -6,7 +6,7 @@ type PropChildProps = {
   valueB: Signal<number>;
 };
 
-export const PropChild = defineComponent<PropChildProps>('prop-child', ({ props }) => {
+export const PropChild = defineComponent<PropChildProps>(({ props }) => {
   const valueA = props.valueA;
   const valueB = props.valueB;
 

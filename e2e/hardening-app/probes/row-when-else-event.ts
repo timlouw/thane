@@ -1,7 +1,7 @@
 import { defineComponent, signal, html, when, repeat } from 'thane';
 
 // An event handler inside a when() branch inside a repeat() row.
-export const RowWhenElseEvent = defineComponent('hardening-row-when-else-event', () => {
+export const HardeningRowWhenElseEvent = defineComponent(() => {
   const rows = signal([{ id: 1, on: true }]);
   const clicks = signal(0);
   return html`<div>

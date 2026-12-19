@@ -8,7 +8,7 @@ const FragmentKid = defineComponent<{ n: number }>(({ props }) => html`<em class
 
 const busy = html`<span class="fragments-busy">busy</span>`;
 
-export const Fragments = defineComponent('hardening-fragments', () => {
+export const HardeningFragments = defineComponent(() => {
   const loading = signal(true);
   const count = signal(1);
   const rows = signal<number[]>([]);

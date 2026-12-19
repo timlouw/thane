@@ -15,7 +15,7 @@ const none: string[] = [];
 // A child that shows its props every way a template can: as text, an attribute and a class, through a helper
 // and a computed, as a condition, and as the source of a list whose rows read a prop as well. It counts its
 // mounts, so the spec can tell a child that was updated from one that was mounted again.
-const LiveLabel = defineComponent<LabelProps>('hardening-live-label', ({ props }) => {
+const HardeningLiveLabel = defineComponent<LabelProps>(({ props }) => {
   countCall('livePropsMount', props.id);
   const loud = () => props.label.toUpperCase();
   const length = computed(() => props.label.length);
@@ -28,17 +28,15 @@ const LiveLabel = defineComponent<LabelProps>('hardening-live-label', ({ props }
 });
 
 // A child that hands its props on to a child of its own
-const LiveWrap = defineComponent<LabelProps>(
-  'hardening-live-wrap',
+const HardeningLiveWrap = defineComponent<LabelProps>(
   ({ props }) =>
     html`<section class="lp-wrap"
-      >${LiveLabel({ id: props.id, label: props.label + '!', on: props.on, items: props.items })}</section
+      >${HardeningLiveLabel({ id: props.id, label: props.label + '!', on: props.on, items: props.items })}</section
     >`,
 );
 
 // A child with a prop beside a slot
-const LiveCard = defineComponent<{ title: string; body: Fragment }>(
-  'hardening-live-card',
+const HardeningLiveCard = defineComponent<{ title: string; body: Fragment }>(
   ({ props }) => html`<article class="lp-card"><h4>${props.title}</h4>${props.body}</article>`,
 );
 
@@ -46,7 +44,7 @@ const LiveCard = defineComponent<{ title: string; body: Fragment }>(
 // function of another file (followed as it runs), a child that hands them on, a child in a branch, in a list
 // row (beside a prop that reads the row's item) and as the row itself, a child beside a slot, and props that
 // are spread. The spec writes the signals through `window.__probe`.
-export const LiveProps = defineComponent('hardening-live-props', () => {
+export const HardeningLiveProps = defineComponent(() => {
   const count = signal(1);
   const names = signal(['a']);
   const shown = signal(false);
@@ -62,14 +60,14 @@ export const LiveProps = defineComponent('hardening-live-props', () => {
   expose('liveProps', { count, names, shown, todos, options, stock, renew, subscribers });
   // prettier-ignore
   return html`<div>
-    ${LiveLabel({ id: 'local', label: count() > 5 ? 'big' : 'small', on: count() > 2, items: names() })}
-    ${LiveLabel({ id: 'store', label: `${stock()} in stock`, on: low(), items: tags })}
-    ${LiveLabel({ id: 'tracked', label: stockLabel(), on: false, items: none })}
-    ${LiveWrap({ id: 'wrap', label: 'n' + count(), on: count() > 2, items: names() })}
-    <div class="lp-branch">${when(shown(), html`${LiveLabel({ id: 'branch', label: 'b' + count(), on: true, items: names() })}`)}</div>
-    <ul class="lp-rows">${repeat(todos(), (todo, i) => html`<li>${LiveLabel({ id: 'row-' + todo.title, label: `${i} ${todo.done() ? 'done' : 'open'} ${count()}`, on: count() > 2, items: none })}</li>`, { key: 'id' })}</ul>
-    <div class="lp-direct">${repeat(todos(), (todo) => LiveLabel({ id: 'direct-' + todo.id, label: todo.title + count(), on: todo.done(), items: none }), { key: 'id' })}</div>
-    ${LiveCard({ title: 'card ' + count(), body: html`<em class="lp-slot">${count()}</em>` })}
-    ${LiveLabel({ ...options() })}
+    ${HardeningLiveLabel({ id: 'local', label: count() > 5 ? 'big' : 'small', on: count() > 2, items: names() })}
+    ${HardeningLiveLabel({ id: 'store', label: `${stock()} in stock`, on: low(), items: tags })}
+    ${HardeningLiveLabel({ id: 'tracked', label: stockLabel(), on: false, items: none })}
+    ${HardeningLiveWrap({ id: 'wrap', label: 'n' + count(), on: count() > 2, items: names() })}
+    <div class="lp-branch">${when(shown(), html`${HardeningLiveLabel({ id: 'branch', label: 'b' + count(), on: true, items: names() })}`)}</div>
+    <ul class="lp-rows">${repeat(todos(), (todo, i) => html`<li>${HardeningLiveLabel({ id: 'row-' + todo.title, label: `${i} ${todo.done() ? 'done' : 'open'} ${count()}`, on: count() > 2, items: none })}</li>`, { key: 'id' })}</ul>
+    <div class="lp-direct">${repeat(todos(), (todo) => HardeningLiveLabel({ id: 'direct-' + todo.id, label: todo.title + count(), on: todo.done(), items: none }), { key: 'id' })}</div>
+    ${HardeningLiveCard({ title: 'card ' + count(), body: html`<em class="lp-slot">${count()}</em>` })}
+    ${HardeningLiveLabel({ ...options() })}
   </div>`;
 });

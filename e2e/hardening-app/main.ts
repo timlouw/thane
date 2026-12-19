@@ -7,159 +7,159 @@
  * that throws is recorded in `window.__mountErrors`.
  */
 import { mount, type Component } from 'thane';
-import { AttributeLeftOut } from './probes/attribute-left-out.js';
-import { BackslashEscape } from './probes/backslash-escape.js';
-import { BodyMount } from './probes/body-mount.js';
-import { BranchPositions } from './probes/branch-positions.js';
-import { ChildHosts } from './probes/child-hosts.js';
-import { ChildSameId } from './probes/child-same-id.js';
-import { ComponentRowTemplate } from './probes/component-row-template.js';
-import { ComponentRowsInWhen } from './probes/component-rows-in-when.js';
-import { ComputedShownLate } from './probes/computed-shown-late.js';
-import { ComputedThrows } from './probes/computed-throws.js';
-import { ControlFlow } from './probes/control-flow.js';
-import { CssCommentQuote } from './probes/css-comment-quote.js';
-import { CssNamespace } from './probes/css-namespace.js';
-import { DestroyRows } from './probes/destroy-rows.js';
-import { DuplicateIds } from './probes/duplicate-ids.js';
-import { EmptyIdEvent } from './probes/empty-id-event.js';
-import { FirstValues } from './probes/first-values.js';
-import { WhenChain } from './probes/when-chain.js';
-import { Fragments } from './probes/fragments.js';
-import { HeldFirstValues } from './probes/held-first-values.js';
-import { HelperCalls } from './probes/helper-calls.js';
-import { HelperReturn } from './probes/helper-return.js';
-import { HiddenRows } from './probes/hidden-rows.js';
-import { HiddenTextBranch } from './probes/hidden-text-branch.js';
-import { HostCompound } from './probes/host-compound.js';
-import { HostContext } from './probes/host-context.js';
-import { HyphenatedTag } from './probes/hyphenated-tag.js';
-import { ImportedFragments } from './probes/imported-fragments.js';
-import { IndexChildProps } from './probes/index-child-props.js';
-import { LinkedField } from './probes/linked-field.js';
-import { LiteralInText } from './probes/literal-in-text.js';
-import { LiveProps } from './probes/live-props.js';
-import { MultiRootBranch } from './probes/multi-root-branch.js';
-import { NestedListRowRoot } from './probes/nested-list-row-root.js';
-import { NestedLists } from './probes/nested-lists.js';
-import { NestedRowEvent } from './probes/nested-row-event.js';
-import { NestedRowWhen } from './probes/nested-row-when.js';
-import { NestedWhenElseChild } from './probes/nested-when-else-child.js';
-import { Narrowing } from './probes/narrowing.js';
-import { PreWhitespace } from './probes/pre-whitespace.js';
-import { QuotesInAttrs } from './probes/quotes-in-attrs.js';
-import { RebuiltMarkup } from './probes/rebuilt-markup.js';
-import { ReorderBeforeAnchor } from './probes/reorder-before-anchor.js';
-import { RootList } from './probes/root-list.js';
-import { RowChildAfterWhen } from './probes/row-child-after-when.js';
-import { RowChildInWhen } from './probes/row-child-in-when.js';
-import { RowChildProps } from './probes/row-child-props.js';
-import { RowClosures } from './probes/row-closures.js';
-import { EventModifiers } from './probes/event-modifiers.js';
-import { RowEvents } from './probes/row-events.js';
-import { Ownership } from './probes/ownership.js';
-import { ElementRefs } from './probes/element-refs.js';
-import { Slots } from './probes/slots.js';
-import { BindAndClass } from './probes/bind-and-class.js';
-import { RowSignalAttributes } from './probes/row-signal-attributes.js';
-import { RowDirectives } from './probes/row-directives.js';
-import { RowMethodCall } from './probes/row-method-call.js';
-import { RowTextSpace } from './probes/row-text-space.js';
-import { RowWhenAttribute } from './probes/row-when-attribute.js';
-import { RowWhenChild } from './probes/row-when-child.js';
-import { RowWhenElseEvent } from './probes/row-when-else-event.js';
-import { RowWhenRepeat } from './probes/row-when-repeat.js';
-import { RowConstants } from './probes/row-constants.js';
-import { RowWhenSignal } from './probes/row-when-signal.js';
-import { SeveralComponents } from './probes/several-components.js';
-import { SignalItemBindings } from './probes/signal-item-bindings.js';
-import { SignalRows } from './probes/signal-rows.js';
-import { SignalsByType } from './probes/signals-by-type.js';
-import { StaticSibling } from './probes/static-sibling.js';
-import { TrackedBindings } from './probes/tracked-bindings.js';
-import { TrackedThrows } from './probes/tracked-throws.js';
-import { TextNextToElements } from './probes/text-next-to-elements.js';
-import { TextPositions } from './probes/text-positions.js';
-import { TopLevelBranches } from './probes/top-level-branches.js';
-import { WriteInComputed, WriteInComputedLater } from './probes/write-in-computed.js';
+import { HardeningAttributeLeftOut } from './probes/attribute-left-out.js';
+import { HardeningBackslashEscape } from './probes/backslash-escape.js';
+import { HardeningBodyMount } from './probes/body-mount.js';
+import { HardeningBranchPositions } from './probes/branch-positions.js';
+import { HardeningChildHosts } from './probes/child-hosts.js';
+import { HardeningChildSameId } from './probes/child-same-id.js';
+import { HardeningComponentRowTemplate } from './probes/component-row-template.js';
+import { HardeningComponentRowsInWhen } from './probes/component-rows-in-when.js';
+import { HardeningComputedShownLate } from './probes/computed-shown-late.js';
+import { HardeningComputedThrows } from './probes/computed-throws.js';
+import { HardeningControlFlow } from './probes/control-flow.js';
+import { HardeningCssCommentQuote } from './probes/css-comment-quote.js';
+import { HardeningCssNamespace } from './probes/css-namespace.js';
+import { HardeningDestroyRows } from './probes/destroy-rows.js';
+import { HardeningDuplicateIds } from './probes/duplicate-ids.js';
+import { HardeningEmptyIdEvent } from './probes/empty-id-event.js';
+import { HardeningFirstValues } from './probes/first-values.js';
+import { HardeningWhenChain } from './probes/when-chain.js';
+import { HardeningFragments } from './probes/fragments.js';
+import { HardeningHeldFirstValues } from './probes/held-first-values.js';
+import { HardeningHelperCalls } from './probes/helper-calls.js';
+import { HardeningHelperReturn } from './probes/helper-return.js';
+import { HardeningHiddenRows } from './probes/hidden-rows.js';
+import { HardeningHiddenTextBranch } from './probes/hidden-text-branch.js';
+import { HardeningHostCompound } from './probes/host-compound.js';
+import { HardeningHostContext } from './probes/host-context.js';
+import { HardeningHyphenatedTag } from './probes/hyphenated-tag.js';
+import { HardeningImportedFragments } from './probes/imported-fragments.js';
+import { HardeningIndexChildProps } from './probes/index-child-props.js';
+import { HardeningLinkedField } from './probes/linked-field.js';
+import { HardeningLiteralInText } from './probes/literal-in-text.js';
+import { HardeningLiveProps } from './probes/live-props.js';
+import { HardeningMultiRootBranch } from './probes/multi-root-branch.js';
+import { HardeningNestedListRowRoot } from './probes/nested-list-row-root.js';
+import { HardeningNestedLists } from './probes/nested-lists.js';
+import { HardeningNestedRowEvent } from './probes/nested-row-event.js';
+import { HardeningNestedRowWhen } from './probes/nested-row-when.js';
+import { HardeningNestedWhenElseChild } from './probes/nested-when-else-child.js';
+import { HardeningNarrowing } from './probes/narrowing.js';
+import { HardeningPreWhitespace } from './probes/pre-whitespace.js';
+import { HardeningQuotesInAttrs } from './probes/quotes-in-attrs.js';
+import { HardeningRebuiltMarkup } from './probes/rebuilt-markup.js';
+import { HardeningReorderBeforeAnchor } from './probes/reorder-before-anchor.js';
+import { HardeningRootList } from './probes/root-list.js';
+import { HardeningRowChildAfterWhen } from './probes/row-child-after-when.js';
+import { HardeningRowChildInWhen } from './probes/row-child-in-when.js';
+import { HardeningRowChildProps } from './probes/row-child-props.js';
+import { HardeningRowClosures } from './probes/row-closures.js';
+import { HardeningEventModifiers } from './probes/event-modifiers.js';
+import { HardeningRowEvents } from './probes/row-events.js';
+import { HardeningOwnership } from './probes/ownership.js';
+import { HardeningElementRefs } from './probes/element-refs.js';
+import { HardeningSlots } from './probes/slots.js';
+import { HardeningBindAndClass } from './probes/bind-and-class.js';
+import { HardeningRowSignalAttributes } from './probes/row-signal-attributes.js';
+import { HardeningRowDirectives } from './probes/row-directives.js';
+import { HardeningRowMethodCall } from './probes/row-method-call.js';
+import { HardeningRowTextSpace } from './probes/row-text-space.js';
+import { HardeningRowWhenAttribute } from './probes/row-when-attribute.js';
+import { HardeningRowWhenChild } from './probes/row-when-child.js';
+import { HardeningRowWhenElseEvent } from './probes/row-when-else-event.js';
+import { HardeningRowWhenRepeat } from './probes/row-when-repeat.js';
+import { HardeningRowConstants } from './probes/row-constants.js';
+import { HardeningRowWhenSignal } from './probes/row-when-signal.js';
+import { HardeningSeveralComponents } from './probes/several-components.js';
+import { HardeningSignalItemBindings } from './probes/signal-item-bindings.js';
+import { HardeningSignalRows } from './probes/signal-rows.js';
+import { HardeningSignalsByType } from './probes/signals-by-type.js';
+import { HardeningStaticSibling } from './probes/static-sibling.js';
+import { HardeningTrackedBindings } from './probes/tracked-bindings.js';
+import { HardeningTrackedThrows } from './probes/tracked-throws.js';
+import { HardeningTextNextToElements } from './probes/text-next-to-elements.js';
+import { HardeningTextPositions } from './probes/text-positions.js';
+import { HardeningTopLevelBranches } from './probes/top-level-branches.js';
+import { HardeningWriteInComputed, HardeningWriteInComputedLater } from './probes/write-in-computed.js';
 
 const probes: Record<string, Component<any>> = {
-  backslashEscape: BackslashEscape,
-  bodyMount: BodyMount,
-  branchPositions: BranchPositions,
-  childHosts: ChildHosts,
-  childSameId: ChildSameId,
-  componentRowTemplate: ComponentRowTemplate,
-  componentRowsInWhen: ComponentRowsInWhen,
-  computedShownLate: ComputedShownLate,
-  computedThrows: ComputedThrows,
-  controlFlow: ControlFlow,
-  cssCommentQuote: CssCommentQuote,
-  cssNamespace: CssNamespace,
-  destroyRows: DestroyRows,
-  duplicateIds: DuplicateIds,
-  emptyIdEvent: EmptyIdEvent,
-  firstValues: FirstValues,
-  attributeLeftOut: AttributeLeftOut,
-  whenChain: WhenChain,
-  fragments: Fragments,
-  heldFirstValues: HeldFirstValues,
-  helperCalls: HelperCalls,
-  helperReturn: HelperReturn,
-  hiddenRows: HiddenRows,
-  hiddenTextBranch: HiddenTextBranch,
-  hostCompound: HostCompound,
-  hostContext: HostContext,
-  hyphenatedTag: HyphenatedTag,
-  importedFragments: ImportedFragments,
-  indexChildProps: IndexChildProps,
-  linkedField: LinkedField,
-  literalInText: LiteralInText,
-  liveProps: LiveProps,
-  multiRootBranch: MultiRootBranch,
-  nestedListRowRoot: NestedListRowRoot,
-  nestedLists: NestedLists,
-  nestedRowEvent: NestedRowEvent,
-  nestedRowWhen: NestedRowWhen,
-  nestedWhenElseChild: NestedWhenElseChild,
-  narrowing: Narrowing,
-  preWhitespace: PreWhitespace,
-  quotesInAttrs: QuotesInAttrs,
-  rebuiltMarkup: RebuiltMarkup,
-  reorderBeforeAnchor: ReorderBeforeAnchor,
-  rootList: RootList,
-  rowChildAfterWhen: RowChildAfterWhen,
-  rowChildInWhen: RowChildInWhen,
-  rowChildProps: RowChildProps,
-  rowClosures: RowClosures,
-  eventModifiers: EventModifiers,
-  rowEvents: RowEvents,
-  ownership: Ownership,
-  elementRefs: ElementRefs,
-  slots: Slots,
-  bindAndClass: BindAndClass,
-  rowSignalAttributes: RowSignalAttributes,
-  rowDirectives: RowDirectives,
-  rowMethodCall: RowMethodCall,
-  rowTextSpace: RowTextSpace,
-  rowWhenAttribute: RowWhenAttribute,
-  rowWhenChild: RowWhenChild,
-  rowWhenElseEvent: RowWhenElseEvent,
-  rowWhenRepeat: RowWhenRepeat,
-  rowConstants: RowConstants,
-  rowWhenSignal: RowWhenSignal,
-  severalComponents: SeveralComponents,
-  signalItemBindings: SignalItemBindings,
-  signalRows: SignalRows,
-  signalsByType: SignalsByType,
-  staticSibling: StaticSibling,
-  trackedBindings: TrackedBindings,
-  trackedThrows: TrackedThrows,
-  textNextToElements: TextNextToElements,
-  textPositions: TextPositions,
-  topLevelBranches: TopLevelBranches,
-  writeInComputed: WriteInComputed,
-  writeInComputedLater: WriteInComputedLater,
+  backslashEscape: HardeningBackslashEscape,
+  bodyMount: HardeningBodyMount,
+  branchPositions: HardeningBranchPositions,
+  childHosts: HardeningChildHosts,
+  childSameId: HardeningChildSameId,
+  componentRowTemplate: HardeningComponentRowTemplate,
+  componentRowsInWhen: HardeningComponentRowsInWhen,
+  computedShownLate: HardeningComputedShownLate,
+  computedThrows: HardeningComputedThrows,
+  controlFlow: HardeningControlFlow,
+  cssCommentQuote: HardeningCssCommentQuote,
+  cssNamespace: HardeningCssNamespace,
+  destroyRows: HardeningDestroyRows,
+  duplicateIds: HardeningDuplicateIds,
+  emptyIdEvent: HardeningEmptyIdEvent,
+  firstValues: HardeningFirstValues,
+  attributeLeftOut: HardeningAttributeLeftOut,
+  whenChain: HardeningWhenChain,
+  fragments: HardeningFragments,
+  heldFirstValues: HardeningHeldFirstValues,
+  helperCalls: HardeningHelperCalls,
+  helperReturn: HardeningHelperReturn,
+  hiddenRows: HardeningHiddenRows,
+  hiddenTextBranch: HardeningHiddenTextBranch,
+  hostCompound: HardeningHostCompound,
+  hostContext: HardeningHostContext,
+  hyphenatedTag: HardeningHyphenatedTag,
+  importedFragments: HardeningImportedFragments,
+  indexChildProps: HardeningIndexChildProps,
+  linkedField: HardeningLinkedField,
+  literalInText: HardeningLiteralInText,
+  liveProps: HardeningLiveProps,
+  multiRootBranch: HardeningMultiRootBranch,
+  nestedListRowRoot: HardeningNestedListRowRoot,
+  nestedLists: HardeningNestedLists,
+  nestedRowEvent: HardeningNestedRowEvent,
+  nestedRowWhen: HardeningNestedRowWhen,
+  nestedWhenElseChild: HardeningNestedWhenElseChild,
+  narrowing: HardeningNarrowing,
+  preWhitespace: HardeningPreWhitespace,
+  quotesInAttrs: HardeningQuotesInAttrs,
+  rebuiltMarkup: HardeningRebuiltMarkup,
+  reorderBeforeAnchor: HardeningReorderBeforeAnchor,
+  rootList: HardeningRootList,
+  rowChildAfterWhen: HardeningRowChildAfterWhen,
+  rowChildInWhen: HardeningRowChildInWhen,
+  rowChildProps: HardeningRowChildProps,
+  rowClosures: HardeningRowClosures,
+  eventModifiers: HardeningEventModifiers,
+  rowEvents: HardeningRowEvents,
+  ownership: HardeningOwnership,
+  elementRefs: HardeningElementRefs,
+  slots: HardeningSlots,
+  bindAndClass: HardeningBindAndClass,
+  rowSignalAttributes: HardeningRowSignalAttributes,
+  rowDirectives: HardeningRowDirectives,
+  rowMethodCall: HardeningRowMethodCall,
+  rowTextSpace: HardeningRowTextSpace,
+  rowWhenAttribute: HardeningRowWhenAttribute,
+  rowWhenChild: HardeningRowWhenChild,
+  rowWhenElseEvent: HardeningRowWhenElseEvent,
+  rowWhenRepeat: HardeningRowWhenRepeat,
+  rowConstants: HardeningRowConstants,
+  rowWhenSignal: HardeningRowWhenSignal,
+  severalComponents: HardeningSeveralComponents,
+  signalItemBindings: HardeningSignalItemBindings,
+  signalRows: HardeningSignalRows,
+  signalsByType: HardeningSignalsByType,
+  staticSibling: HardeningStaticSibling,
+  trackedBindings: HardeningTrackedBindings,
+  trackedThrows: HardeningTrackedThrows,
+  textNextToElements: HardeningTextNextToElements,
+  textPositions: HardeningTextPositions,
+  topLevelBranches: HardeningTopLevelBranches,
+  writeInComputed: HardeningWriteInComputed,
+  writeInComputedLater: HardeningWriteInComputedLater,
 };
 
 const win = window as any;

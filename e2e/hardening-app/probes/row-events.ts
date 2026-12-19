@@ -6,7 +6,7 @@ import { expose } from '../shared/expose.js';
 // handler that returns early does not keep the outer ones from running), .stop keeps the outer ones and the
 // list's own from running, a handler inside an element whose handler has .stop still runs, and an event that
 // does not bubble reaches its handler.
-export const RowEvents = defineComponent('hardening-row-events', () => {
+export const HardeningRowEvents = defineComponent(() => {
   const log = signal<string[]>([]);
   const add = (entry: string) => log([...log(), entry]);
   const rows = signal([{ id: 1 }, { id: 2 }]);

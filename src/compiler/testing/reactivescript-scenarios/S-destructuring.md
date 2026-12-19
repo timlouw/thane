@@ -9,7 +9,7 @@ A rest element that is not the last of its pattern. JavaScript's own rule, which
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-destructuring-1', () => {
+export const App = defineComponent(() => {
   const pair = signal({ a: 1, b: 2 });
   const a = computed(() => {
     const { ...rest, a } = pair();
@@ -30,7 +30,7 @@ A handler writes a name taken out of a signal's object. A name that follows a fi
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-destructuring-2', () => {
+export const App = defineComponent(() => {
   const pair = signal({ a: 1, b: 2 });
   const a = computed(() => pair().a);
   return html`<button @click=${a(5)}>${a()}</button>`;
@@ -50,7 +50,7 @@ A handler writes the rest of a signal's object. The rest is a computed too. Than
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-destructuring-3', () => {
+export const App = defineComponent(() => {
   const pair = signal({ a: 1, b: 2 });
   const a = computed(() => pair().a);
   const rest = computed(() => ({ b: pair().b }));

@@ -4,7 +4,7 @@ import { expose } from '../shared/expose.js';
 // The whitespace between a text binding and an element or directive next to it,
 // rendered. Rows first, then the same at component level and in a when() branch. The last
 // paragraph is whitespace between two elements, which is not text and still goes.
-export const TextNextToElements = defineComponent('hardening-text-next-to-elements', () => {
+export const HardeningTextNextToElements = defineComponent(() => {
   const items = signal([{ id: 1, first: 'John', last: 'Doe', on: true }]);
   const a = signal('A');
   const b = signal('B');

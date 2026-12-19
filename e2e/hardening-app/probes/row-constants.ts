@@ -8,7 +8,7 @@ const shout = (text: string): string => text.toUpperCase() + '!';
 // setup, as text beside other text and as an element's whole content, in an attribute alone and beside static
 // text, a property (disabled), and a call of a plain function. The second list's rows hold nothing else, and the
 // third list's row function takes no parameter at all.
-export const RowConstants = defineComponent('hardening-row-constants', () => {
+export const HardeningRowConstants = defineComponent(() => {
   const items = signal([
     { id: 1, name: 'a' },
     { id: 2, name: 'b' },

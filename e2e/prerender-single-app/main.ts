@@ -4,7 +4,7 @@
  */
 import { css, defineComponent, html, mount, signal } from 'thane';
 
-const Counter = defineComponent('ps-counter', () => {
+const PsCounter = defineComponent(() => {
   const count = signal(0);
   const name = signal('');
   return {
@@ -27,4 +27,4 @@ const Counter = defineComponent('ps-counter', () => {
   };
 });
 
-mount(Counter, { target: document.getElementById('app')! });
+mount(PsCounter, { target: document.getElementById('app')! });

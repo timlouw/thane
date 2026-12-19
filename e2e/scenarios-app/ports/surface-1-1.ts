@@ -2,7 +2,7 @@
 import { computed, defineComponent, html, signal } from 'thane';
 import { log } from './prelude.js';
 
-export const Surface1V1 = defineComponent('rs-surface-1-1', () => {
+export const Surface1V1 = defineComponent(() => {
   const n = signal(1);
   const m = computed(() => {
     log(n());

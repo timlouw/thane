@@ -25,7 +25,7 @@ describe('planSelectorRenames', () => {
   test('host classes in css templates, imported stylesheets and index.html tags are renameable', () => {
     const page = file(
       'src/page.ts',
-      "import styles from './page.css';\nexport const MyPage = defineComponent('my-page', () => ({ template: html`<div>${MyCard({})}</div>`, styles: css`.my-card { margin: 0; }` }));",
+      "import styles from './page.css';\nexport const MyPage = defineComponent(() => ({ template: html`<div>${MyCard({})}</div>`, styles: css`.my-card { margin: 0; }` }));",
     );
     const map = plan({
       selectors: ['my-card', 'my-page'],
@@ -106,9 +106,7 @@ describe('planSelectorRenames', () => {
   test('a single-word selector is never renamed', () => {
     const map = planSelectorRenames({
       selectors: ['card'],
-      tsFiles: [
-        file('src/card.ts', "export const Card = defineComponent('card', () => ({ template: html`<b>x</b>` }));"),
-      ],
+      tsFiles: [file('src/card.ts', 'export const Card = defineComponent(() => ({ template: html`<b>x</b>` }));')],
       cssFiles: [],
       html: '',
     });

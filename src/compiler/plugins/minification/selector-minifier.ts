@@ -145,8 +145,6 @@ interface TextSegment {
 
 interface AnalysedSources {
   segments: TextSegment[];
-  /** Selectors written out as the first argument of defineComponent('…', …) */
-  explicitSelectors: string[];
   /** Resolved path of every relative `.css` import */
   importedCss: Set<string>;
   cssImports: Array<{ specifier: string; importer: string; resolved: string }>;
@@ -165,7 +163,6 @@ export const normalisePath = (filePath: string): string => {
  */
 const analyseSources = (tsFiles: SelectorPlanInput['tsFiles']): AnalysedSources => {
   const segments: TextSegment[] = [];
-  const explicitSelectors: string[] = [];
   const importedCss = new Set<string>();
   const cssImports: AnalysedSources['cssImports'] = [];
 
@@ -191,18 +188,6 @@ const analyseSources = (tsFiles: SelectorPlanInput['tsFiles']): AnalysedSources 
         const [specifier, ...rest] = node.arguments;
         if (specifier && !ts.isStringLiteral(specifier)) visit(specifier, false);
         for (const argument of rest) visit(argument, false);
-        return;
-      }
-
-      if (
-        ts.isCallExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        node.expression.text === 'defineComponent' &&
-        node.arguments.length >= 2 &&
-        ts.isStringLiteral(node.arguments[0]!)
-      ) {
-        explicitSelectors.push(node.arguments[0].text);
-        for (const argument of node.arguments.slice(1)) visit(argument, false);
         return;
       }
 
@@ -232,7 +217,7 @@ const analyseSources = (tsFiles: SelectorPlanInput['tsFiles']): AnalysedSources 
     visit(sourceFile, false);
   }
 
-  return { segments, explicitSelectors, importedCss, cssImports };
+  return { segments, importedCss, cssImports };
 };
 
 /** Decide which selectors are renamed, and to what. Pure: everything it reads is passed in. */
@@ -241,7 +226,7 @@ export const planSelectorRenames = (input: SelectorPlanInput): SelectorMap => {
   const candidates = Array.from(new Set(input.selectors)).filter(isMinifiableSelector).sort();
   if (candidates.length === 0) return selectorMap;
 
-  const { segments, explicitSelectors, importedCss, cssImports } = analyseSources(input.tsFiles);
+  const { segments, importedCss, cssImports } = analyseSources(input.tsFiles);
 
   // Stylesheets imported from outside the project are searched, but are not the project's to rename in
   const projectCss = new Set(input.cssFiles.map((file) => normalisePath(file.path)));
@@ -253,7 +238,7 @@ export const planSelectorRenames = (input: SelectorPlanInput): SelectorMap => {
   }
 
   const countEverywhere = (name: string): number => {
-    let total = countTokens(input.html, name) + explicitSelectors.filter((selector) => selector === name).length;
+    let total = countTokens(input.html, name);
     for (const segment of segments) total += countTokens(segment.text, name);
     for (const file of input.cssFiles) total += countTokens(file.text, name);
     for (const text of externalCss) total += countTokens(text, name);
@@ -261,7 +246,7 @@ export const planSelectorRenames = (input: SelectorPlanInput): SelectorMap => {
   };
 
   const countRenameable = (name: string): number => {
-    let renameable = countHtmlTags(input.html, name) + explicitSelectors.filter((selector) => selector === name).length;
+    let renameable = countHtmlTags(input.html, name);
     for (const segment of segments) if (segment.isCss) renameable += countCssClass(segment.text, name);
     for (const file of input.cssFiles) {
       if (importedCss.has(normalisePath(file.path))) renameable += countCssClass(file.text, name);

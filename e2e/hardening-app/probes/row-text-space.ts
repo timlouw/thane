@@ -4,7 +4,7 @@ import { expose } from '../shared/expose.js';
 // The text between row text bindings, one shape per list. The paragraphs are the same
 // shapes at component level, for comparison. The last four shapes (a binding next to an element) lose
 // their space too.
-export const RowTextSpace = defineComponent('hardening-row-text-space', () => {
+export const HardeningRowTextSpace = defineComponent(() => {
   const items = signal([{ id: 1, first: 'John', mid: 'Q', last: 'Doe' }]);
   const label = signal('L');
   const a = signal('A');

@@ -43,7 +43,7 @@ const buildFailing = async (source: string) => {
 
 const COLON_ATTRIBUTE = [
   "import { defineComponent, mount } from 'thane';",
-  "export const App = defineComponent('colon-attr', () => ({ template: html`<img :src=${'a.png'}>` }));",
+  "export const App = defineComponent(() => ({ template: html`<img :src=${'a.png'}>` }));",
   "mount(App, { target: document.getElementById('app')! });",
   '',
 ].join('\n');
@@ -58,7 +58,7 @@ describe('a component the compiler cannot process', () => {
     const printed = r.errors.filter((line) => line.includes('THANE006'));
     expect(printed).toHaveLength(1);
     expect(printed[0]!.replace(/^\.tmp-thane-\w+/, '<project>').split('\n')).toEqual([
-      '<project>/src/main.ts:2:79 - error THANE006: `:src` is not a binding: the `:` prefix means nothing in a template.',
+      '<project>/src/main.ts:2:65 - error THANE006: `:src` is not a binding: the `:` prefix means nothing in a template.',
       '  fix: Write `src=${…}`.',
       '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane006',
     ]);

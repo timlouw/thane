@@ -1,6 +1,6 @@
 import { css, defineComponent, html, signal } from 'thane';
 
-export const HomePage = defineComponent('pa-home', () => {
+export const PaHome = defineComponent(() => {
   const name = signal('');
   return {
     template: html`
@@ -17,4 +17,4 @@ export const HomePage = defineComponent('pa-home', () => {
   };
 });
 
-export const NotFoundPage = defineComponent('pa-not-found', () => html`<p class="pa-missing">No such page</p>`);
+export const PaNotFound = defineComponent(() => html`<p class="pa-missing">No such page</p>`);

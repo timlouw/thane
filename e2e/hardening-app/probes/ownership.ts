@@ -6,7 +6,7 @@ const products = signal([1, 2, 3]);
 
 // A page that derives from the store, as the store example's cart does: its computed, its effect (with the
 // effect's cleanup) and the listener onMount adds are its own, and go when it is destroyed.
-const CartPage = defineComponent('hardening-cart-page', () => {
+const HardeningCartPage = defineComponent(() => {
   const count = computed(() => products().length);
   effect(() => {
     countCall('ownership', `effect ${count()}`);
@@ -22,9 +22,9 @@ const CartPage = defineComponent('hardening-cart-page', () => {
   };
 });
 
-export const Ownership = defineComponent('hardening-ownership', () => {
+export const HardeningOwnership = defineComponent(() => {
   const open = signal(true);
   const subscribers = () => (products as unknown as { _s: unknown[] })._s.filter((s) => s !== null).length;
   expose('ownership', { open, products, subscribers });
-  return html`<div>${when(open(), html`${CartPage()}`)}</div>`;
+  return html`<div>${when(open(), html`${HardeningCartPage()}`)}</div>`;
 });

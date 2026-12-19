@@ -6,7 +6,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 const app = (rowClass: string, trackBy: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const rows = signal([{ id: 1, key: 'a', label: 'A' }]);
   const selected = signal(0);
   return {

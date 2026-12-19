@@ -18,7 +18,7 @@ const UserCard = defineComponent<{ user: AsyncComputed<User> }>(
 // reload, `failed` while the latest run has failed. Whether it has loaded comes from the run, not from the value:
 // a loaded null is ready. A state that is left out shows nothing, and a computed whose `when()` has no `failed`
 // has its `error()` read somewhere else (THANE420).
-export const WhenStates = defineComponent('when-states', () => {
+export const WhenStates = defineComponent(() => {
   const id = signal(1);
   // Not a signal: the next run fails, and writing it starts none
   let failing = false;

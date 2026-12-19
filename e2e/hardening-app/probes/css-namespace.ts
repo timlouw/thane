@@ -3,7 +3,7 @@ import { defineComponent, html, css } from 'thane';
 // `@namespace` in a component stylesheet: the rule right after the statement stays scoped to the
 // component (the runtime scoper used to read the statement as that rule's selector, and left it
 // unscoped), and the namespace applies to the component's svg.
-export const CssNamespace = defineComponent('hardening-css-namespace', () => ({
+export const HardeningCssNamespace = defineComponent(() => ({
   template: html`<div>
     <svg class="ns-svg" width="10" height="10"><rect class="ns-rect" width="10" height="10"></rect></svg>
     <p class="ns-leak">inside</p>

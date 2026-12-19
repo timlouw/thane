@@ -50,7 +50,7 @@ const build = async (source: string, files: Record<string, string> = {}): Promis
 const component = (setup: string[]): string =>
   [
     "import { defineComponent, signal, computed, html, mount } from 'thane';",
-    "export const App = defineComponent('finding-app', () => {",
+    'export const App = defineComponent(() => {',
     ...setup.map((line) => `  ${line}`),
     '});',
     "mount(App, { target: document.getElementById('app')! });",
@@ -75,7 +75,7 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
       [
         "import { defineComponent, html, mount } from 'thane';",
         "import { user } from './store.js';",
-        "export const App = defineComponent('finding-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const name = user().name;',
         '  return html`<p>${name}</p>`;',
         '});',
@@ -95,12 +95,12 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
     const output = await build(
       [
         "import { defineComponent, signal, html, mount, type Signal } from 'thane';",
-        "const Sized = defineComponent<{ size: Signal<number>; label: string }>('finding-sized', ({ props }) => {",
+        'const Sized = defineComponent<{ size: Signal<number>; label: string }>(({ props }) => {',
         '  const size = props.size();',
         '  const { label } = props;',
         '  return html`<p title=${label}>${size}</p>`;',
         '});',
-        "export const App = defineComponent('finding-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const size = signal(1);',
         "  return html`<div>${Sized({ size, label: 'Size' })}</div>`;",
         '});',
@@ -118,7 +118,7 @@ describe('Finding 1: a signal read into a setup variable, shown in a template', 
     const output = await build(
       [
         "import { defineComponent, signal, html, mount, untrack } from 'thane';",
-        "export const App = defineComponent('finding-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(0);',
         "  const label = 'Total';",
         '  const first = untrack(() => count());',
@@ -231,7 +231,7 @@ describe('Finding 10: a load that fails, with its state set in `.then()` only', 
     const output = await build(
       [
         "import { defineComponent, computed, html, mount, when } from 'thane';",
-        "export const App = defineComponent('finding-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const status = computed(async () => {',
         "    await Promise.reject(new Error('boom'));",
         "    return 'ready';",
@@ -293,7 +293,7 @@ describe('Finding 12: a write inside a computed', () => {
       [
         "import { defineComponent, html, mount } from 'thane';",
         "import { total } from './store.js';",
-        "export const App = defineComponent('finding-app', () => html`<p>${total()}</p>`);",
+        'export const App = defineComponent(() => html`<p>${total()}</p>`);',
         "mount(App, { target: document.getElementById('app')! });",
         '',
       ].join('\n'),
@@ -337,7 +337,7 @@ describe('Finding 12: a write inside a computed', () => {
       [
         "import { defineComponent, signal, computed, html, mount } from 'thane';",
         "import { other, record } from './record.js';",
-        "export const App = defineComponent('finding-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const n = signal(1);',
         '  const dbl = computed(() => record(n()) * 2);',
         '  return html`<p>${dbl()}</p><p>${other()}</p>`;',

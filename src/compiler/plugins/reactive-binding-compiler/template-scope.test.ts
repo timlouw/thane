@@ -11,7 +11,7 @@ import { transformDefineComponentSource } from './index.js';
 const app = (setup: string, markup: string, imports = ''): string => `
 import { defineComponent, signal, computed, linked, html, mount } from 'thane';
 ${imports}
-export const App = defineComponent('x-app', ({ props }) => {
+export const App = defineComponent(({ props }) => {
 ${setup}
   return { template: html\`${markup}\` };
 });

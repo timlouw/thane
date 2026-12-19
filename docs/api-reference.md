@@ -191,7 +191,6 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | Export                 | Signature                                                          | Description                               |
 | :--------------------- | :----------------------------------------------------------------- | :---------------------------------------- |
 | `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component: its setup returns its object, or its template alone |
-| `defineComponent`      | `<P>(selector: string, setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component with explicit selector |
 | `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
 | `mount`                | `(component, options?: { target?, props? }) => MountHandle`, `(shell, options: MountOptions & { routes }) => MountHandle`, `(routes, options?: { target?, scrollRestoration?, transition? }) => MountHandle` | Mount a component, a shell with the routes, or the routes alone. `scrollRestoration` and `transition` without routes are a type error |
 | `unmount`              | `(handle: MountHandle) => void`                                    | Destroy a mounted component               |

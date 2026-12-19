@@ -183,19 +183,16 @@ export interface ComponentDeclaration {
   exported: boolean;
   call: ts.CallExpression;
   statement: ts.VariableStatement;
-  /** The selector passed to `defineComponent`, or the one derived from the name */
+  /** The selector, derived from the name: `TodoItem` is `todo-item` */
   selector: string;
-  /** The selector is passed to `defineComponent` */
-  explicitSelector: boolean;
-  /** Declared with `definePage`: the call's first argument is its route's pattern, and no selector */
+  /** Declared with `definePage`: the call's first argument is its route's pattern */
   page: boolean;
 }
 
 /**
  * Every component declaration in a file, in source order: each `const Name = defineComponent(…)` at any
- * depth, one declared inside another's setup function too, and each page, `const Name = definePage(…)`. A
- * component's selector is the string passed as the first argument, or else derived from the name it is declared
- * under: `TodoItem` is `todo-item`. A page's is always derived: its first argument is its route's pattern.
+ * depth, one declared inside another's setup function too, and each page, `const Name = definePage(…)`. The
+ * selector is derived from the name it is declared under: `TodoItem` is `todo-item`.
  */
 export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentDeclaration[] => {
   const declarations: ComponentDeclaration[] = [];
@@ -207,17 +204,13 @@ export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentD
         const call = decl.initializer;
         if (!ts.isIdentifier(decl.name) || !call || !ts.isCallExpression(call) || !isDefineComponentCall(call))
           continue;
-        const firstArg = call.arguments[0];
-        const page = isDefinePageCall(call);
-        const explicitSelector = !page && !!firstArg && ts.isStringLiteral(firstArg);
         declarations.push({
           name: decl.name.text,
           exported,
           call,
           statement: node,
-          selector: explicitSelector ? (firstArg as ts.StringLiteral).text : pascalToKebab(decl.name.text),
-          explicitSelector,
-          page,
+          selector: pascalToKebab(decl.name.text),
+          page: isDefinePageCall(call),
         });
       }
     }
@@ -226,6 +219,35 @@ export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentD
 
   visit(sourceFile);
   return declarations;
+};
+
+/** A selector written as the first argument of a `defineComponent` call, which takes none (THANE409) */
+export const writtenSelector = (call: ts.CallExpression): ts.StringLiteralLike | undefined => {
+  const first = call.arguments[0];
+  return !isDefinePageCall(call) && first && ts.isStringLiteralLike(first) ? first : undefined;
+};
+
+/** A name that derives a selector, when there is one: `ui-card` is derived from `UiCard` */
+export const nameForSelector = (selector: string): string | undefined => {
+  const name = selector
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+  return /^[A-Z][A-Za-z0-9]*$/.test(name) && pascalToKebab(name) === selector ? name : undefined;
+};
+
+/** What a diagnostic says of a component declared as `name` with a selector written in its call, and its fix */
+export const writtenSelectorWords = (name: string, selector: string): [message: string, fix: string] => {
+  const derived = pascalToKebab(name);
+  const message = `\`defineComponent\` takes no selector: the selector of \`${name}\` is \`${derived}\`, derived from its name.`;
+  if (derived === selector) return [message, `Take \`'${selector}'\` out: the name gives the same selector.`];
+  const named = nameForSelector(selector);
+  return [
+    message,
+    named
+      ? `Take \`'${selector}'\` out, and to keep that selector declare the component as \`${named}\`.`
+      : `Take \`'${selector}'\` out, and give the component the name its selector should come from.`,
+  ];
 };
 
 /** The components a file declares: the ones it exports, and the ones only its own templates can call. */

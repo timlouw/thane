@@ -17,7 +17,7 @@ async function* words(): AsyncGenerator<string> {
 // Actions, and the optimistic values they show over an async computed. The value an action expects is on screen
 // at once; when the action throws it is taken away, and when the action returns it stays until the computed has
 // loaded again, so the screen goes from the expected value to the saved one with nothing between them.
-export const Actions = defineComponent('actions-probe', () => {
+export const ActionsProbe = defineComponent(() => {
   // What the requests read and write
   const server = { name: 'Ada', items: [{ id: 1, title: 'one' }] as Item[], nextId: 2 };
 

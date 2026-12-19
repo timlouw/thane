@@ -4,7 +4,7 @@ import { expose } from '../shared/expose.js';
 // Event modifiers: the guards (.prevent, .stop, .self), the keys, and the listener options (.once, .passive,
 // .capture), at component level, in a when() branch and in list rows (where an option gives each row a
 // listener of its own).
-export const EventModifiers = defineComponent('hardening-event-modifiers', () => {
+export const HardeningEventModifiers = defineComponent(() => {
   const log = signal<string[]>([]);
   const add = (entry: string) => log([...log(), entry]);
   const rows = signal([{ id: 1 }, { id: 2 }]);

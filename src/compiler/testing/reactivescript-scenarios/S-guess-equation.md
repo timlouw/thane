@@ -9,7 +9,7 @@ A handler writes a computed. A computed is only read (SG-1).
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-guess-equation-1', () => {
+export const App = defineComponent(() => {
   const name = signal('Ann');
   const upper = computed(() => name().toUpperCase());
   return html`<button @click=${upper('X')}>${upper()}</button>`;
@@ -30,7 +30,7 @@ A child's action puts an optimistic value over a prop. The prop is text, and onl
 import { action, defineComponent, html, when } from 'thane';
 import { ask } from './prelude.js';
 
-const Title = defineComponent<{ title: string }>('rs-guess-equation-2-title', ({ props }) => {
+const Title = defineComponent<{ title: string }>(({ props }) => {
   const rename = action(async (t: string) => {
     props.title.optimistic(t);
     await ask('x').catch(() => null);
@@ -38,7 +38,7 @@ const Title = defineComponent<{ title: string }>('rs-guess-equation-2-title', ({
   return html`<button @click=${rename('Bob')}>${props.title}</button>${when(rename.error(), html`<p>failed</p>`)}`;
 });
 
-export const App = defineComponent('rs-guess-equation-2', () => html`${Title({ title: 'Ann' })}`);
+export const App = defineComponent(() => html`${Title({ title: 'Ann' })}`);
 ```
 
 ```text
@@ -57,7 +57,7 @@ An action makes an optimistic value from the value on screen, while a new value 
 import { action, computed, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-guess-equation-4', () => {
+export const App = defineComponent(() => {
   const id = signal(1);
   const likes = computed(async (signal) => ask<number>(`likes:${id()}`, signal).catch(() => 0));
   const send = action(async () => {

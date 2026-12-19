@@ -48,7 +48,7 @@ const initialMixedRows = (): Array<{ id: number; label: string }> => [
 const loadingPiece = html`<div data-testid="var-piece-loading">Loading piece</div>`;
 const loadingShell = html`<section data-testid="var-piece-shell">${loadingPiece}</section>`;
 
-export const ContractApp = defineComponent('contract-app', () => {
+export const ContractApp = defineComponent(() => {
   const count = signal(0);
   const showWhen = signal(true);
   const whenElseFlag = signal(true);

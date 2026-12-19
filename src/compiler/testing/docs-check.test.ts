@@ -210,9 +210,7 @@ const checksOf = (source: string): Found[] => {
   // a component added to the block, where it still finds the fragments and the components the block declares
   if (loose.length === 0 && hasComponent) compile(source);
   loose.forEach((template, n) =>
-    compile(
-      `${source}\nexport const DocsCheck${n} = defineComponent('docs-check-${n}', () => ({ template: ${template} }));\n`,
-    ),
+    compile(`${source}\nexport const DocsCheck${n} = defineComponent(() => ({ template: ${template} }));\n`),
   );
   return found;
 };

@@ -21,7 +21,7 @@ const lines = (...source: string[]): string => source.join('\n') + '\n';
 
 const TYPE_ERRORS = lines(
   "import { defineComponent, signal, html, mount } from 'thane';",
-  "export const App = defineComponent('typed-app', () => {",
+  'export const App = defineComponent(() => {',
   "  const count = signal<number>('one');",
   "  const label: number = 'two';",
   '  return html`<p>${count()} ${label}</p>`;',
@@ -59,7 +59,7 @@ describe('a failed build prints each thing once', () => {
     const { status, errors } = await build(
       lines(
         "import { defineComponent, signal, html, mount } from 'thane';",
-        "export const App = defineComponent('stale-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  const double = count() * 2;',
         '  return html`<p>${double}</p>`;',
@@ -80,7 +80,7 @@ describe('a failed build prints each thing once', () => {
     const { status, stderr, errors } = await build(
       lines(
         "import { defineComponent, signal, computed, html, mount } from 'thane';",
-        "export const App = defineComponent('two-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  const other = signal(0);',
         '  const double = count() * 2;',
@@ -109,7 +109,7 @@ describe('a failed build prints each thing once', () => {
         "import { defineComponent, signal, html, mount } from 'thane';",
         '',
         "import './missing.css';",
-        "export const App = defineComponent('styled-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  return html`<p>${count()}</p>`;',
         '});',
@@ -151,7 +151,7 @@ describe('a failed build prints each thing once', () => {
 describe('a type error fails the build', () => {
   const TYPED = lines(
     "import { defineComponent, signal, html, mount } from 'thane';",
-    "export const App = defineComponent('total-app', () => {",
+    'export const App = defineComponent(() => {',
     '  const count = signal(1);',
     "  const total: number = 'one';",
     '  return html`<p>${count()} ${total}</p>`;',
@@ -218,7 +218,7 @@ describe('a build without the types stops, with --no-strict-type-check too', () 
     const { status, errors, bundles } = await build(
       lines(
         "import { defineComponent, signal, html, mount } from 'thane';",
-        "export const App = defineComponent('unread-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  return html`<p>${count()}</p>`;',
         '});',
@@ -242,7 +242,7 @@ describe('a build without the types stops, with --no-strict-type-check too', () 
       lines(
         "import { defineComponent, signal, html, mount } from 'thane';",
         "import { label } from '../shared/label.js';",
-        "export const App = defineComponent('shared-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  return html`<p>${label} ${count()}</p>`;',
         '});',

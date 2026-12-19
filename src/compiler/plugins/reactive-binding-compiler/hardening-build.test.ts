@@ -13,7 +13,7 @@ const DEV = { config: { strictTypeCheck: false } };
 const app = (body: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
 ${body}
 });
 mount(App);
@@ -125,10 +125,10 @@ describe('child components in the rows of a list inside a directive', () => {
   // A name of its own: the build context scans the whole working directory, where the hardening app
   // has a `Kid` too
   const kid =
-    "import { defineComponent } from 'thane';\nexport const H40Kid = defineComponent<{ label: string }>('x-h40-kid', ({ props }) => ({ template: html`<b>${props.label}</b>` }));\n";
+    "import { defineComponent } from 'thane';\nexport const H40Kid = defineComponent<{ label: string }>(({ props }) => ({ template: html`<b>${props.label}</b>` }));\n";
   const withKid = (template: string): string =>
     `import { defineComponent, signal, mount } from 'thane';\nimport { H40Kid } from './kid.js';\n` +
-    `export const App = defineComponent('test-app', () => {\n  const on = signal(true);\n  const items = signal([{ id: 1, n: 'a' }]);\n  return { template: html\`${template}\` };\n});\nmount(App);\n`;
+    `export const App = defineComponent(() => {\n  const on = signal(true);\n  const items = signal([{ id: 1, n: 'a' }]);\n  return { template: html\`${template}\` };\n});\nmount(App);\n`;
 
   for (const [shape, template] of [
     [
@@ -157,10 +157,10 @@ describe('child components in the rows of a list inside a directive', () => {
 describe('a row that is a component call with a template literal in its props', () => {
   test('the props are emitted as written', async () => {
     const card =
-      "import { defineComponent } from 'thane';\nexport const H44Card = defineComponent<{ label: string }>('x-h44-card', ({ props }) => ({ template: html`<b>${props.label}</b>` }));\n";
+      "import { defineComponent } from 'thane';\nexport const H44Card = defineComponent<{ label: string }>(({ props }) => ({ template: html`<b>${props.label}</b>` }));\n";
     const js = await buildAndReadJs(
       "import { defineComponent, signal, mount } from 'thane';\nimport { H44Card } from './card.js';\n" +
-        "export const App = defineComponent('test-app', () => {\n  const rows = signal([{ id: 1, label: 'a' }]);\n" +
+        "export const App = defineComponent(() => {\n  const rows = signal([{ id: 1, label: 'a' }]);\n" +
         '  return { template: html`<ul>${repeat(rows(), (item) => H44Card({ label: `x${item.label}` }))}</ul>` };\n});\nmount(App);\n',
       { ...DEV, extraFiles: { 'src/card.ts': card } },
     );

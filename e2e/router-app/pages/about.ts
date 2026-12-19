@@ -1,7 +1,7 @@
 import { defineComponent, html } from 'thane';
 import { visitCount, sharedMessage } from '../store.js';
 
-export const AboutPage = defineComponent('about-page', () => {
+export const AboutPage = defineComponent(() => {
   visitCount(visitCount() + 1);
 
   const setMessage = () => sharedMessage('hello from about');

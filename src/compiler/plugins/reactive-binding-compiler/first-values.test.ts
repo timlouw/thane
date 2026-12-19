@@ -10,7 +10,7 @@ let fileId = 0;
 
 const compile = (setup: string, markup: string): string => {
   const source = `import { defineComponent, signal, html } from 'thane';
-export const Probe = defineComponent('first-values', () => {
+export const Probe = defineComponent(() => {
 ${setup}
   return { template: html\`${markup}\` };
 });
@@ -148,7 +148,7 @@ describe('The first value is the one of the signal the name resolves to', () => 
   const compileModule = (module: string, setup: string, parameters = ''): string => {
     const source = `import { computed, defineComponent, signal, html } from 'thane';
 ${module}
-export const Probe = defineComponent('first-value-scope', (${parameters}) => {
+export const Probe = defineComponent((${parameters}) => {
 ${setup}
   return { template: html\`<p>\${count()}</p>\` };
 });

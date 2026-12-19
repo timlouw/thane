@@ -2,7 +2,7 @@ import { defineComponent, html } from 'thane';
 import { currentPath, href, isActive, navigate } from 'thane/router';
 import { visitCount, sharedMessage } from './store.js';
 
-export const Shell = defineComponent('router-shell', () => {
+export const RouterShell = defineComponent(() => {
   return html`
     <header data-testid="shell-header">
       <h1 data-testid="app-title">Router E2E App</h1>

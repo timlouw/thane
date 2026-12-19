@@ -4,7 +4,7 @@ import { expose } from '../shared/expose.js';
 // Finding 11: a list whose source is a function of the component. The list follows the signals the function
 // reads: two signals in the first, and in the second the state of an async computed, as an app writes it that
 // shows no rows while its list loads.
-export const Finding11 = defineComponent('finding-11', () => {
+export const Finding11 = defineComponent(() => {
   const all = signal([1, 2, 3]);
   const max = signal(2);
   const rows = () => all().filter((n) => n <= max());

@@ -9,7 +9,7 @@ const Writer = defineComponent<{ into: Signal<string> }>(({ props }) => {
   return html`<i class="hf-writer">writer</i>`;
 });
 
-export const HeldFirstValues = defineComponent('hardening-held-first-values', () => {
+export const HardeningHeldFirstValues = defineComponent(() => {
   const held = signal('first');
   const early = signal('first');
   early('setup');

@@ -1,3 +1,3 @@
 import { mount } from 'thane';
-import { Benchmark } from './benchmark.js';
-mount(Benchmark);
+import { BenchmarkApp } from './benchmark.js';
+mount(BenchmarkApp);

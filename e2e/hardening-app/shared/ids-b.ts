@@ -2,7 +2,7 @@ import { defineComponent, signal, html } from 'thane';
 import { expose } from './expose.js';
 
 /** A second component that uses the same developer ids as IdsA. */
-export const IdsB = defineComponent('hardening-ids-b', () => {
+export const HardeningIdsB = defineComponent(() => {
   const t = signal('b');
   expose('idsB', { t });
   return html`<div class="ids-b">

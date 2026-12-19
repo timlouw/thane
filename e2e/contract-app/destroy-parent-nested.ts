@@ -10,7 +10,6 @@ import { DestroyGrandchild } from './destroy-grandchild';
  * Destroying this parent should fire onDestroy for BOTH trackers.
  */
 export const DestroyParentNested = defineComponent(
-  'destroy-parent-nested',
   () => html`
     <div data-testid="destroy-nested-root">
       <span>Nested parent</span>

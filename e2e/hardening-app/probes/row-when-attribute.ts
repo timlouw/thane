@@ -5,7 +5,7 @@ type Row = { id: number; on: boolean; label: string };
 
 // Attribute bindings inside a when() inside a repeat() row. Three rows, the second
 // starts hidden; showing it must bind the second row's elements, not the first row's.
-export const RowWhenAttribute = defineComponent('hardening-row-when-attribute', () => {
+export const HardeningRowWhenAttribute = defineComponent(() => {
   const rows = signal<Row[]>([
     { id: 1, on: true, label: 'one' },
     { id: 2, on: false, label: 'two' },

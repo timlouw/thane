@@ -11,7 +11,7 @@ const DEV = { strictTypeCheck: false };
 
 const MAIN = "import { mount } from 'thane';\nimport { ScoreBoard } from './board.js';\nmount(ScoreBoard);\n";
 
-/** src/board.ts: a private ScoreBadge with styles, Tally with its own selector, and ScoreBoard, which mounts both */
+/** src/board.ts: a private ScoreBadge with styles, ScoreTally with its own selector, and ScoreBoard, which mounts both */
 const BOARD = [
   "import { defineComponent, signal, html, css, repeat } from 'thane';",
   '',
@@ -23,7 +23,7 @@ const BOARD = [
   '  };',
   '});',
   '',
-  "export const Tally = defineComponent('x-tally', () => {",
+  'export const ScoreTally = defineComponent(() => {',
   '  const count = signal(3);',
   '  return { template: html`<i>${count()}</i>` };',
   '});',
@@ -32,7 +32,7 @@ const BOARD = [
   '  const count = signal(1);',
   "  const items = signal([{ id: 1, label: 'a' }]);",
   '  return {',
-  '    template: html`<div><p>${count()}</p>${ScoreBadge({ label: "top" })}${Tally({})}<ul>${repeat(',
+  '    template: html`<div><p>${count()}</p>${ScoreBadge({ label: "top" })}${ScoreTally({})}<ul>${repeat(',
   '      items(),',
   '      (item) => html`<li>${ScoreBadge({ label: item.label })}</li>`,',
   "      { key: 'id' },",
@@ -53,13 +53,15 @@ describe('several components in one file', () => {
   test('each is registered under its own selector, with its own template', async () => {
     const js = await build();
     expect(js).toMatch(/var ScoreBadge = __registerComponent\("score-badge", [\s\S]*?\n\}, __tpl\);/);
-    expect(js).toMatch(/var Tally = __registerComponentLean\("x-tally", [\s\S]*?\n\}, __tpl1\);/);
+    expect(js).toMatch(/var ScoreTally = __registerComponentLean\("score-tally", [\s\S]*?\n\}, __tpl1\);/);
     expect(js).toMatch(/var ScoreBoard = __registerComponentLean\("score-board", [\s\S]*?\n\}, __tpl2\);/);
     // Each template is declared before its component, and holds its own signal's initial value
     expect(js.indexOf('var __tpl = __T(`<b>')).toBeLessThan(js.indexOf('var ScoreBadge'));
     expect(js).toContain('var __tpl = __T(`<b><!----> <!----></b><s><!---->2<!----></s>`);');
     expect(js).toContain('var __tpl1 = __T(`<i><!---->3<!----></i>`);');
-    expect(js).toContain('var __tpl2 = __T(`<div><p><!---->1<!----></p><score-badge></score-badge><x-tally></x-tally>');
+    expect(js).toContain(
+      'var __tpl2 = __T(`<div><p><!---->1<!----></p><score-badge></score-badge><score-tally></score-tally>',
+    );
   });
 
   test('a component mounts the ones its file declares, at the top level and in its rows', async () => {
@@ -67,7 +69,7 @@ describe('several components in one file', () => {
     const board = js.slice(js.indexOf('var ScoreBoard'));
     expect(board).toMatch(/__rc\(ScoreBadge, _cm\d+, \{ label: item\.label \}\)/);
     expect(board).toContain('__dc(ScoreBadge.__f(_ns[2], { label: "top" }))');
-    expect(board).toContain('__dc(Tally.__f(_ns[3], {}))');
+    expect(board).toContain('__dc(ScoreTally.__f(_ns[3], {}))');
     // Only ScoreBoard has children and a list; the others bind their own text only
     expect(js.slice(0, js.indexOf('var ScoreBoard'))).not.toMatch(/__f\(|createKeyedReconciler/);
   });
@@ -79,7 +81,7 @@ describe('several components in one file', () => {
 
   test('a production build compiles and renames every selector of the file', async () => {
     const js = await build('prod');
-    expect(js).not.toMatch(/score-badge|x-tally|score-board/);
+    expect(js).not.toMatch(/score-badge|score-tally|score-board/);
     expect(js.match(/<b><!----> <!----><\/b><s><!---->2<!----><\/s>/g)).toHaveLength(1);
   });
 });
@@ -119,32 +121,32 @@ describe('two components of a build with one selector fail it (THANE013)', () =>
     expect(message).toMatch(
       /(first|second)\.ts:2:\d+ - error THANE013: `Row` has the selector `row`, and so does `Row` in \S+(first|second)\.ts: they would share a host class and its styles\./,
     );
-    expect(message).toContain(
-      'fix: Give one of them another name, or a selector of its own as the first argument of `defineComponent`.',
-    );
+    expect(message).toContain('fix: Give one of them another name.');
   });
 
-  test('two explicit selectors', async () => {
-    const explicit = (name: string): string =>
-      `import { defineComponent } from 'thane';\nexport const ${name} = defineComponent('x-card', () => ({ template: html\`<b></b>\` }));\n`;
-    const message = await failure({ 'src/first.ts': explicit('First'), 'src/second.ts': explicit('Second') }, [
-      'First',
-      'Second',
-    ]);
-    expect(message).toMatch(
-      /THANE013: `(First|Second)` has the selector `x-card`, and so does `(First|Second)` in \S+(first|second)\.ts: /,
-    );
-    expect(message).toContain('fix: Give one of them another selector.');
-  });
-
-  test('one name in two files, with a selector of its own in one: builds', async () => {
-    const own =
+  test('two names that derive one selector', async () => {
+    const card = (inner: string, name: string): string =>
       "import { defineComponent } from 'thane';\n" +
-      "const Row = defineComponent('second-row', () => ({ template: html`<i>b</i>` }));\n" +
-      'export const Second = defineComponent(() => ({ template: html`<p>${Row()}</p>` }));\n';
-    expect(await failure({ 'src/first.ts': privateRow('First', 'a'), 'src/second.ts': own }, ['First', 'Second'])).toBe(
-      'built',
+      `const ${inner} = defineComponent(() => ({ template: html\`<b></b>\` }));\n` +
+      `export const ${name} = defineComponent(() => ({ template: html\`<p>\${${inner}()}</p>\` }));\n`;
+    const message = await failure(
+      { 'src/first.ts': card('UICard', 'First'), 'src/second.ts': card('UiCard', 'Second') },
+      ['First', 'Second'],
     );
+    expect(message).toMatch(
+      /THANE013: `(UICard|UiCard)` has the selector `ui-card`, and so does `(UICard|UiCard)` in \S+(first|second)\.ts: /,
+    );
+    expect(message).toContain('fix: Give one of them another name.');
+  });
+
+  test('one name in two files builds once one of them has another name', async () => {
+    const other =
+      "import { defineComponent } from 'thane';\n" +
+      'const SecondRow = defineComponent(() => ({ template: html`<i>b</i>` }));\n' +
+      'export const Second = defineComponent(() => ({ template: html`<p>${SecondRow()}</p>` }));\n';
+    expect(
+      await failure({ 'src/first.ts': privateRow('First', 'a'), 'src/second.ts': other }, ['First', 'Second']),
+    ).toBe('built');
   });
 });
 

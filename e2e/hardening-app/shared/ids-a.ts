@@ -6,7 +6,7 @@ import { expose } from './expose.js';
  * inside a hidden branch. The duplicateIds probe places two instances of it and one IdsB on one page, so
  * every id is duplicated; each instance must bind its own elements.
  */
-export const IdsA = defineComponent<{ n: number }>('hardening-ids-a', ({ props }) => {
+export const HardeningIdsA = defineComponent<{ n: number }>(({ props }) => {
   const t = signal(`a${props.n}`);
   const show = signal(true);
   const hidden = signal(false);

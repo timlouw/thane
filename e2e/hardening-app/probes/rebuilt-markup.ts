@@ -5,7 +5,7 @@ import { expose } from '../shared/expose.js';
 // one), a <p> followed by a block element (the parser closes the <p> first, and the stray </p>
 // becomes a second, empty <p>), an unclosed <li> (closed by the next one), and a <select> with a
 // static <option> before a repeat().
-export const RebuiltMarkup = defineComponent('hardening-rebuilt-markup', () => {
+export const HardeningRebuiltMarkup = defineComponent(() => {
   const t = signal('t1');
   const x = signal('x1');
   const opts = signal(['o1', 'o2']);

@@ -13,7 +13,7 @@ describe('Attribute bindings written through DOM properties', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   const selected = signal(0);
   const tone = signal('calm');
@@ -42,7 +42,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const tone = signal('calm');
   return {
     template: html\`
@@ -62,7 +62,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const url = signal('/a');
   return {
     template: html\`
@@ -82,7 +82,7 @@ mount(App);
 import { defineComponent, signal, mount } from 'thane';
 
 type Row = { id: number; look?: string };
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal<Row[]>([{ id: 1 }]);
   const tone = signal<string | undefined>(undefined);
   const name = signal<string | null>(null);

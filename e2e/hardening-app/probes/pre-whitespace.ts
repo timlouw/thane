@@ -1,8 +1,7 @@
 import { defineComponent, html } from 'thane';
 
 // Whitespace inside <pre> in a component template.
-export const PreWhitespace = defineComponent(
-  'hardening-pre-whitespace',
+export const HardeningPreWhitespace = defineComponent(
   () =>
     // prettier-ignore
     html`<pre class="whitespace-pre">line1

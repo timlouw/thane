@@ -1,6 +1,6 @@
 import { computed, defineComponent, html, signal, when } from 'thane';
 
-export const HomePage = defineComponent('pr-home', () => {
+export const PrHome = defineComponent(() => {
   const name = signal('');
   const agree = signal(false);
   const plan = signal('basic');

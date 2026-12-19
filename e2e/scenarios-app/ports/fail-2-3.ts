@@ -10,9 +10,9 @@ const value = computed(async (signal) => {
   return ask(`v:${key()}`, signal);
 });
 
-const Line = defineComponent<{ text: AsyncComputed<string> }>('rs-fail-2-3-line', ({ props }) => {
+const Fail2V3Line = defineComponent<{ text: AsyncComputed<string> }>(({ props }) => {
   const failed = html`${when(props.text.error() instanceof Missing, html`<p>-</p>`)}`;
   return html`${when(props.text, (loaded) => html`<p>${loaded}</p>`, { failed })}`;
 });
 
-export const Fail2V3 = defineComponent('rs-fail-2-3', () => html`${Line({ text: value })}`);
+export const Fail2V3 = defineComponent(() => html`${Fail2V3Line({ text: value })}`);

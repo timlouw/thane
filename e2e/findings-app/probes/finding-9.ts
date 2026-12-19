@@ -3,7 +3,7 @@ import { countCall } from '../shared/expose.js';
 
 // Finding 9: two loads started in order, the first answering last. Written as an async computed, the load that
 // was started last wins: the first one's run is overtaken, and what follows its `await` does not run.
-export const Finding9 = defineComponent('finding-9', () => {
+export const Finding9 = defineComponent(() => {
   const request = signal({ id: 'first-request', ms: 200 });
   const result = computed(async () => {
     const { id, ms } = request();

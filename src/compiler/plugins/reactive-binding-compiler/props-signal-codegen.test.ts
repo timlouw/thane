@@ -6,7 +6,7 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 const child = (markup: string): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', ({ props }) => {
+export const App = defineComponent(({ props }) => {
   const local = signal(1);
   return {
     template: html\`<div>${markup}</div>\`,

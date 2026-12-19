@@ -30,6 +30,7 @@ export {
   extractComponentDefinitions,
   findComponentDeclarations,
   type ComponentDeclaration,
+  writtenSelector,
   findExportedFragments,
   extractFragmentDefinitions,
   type FragmentDeclaration,

@@ -2,16 +2,16 @@
 import { computed, defineComponent, html, signal, when } from 'thane';
 import { ask, log } from './prelude.js';
 
-const Btn = defineComponent<{ v: string }>('rs-fail-2-4-btn', ({ props }) => {
+const Fail2V4Btn = defineComponent<{ v: string }>(({ props }) => {
   const go = () => log(props.v);
   return html`<button @click=${go}>go</button>`;
 });
 
-export const Fail2V4 = defineComponent('rs-fail-2-4', () => {
+export const Fail2V4 = defineComponent(() => {
   const key = signal('a');
   const value = computed(async (signal) => ask(`v:${key()}`, signal));
   return html`
     <i @click=${key('b')}>next</i>
-    ${when(value, (loaded) => html`${Btn({ v: loaded })}`, { failed: html`<p>${String(value.error())}</p>` })}
+    ${when(value, (loaded) => html`${Fail2V4Btn({ v: loaded })}`, { failed: html`<p>${String(value.error())}</p>` })}
   `;
 });

@@ -10,7 +10,7 @@ An action awaits a save that can fail, and nothing shows that it failed. What a 
 import { action, computed, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-action-1-1', () => {
+export const App = defineComponent(() => {
   const cart = computed(async (signal) => ask<number[]>('cart', signal));
   const status = signal('');
   const placeOrder = action(async () => {
@@ -43,7 +43,7 @@ import { ask } from './prelude.js';
 
 class Declined extends Error {}
 
-export const App = defineComponent('rs-action-1-2', () => {
+export const App = defineComponent(() => {
   const status = signal('');
   const placeOrder = action(async () => {
     try {

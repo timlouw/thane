@@ -91,6 +91,12 @@ const LINT: readonly Fixture[] = [
     ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
     "export const UserPage = definePage('/users/:id', () => html`<a></a>`);\nexport default UserPage;",
   ],
+  [
+    ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
+    "export const Card = defineComponent('ui-card', () => ({ template: html`<a></a>` }));\n" +
+      "export const Same = defineComponent('same', () => ({ template: html`<b></b>` }));\n" +
+      "export const Old = defineComponent('x-1', () => ({ template: html`<i></i>` }));",
+  ],
   [ErrorCode.DUPLICATE_MOUNT_TARGET, `mount(App, { target: ${LONG_CALL} });\nmount(Other, { target: ${LONG_CALL} });`],
   [
     ErrorCode.SINGLE_RETURN_OBJECT,
@@ -543,14 +549,12 @@ const sharedPageSelector = (): Promise<unknown> => {
   );
 };
 
-/** A build of two components with one selector: written in both, or derived from one name in two files */
-const sharedSelector = (explicit: boolean): Promise<unknown> => {
+/** A build of two components with one selector: the one derived from the name both have, in two files */
+const sharedSelector = (): Promise<unknown> => {
   const card = (name: string): string =>
-    explicit
-      ? `import { defineComponent } from 'thane';\nexport const ${name} = defineComponent('x-card', () => ({ template: html\`<b></b>\` }));\n`
-      : "import { defineComponent } from 'thane';\n" +
-        'const Row = defineComponent(() => ({ template: html`<i></i>` }));\n' +
-        `export const ${name} = defineComponent(() => ({ template: html\`<p>\${Row()}</p>\` }));\n`;
+    "import { defineComponent } from 'thane';\n" +
+    'const Row = defineComponent(() => ({ template: html`<i></i>` }));\n' +
+    `export const ${name} = defineComponent(() => ({ template: html\`<p>\${Row()}</p>\` }));\n`;
   return buildAndReadJs(
     "import { defineComponent, mount } from 'thane';\nimport { First } from './first.js';\nimport { Second } from './second.js';\n" +
       'export const Both = defineComponent(() => ({ template: html`${First()}${Second()}` }));\nmount(Both);\n',
@@ -611,8 +615,7 @@ beforeAll(async () => {
   const byType = ts.createSourceFile(FILE, BY_TYPE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   take(ErrorCode.NO_RETURNED_CLEANUP, noReturnedCleanup.check(byType, FILE, functions), [reported, located]);
 
-  take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(true), true), [reported, located]);
-  take(ErrorCode.SHARED_SELECTOR, await logged(() => sharedSelector(false), true), [reported, located]);
+  take(ErrorCode.SHARED_SELECTOR, await logged(sharedSelector, true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedPageSelector, true), [reported, located]);
 
   // The type check without a tsconfig.json, and with one that cannot be read: both stop the build

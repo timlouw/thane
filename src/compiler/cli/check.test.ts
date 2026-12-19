@@ -25,7 +25,7 @@ const lines = (...source: string[]): string => source.join('\n') + '\n';
 /** Finding 1 (a value read once in setup), Finding 12 (a signal written in a computed), Finding 11 (a computed written) */
 const FINDINGS = lines(
   "import { defineComponent, signal, computed, html, mount } from 'thane';",
-  "export const App = defineComponent('finding-app', () => {",
+  'export const App = defineComponent(() => {',
   '  const count = signal(1);',
   '  const other = signal(0);',
   '  const double = count() * 2;',
@@ -42,7 +42,7 @@ const FINDINGS = lines(
 /** Finding 11 and nothing else */
 const COMPUTED_WRITTEN = lines(
   "import { defineComponent, signal, computed, html, mount } from 'thane';",
-  "export const App = defineComponent('written-app', () => {",
+  'export const App = defineComponent(() => {',
   '  const count = signal(1);',
   '  const twice = computed(() => count() * 2);',
   '  twice(5);',
@@ -53,7 +53,7 @@ const COMPUTED_WRITTEN = lines(
 
 const CLEAN = lines(
   "import { defineComponent, signal, html, mount } from 'thane';",
-  "export const App = defineComponent('clean-app', () => {",
+  'export const App = defineComponent(() => {',
   '  const count = signal(1);',
   '  return html`<p>${count()}</p>`;',
   '});',
@@ -190,7 +190,7 @@ describe('what a check finds', () => {
   test('a load written by hand (THANE423) has the severity `lint` gives it, as each rule has', async () => {
     const byHand = lines(
       "import { defineComponent, signal, html, mount } from 'thane';",
-      "export const App = defineComponent('by-hand-app', () => {",
+      'export const App = defineComponent(() => {',
       "  const name = signal('');",
       "  void fetch('/api/name').then(async (response) => name(await response.text()));",
       '  return html`<p>${name()}</p>`;',
@@ -229,7 +229,7 @@ describe('what a check finds', () => {
       lines(
         "import { defineComponent, signal, html, mount } from 'thane';",
         "import { List } from './list.js';",
-        "export const App = defineComponent('outer-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  const double = count() * 2;',
         '  return html`<p>${double}</p>${List({})}`;',
@@ -239,7 +239,7 @@ describe('what a check finds', () => {
       {
         'src/list.ts': lines(
           "import { defineComponent, signal, html, repeat } from 'thane';",
-          "export const List = defineComponent('inner-list', () => {",
+          'export const List = defineComponent(() => {',
           "  const items = signal([{ id: 1, name: 'a' }]);",
           '  return html`<ul>${repeat(items(), ({ id, name }) => html`<li data-id=${id}>${name}</li>`)}</ul>`;',
           '});',
@@ -259,7 +259,7 @@ describe('what a check finds', () => {
         "import { defineComponent, signal, html, mount } from 'thane';",
         '',
         "import './missing.css';",
-        "export const App = defineComponent('styled-app', () => {",
+        'export const App = defineComponent(() => {',
         '  const count = signal(1);',
         '  return html`<p>${count()}</p>`;',
         '});',
@@ -285,7 +285,7 @@ describe('what a check finds', () => {
       lines(
         "import { defineComponent, html, mount } from 'thane';",
         "import { gone } from './gone.js';",
-        "export const App = defineComponent('gone-app', () => html`<p>${gone}</p>`);",
+        'export const App = defineComponent(() => html`<p>${gone}</p>`);',
         "mount(App, { target: document.getElementById('app')! });",
       ),
     );

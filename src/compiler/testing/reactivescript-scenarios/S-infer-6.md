@@ -10,7 +10,7 @@ An action reads a signal, awaits, and writes the signal from what it read. A wri
 import { action, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-6-1', () => {
+export const App = defineComponent(() => {
   const text = signal('');
   const add = action(async (x: string) => {
     const before = text();
@@ -35,7 +35,7 @@ The same over a list, with a first write before the `await`. The write before th
 import { action, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-6-2', () => {
+export const App = defineComponent(() => {
   const items = signal<string[]>([]);
   const add = action(async (x: string) => {
     const before = items();
@@ -61,7 +61,7 @@ The same through a field of what was read. A field of the value read before the 
 import { action, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const App = defineComponent('rs-infer-6-3', () => {
+export const App = defineComponent(() => {
   const detail = signal({ id: 1, title: 'a' });
   const rename = action(async (t: string) => {
     const d = detail();

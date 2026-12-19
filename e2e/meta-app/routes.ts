@@ -5,13 +5,13 @@ const SITE = 'Meta Site';
 const Routes = defineRoutes(
   {
     '/': {
-      component: () => import('./pages/home.js').then((m) => m.HomePage),
+      component: () => import('./pages/home.js').then((m) => m.MetaHome),
       meta: {
         jsonLd: { '@context': 'https://schema.org', '@type': 'Organization', 'name': SITE },
       },
     },
     '/about': {
-      component: () => import('./pages/about.js').then((m) => m.AboutPage),
+      component: () => import('./pages/about.js').then((m) => m.MetaAbout),
       meta: {
         title: 'About',
         description: 'About the meta site',
@@ -25,7 +25,7 @@ const Routes = defineRoutes(
       meta: (route) => ({ title: `Product ${route.params.id}`, robots: 'noindex' }),
     },
     'notFound': {
-      component: () => import('./pages/not-found.js').then((m) => m.NotFoundPage),
+      component: () => import('./pages/not-found.js').then((m) => m.MetaNotFound),
       meta: { title: 'Not found', robots: 'noindex' },
     },
   },

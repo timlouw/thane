@@ -18,9 +18,9 @@ const value = computed(async (signal) => {
   return ask(`v:${key()}`, signal);
 });
 
-const Safe = defineComponent<{ children: Fragment }>('rs-fail-2-1-safe', ({ props }) => html`${props.children}`);
+const Safe = defineComponent<{ children: Fragment }>(({ props }) => html`${props.children}`);
 
-export const App = defineComponent('rs-fail-2-1', () => html`${Safe({ children: html`<p>${value()}</p>` })}`);
+export const App = defineComponent(() => html`${Safe({ children: html`<p>${value()}</p>` })}`);
 ```
 
 ```text
@@ -46,11 +46,10 @@ const value = computed(async (signal) => {
 });
 
 const Panel = defineComponent<{ body: string | undefined }>(
-  'rs-fail-2-2-panel',
   ({ props }) => html`<p>${props.body}</p>`,
 );
 
-export const App = defineComponent('rs-fail-2-2', () => html`${Panel({ body: value() })}`);
+export const App = defineComponent(() => html`${Panel({ body: value() })}`);
 ```
 
 ```text
@@ -81,7 +80,7 @@ import { ask } from './prelude.js';
 
 class Missing extends Error {}
 
-export const App = defineComponent('rs-fail-2-5', () => {
+export const App = defineComponent(() => {
   const status = signal('');
   const save = action(async () => {
     try {

@@ -34,7 +34,7 @@ export const App = defineComponent(() => {
 const child = (template: string, props = '{ title: string; body: Fragment; footer?: Fragment }'): string => {
   const source = `import { defineComponent, signal, html, when, type Fragment } from 'thane';
 interface CardProps ${props}
-export const Card = defineComponent<CardProps>('x-card', ({ props }) => {
+export const Card = defineComponent<CardProps>(({ props }) => {
   const open = signal(true);
   return { template: html\`${template}\` };
 });

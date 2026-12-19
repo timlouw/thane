@@ -2,7 +2,7 @@
 import { action, defineComponent, html, signal, when } from 'thane';
 import { ask } from './prelude.js';
 
-export const Infer8V3 = defineComponent('rs-infer-8-3', () => {
+export const Infer8V3 = defineComponent(() => {
   const seq = signal(0);
   const cards = signal('');
   const add = action(async (id: number) => {

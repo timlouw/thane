@@ -4,7 +4,7 @@ import { defineComponent, html, signal } from 'thane';
 // something else: a tag, a character reference, the end of an attribute's value, whitespace that collapses. The
 // page shows the value itself. Nothing writes these signals before the button does, so what the page shows
 // first is what the template holds.
-export const FirstValues = defineComponent('hardening-first-values', () => {
+export const HardeningFirstValues = defineComponent(() => {
   const tag = signal('<b>x</b> & more');
   const said = signal('say "hi" now');
   const its = signal("it's");

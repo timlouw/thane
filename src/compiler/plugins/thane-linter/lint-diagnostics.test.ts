@@ -252,6 +252,29 @@ describe('THANE409 diagnostics', () => {
       `Export it where it is declared: \`export const ${name} = defineComponent(…)\`.`,
     ] as const;
 
+  test('reports a selector written in the call, and says which name would keep it', () => {
+    const takesNone = (name: string, derived: string): string =>
+      `\`defineComponent\` takes no selector: the selector of \`${name}\` is \`${derived}\`, derived from its name.`;
+    const src = [
+      "export const MyButton = defineComponent('custom-button', () => ({ template: html`<a/>` }));",
+      "const Card = defineComponent<{ n: number }>('card', () => ({}));",
+      'export const Old = defineComponent(`x-1`, () => ({}));',
+      "export const UserPage = definePage('/users/:id', () => html`<a/>`);",
+      'export const Plain = defineComponent(() => ({}));',
+    ];
+    expect(run(noAliasedComponentExport, src)).toStrictEqual([
+      error(src, 1, "'custom-button'", [
+        takesNone('MyButton', 'my-button'),
+        "Take `'custom-button'` out, and to keep that selector declare the component as `CustomButton`.",
+      ]),
+      error(src, 2, "'card'", [takesNone('Card', 'card'), "Take `'card'` out: the name gives the same selector."]),
+      error(src, 3, '`x-1`', [
+        takesNone('Old', 'old'),
+        "Take `'x-1'` out, and give the component the name its selector should come from.",
+      ]),
+    ]);
+  });
+
   test('reports aliased and deferred exports of local components; a re-export is fine', () => {
     const src = [
       'const Inner = defineComponent(() => ({ template: html`<a/>` }));',
@@ -388,7 +411,7 @@ describe('THANE412 diagnostics', () => {
 
   test('the setup after a selector counts; each component on its own', () => {
     const src = [
-      "export const A = defineComponent('x-a', function () {",
+      'export const A = defineComponent(function () {',
       '  if (flag) return { template: html`<p>a</p>` };',
       '  return { template: html`<p>b</p>` };',
       '});',

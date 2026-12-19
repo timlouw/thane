@@ -4,7 +4,7 @@ import { expose } from '../shared/expose.js';
 // A computed whose function throws once `count` is negative, shown by a binding. A binding is given a value,
 // so it keeps the last one there was, and the error is reported after the notification: it was dropped, and the
 // page said nothing.
-export const ComputedThrows = defineComponent('hardening-computed-throws', () => {
+export const HardeningComputedThrows = defineComponent(() => {
   const count = signal(1);
   const half = computed(() => {
     if (count() < 0) throw new Error(`negative: ${count()}`);

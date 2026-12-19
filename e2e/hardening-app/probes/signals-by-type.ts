@@ -4,8 +4,7 @@ import { stock, low, stockLabel, cart, tags } from '../shared/typed-store.js';
 import * as store from '../shared/typed-store.js';
 
 // A child that calls two props without arguments: a function, and a signal
-const TypedBadge = defineComponent<{ label: () => string; count: ReadonlySignal<number> }>(
-  'hardening-typed-badge',
+const HardeningTypedBadge = defineComponent<{ label: () => string; count: ReadonlySignal<number> }>(
   ({ props }) => html`<b class="st-badge">${props.label()} ${props.count()}</b>`,
 );
 
@@ -15,7 +14,7 @@ const TypedBadge = defineComponent<{ label: () => string; count: ReadonlySignal<
 // helper over an imported signal, and one that is handed a signal; a signal held by each item of a list; a
 // signal held by a value that a `when()` branch is given; and a child's function prop. The spec writes the
 // signals through `window.__probe`.
-export const SignalsByType = defineComponent('hardening-signals-by-type', () => {
+export const HardeningSignalsByType = defineComponent(() => {
   const form = { name: signal('ada'), shout: (): string => form.name().toUpperCase() };
   const todos = signal([
     { id: 1, title: ' a ', done: signal(false) },
@@ -37,6 +36,6 @@ export const SignalsByType = defineComponent('hardening-signals-by-type', () => 
     <div class="st-when">${when(store.low(), html`<b>low</b>`)}${when(stockLabel() === '0 left', html`<i>none</i>`)}</div>
     <ul class="st-rows">${repeat(todos(), (todo) => html`<li class:st-done=${todo.done()}>${todo.title.trim()} ${todo.done() ? 'done' : 'open'}</li>`, { key: 'id' })}</ul>
     <div class="st-owner">${when(owner, (one) => html`<i>${one.nick()}</i>`)}</div>
-    ${TypedBadge({ label: stockLabel, count: cart.count })}
+    ${HardeningTypedBadge({ label: stockLabel, count: cart.count })}
   </div>`;
 });

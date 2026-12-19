@@ -9,7 +9,7 @@ A plain signal is asked to load again. Only an async computed has `reload()`.
 ```ts
 import { defineComponent, html, signal } from 'thane';
 
-export const App = defineComponent('rs-store-4-1', () => {
+export const App = defineComponent(() => {
   const base = signal(1);
   const again = () => base.reload();
   return html`<p @click=${again}>${base()}</p>`;

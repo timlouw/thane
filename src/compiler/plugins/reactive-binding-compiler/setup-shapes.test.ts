@@ -126,19 +126,11 @@ describe('setup shapes: concise and block bodies', () => {
   test('a trailing comma after the last argument: the template goes after the argument, before the comma', async () => {
     const js = await buildAndReadJs(`import { defineComponent, mount } from 'thane';
 export const App = defineComponent(
-  'x-app',
   () => html\`<p>a</p>\`,
 );
 mount(App);
 `);
-    expect(js).toMatch(/var App = __registerComponentLean\(\s*"x-app",\s*\(\) => \(\{\}\),\s*__tpl\s*\);/);
-  });
-
-  test('explicit selector: the setup is the second argument', async () => {
-    const r = await compile(
-      "export const App = defineComponent('x-app', () => ({ template: html`<p>a</p>`, onMount: () => {} }));",
-    );
-    expect(r.registration).toBe('var App = __registerComponentLean("x-app", () => ({}), __tpl);');
+    expect(js).toMatch(/var App = __registerComponentLean\(\s*"app",\s*\(\) => \(\{\}\),\s*__tpl\s*\);/);
   });
 });
 

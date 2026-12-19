@@ -3,7 +3,7 @@ import { countCall } from '../shared/expose.js';
 import { price } from '../shared/store.js';
 
 // Finding 7 (fixed in round 4): an effect and a computed created in setup go when the component is destroyed.
-export const Finding7 = defineComponent('finding-7', () => {
+export const Finding7 = defineComponent(() => {
   effect(() => {
     price();
     countCall('finding7', 'effect');

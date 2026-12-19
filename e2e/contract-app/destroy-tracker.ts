@@ -10,7 +10,7 @@ type DestroyTrackerProps = {
   trackerId: string;
 };
 
-export const DestroyTracker = defineComponent<DestroyTrackerProps>('destroy-tracker', ({ props }) => {
+export const DestroyTracker = defineComponent<DestroyTrackerProps>(({ props }) => {
   const label = signal(props.trackerId ?? 'unknown');
 
   // Register this instance in the global tracker

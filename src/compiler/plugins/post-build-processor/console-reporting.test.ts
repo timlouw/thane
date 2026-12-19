@@ -16,7 +16,7 @@ import { ansi, consoleColors } from '../../utils/index.js';
 const APP = `
 import { defineComponent, html, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => ({
+export const App = defineComponent(() => ({
   template: html\`<div>size report</div>\`,
 }));
 mount(App);

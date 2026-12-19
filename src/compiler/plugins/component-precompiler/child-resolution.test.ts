@@ -1,9 +1,8 @@
 /**
  * A child component call in a template, `${Kid(…)}`, resolves to the component the file declares or
- * imports under that name, whatever other components the project holds: two components with one
- * export name in different folders stay apart, an import alias works, re-exports and tsconfig `paths`
- * are followed, and a plain function that shares a component's name is not a component call. A component
- * the file does not export is callable in that file, and not through an import.
+ * imports under that name: an import alias works, re-exports and tsconfig `paths` are followed, and a plain
+ * function that shares a component's name is not a component call. A component the file does not export is
+ * callable in that file, and not through an import.
  */
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,47 +25,29 @@ const app = (imports: string, template: string): string =>
   template +
   '</main>` }));\n';
 
-const kid = (selector: string, text: string, name = 'Kid'): string =>
+/** A file that exports the component `name`, whose selector is derived from it */
+const kid = (name: string, text: string): string =>
   `import { defineComponent } from 'thane';\n` +
-  `export const ${name} = defineComponent('${selector}', () => ({ template: html\`<b>${text}</b>\` }));\n`;
-
-const parent = (name: string, kidPath: string): string =>
-  `import { defineComponent } from 'thane';\nimport { Kid } from '${kidPath}';\n` +
-  `export const ${name} = defineComponent(() => ({ template: html\`<section>\${Kid({})}</section>\` }));\n`;
+  `export const ${name} = defineComponent(() => ({ template: html\`<b>${text}</b>\` }));\n`;
 
 const build = (files: Record<string, string>): Promise<string> =>
   buildAndReadJs(MAIN, { extraFiles: files, config: DEV });
 
 describe('child components resolve through the file', () => {
-  test('two components with one export name: each parent mounts the one it imports', async () => {
-    const js = await build({
-      'src/app.ts': app(
-        "import { First } from './first.js';\nimport { Second } from './second.js';",
-        '${First({})}${Second({})}',
-      ),
-      'src/a/kid.ts': kid('kid-a', 'A'),
-      'src/b/kid.ts': kid('kid-b', 'B'),
-      'src/first.ts': parent('First', './a/kid.js'),
-      'src/second.ts': parent('Second', './b/kid.js'),
-    });
-    expect(js).toContain('<kid-a');
-    expect(js).toContain('<kid-b');
-  });
-
   test('an import alias names the component', async () => {
     const js = await build({
-      'src/app.ts': app("import { Kid as Child } from './kid.js';", '${Child({})}'),
-      'src/kid.ts': kid('alias-kid', 'K'),
+      'src/app.ts': app("import { AliasKid as Child } from './kid.js';", '${Child({})}'),
+      'src/kid.ts': kid('AliasKid', 'K'),
     });
     expect(js).toContain('<alias-kid');
   });
 
   test('re-exports are followed: a named re-export and export *', async () => {
     const js = await build({
-      'src/app.ts': app("import { Card, Badge } from './ui/index.js';", '${Card({})}${Badge({})}'),
-      'src/ui/index.ts': "export { Card } from './card.js';\nexport * from './badge.js';\n",
-      'src/ui/card.ts': kid('ui-card', 'C', 'Card'),
-      'src/ui/badge.ts': kid('ui-badge', 'B', 'Badge'),
+      'src/app.ts': app("import { UiCard, UiBadge } from './ui/index.js';", '${UiCard({})}${UiBadge({})}'),
+      'src/ui/index.ts': "export { UiCard } from './card.js';\nexport * from './badge.js';\n",
+      'src/ui/card.ts': kid('UiCard', 'C'),
+      'src/ui/badge.ts': kid('UiBadge', 'B'),
     });
     expect(js).toContain('<ui-card');
     expect(js).toContain('<ui-badge');
@@ -84,8 +65,8 @@ describe('child components resolve through the file', () => {
         },
         include: ['src'],
       }),
-      'src/app.ts': app("import { Kid } from '@ui/kid.js';", '${Kid({})}'),
-      'src/ui/kid.ts': kid('paths-kid', 'P'),
+      'src/app.ts': app("import { PathsKid } from '@ui/kid.js';", '${PathsKid({})}'),
+      'src/ui/kid.ts': kid('PathsKid', 'P'),
     });
     expect(js).toContain('<paths-kid');
   });
@@ -103,8 +84,8 @@ describe('child components resolve through the file', () => {
 
   test('a local function that shares a component name is a plain call', async () => {
     const js = await build({
-      'src/app.ts': app('const Label = (s: string): string => s.toUpperCase();', "${Label('x')}"),
-      'src/label.ts': kid('x-label', 'L', 'Label'),
+      'src/app.ts': app('const XLabel = (s: string): string => s.toUpperCase();', "${XLabel('x')}"),
+      'src/label.ts': kid('XLabel', 'L'),
     });
     expect(js).not.toContain('x-label');
     expect(js).toContain('toUpperCase');
@@ -117,8 +98,7 @@ test('an import resolves only to a component the other file exports', async () =
     const kid = join(root, 'kid.ts');
     writeFileSync(
       kid,
-      "const Kid = defineComponent('hidden-kid', () => ({}));\n" +
-        "export const Shown = defineComponent('shown-kid', () => ({}));\n",
+      'const Kid = defineComponent(() => ({}));\n' + 'export const Shown = defineComponent(() => ({}));\n',
     );
     const appPath = join(root, 'app.ts');
     const appText = "import { Kid, Shown } from './kid.js';\nconst Own = defineComponent(() => ({}));\n";
@@ -126,7 +106,7 @@ test('an import resolves only to a component the other file exports', async () =
     const scope = await createComponentResolver(root, []).componentsInScope(sourceCache.parse(appPath, appText));
     expect([...scope].map(([name, def]) => [name, def.selector, def.exported])).toEqual([
       ['Own', 'own', false],
-      ['Shown', 'shown-kid', true],
+      ['Shown', 'shown', true],
     ]);
   } finally {
     rmSync(root, { recursive: true, force: true });

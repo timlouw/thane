@@ -17,7 +17,7 @@ import { ProductGrid } from './ProductGrid.js';
 
 const items = signal([{ id: 1, title: 'A' }]);
 
-export const App = defineComponent('test-app', () => ({
+export const App = defineComponent(() => ({
   template: html\`\${ProductGrid({ products: items })}\`,
 }));
 
@@ -28,7 +28,7 @@ mount(App);
       'src/ProductCard.ts': `
 import { defineComponent } from 'thane';
 
-export const ProductCard = defineComponent<{ product: { id: number; title: string } }>('product-card', ({ props }) => ({
+export const ProductCard = defineComponent<{ product: { id: number; title: string } }>(({ props }) => ({
   template: html\`<article>\${props.product.title}</article>\`,
 }));
 `,
@@ -38,7 +38,7 @@ import { ProductCard } from './ProductCard.js';
 
 type Product = { id: number; title: string };
 
-export const ProductGrid = defineComponent<{ products: { (): Product[]; subscribe: (fn: (items: Product[]) => void, immediate?: boolean) => () => void } }>('product-grid', ({ props }) => ({
+export const ProductGrid = defineComponent<{ products: { (): Product[]; subscribe: (fn: (items: Product[]) => void, immediate?: boolean) => () => void } }>(({ props }) => ({
   template: html\`
     <section>
       \${repeat(props.products(), (product) => ProductCard({ product }), { key: "id", empty: html\`<p>None</p>\` })}
@@ -61,7 +61,7 @@ export const ProductGrid = defineComponent<{ products: { (): Product[]; subscrib
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`
@@ -85,7 +85,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`
@@ -106,7 +106,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`
@@ -143,7 +143,7 @@ describe('Mixed-content text bindings in repeat items', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, name: 'Alice' }]);
   return {
     template: html\`
@@ -168,7 +168,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, first: 'John', last: 'Doe' }]);
   return {
     template: html\`
@@ -195,7 +195,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, a: 'X', b: 'Y' }]);
   return {
     template: html\`
@@ -226,7 +226,7 @@ describe('Redundancy guards in repeat items', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   const selected = signal(0);
   return {
@@ -262,7 +262,7 @@ describe('Template whitespace stripping', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const count = signal(0);
   return {
     template: html\`
@@ -288,7 +288,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`
@@ -316,7 +316,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   const click = (item: any) => {};
   return {
@@ -346,7 +346,7 @@ describe('Navigation prefix reuse in repeat codegen', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`
@@ -385,7 +385,7 @@ describe('Text bindings with sibling elements', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const name = signal('World');
   return {
     template: html\`
@@ -410,7 +410,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`
@@ -446,7 +446,7 @@ describe('Comment marker preservation', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const name = signal('World');
   return {
     template: html\`
@@ -470,7 +470,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const show = signal(true);
   return {
     template: html\`
@@ -491,7 +491,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const show = signal(true);
   const count = signal(1);
   return {

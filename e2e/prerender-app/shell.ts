@@ -3,7 +3,7 @@ import { css, defineComponent, html, ref, signal } from 'thane';
 /** How often the shell was set up in this page: once, whatever the page came with */
 const setups = signal(0);
 
-export const Shell = defineComponent('pr-shell', () => {
+export const PrShell = defineComponent(() => {
   const query = signal('');
   // What a visitor left here before: the build's browser has none, so the page is written with an empty field
   const draft = signal(localStorage.getItem('pr-draft') ?? '');

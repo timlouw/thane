@@ -34,7 +34,7 @@ describe('compiler/runtime contract conformance', () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('conformance-app', () => {
+export const App = defineComponent(() => {
   const show = signal(true);
   const items = signal([{ id: 1, label: 'A' }]);
   return {
@@ -70,7 +70,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('nesting-matrix-app', () => {
+export const App = defineComponent(() => {
   const ready = signal(true);
   const enabled = signal(false);
   const items = signal([{ id: 1, label: 'A', qty: 2 }, { id: 2, label: 'B', qty: 0 }]);
@@ -128,7 +128,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('sub-nesting-app', () => {
+export const App = defineComponent(() => {
   const show = signal(true);
   const groupA = signal([{ id: 1, v: 'A1' }, { id: 2, v: 'A2' }]);
   const groupB = signal([{ id: 3, v: 'B1' }]);
@@ -175,7 +175,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('cart-shaped-when-else', () => {
+export const App = defineComponent(() => {
   const cartCount = signal(1);
   const products = signal([
     { id: 1, title: 'A', price: 10, cartCount: 1, image: '/a.png' },
@@ -232,7 +232,7 @@ mount(App);
     const source = `
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('styled-concise', () => ({
+export const App = defineComponent(() => ({
   template: html\`<div data-testid="root">hello</div>\`,
   styles: css\`
     [data-testid="root"] { color: rgb(0, 0, 255); }
@@ -252,7 +252,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('lean-concise', () => {
+export const App = defineComponent(() => {
   const count = signal(0);
   return {
     template: html\`<button @click=\${() => count(count() + 1)}>\${count()}</button>\`,
@@ -273,7 +273,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('branch-root-attrs-app', () => {
+export const App = defineComponent(() => {
   const show = signal(true);
   const count = signal(1);
 
@@ -304,7 +304,7 @@ mount(App);
     const source = `
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent<{ title: string; subtitle: string }>('prop-display', ({ props }) => ({
+export const App = defineComponent<{ title: string; subtitle: string }>(({ props }) => ({
   template: html\`
     <div>
       <h1>\${props.title}</h1>
@@ -332,7 +332,7 @@ mount(App, { target: document.body, props: { title: 'Hello', subtitle: 'World' }
     const source = `
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent<{ url: string; label: string }>('link-card', ({ props }) => ({
+export const App = defineComponent<{ url: string; label: string }>(({ props }) => ({
   template: html\`
     <a href=\${props.url}>\${props.label}</a>
   \`,
@@ -356,7 +356,7 @@ import { defineComponent, mount } from 'thane';
 
 const navigate = (path: string) => { console.log(path); };
 
-export const App = defineComponent('nav-app', () => ({
+export const App = defineComponent(() => ({
   template: html\`
     <nav>
       <button @click=\${navigate('/home')}>Home</button>
@@ -385,7 +385,7 @@ import { defineComponent, mount } from 'thane';
 
 const doAction = (id: number) => {};
 
-export const App = defineComponent('modifier-app', () => ({
+export const App = defineComponent(() => ({
   template: html\`
     <form>
       <button @click.prevent=\${doAction(42)}>Submit</button>
@@ -409,7 +409,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('computed-repeat-app', () => {
+export const App = defineComponent(() => {
   const allItems = signal([
     { id: 1, name: 'A', active: true },
     { id: 2, name: 'B', active: false },
@@ -441,7 +441,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('nested-when-repeat-app', () => {
+export const App = defineComponent(() => {
   const groups = signal([
     { id: 1, label: 'X', important: true },
     { id: 2, label: 'Y', important: false },
@@ -486,7 +486,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('when-initial-app', () => {
+export const App = defineComponent(() => {
   const product = signal({ cartCount: 2, name: 'Widget' });
 
   return {
@@ -523,7 +523,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('when-in-repeat-app', () => {
+export const App = defineComponent(() => {
   const cartCount = signal(2);
   const products = signal([
     { id: 1, title: 'A', price: 10, cartCount: 2, image: '/a.png' },
@@ -595,7 +595,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('treeshake-app', () => {
+export const App = defineComponent(() => {
   const count = signal(0);
   return {
     template: html\`<button @click=\${() => count(count() + 1)}>\${count()}</button>\`,
@@ -620,7 +620,7 @@ mount(App);
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('no-route-app', () => {
+export const App = defineComponent(() => {
   const items = signal([{ id: 1, label: 'A' }]);
   return {
     template: html\`

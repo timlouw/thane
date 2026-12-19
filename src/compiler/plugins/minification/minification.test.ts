@@ -53,10 +53,10 @@ describe('Production minification', () => {
       `
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => ({
+export const TestApp = defineComponent(() => ({
   template: html\`<div>x</div>\`,
 }));
-mount(App);
+mount(TestApp);
 void import('fake-lib').then((lib) => {
   document.title = lib.banner() + String(lib.quote);
 });
@@ -72,13 +72,13 @@ void import('fake-lib').then((lib) => {
 import { defineComponent, mount } from 'thane';
 import { banner, markup, quote } from 'fake-lib';
 
-export const App = defineComponent('test-app', () => {
+export const TestApp = defineComponent(() => {
   document.title = banner() + markup() + String(quote);
   return { template: html\`<div>
     <p>hi</p>
   </div>\` };
 });
-mount(App);
+mount(TestApp);
 `,
       { extraFiles: FAKE_LIB, config: { ...PROD_BUILD, splitting: false } },
     );
@@ -91,12 +91,12 @@ mount(App);
     const js = await prod(`
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const TestApp = defineComponent(() => {
   const code = document.title;
   document.title = ['one', 'two'].join('\\n') + \`Error:   \${code};   retry:   later\`;
   return { template: html\`<div>x</div>\` };
 });
-mount(App);
+mount(TestApp);
 `);
     // esbuild prints "\\n" as a template literal holding a real line break
     expect(js).toMatch(/\.join\((?:`\n`|"\\n")\)/);
@@ -107,14 +107,14 @@ mount(App);
     const js = await prod(`
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const TestApp = defineComponent(() => {
   const splitter = /["\`]/;
   document.title = document.title.split(splitter).join('') + \`keep   this:   as is\`;
   return { template: html\`<div>
     <p>hi</p>
   </div>\` };
 });
-mount(App);
+mount(TestApp);
 `);
     expect(js).toContain('keep   this:   as is');
     expect(js).toContain('<div><p>hi</p></div>');
@@ -124,7 +124,7 @@ mount(App);
     const js = await prod(`
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => ({
+export const TestApp = defineComponent(() => ({
   template: html\`
     <section>
       <h1>Title</h1>
@@ -138,7 +138,7 @@ export const App = defineComponent('test-app', () => ({
     }
   \`,
 }));
-mount(App);
+mount(TestApp);
 `);
     expect(js).toContain('<section><h1>Title</h1><p>Body text</p></section>');
     expect(js).toContain('.card{padding:1rem;color:red}');
@@ -148,11 +148,11 @@ mount(App);
     const js = await prod(`
 import { defineComponent, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => ({
+export const TestApp = defineComponent(() => ({
   template: html\`<section>   <h1>Title</h1>   </section>\`,
   styles: css\`.card { padding: 1rem; }\`,
 }));
-mount(App);
+mount(TestApp);
 `);
     // Whitespace on one line between tags is one space; with a line break in it, it would go
     expect(js).toContain('<section> <h1>Title</h1> </section>');
@@ -166,7 +166,7 @@ describe('Stylesheets', () => {
 import { defineComponent, mount } from 'thane';
 
 const gap = '}  {  ;';
-export const App = defineComponent('test-app', () => ({
+export const TestApp = defineComponent(() => ({
   template: html\`<div>x</div>\`,
   styles: css\`
     .quote::before {
@@ -175,7 +175,7 @@ export const App = defineComponent('test-app', () => ({
     }
   \`,
 }));
-mount(App);
+mount(TestApp);
 `);
     expect(js).toContain('content:"\\\\201C"');
     expect(js).toMatch(/margin:\$\{[^}]+\}px \$\{/);
@@ -187,11 +187,11 @@ mount(App);
 import { defineComponent, mount } from 'thane';
 import { shared } from './shared.js';
 
-export const App = defineComponent('test-app', () => ({
+export const TestApp = defineComponent(() => ({
   template: html\`<div>x</div>\`,
   styles: shared,
 }));
-mount(App);
+mount(TestApp);
 `,
       { 'src/shared.ts': 'export const shared = css`\n  .shared-rule {\n    color:   red;\n  }\n`;\n' },
     );
@@ -356,20 +356,20 @@ describe('Selector plan', () => {
   // The selectors planned are the components the entry points reach: another component anywhere under
   // the project (a second app, a test fixture) used to take a short name, and shift everyone else's
   const main =
-    "import { mount } from 'thane';\nimport { App } from './app.js';\nmount(App, { target: document.getElementById('app')! });\n";
-  const component = (name: string, selector: string, template: string, imports = '') =>
-    `import { defineComponent } from 'thane';\n${imports}export const ${name} = defineComponent('${selector}', () => ({ template: html\`${template}\`, styles: css\`:host { display: block; }\` }));\n`;
+    "import { mount } from 'thane';\nimport { ZzApp } from './app.js';\nmount(ZzApp, { target: document.getElementById('app')! });\n";
+  const component = (name: string, template: string, imports = '') =>
+    `import { defineComponent } from 'thane';\n${imports}export const ${name} = defineComponent(() => ({ template: html\`${template}\`, styles: css\`:host { display: block; }\` }));\n`;
   const app = {
-    'src/app.ts': component('App', 'zz-app', '<main>${Kid({})}</main>', "import { Kid } from './kid.js';\n"),
-    'src/kid.ts': component('Kid', 'zz-kid', '<b>kid</b>'),
+    'src/app.ts': component('ZzApp', '<main>${ZzKid({})}</main>', "import { ZzKid } from './kid.js';\n"),
+    'src/kid.ts': component('ZzKid', '<b>kid</b>'),
   };
 
   test('a component the entry does not reach changes no selector name', async () => {
     const alone = await prod(main, app);
     const withOthers = await prod(main, {
       ...app,
-      'src/other/a.ts': component('A', 'aa-first', '<i>a</i>'),
-      'src/other/b.ts': component('B', 'ab-second', '<i>b</i>'),
+      'src/other/a.ts': component('AaFirst', '<i>a</i>'),
+      'src/other/b.ts': component('AbSecond', '<i>b</i>'),
     });
     expect(alone).not.toContain('zz-kid');
     expect(withOthers).toBe(alone);

@@ -76,7 +76,7 @@ value (THANE404). So it is in a ternary, after `&&` and in a `.map()`: a conditi
 
 ### Unique Selectors
 
-A component's selector is the class of its host element, which scopes its styles and names it for hot updates, so the selectors of an app's components differ: two components with one selector (two explicit selectors alike, or two components declared under one name in different files, each with the selector derived from it) fail the build (THANE013). Give one of them another name or a selector of its own (a page, whose first argument is its route's pattern, another name). A private component counts too: two files that each declare a `Row` of their own need one of them renamed. A child component call, `${Card({ … })}`, is resolved through the file's own declarations and imports, so two components with one name in different files are never confused for each other.
+A component's selector is the class of its host element, which scopes its styles and names it for hot updates, so the selectors of an app's components differ: two components with one selector (two components declared under one name in different files, or two names that derive one selector) fail the build (THANE013). Give one of them another name: the selector is derived from the name, and `defineComponent` takes none of its own (THANE409). A private component counts too: two files that each declare a `Row` of their own need one of them renamed.
 
 
 ### One Return Object per Setup

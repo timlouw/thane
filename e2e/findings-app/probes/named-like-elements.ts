@@ -17,7 +17,7 @@ const Header = defineComponent(() => ({
 }));
 const Option = defineComponent<{ label: string }>(({ props }) => html`<span class="nl-text">${props.label}</span>`);
 
-export const NamedLikeElements = defineComponent('findings-named-like-elements', () => {
+export const FindingsNamedLikeElements = defineComponent(() => {
   const rows = signal([{ id: 1, label: 'first option' }]);
   return html`
     <div class="nl-parts">${Dialog({})} ${Link({})} ${Input({})} ${Select({})} ${Image({})} ${Header({})}</div>

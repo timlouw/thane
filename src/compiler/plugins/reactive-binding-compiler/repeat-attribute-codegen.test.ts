@@ -7,7 +7,7 @@ import { quoteEmptiedValues } from './template-utils.js';
 const app = (row: string, params = '(item)'): string => `
 import { defineComponent, signal, mount } from 'thane';
 
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const rows = signal([{ id: 1, url: '/a', label: 'A' }]);
   const selected = signal(0);
   return {
@@ -108,7 +108,7 @@ describe('Row attributes that read a signal of the component', () => {
   /** A list of two constant rows in a component with the signals off, note and tone */
   const signalRows = (row: string): string => `
 import { defineComponent, signal, mount, html, repeat } from 'thane';
-export const App = defineComponent('test-app', () => {
+export const App = defineComponent(() => {
   const off = signal(false);
   const note = signal('n');
   const tone = signal('calm');

@@ -5,7 +5,7 @@ import { broken, fragile } from '../shared/tracking.js';
 // Bindings that call a function of another module which throws as the component mounts: a text, the condition of
 // a `when()` and a list's source. The component mounts all the same, each error is reported on its own, and each
 // binding shows its value once the function returns one. The spec clears `broken` through `window.__probe`.
-export const TrackedThrows = defineComponent('hardening-tracked-throws', () => {
+export const HardeningTrackedThrows = defineComponent(() => {
   const rows = signal([{ id: 1 }, { id: 2 }]);
   expose('trackedThrows', { broken, rows });
   // prettier-ignore

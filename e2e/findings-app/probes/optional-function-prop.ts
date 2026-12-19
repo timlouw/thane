@@ -9,7 +9,7 @@ const Counted = defineComponent<{ count?: ReadonlySignal<number> }>(
   ({ props }) => html`<p class="ofp-sig">${when(props.count, (s) => html`<b>${s()}</b>`, html`<i>none</i>`)}</p>`,
 );
 
-export const OptionalFunctionProp = defineComponent('findings-optional-function-prop', () => {
+export const FindingsOptionalFunctionProp = defineComponent(() => {
   const clicks = signal(0);
   return html`
     <button class="ofp-add" @click=${clicks(clicks() + 1)}>Add</button>

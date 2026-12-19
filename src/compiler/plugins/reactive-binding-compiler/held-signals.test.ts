@@ -24,7 +24,7 @@ interface Case {
 const compile = ({ module = '', setup, markup, more = '', hot = false }: Case): string => {
   const source = `import { defineComponent, signal, computed, effect, html, when, repeat } from 'thane';
 ${module}
-export const Probe = defineComponent('held-signals', () => {
+export const Probe = defineComponent(() => {
 ${setup}
   return { template: html\`${markup}\`,${more} };
 });
@@ -90,7 +90,7 @@ describe('the first write is left out: the template holds the value and nothing 
 
   test('a setup that returns its template alone', () => {
     const source = `import { defineComponent, signal, html } from 'thane';
-export const Probe = defineComponent('held-signals', () => {
+export const Probe = defineComponent(() => {
   const count = signal(0);
   const inc = () => count(count() + 1);
   return html\`<button @click=\${inc}>\${count()}</button>\`;

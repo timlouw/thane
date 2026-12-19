@@ -2,7 +2,7 @@ import { defineComponent, signal, html, when } from 'thane';
 import { expose } from '../shared/expose.js';
 
 // A hyphenated tag as the root of a branch: of a when() with two branches, and of one with one.
-export const HyphenatedTag = defineComponent('hardening-hyphenated-tag', () => {
+export const HardeningHyphenatedTag = defineComponent(() => {
   const flag = signal(false);
   const show = signal(false);
   expose('hyphenatedTag', { flag, show });

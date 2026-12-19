@@ -6,7 +6,7 @@ import { countCall, expose } from '../shared/expose.js';
 // again and when it fails, is read by another async computed with `load()`, and is aborted with the component.
 // One that a template shows has its `error()` shown too (THANE420); `unseen`, which an effect reads and nothing
 // shows, has no reader of its `error()`.
-export const AsyncComputedProbe = defineComponent('async-computed-probe', () => {
+export const AsyncComputedProbe = defineComponent(() => {
   const id = signal(1);
   const region = signal('eu');
   const down = signal(false);

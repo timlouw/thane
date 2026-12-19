@@ -18,7 +18,7 @@ const TSCONFIG = '{ "compilerOptions": { "strict": true } }';
 const FILES: Record<string, string> = {
   'tsconfig.json': TSCONFIG,
   'src/pages/home.ts': page('HomePage'),
-  'src/pages/about.ts': `import { defineComponent } from 'thane';\nexport const AboutPage = defineComponent('about-view', () => ({ template: html\`<p>a</p>\` }));\n`,
+  'src/pages/about.ts': `import { defineComponent } from 'thane';\nexport const AboutPage = defineComponent(() => ({ template: html\`<p>a</p>\` }));\n`,
   'src/pages/multi.ts': page('FirstPage', 'SecondPage'),
   'src/pages/lazy.ts': page('LazyPage'),
   'src/pages/user.ts': page('UserPage'),

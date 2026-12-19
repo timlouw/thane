@@ -14,7 +14,7 @@ const initialProducts = (): CartItem[] => [
 
 const initialCount = () => initialProducts().reduce((sum, product) => sum + product.cartCount, 0);
 
-const CartApp = defineComponent('cart-e2e-app', () => {
+const CartE2eApp = defineComponent(() => {
   const products = signal<CartItem[]>(initialProducts());
   const cartCount = signal<number>(initialCount());
 
@@ -93,4 +93,4 @@ const CartApp = defineComponent('cart-e2e-app', () => {
   `;
 });
 
-mount(CartApp, { target: document.getElementById('app') ?? undefined });
+mount(CartE2eApp, { target: document.getElementById('app') ?? undefined });

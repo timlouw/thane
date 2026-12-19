@@ -52,13 +52,21 @@ export const Grid = defineComponent<{ rows: { (): number[] }; pick: (n: number) 
     expect(registrationHead(out)).toBe("__registerComponentLean('grid', ");
   });
 
-  test('an explicit selector keeps its place; type arguments and comments before the ( go', () => {
+  test('type arguments and comments before the ( go', () => {
     const out = compile(`import { defineComponent } from 'thane';
-export const Tagged = defineComponent /* setup below */ <{ n: number }>('x-tagged', ({ props }) => ({
+export const Tagged = defineComponent /* setup below */ <{ n: number }>(({ props }) => ({
   template: html\`<p>\${props.n}</p>\`,
 }));
 `);
-    expect(registrationHead(out)).toBe("__registerComponentLean('x-tagged', ");
+    expect(registrationHead(out)).toBe("__registerComponentLean('tagged', ");
+  });
+
+  test("a selector written in the call, which the lint rule reports (THANE409), goes: the name's is written in its place", () => {
+    const out = compile(`import { defineComponent } from 'thane';
+export const Tagged = defineComponent<{ n: number }>('x-tagged', ({ props }) => html\`<p>\${props.n}</p>\`);
+`);
+    expect(out).not.toContain('x-tagged');
+    expect(registrationHead(out)).toBe("__registerComponentLean('tagged', ");
   });
 
   test("a page's pattern goes: the selector derived from its name is written in its place", () => {

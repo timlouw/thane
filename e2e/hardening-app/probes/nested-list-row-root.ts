@@ -3,7 +3,7 @@ import { expose } from '../shared/expose.js';
 
 // A nested repeat() whose container is the outer row's root element; the inner list is
 // driven by a component signal and goes from empty to non-empty for one row.
-export const NestedListRowRoot = defineComponent('hardening-nested-list-row-root', () => {
+export const HardeningNestedListRowRoot = defineComponent(() => {
   const outer = signal([{ id: 'A' }, { id: 'B' }]);
   const inner = signal<string[]>([]);
   expose('nestedListRowRoot', { inner });

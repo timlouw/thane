@@ -1,11 +1,11 @@
 import { defineComponent, signal, html, when, repeat } from 'thane';
 import { expose } from '../shared/expose.js';
-import { ProbeCard } from '../shared/probe-card.js';
+import { HardeningProbeCard } from '../shared/probe-card.js';
 
 // A conditional and a list in the shapes JavaScript writes with `?:`, `&&` and `.map()`: a when() with two
 // branches, with one, and with another when() as its else-branch, and repeat() rows without a key (templates,
 // and child components). And a ternary of text, which is a value: a text binding.
-export const ControlFlow = defineComponent('hardening-control-flow', () => {
+export const HardeningControlFlow = defineComponent(() => {
   const open = signal(false);
   const n = signal(0);
   const items = signal(['a', 'b']);
@@ -21,7 +21,7 @@ export const ControlFlow = defineComponent('hardening-control-flow', () => {
     <ul class="flow-map">
       ${repeat(items(), (item, i) => html`<li class="flow-row">${i}:${item}</li>`)}
     </ul>
-    <div class="flow-cards">${repeat(items(), (item) => ProbeCard({ label: item }))}</div>
+    <div class="flow-cards">${repeat(items(), (item) => HardeningProbeCard({ label: item }))}</div>
     <p class="flow-text">${open() ? 'yes' : 'no'}</p>
   </div>`;
 });

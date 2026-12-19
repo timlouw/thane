@@ -306,7 +306,8 @@ A component is exported where it is declared, under the name it is declared unde
 (`definePage()`). The compiler derives the selector from that name, so an export under another name, or a
 separate `export { … }` of a local component, would name it differently from its selector. A default export of
 it is a second name that nothing reads: an import names the component, and a route's loader picks its page by
-name.
+name. A selector written in the call is a second name as well: `defineComponent` takes none, and the message
+gives the name that derives the selector that was written.
 
 <!-- fails: THANE409 -->
 ```typescript
@@ -322,9 +323,20 @@ export const MyCounter = defineComponent(() => html`<p>0</p>`);
 export default MyCounter;
 ```
 
+<!-- fails: THANE409 -->
+```typescript
+// ❌ BAD — a selector written in the call: the selector is `my-counter`, from the name
+export const MyCounter = defineComponent('ui-counter', () => html`<p>0</p>`);
+```
+
 ```typescript
 // ✅ GOOD — direct named export
 export const MyCounter = defineComponent(() => html`<p>0</p>`);
+```
+
+```typescript
+// ✅ GOOD — the name that derives the selector `ui-counter`
+export const UiCounter = defineComponent(() => html`<p>0</p>`);
 ```
 
 ```typescript
@@ -1407,7 +1419,7 @@ otherwise.
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
-| THANE013 | Two components of the build with one selector: two explicit selectors alike, or two components of one name in different files, each with the selector derived from it. They would share their host class, its styles and its hot updates. Rename one, or give it a selector of its own (a page's selector is always the one derived from its name: rename it) |
+| THANE013 | Two components of the build with one selector: two components of one name in different files, or two names that derive one selector (`UICard` and `UiCard`). They would share their host class, its styles and its hot updates. Rename one |
 | THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, a branch that is a template around one `when()` and nothing else, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
@@ -1744,8 +1756,8 @@ export const Feed = defineComponent(() => {
 ### THANE013 — one selector, one component
 
 A component's selector is its host class, the scope of its styles and the name its hot updates go by. Two components
-of a build with one selector would share all three, so the build stops: two selectors written alike, or two components
-of one name in different files, each with the selector derived from its name.
+of a build with one selector would share all three, so the build stops: two components of one name in different
+files, or two names that derive one selector (`UICard` and `UiCard` are both `ui-card`).
 
 ```typescript
 // ❌ BAD — src/pages/home.ts and src/pages/admin.ts each declare a Row: both get the selector `row`
@@ -1753,9 +1765,8 @@ const Row = defineComponent<{ label: string }>(({ props }) => html`<li>${props.l
 ```
 
 ```typescript
-// ✅ GOOD — another name, or a selector of its own as the first argument
+// ✅ GOOD — another name for one of them
 const AdminRow = defineComponent<{ label: string }>(({ props }) => html`<li>${props.label}</li>`);
-const Row = defineComponent<{ label: string }>('admin-row', ({ props }) => html`<li>${props.label}</li>`);
 ```
 
 <a id="thane014"></a>
