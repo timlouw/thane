@@ -267,7 +267,9 @@ The build holds the page and the route table to each other, as type errors:
 - **Only the router mounts a page.** A template does not call one, and `mount()` does not take one.
 
 A route whose page reads nothing of the route takes a plain component, `defineComponent()`. A component has no
-`route`: it is given what it needs as props, and goes into any route.
+`route`: it is given what it needs as props, and goes into any route. The router gives a page no props, so a
+component with a required prop is refused as a route's `component`, given or loaded: `The router gives a page no
+props, and this component needs some`. Make it a page that reads the route, or call it from the page's template.
 
 ## Route Parameters
 

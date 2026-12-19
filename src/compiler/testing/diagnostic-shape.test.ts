@@ -70,7 +70,9 @@ const LINT: readonly Fixture[] = [
   [ErrorCode.NO_DEFAULT_EXPORT_COMPONENT, "export default definePage('/users/:id', () => html`<p></p>`);"],
   [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, 'let header = html`<h1></h1>`;\nvar sheet = css`p { color: red; }`;'],
   [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p>\${format(html\`<b>\${${LONG_CALL}}</b>\`)}</p>\`;`],
+  [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p title=\${html\`<b>\${${LONG_CALL}}</b>\`}>x</p>\`;`],
   [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const a = on ? html`<a></a>` : null;\nconst b = on && html`<b></b>`;'],
+  [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const sheet = on ? css`a {}` : css`b {}`;\nconst extra = on && css`c {}`;'],
   [ErrorCode.COMPONENT_CONST_DECLARATION, 'export let App = defineComponent(() => ({ template: html`<p></p>` }));'],
   [ErrorCode.COMPONENT_CONST_DECLARATION, "export let UserPage = definePage('/users/:id', () => html`<p></p>`);"],
   [
@@ -289,6 +291,9 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
   [ErrorCode.PREFIXED_ATTRIBUTE, '<input .value=${label()} />'],
   [ErrorCode.PREFIXED_ATTRIBUTE, '<button ?disabled=${open()}>Save</button>'],
+  // The two attributes JSX has another name for
+  [ErrorCode.PREFIXED_ATTRIBUTE, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<label htmlFor="name">${open()}</label>'],
   [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
   [
     ErrorCode.REPEAT_ROW_ROOT,
@@ -303,7 +308,7 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<table>text<tr><td>${open()}</td></tr></table>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<select><div>${open()}</div></select>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<a href="/one"><a href="/two">${open()}</a></a>'],
-  [ErrorCode.TEMPLATE_STRUCTURE, '<b><i>${open()}</b>after</i>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<b><i>${open()}</b>after'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<!--b0--><p>${open()}</p>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<button>Home</button><tr @click=${go}><td>x</td></tr>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
@@ -312,6 +317,12 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<button @click=${go} @click=${go}>x</button>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<input value="x" value=${open()} />'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<p title="a" title=${open()}>x</p>'],
+  // An end tag that ends nothing, the end of a fragment as JSX writes one, an element that is not void closed
+  // with `/>`, and a component written as an element
+  [ErrorCode.TEMPLATE_STRUCTURE, `<div><${'section-'.repeat(8)}x>\${open()}</div></${'section-'.repeat(8)}x>`],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<><p>${open()}</p></>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<section><${'section-'.repeat(8)}x class="spacer" /><p>\${open()}</p></section>`],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p><${'Badge'.repeat(12)} count=\${open()} /></p>`],
   // A template that ends inside a quoted value, a tag and a comment
   [ErrorCode.TEMPLATE_STRUCTURE, `<p ${'data-label'.repeat(8)}="one>\${open()}</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<p>\${open()}</p><section class="${'wide '.repeat(40)}" @click=\${go}`],
@@ -387,6 +398,9 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   // JavaScript control flow of templates, in each wording: the line to write, and the form to write when the
   // line would be too long for a sentence
   [ErrorCode.NO_NESTED_HTML_TAGS, '<div>${open() && html`<p>on</p>`}</div>'],
+  // Text written after && in content: a fix that fits its line, and one that does not
+  [ErrorCode.NO_NESTED_HTML_TAGS, '<div>${open() && "on"}</div>'],
+  [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} && ${LONG_TEXT}}</div>`],
   [ErrorCode.NO_NESTED_HTML_TAGS, `<div>\${${LONG_CALL} ? html\`<p>on</p>\` : ${LONG_TEXT}}</div>`],
   [ErrorCode.NO_NESTED_HTML_TAGS, '<ul>${items().map((item) => html`<li>${item.label}</li>`)}</ul>'],
   [

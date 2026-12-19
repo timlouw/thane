@@ -32,6 +32,8 @@ const VALID: Record<string, string> = {
   "the router's options, on a shell with routes and on the routes alone":
     "const routes = defineRoutes({ notFound: { component: plain } });\n  mount(plain, { routes, transition: viewTransition, scrollRestoration: false });\n  mount(routes, { transition: viewTransition, scrollRestoration: { behavior: 'smooth' } });",
   'a component alone, with a target and props': 'mount(plain, { target: document.body, props: {} });\n  mount(plain);',
+  'a component whose props are all optional, as a route’s component':
+    "const card = defineComponent<{ label?: string }>(({ props }) => html`${props.label ?? ''}`);\n  defineRoutes({ '/about': { component: card }, notFound: { component: () => Promise.resolve(card) } });",
   'a loader whose module is not typed':
     "defineRoutes({ '/': { component: untyped }, notFound: { component: plain } });",
 };
@@ -87,6 +89,14 @@ const INVALID: Record<string, [string, RegExp]> = {
   'a page of a route as the notFound page': [
     "defineRoutes({ '/about': { component: aboutPage }, notFound: { component: aboutPage } });",
     /This page is the page of '\/about', and this route is 'notFound'/,
+  ],
+  'a component that needs props, as a route’s component': [
+    "const card = defineComponent<{ id: string }>(({ props }) => html`${props.id}`);\n  defineRoutes({ '/users/:id': { component: card }, notFound: { component: plain } });",
+    /The router gives a page no props, and this component needs some: read the route with definePage\('\/users\/:id'/,
+  ],
+  'a loaded component that needs props, as a route’s component': [
+    "const card = defineComponent<{ id: string }>(({ props }) => html`${props.id}`);\n  defineRoutes({ '/users/:id': { component: () => Promise.resolve(card) }, notFound: { component: plain } });",
+    /The router gives a page no props, and this component needs some/,
   ],
   'a page called in a template': ['const shown = html`${userPage()}`;\n  void shown;', /not callable/],
   'a page given to mount()': ['mount(userPage);', /No overload matches this call/],

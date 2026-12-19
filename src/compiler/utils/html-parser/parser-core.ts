@@ -3,7 +3,7 @@
  */
 
 import type { ParserState, HtmlElement, BindingInfo, ParseDiagnostic, ParsedTemplate } from './types.js';
-import { VOID_ELEMENTS } from './types.js';
+import { HTML_ELEMENTS, VOID_ELEMENTS } from './types.js';
 import {
   findBindingsInText,
   findBindingsInAttributes,
@@ -16,6 +16,22 @@ import {
 import { BIND_PROPERTIES, PARSER_STATE } from '../../../contracts/index.js';
 import { boundListenerKey, isBoundWrite } from '../template-markup.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
+
+/**
+ * Whether an element is read as SVG or MathML, where `/>` ends an element: an `<svg>` or a `<math>`, what is
+ * inside one and not in the HTML a `<foreignObject>` holds, and an element of neither HTML nor a component
+ * (`<circle />` in a row of its own template, whose `<svg>` is in the template around it).
+ */
+const isForeign = (element: HtmlElement): boolean => {
+  const own = element.tagName.toLowerCase();
+  if (own === 'svg' || own === 'math') return true;
+  for (let up = element.parent; up; up = up.parent) {
+    const tag = up.tagName.toLowerCase();
+    if (tag === 'foreignobject') return false;
+    if (tag === 'svg' || tag === 'math') return true;
+  }
+  return !HTML_ELEMENTS.has(own) && !own.includes('-');
+};
 
 /** The start of `text` as its file has it on one line: what an error is located by */
 const firstLine = (text: string): string => /^[^\r\n]{0,60}/.exec(text)![0];
@@ -154,12 +170,19 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         return;
       }
     }
-    // No matching open tag found
-    diagnostics.push({
-      message: `Orphaned closing tag </${closingTagName}> with no matching open tag`,
-      position: closeStart,
-      severity: 'error',
-    });
+    // No element of that name is open: a browser drops the tag, or makes an empty element of it (`</p>`,
+    // `</br>`). Either way it is not what was written for, and `</>` is how JSX ends a fragment
+    const name = snippet(closingTagName, 30);
+    throw new TemplateError(
+      ErrorCode.TEMPLATE_STRUCTURE,
+      name
+        ? `\`</${name}>\` ends no element: no \`<${name}>\` is open where it stands.`
+        : '`</>` ends no element: a template has no `<>…</>` around its elements.',
+      name
+        ? `Remove it, or write the \`<${name}>\` it was meant to end.`
+        : 'Write the elements side by side: a template takes several of them.',
+      firstLine(html.slice(closeStart)),
+    );
   };
 
   /**
@@ -197,6 +220,25 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       element.closeTagEnd = end;
     }
     const pushed = pushElement(element);
+    const tag = snippet(pushed.tagName, 30);
+    // A name that starts with a capital is a component's, as JSX places one: HTML's own are written in lower case
+    if (/^[A-Z]/.test(tag) && !(tag === tag.toUpperCase() && HTML_ELEMENTS.has(tag.toLowerCase()))) {
+      throw new TemplateError(
+        ErrorCode.TEMPLATE_STRUCTURE,
+        `\`<${tag}>\` is written as an element: the browser makes an unknown \`<${tag.toLowerCase()}>\` of it, and no component is mounted.`,
+        `Place the component with a call in the content: \`\${${tag}({ … })}\`, with its props in the object.`,
+        firstLine(html.slice(pushed.tagStart)),
+      );
+    }
+    // `/>` ends an element of HTML only where it has no content at all (`<br />`): on any other it is read as `>`
+    if (selfClosing && !pushed.isVoid && !isForeign(pushed)) {
+      throw new TemplateError(
+        ErrorCode.TEMPLATE_STRUCTURE,
+        `\`<${tag} />\` does not end the \`<${tag}>\`: in HTML \`/>\` is read as \`>\`, so what follows is put inside it.`,
+        `Write \`<${tag}></${tag}>\`.`,
+        firstLine(html.slice(pushed.tagStart)),
+      );
+    }
     findBindingsInAttributes(pushed, bindings, options);
     const when = pushed.tagValues?.find((value) => isWhenInTag(value.text));
     if (when && !whenInTag) whenInTag = { element: pushed, value: when };

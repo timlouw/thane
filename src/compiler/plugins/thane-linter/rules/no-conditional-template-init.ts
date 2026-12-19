@@ -24,19 +24,24 @@ import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
+import { FN } from '../../../utils/constants.js';
 import { TEMPLATE_TAGS, createReporter, isTaggedWith } from './lint-utils.js';
 
 /**
  * Recursively check whether a node contains an html`` or css`` tagged template.
  */
-const containsTemplateTag = (node: ts.Node): boolean => {
-  if (isTaggedWith(node, TEMPLATE_TAGS)) return true;
+const containsTemplateTag = (node: ts.Node, tags: readonly string[] = TEMPLATE_TAGS): boolean => {
+  if (isTaggedWith(node, tags)) return true;
   let found = false;
   node.forEachChild((child) => {
-    if (!found) found = containsTemplateTag(child);
+    if (!found) found = containsTemplateTag(child, tags);
   });
   return found;
 };
+
+/** What to write in place of a stylesheet chosen when the code runs */
+const ONE_STYLESHEET =
+  'Write one stylesheet with both sets of rules, and choose on the element: `class:name=${condition}`.';
 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const { diagnostics, report } = createReporter(
@@ -56,7 +61,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           report(
             node,
             `\`${node.name.getText(sourceFile)}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
-            'Choose in the template that uses it: `${when(condition, html`…`, html`…`)}`.',
+            containsTemplateTag(init, [FN.HTML])
+              ? 'Choose in the template that uses it: `${when(condition, html`…`, html`…`)}`.'
+              : ONE_STYLESHEET,
           );
         }
       }
@@ -72,7 +79,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           report(
             node,
             `\`${node.name.getText(sourceFile)}\` is a template or not, decided by \`${init.operatorToken.getText(sourceFile)}\` when the code runs, and the compiler reads templates at build time.`,
-            'Decide in the template that uses it: `${when(condition, html`…`)}`.',
+            containsTemplateTag(init, [FN.HTML])
+              ? 'Decide in the template that uses it: `${when(condition, html`…`)}`.'
+              : ONE_STYLESHEET,
           );
         }
       }

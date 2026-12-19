@@ -560,11 +560,15 @@ const extractAndInlineFragment = (
       content += states + span.literal.rawText!;
       continue;
     }
-    const inlined = ts.isIdentifier(expr)
-      ? (fragment(expr) ?? placeholderOf(expr, scope))
-      : ts.isTaggedTemplateExpression(expr) && isHtmlTemplate(expr)
-        ? template(expr)
-        : placeholderOf(expr, scope);
+    // In a tag nothing is markup: a template, a fragment or a component there stays the value it is written as,
+    // which the type check refuses, and its markup is not written into the tag
+    const inlined = inTag
+      ? null
+      : ts.isIdentifier(expr)
+        ? (fragment(expr) ?? placeholderOf(expr, scope))
+        : ts.isTaggedTemplateExpression(expr) && isHtmlTemplate(expr)
+          ? template(expr)
+          : placeholderOf(expr, scope);
     content += inlined ?? '${' + inlineInExpression(expr, sourceFile, fragment, template, scope) + '}';
     content += span.literal.rawText!;
   }

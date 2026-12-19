@@ -419,7 +419,7 @@ export const Basket = defineComponent(() => {
 
 ```text
 src/main.ts:7:21 - error THANE414: `@input=${note}` calls the signal `note` with the event, which sets it to the event.
-  fix: Write a handler: `@input=${() => note(…)}`.
+  fix: Write a handler that sets it: `@input=${(e) => note(e.currentTarget.value)}`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
 src/main.ts:8:16 - error THANE414: `${note}` is the signal `note` itself, a function, and not its value.
   fix: Call it: `${note()}`.

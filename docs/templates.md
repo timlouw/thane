@@ -260,7 +260,8 @@ html`<span>${count() > 0 ? 'Positive' : 'Zero or negative'}</span>`;
 ```
 
 A ternary chooses between values. Between templates, the conditional is [`when()`](directives/when.md): see
-[Coming from React or Lit](#coming-from-react-or-lit).
+[Coming from React or Lit](#coming-from-react-or-lit). Text is chosen with a ternary and not with `&&`:
+`${count() > 0 && 'Positive'}` would show the text `false`, and is a build error (THANE404).
 
 ## Nullish Coalescing
 
@@ -431,9 +432,21 @@ html`
 | `a ? A : b ? B : C`         | `when(a, A, when(b, B, C))`              |
 | `items.map((item, i) => A)` | `repeat(items, (item, i) => A)`          |
 
-`A`, `B` and `C` are templates: an `html` template, a fragment or a child component call. A ternary or an `&&` of
-text is a value, and stays one: `${n > 0 ? 'Positive' : 'None'}` is a text binding, and so is a `.map()` whose
-result is text (`${tags().map((tag) => tag.name).join(', ')}`).
+`A`, `B` and `C` are templates: an `html` template, a fragment or a child component call. A ternary of text is a
+value, and stays one: `${n > 0 ? 'Positive' : 'None'}` is a text binding, and so is a `.map()` whose result is
+text (`${tags().map((tag) => tag.name).join(', ')}`). Text after `&&` is a build error with the ternary to write,
+`${n > 0 ? 'Open' : ''}`: where React shows nothing for `false`, a text binding shows the word.
+
+A template is HTML, and not JSX. These are build errors too, each with the line to write:
+
+| Written                          | Write                               | Code     |
+| :------------------------------- | :---------------------------------- | :------- |
+| `<Badge count=${n()} />`         | `${Badge({ count: n() })}`          | THANE009 |
+| `<div class="spacer" />`         | `<div class="spacer"></div>`        | THANE009 |
+| `<>…</>`                         | the elements, side by side          | THANE009 |
+| `className=…`, `htmlFor=…`       | `class=…`, `for=…`                  | THANE006 |
+| `onClick=${save}`                | `@click=${save}`                    | TS1360   |
+| `style=${{ color: tone() }}`     | `` style=${`color: ${tone()}`} ``   | TS1360   |
 
 A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with
 `when(found, (s) => html`…`)`, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
@@ -488,7 +501,7 @@ const tpl = html`<div>...</div>`;
 
 ### Markup the Browser Rebuilds
 
-The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, anything but options in a `<select>`, and a template that ends inside a tag, a quoted value or a comment.
+The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, anything but options in a `<select>`, a template that ends inside a tag, a quoted value or a comment, an end tag that ends no element, and an element that is not void closed with `/>` (`<div />` is read as `<div>`, so write `<div></div>`; `<input />` and the elements of an `<svg>` end with `/>`).
 
 ### Names That Start With `_`
 

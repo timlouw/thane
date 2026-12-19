@@ -145,7 +145,7 @@ export const optimisticEdits = (
       throw new TemplateError(
         ErrorCode.OPTIMISTIC_OUTSIDE_ACTION,
         `\`${written}\` is not written in the function of an action, and an optimistic value belongs to the action that saves it.`,
-        'Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.',
+        `Call it in the function given to \`action()\`: \`const save = action(async () => { ${snippet(receiver.getText(sourceFile), 30)}.${OPTIMISTIC_MEMBER}(…); await … });\`.`,
       )
         .at(start(node.expression.name))
         .locatedIn(filePath, sourceFile);

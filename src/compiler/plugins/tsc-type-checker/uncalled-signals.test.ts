@@ -78,10 +78,10 @@ describe('a signal given without its call is reported once, as THANE414', () => 
     expect(printed).toBe(
       [
         'src/main.ts:4:66 - error THANE414: `@click=${open}` calls the signal `open` with the event, which sets it to the event.',
-        '  fix: Write a handler: `@click=${() => open(…)}`.',
+        '  fix: Write the call the event runs, with the value to set: `@click=${open(…)}`.',
         DOCS,
         'src/main.ts:4:81 - error THANE414: `@focus=${cart.count}` calls the signal `cart.count` with the event, which sets it to the event.',
-        '  fix: Write a handler: `@focus=${() => cart.count(…)}`.',
+        '  fix: Write the call the event runs, with the value to set: `@focus=${cart.count(…)}`.',
         DOCS,
       ].join('\n'),
     );

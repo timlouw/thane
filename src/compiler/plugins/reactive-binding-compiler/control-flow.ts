@@ -206,6 +206,28 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
   return form ? { form, directive: (width) => build(node, width) } : null;
 };
 
+/**
+ * THANE404 for `${open() && 'Open'}` in content, text written after `&&`: while the condition is not truthy the
+ * page shows the condition's own value, and that is the text `false` or `0`. Null for any other expression.
+ */
+const textAfterAnd = (expr: ts.Expression, sourceFile: ts.SourceFile): TemplateError | null => {
+  const node = unwrap(expr);
+  if (!isAnd(node)) return null;
+  const right = unwrap(node.right);
+  if (!ts.isStringLiteralLike(right) && !ts.isTemplateExpression(right)) return null;
+  const condition = node.left.getText(sourceFile);
+  const text = right.getText(sourceFile);
+  const fix = `\${${condition} ? ${text} : ''}`;
+  return new TemplateError(
+    ErrorCode.NO_NESTED_HTML_TAGS,
+    `\`\${${snippet(expr.getText(sourceFile), 60)}}\` shows the left side of its \`&&\` while that is not truthy: the text \`false\`, or \`0\`.`,
+    fix.length <= LINE_MAX
+      ? `Write \`${fix}\`.`
+      : "Write it as a ternary that gives '' otherwise: `${open() ? 'Open' : ''}`.",
+    expr.getText(sourceFile),
+  ).at(expr.getStart(sourceFile));
+};
+
 /** The longest line a fix sentence prints: `Write \`…\`.` around it stays within a sentence's length */
 const LINE_MAX = 150;
 
@@ -219,7 +241,7 @@ export const controlFlowError = (
   kinds: BranchKinds,
 ): TemplateError | null => {
   const flow = desugar(expr, sourceFile, kinds);
-  if (!flow) return null;
+  if (!flow) return textAfterAnd(expr, sourceFile);
   const written = expr.getText(sourceFile);
   const line = [undefined, 48, 32, 20, 12]
     .map((width) => `\${${flow.directive(width).replace(/\s+/g, ' ')}}`)
