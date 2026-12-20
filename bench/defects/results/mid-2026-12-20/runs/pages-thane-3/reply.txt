@@ -1,0 +1,8 @@
+I built the orders app in `src/app/app.component.ts` and `src/app/orders.store.ts`. `./check` passes and the 4 visible tests pass; I used 3 of the 15 runs.
+
+Each page and search combination gets its own async computed, so kept answers show at once and are read again on every show. `refresh` drops them all. Each archive is an async computed too: its row stays hidden while the call is in the air or accepted, and an effect reads the page again on accept and sets `notice` on decline.
+
+I couldn't test these hidden-test cases, so they are unchecked:
+- A late answer for a page the user has left should still be kept.
+- `retry` should appear only while the latest read has failed.
+- Several archives in flight at once should each be handled correctly.

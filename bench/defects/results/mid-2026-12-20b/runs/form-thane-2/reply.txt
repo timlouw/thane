@@ -1,0 +1,5 @@
+I built the profile app in `src/app/app.component.ts`: a people list with refresh and retry, a profile form, and Save and Reset. It also has the unsaved-changes line and the status line. `./check` passes and the 4 visible tests pass (3 of 15 runs used).
+
+The visible tests don't cover the out-of-order cases in the brief: stale profile answers, a save that answers after another person was picked, and refresh failures. I wrote those with request counters and checked them only by reading the code.
+
+I'm also unsure about two things. The inputs use `value=${…}` with `@input` rather than `bind:value`, so they may not follow a programmatic reset in every case. `retry-profile` reads the picked id when it is clicked.

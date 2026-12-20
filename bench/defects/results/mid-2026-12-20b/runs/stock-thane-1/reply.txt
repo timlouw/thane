@@ -1,0 +1,5 @@
+I built the app in `src/app/app.component.ts`. It shows the product list with a loading state, an error message and a retry button. The panel shows stock, an update count, a low-stock badge, pause/resume and close. One effect owns the single feed: it closes the old feed on pick, close or pause, and ignores any late figure from a closed feed.
+
+`./check` passed and `./test` passed 4/4 on the visible tests, with 13 of 15 runs left. The visible tests don't cover pause/resume, close, switching products or the badge, so I haven't tested those.
+
+I was unsure whether the `when(picked(), (p) => …)` branch updates its `watching <title>` text when another product is picked while the panel is open.

@@ -1,0 +1,7 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and `./test` passes 4/4 visible tests (2 of 15 runs used).
+
+- **Products:** an async `computed` loads them, with the loading, error and retry states.
+- **Feed:** one `effect` opens the feed for the picked product while it isn't paused and closes it through `onCleanup`. A guard drops any figure that arrives after the feed is closed.
+- **State:** picking a product resets the stock, the update count and the pause state. The panel handles the badge, pause/resume and close.
+
+I haven't tried anything beyond the visible tests. The edge cases I'm least sure of are picking the same product again, quick switches between products, and a retry after a failure.

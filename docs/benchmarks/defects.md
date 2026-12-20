@@ -20,7 +20,9 @@ fifth, on 2026-12-19, ran Thane alone, before and after a change the fourth poin
 [Two More Sets](#two-more-sets-thane-alone). A sixth, the same day, is the suite made larger: seven specs and
 Angular 22 as a fifth framework, 105 sessions: [A Sixth Set](#a-sixth-set-five-frameworks-seven-specs). A
 seventh ran its 21 Thane sessions again, after what the sixth found was fixed:
-[A Seventh Set](#a-seventh-set-thane-alone-after-the-sixth).
+[A Seventh Set](#a-seventh-set-thane-alone-after-the-sixth). An eighth and a ninth, on 2026-12-20, ran them
+twice more, before and after the text of one rule was put right:
+[An Eighth and a Ninth Set](#an-eighth-and-a-ninth-set-thane-alone-around-one-rules-text).
 
 ## The Result
 
@@ -612,6 +614,121 @@ action and no async computed: it gave its callbacks by name to a helper of its o
 the rule does not follow. Its app has no defect. No hidden test failed once and passed when it was run again.
 The set cost $4.46 at list prices, and was run as the sixth ([above](#how-the-sixth-set-was-run)), with Thane
 alone.
+
+## An Eighth and a Ninth Set: Thane Alone, Around One Rule's Text
+
+The seventh set left THANE423 open: it refused the first load of most sessions, and twelve of them moved the load
+into an `action()`. On 2026-12-20 the 21 Thane sessions were run twice more, with the sixth set's model, briefs,
+prompt, tests and limits.
+
+The eighth set (commit `621fadb`) had a fix for THANE423 that writes the load out as the async computed it
+should be and says that an action loads nothing, a guide whose app is a list that loads and saves, and a
+`when()` that keeps what loaded on screen when a reload fails. Its sessions left more defects than the seventh's,
+and their apps show why. The ninth (commit `687a8f7`) is the eighth with what it found fixed.
+
+|                                                        |  Sixth set | Seventh set | Eighth set |  Ninth set |
+| :----------------------------------------------------- | ---------: | ----------: | ---------: | ---------: |
+| Runs with no defect                                    |   17 of 21 |    16 of 21 |   13 of 21 |   18 of 21 |
+| Hidden tests failed                                    |  18 of 450 |   12 of 450 |  19 of 450 |   6 of 450 |
+| Hidden tests failed, without the undo spec             |   1 of 372 |    6 of 372 |   7 of 372 |   0 of 372 |
+| Sessions whose first `./check` passed                  |   12 of 21 |     6 of 21 |   10 of 21 |   14 of 21 |
+| Runs of `./check` that failed                          |   16 of 38 |    26 of 53 |   15 of 37 |    7 of 30 |
+| Runs of `./test` that failed                           |    0 of 21 |     3 of 28 |    0 of 21 |    2 of 23 |
+| Runs of `./check` and `./test`: median (least to most) | 2 (2 to 5) |  3 (2 to 7) | 3 (2 to 4) | 2 (2 to 5) |
+| All 21 sessions: minutes                               |       21.9 |        24.8 |       40.9 |       18.6 |
+| All 21 sessions: output tokens                         |    138,270 |     158,147 |    155,746 |    132,909 |
+| All 21 sessions: cost                                  |      $3.84 |       $4.46 |      $4.30 |      $4.21 |
+
+The failed hidden tests of each run, by spec, and by kind of defect:
+
+| Spec      | Hidden tests | Sixth set | Seventh set | Eighth set | Ninth set |
+| :-------- | -----------: | --------: | ----------: | ---------: | --------: |
+| catalogue |           20 |   0, 0, 0 |     0, 0, 0 |    0, 0, 0 |   0, 0, 0 |
+| cart      |           16 |   0, 0, 1 |     0, 2, 0 |    0, 0, 0 |   0, 0, 0 |
+| stock     |           14 |   0, 0, 0 |     0, 0, 0 |    0, 0, 0 |   0, 0, 0 |
+| pages     |           23 |   0, 0, 0 |     0, 0, 4 |    1, 2, 1 |   0, 0, 0 |
+| desk      |           26 |   0, 0, 0 |     0, 0, 0 |    0, 0, 0 |   0, 0, 0 |
+| form      |           25 |   0, 0, 0 |     0, 0, 0 |    2, 0, 1 |   0, 0, 0 |
+| undo      |           26 |   7, 8, 2 |     2, 2, 2 |    3, 7, 2 |   2, 2, 2 |
+
+| Defect                             | Sixth set | Seventh set | Eighth set | Ninth set |
+| :--------------------------------- | --------: | ----------: | ---------: | --------: |
+| Stale UI after a state change      |  0 of 120 |    4 of 120 |   2 of 120 |  0 of 120 |
+| Lost update from an async race     |   9 of 93 |     6 of 93 |   12 of 93 |   6 of 93 |
+| UI stuck after a failure           |  8 of 123 |    2 of 123 |   4 of 123 |  0 of 123 |
+| Leaked subscription after unmount  |   0 of 33 |     0 of 33 |    0 of 33 |   0 of 33 |
+| Optimistic value wiped by a reload |   1 of 81 |     0 of 81 |    1 of 81 |   0 of 81 |
+
+- **The eighth set's sessions read the rule as one it is not.** Its message said that a signal is written after an
+  `await` and that nothing knows which call started last. It no longer said "outside an `action()`", and its fix
+  said of an action only that it loads nothing. Six sessions met it, and each took it that Thane lets no signal
+  be written after an `await`. Two forms wrote their saves as async computeds, and failed three tests between
+  them. Two pages sessions made an async computed for every page of the list, and each failed the test of a page
+  that fails after it was left. Two undo sessions sent every answer through an `EventTarget` or a microtask, which
+  the rule does not follow. Five of the six apps have no action in them.
+- **The ninth set's sessions did not meet the rule at all.** The message says "outside an `action()`" again, the
+  fix says that a save is `action(async () => …)`, "which may write signals after its `await`", and the guide's
+  app writes a signal after an `await` in an action, with a comment that only an action does. No check of the 30
+  named THANE423, 14 first checks passed where 6 and 10 had, and a session took two commands again.
+- **No test failed outside the undo spec**, in 372, which is where React, Solid 2.0 and Angular stood in the
+  sixth set. The six that failed are the two undo tests that fail in every framework, in each of the three undo
+  sessions. Beside that set's other frameworks, which ran a day earlier with the same model and tests: 18 runs
+  with no defect where Angular had 19 and React and Solid 2.0 had 18, and 132,909 output tokens where they
+  wrote 114,030 to 123,375.
+- **Twelve of the ninth set's 21 apps load in an action.** The forms, the pages, the undo lists, two carts and a
+  desk keep what the server gave in a signal that an action writes, with a counter of their own for which answer
+  is the latest. Nine read with an async computed, and three of those give it a keyed `optimistic()` value. In
+  the eighth set 18 read with an async computed and six used `optimistic()`. The guide's new comment is what the
+  sessions took: an action is where they put everything that waits. Every one of those twelve passes its tests
+  outside undo, and the two carts written this way are 134 and 152 lines where the eighth set's three, with
+  `optimistic()`, are 58 to 66. The rule no longer costs a session a check, and the load the framework gives is
+  used less. This is open: the next step is a build error for a load written in an action, which has to tell
+  a load from a save that writes its answer.
+- **The two undo tests are not closer.** A task changed twice while its first change is being saved has to show
+  the later choice whatever order the answers arrive in. Twelve Thane sessions on undo, in four sets with four
+  guides, kept a record of their changes by hand, and none passed both tests. The reference app passes them by
+  giving each change to `optimistic()` with a key for what it sets, and no session has written that for a list
+  with undo.
+- **The other failed checks of the ninth set** name an unused name (in three), a `when()` branch that is no
+  template (THANE014, in three), an action whose failure nothing shows (THANE421, in two), `onMount` imported
+  from the package (in two) and a signal given to `when()` without its call (THANE414, in one).
+- **What the sets do not show.** Three runs of each spec with one model. Eighteen runs with no defect against
+  seventeen or sixteen is no difference. Thirteen is one: two sessions of each of two specs failed in the same
+  way, after reading the same sentence. What the two sets show is that a session takes a rule's text for the
+  framework's rule, that a text which says less is read as forbidding more, and that the place a guide shows a
+  thing being done is where a session does everything like it.
+
+### What the Eighth Set Found in Thane
+
+Three things, all fixed in the Thane of the ninth set.
+
+- **A list from a computed was updated again in the middle of its own update.** A write made by a subscriber of a
+  `computed()` was notified at once, where a write made by a signal's subscriber waits until every subscriber has
+  run. A keyed `repeat()` over a computed writes each row's item as it updates the row, so each of those writes
+  ran what was waiting: an effect, and through its write the list's update again, inside the one that was going
+  on. With a row removed it threw `Cannot read properties of undefined (reading 'cleanups')`. One undo session's
+  list was a computed over the loaded tasks and a log of changes that an effect settled, and one of its hidden
+  tests failed on that error. The write now waits, as every subscriber's write does.
+- **A failed load that nothing follows was thrown as an uncaught error.** An async computed reports a failure
+  that nothing shows. It did so for one that nothing reads any more: a page that was left while it loaded. Two
+  of the eighth set's failed tests are that report, in apps that showed nothing wrong. It is now made while
+  something follows the computed, and the failure of one that nothing follows stays in its `error()` for what
+  reads it next.
+- **THANE423's text**, as above.
+
+Of the eighth set's other failed tests, five are the sixth set's slip in the wording of a message, made again by
+one undo session, and two are a pages session whose pager kept its page through a change of the search.
+
+The audit names two sessions of the eighth set, and both count: one stopped a shell command of its own with the
+client's own tool, and the other is named for an expression in a `sed` command that reads as a drive. It names
+none of the ninth. No hidden test of either set failed once and passed when it was run again. Both sets were run
+as the sixth ([above](#how-the-sixth-set-was-run)), with Thane alone, the eighth in three rounds of seven
+sessions and the ninth in three rounds of nine, six and six. Two figures of the table follow from that and not
+from the sessions. Each session of the eighth set's third round waited some minutes with nothing to do, so its
+40.9 minutes are not the others' minutes. And a session that starts beside others writes the client's own
+instructions to the cache, about 18,000 tokens, where one that starts later reads them: 15 sessions of the ninth
+set wrote them, against 7 of each set before, which is about $0.35 of its $4.21. The eighth set cost $4.30, at
+list prices.
 
 ## How It Was Run
 

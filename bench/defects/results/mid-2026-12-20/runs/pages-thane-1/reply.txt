@@ -1,0 +1,5 @@
+I built the orders app in `src/app/app.component.ts` and `src/app/orders.store.ts`. `./check` passes and all 4 visible tests pass, using 3 of the 15 runs.
+
+Each page-and-search pair has its own async `computed` that loads the page. That keeps answers while a page is read again, and it drops stale answers. Refresh replaces all of them with new ones. Each archive uses its own `action`, and a row is hidden once its archive has started, unless the server declined it.
+
+I couldn't confirm the failure paths against the real behaviour, because no visible test covers them. These are `could not refresh`, `retry`, a declined archive, and an older archive's decline after a newer one has started. In the last case I show no notice.

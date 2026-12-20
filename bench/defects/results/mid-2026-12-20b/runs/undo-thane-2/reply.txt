@@ -1,0 +1,8 @@
+I built the tasks app in `src/app/tasks.store.ts` (state) and `src/app/app.component.ts` (`App`). `./check` passes and `./test` passes 4/4 (13 of 15 runs left), but I didn't test the rest of the brief myself.
+
+Every change goes into a log and is shown over the last list read from the server, so the choice stays until the list read after its save arrives. A declined change is dropped from the log, and the undo stack is recomputed from that log (five latest, oldest dropped for good, declined undos put the change back in place). Each accepted save triggers its own `fetchTasks()`.
+
+Things I was unsure about, all untested:
+- Whether a checkbox flips back on its own when a toggle is declined.
+- Whether the editor input keeps its text and focus when its row's data changes.
+- A few edge cases: undoing a change whose save is still in the air, and a declined undo of a delete.

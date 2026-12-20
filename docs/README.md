@@ -236,7 +236,7 @@ A coding agent builds the same three features in React 19, Solid 2.0, ReactiveSc
 count the reactive-state defects in what it built: a pilot of 60 sessions on each of two models, with what the
 sessions ran into and what the pilot found in Thane, a third set of 30 sessions on ReactiveScript and Thane
 alone, two more sets of 15 on Thane alone, a sixth of 105 sessions: seven features in five frameworks, with
-Angular 22 among them, and a seventh of its 21 Thane sessions again.
+Angular 22 among them, a seventh of its 21 Thane sessions again, and an eighth and a ninth of the same 21.
 
 **→ [The Defect Benchmark: a Pilot](benchmarks/defects.md)**
 

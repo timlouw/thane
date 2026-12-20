@@ -1,0 +1,6 @@
+I built the profile page in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass. It covers the people list with refresh and retry, the profile form with live checks and server messages, unsaved changes, save, reset and status. Late answers are ignored by a pick counter, so a save made before another person was picked changes nothing in the form or status, though the list is still asked for again.
+
+I am unsure about these, and the visible tests do not cover them:
+- Whether the list keeps its rows and shows `could not refresh` after a failed reload. This relies on Thane's async computed keeping the old value and exposing the error.
+- Whether `loading profile` shows on every retry.
+- Clicking the already-picked person does nothing, so it does not reload.

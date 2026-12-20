@@ -1,0 +1,7 @@
+I built the Orders app in Thane, and `./check` passes and all 4 visible tests pass. I used 4 of the 15 runs.
+
+The state is in `src/app/orders.store.ts` and the page is in `src/app/app.component.ts`. Answers are kept per page and search, and the app discards answers that arrive late or out of order. Archive is an `action` that hides the row at once and puts it back with a `notice` if the server declines. If the server accepts, it reads the page shown at that moment again. `refresh` drops every kept answer, and answers still in flight from before it are ignored.
+
+I was unsure about two things:
+- **Count after archive:** the count and pager show the last answer's total until the re-read arrives, so I don't subtract the hidden row.
+- **Hidden tests:** the visible tests don't cover the race, failure and retry paths, so those rest on my reading of the brief.

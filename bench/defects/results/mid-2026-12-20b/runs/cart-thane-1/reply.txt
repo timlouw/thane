@@ -1,0 +1,8 @@
+I built the cart in `src/app/app.component.ts`, with its state and server logic in `src/app/cart.store.ts`. `./check` passes and the 4 visible tests pass.
+
+How the store handles the tricky parts:
+- **Changed lines:** each changed line keeps the user's chosen quantity until a cart read that started after its latest accepted save arrives.
+- **Declined saves:** a declined save puts the line back to the server's last quantity, but only if no later change was made on that line.
+- **Out-of-order reads:** a `fetchCart` answer that is older than one already shown is ignored.
+
+I'm unsure about two edge cases the visible tests don't cover. One is a refresh that succeeds after a failed first load: I show the cart and clear the error. The other is stale `fetchCart` answers arriving out of order, which the brief doesn't spell out.

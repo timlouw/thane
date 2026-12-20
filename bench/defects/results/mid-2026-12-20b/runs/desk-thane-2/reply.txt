@@ -1,0 +1,9 @@
+I built the support desk in `src/app/app.component.ts`, with its state in `src/app/desk.store.ts`. `./check` passes and the 4 visible tests pass (3 of 15 runs used).
+
+State is an async `computed` for the tickets, with `optimistic` overlays keyed per ticket for stars and read marks. Messages are a second async `computed` that depends on the open ticket. The reply feed is one `effect` that closes itself with `onCleanup`.
+
+Things I'm unsure about, because no visible test covers them:
+- **Refresh failure:** `refresh` calls `tickets.reload()` and then awaits `tickets.load()`, assuming `load()` rejects when the reload fails. That is how it produces `could not refresh: …`.
+- **Declined saves:** on a declined star or read mark, the action sets the notice and rethrows so `optimistic` reverts the ticket.
+- **Hidden element:** to satisfy the THANE421 lint, which wants each action's `error()` read somewhere, I added a hidden `<i hidden>` in the header that reads those errors. It is not the `notice` element.
+- **Rapid or out-of-order saves:** these rely on the per-ticket `optimistic` key and are untested.

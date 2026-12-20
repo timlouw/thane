@@ -1,0 +1,5 @@
+{"at":"2026-12-19T23:45:35.599Z","ms":577,"cmd":"check","ok":false,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nsrc/app/app.component.ts:1:33 - error TS2724: '\"thane\"' has no exported member named 'onMount'. Did you mean 'mount'?\nCheck failed with 1 error."}
+{"at":"2026-12-19T23:45:47.668Z","ms":527,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-19T23:45:50.953Z","ms":816,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-19T23:45:58.814Z","ms":561,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-19T23:46:00.541Z","ms":1399,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

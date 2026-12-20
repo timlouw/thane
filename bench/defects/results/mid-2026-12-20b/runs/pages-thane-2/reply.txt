@@ -1,0 +1,9 @@
+I built the orders app in `src/app/orders.store.ts` and `src/app/app.component.ts`. `./check` passes, and `./test` passes 4 of 4 visible tests (13 of 15 runs left).
+
+The store holds the cache of answers per page and search, errors, in-flight reads, archived ids and the notice. An answer is dropped if a newer read of the same key was issued, or if a refresh happened since it was asked for. Archived ids are filtered out of the rows at display time.
+
+I wasn't sure about two points in the brief:
+- **"Latest answer":** I took it to mean the latest read issued, not the last answer to arrive.
+- **Count after archive:** the count stays at the answer's total until the page is re-read.
+
+The hidden race and wipe cases are untested beyond the visible tests.

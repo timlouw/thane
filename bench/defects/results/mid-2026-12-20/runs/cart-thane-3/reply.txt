@@ -1,0 +1,7 @@
+I built the cart in Thane. `./check` passes and the 4 visible tests pass, using 3 of the 15 runs. The state is in `src/app/cart.store.ts`: an async `computed` for `fetchCart`, and an `action` that calls `cart.optimistic` with a per-line key and then `setQuantity`. The view is in `src/app/app.component.ts`.
+
+I never exercised the hidden-test cases: out-of-order answers, repeated clicks on one line, and a declined save reverting. They rely on Thane's keyed optimistic update and on the action reloading the cart after a save, as the guide describes.
+
+I was also unsure of two things:
+- **Status:** it shows the save error before any refresh error when both exist. A failed first load appears only in the cart area, not in status.
+- **`saving`:** it relies on the action's `pending()` staying true while several saves overlap.

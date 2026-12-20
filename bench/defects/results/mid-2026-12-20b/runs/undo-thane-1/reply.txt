@@ -1,0 +1,8 @@
+I built the Tasks app in Thane. `./check` passes and all 4 visible tests pass. The code is in `src/app/tasks.store.ts` and `src/app/app.component.ts`.
+
+The store keeps the last list read from the server and a list of pending changes laid over it in order. A change stays there until a list read that started after its save was accepted arrives; a declined change is simply dropped. A log of changes and undos is replayed to work out what Undo can take back, so the five-change cap and the declined cases (a declined change drops out, and a declined undo puts the change back in its place) come out of the same replay.
+
+I'm unsure about some edge cases the visible tests don't cover:
+- After a failed reload, the accepted changes stay in the pending list until the next successful read.
+- Restoring a deleted task inserts the row as it was just before the delete.
+- A stale list answer is ignored only if a read that started later has already been applied.

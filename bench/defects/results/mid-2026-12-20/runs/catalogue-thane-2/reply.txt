@@ -1,0 +1,6 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass. The category, the selection and the retries are signals. The list and the detail are async computeds, and I expect them to drop stale answers, though I didn't test that. A `null` product is turned into a "product #id not found" error. An effect clears the selection when a loaded list no longer holds the selected product.
+
+I'm unsure about three things the visible tests don't cover.
+- Whether a retry click and a stale answer behave as the brief says, since the visible tests don't exercise them.
+- Whether `loading` stays true through a `retry-detail` click that re-requests the same id.
+- Whether `retry-list` should show when only a reload failed.

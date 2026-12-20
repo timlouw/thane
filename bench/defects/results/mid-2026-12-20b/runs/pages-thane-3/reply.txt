@@ -1,0 +1,7 @@
+I built the Orders app in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I ran each command once and did not test beyond the visible tests.
+
+It keeps its answers in a per-page-and-search cache. The cache, the read state and the archived ids are signals, and reading and archiving are `action`s. Only the latest read started for a page and search is applied, and `refresh` makes any earlier read lose.
+
+Unsure points:
+- The count and pager use the server's raw `total` while an archive is in the air.
+- After `refresh`, an older read still in the air for a page that is not shown is dropped, not kept.

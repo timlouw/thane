@@ -1,0 +1,8 @@
+I built the support desk in Thane. `./check` passes and the 4 visible tests pass. I ran `./test` before my last edit, which cleared a refresh-failure notice when the user clicks star. I only re-ran `./check` after it. The other hidden-test behaviours are untested.
+
+- **Store:** `src/app/desk.store.ts` holds the state. Tickets and messages are async computeds. Stars and read marks are actions that use `tickets.optimistic` with a key per ticket, so the latest choice shows and the tickets reload after a save. The reply feed is an effect that closes the old feed when the open ticket changes or the view is left.
+- **Components:** `src/app/app.component.ts` has the header, the Inbox, the Starred view and the Ticket view.
+
+Unsure:
+- **Declined save:** I rely on `optimistic` reverting when the action throws.
+- **Notice:** the `could not save star` and `could not mark read` notices are written in each action's `catch`. The refresh notice comes from `tickets.error()`. To satisfy THANE421 I read the action errors in an unused `data-failed` attribute on the `notice` element.

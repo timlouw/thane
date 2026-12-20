@@ -1,0 +1,3 @@
+I built the app in `src/app/app.component.ts`. `./check` passes and all 4 visible tests pass, using 2 of the 15 runs. Products load through an async `computed`. One `effect` opens a feed only while a product is picked and not paused, and closes it with `onCleanup`. Its listener ignores any figure whose product is no longer the picked one. Picking a product resets the figure, the updates count and the pause state, and picking the same product again does nothing.
+
+I couldn't test the hidden cases, such as pause/resume, close, switching products mid-feed and retry after a failure, because the visible tests don't cover them. I'm least sure that retry shows `loading products` and then recovers properly.

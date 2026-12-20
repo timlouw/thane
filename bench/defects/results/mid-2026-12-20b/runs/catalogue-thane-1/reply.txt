@@ -1,0 +1,3 @@
+I built the catalogue in `src/app/app.component.ts`. It has the category filter, the list with its loading, error, retry and "no products" states, the count, the detail with retry, `aria-current` on the selected row, and the selection clearing when a loaded list no longer holds the product. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+I'm unsure about two things. I rely on Thane's async computed to drop stale answers, so only the current category and product show, but I only checked that with the visible tests. The detail's `retry-detail` button and loading state also rest on that same assumption.

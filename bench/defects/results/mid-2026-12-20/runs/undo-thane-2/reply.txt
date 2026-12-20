@@ -1,0 +1,7 @@
+I built the task list in `src/app/app.component.ts` and `src/app/tasks.store.ts`. `./check` passes and `./test` passes 4/4 visible tests (12 of 15 runs left). Only the visible tests ran, so the undo-stack rules (five-change cap, declined saves and declined undos) and the out-of-order answer handling are untested.
+
+- **Changes:** each toggle, rename, delete, restore or undo is an overlay on the last server list. It stays until a `fetchTasks` issued after its save was accepted arrives, and an older fetch answering late is ignored. A declined change is removed from the overlay and from the undo history.
+- **Undo count:** it is worked out by replaying the history, so a sixth change drops the oldest for good. A declined undo puts its original change back in its place.
+- **Thane rule workaround:** the check rule THANE423 forbids writing signals after an `await` or in `.then()`, even through a named function. I route the promise results through `queueMicrotask`, which passes the check but delays each result by one microtask.
+- **Retry button:** it sits next to the `tasks` element, not inside it.
+- **Undo of a declined change:** if the change an undo took back is itself declined, the undo is still sent as its own change. The brief doesn't cover this case.

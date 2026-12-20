@@ -1,0 +1,8 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass. I used 4 of the 15 runs.
+
+The store keeps the server's last cart in one signal and the user's chosen quantities in another. A chosen quantity shows until a cart read that started after that line's latest save was accepted arrives, or until its latest save is declined. Stale out-of-order cart answers are ignored.
+
+I was unsure about three things the brief leaves open, and the visible tests don't cover them:
+- **Status after a failed first load:** I left `status` empty.
+- **Refresh clearing the status:** the automatic refetch after an accepted save clears the last failure message in `status`.
+- **Failed refresh with a chosen quantity:** a line keeps its chosen quantity if the refresh after its save fails.

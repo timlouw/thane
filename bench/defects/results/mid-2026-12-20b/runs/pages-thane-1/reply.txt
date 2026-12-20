@@ -1,0 +1,5 @@
+I built the Orders app in Thane. The store is in `src/app/orders.store.ts` and the component is in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I haven't run any hidden-style cases myself.
+
+- **Reads:** Answers are cached per page and search. Each read is tied to a per-key sequence number and a refresh generation, so an older or pre-refresh answer is ignored.
+- **Archive:** An archived id is hidden from the moment the archive starts, and stays hidden if the server accepts. A decline puts the row back and sets `notice`. An accept re-reads the page shown.
+- **Unsure:** I'm not sure how the hidden tests treat out-of-order answers for the same page and search. I keep only the newest request's answer and drop older ones. I also hide an archived order only in the list and leave the cached total unchanged until the re-read arrives.
