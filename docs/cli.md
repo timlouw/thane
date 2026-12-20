@@ -49,6 +49,14 @@ thane dev --host 0.0.0.0
 
 Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 24 lint rules are active. `console.*` calls are preserved.
 
+The server answers a request that names it as `localhost` (or a name under it, `app.localhost`), by an IP address, or
+by the name `--host` gives it; on every interface (`--host 0.0.0.0`) it answers to the machine's own name too, and
+says at its start that other devices on the network can open it. Any other name is answered with `403`: a page of
+another site cannot read the development build by pointing a name of its own at this machine. The socket that
+brings updates to a page and its errors to the terminal is open to the pages the server sent and to no other, and
+what a page relays is printed as text: without the control characters a terminal would obey, and up to 8,000
+characters of a message and thirty lines of a stack. `thane serve` checks the name the same way.
+
 When the port is taken, `thane dev` and `thane serve` ask for another one in a terminal. Started without a terminal, by a script or an agent, they print `Port 4200 is already in use.` and `Start it on a free port: --port <number>.`, and exit with status 1.
 
 The build reruns when a source file changes, and the open pages update in place where they can:
@@ -186,7 +194,7 @@ from 1,592 ms to 1,024 ms on the slow mobile link and processor Lighthouse measu
 
 ### `thane serve`
 
-Build the application and serve the output directory, rebuilding on changes. Unlike `dev`, it keeps `--prod`, so it serves a production build when asked to.
+Build the application and serve the output directory, rebuilding on changes. Unlike `dev`, it keeps `--prod`, so it serves a production build when asked to. A production build's files whose names carry the hash of their content (`main-K3JD92LS.js`) are sent to be cached for a year; every other file, `index.html` and the assets among them, is revalidated.
 
 ```bash
 thane serve

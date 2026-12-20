@@ -83,8 +83,15 @@ export interface HotRuntime {
   ran?: ((module: string) => void) | undefined;
 }
 
-/** The hot state of a page the development server serves, or undefined */
-export const hotRuntime = (): HotRuntime | undefined => (globalThis as { __thaneHot?: HotRuntime }).__thaneHot;
+/**
+ * The hot state of a page the development server serves, or undefined. Only the object the server's page script
+ * made is one: the browser finds an element with `id="__thaneHot"` under the same name, in a page no server
+ * script ran in, and that element is not the hot state.
+ */
+export const hotRuntime = (): HotRuntime | undefined => {
+  const hot = (globalThis as { __thaneHot?: HotRuntime }).__thaneHot;
+  return hot && Object.getPrototypeOf(hot) === Object.prototype ? hot : undefined;
+};
 
 /**
  * A signal's value passes to the signal that replaces it, unless the two hold values of different types

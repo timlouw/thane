@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { DevServer, type DevServerOptions } from './dev-server.js';
@@ -26,6 +26,7 @@ beforeAll(() => {
   mkdirSync(join(dist, 'dir.d'), { recursive: true });
   writeFileSync(join(dist, 'index.html'), INDEX);
   writeFileSync(join(dist, 'main.js'), MAIN_JS);
+  writeFileSync(join(dist, 'main-K3JD92LS.js'), MAIN_JS);
   writeFileSync(join(dist, 'assets', 'My Logo.png'), 'PNGDATA');
   writeFileSync(join(dist, 'café.txt'), 'cafe');
   writeFileSync(join(root, 'secret.txt'), 'secret');
@@ -84,11 +85,23 @@ const withServer = async (
   }
 };
 
-/** A production server lets a file be cached for a year; a development server has it revalidated */
-const cacheOf = (isProd: boolean): string => (isProd ? 'public, max-age=31536000, immutable' : 'no-cache');
-const file = (isProd: boolean, contentType: string, body: string, extra: Record<string, string> = {}): Served => ({
+/**
+ * A production server lets a file be cached for a year when its name carries the hash of its content (`hashed`);
+ * every other file, and every file of a development server, is revalidated
+ */
+const file = (
+  isProd: boolean,
+  contentType: string,
+  body: string,
+  extra: Record<string, string> = {},
+  hashed = false,
+): Served => ({
   status: 200,
-  headers: { 'cache-control': cacheOf(isProd), 'content-type': contentType, ...extra },
+  headers: {
+    'cache-control': isProd && hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'content-type': contentType,
+    ...extra,
+  },
   body,
 });
 const index = (extra: Record<string, string> = {}): Served => ({
@@ -103,6 +116,7 @@ const routes = (isProd: boolean, vary: Record<string, string>): Array<[string, S
   ['/', index(vary)],
   ['/main.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
   ['/main.js?v=1', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
+  ['/main-K3JD92LS.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary, true)],
   // A directory without an extension falls back to index.html; with an extension it is a 404
   ['/assets', index(vary)],
   ['/assets/', index(vary)],
@@ -120,6 +134,12 @@ const routes = (isProd: boolean, vary: Record<string, string>): Array<[string, S
   ['/..%2F..%2Fsecret.txt', status(403, 'Forbidden')],
   ['/..%2Fsecret.txt', status(403, 'Forbidden')],
   ['/assets/%E0%A4%A', status(403, 'Forbidden')],
+  // No file has a NUL in its name
+  ['/main.js%00', status(403, 'Forbidden')],
+  ['/%00', status(403, 'Forbidden')],
+  // A name the file system refuses is a file that is not there
+  ['/a%3Cb%3E%7C%3F%2A.js', status(404, 'Not Found')],
+  [`/${'x'.repeat(5000)}.js`, status(404, 'Not Found')],
 ];
 
 describe('dev server routing without compression', () => {
@@ -128,8 +148,8 @@ describe('dev server routing without compression', () => {
       for (const [path, expected] of routes(false, {})) {
         expect([path, await get(path)]).toEqual([path, expected]);
       }
-      // The browser-event socket path refuses a plain request in development
-      expect(await get('/__thane-browser-events')).toEqual(status(400, 'WebSocket upgrade failed'));
+      // The browser-event socket path refuses a plain request in development: it names no origin
+      expect(await get('/__thane-browser-events')).toEqual(status(403, 'Forbidden'));
       // Compression is off: accept-encoding is ignored
       expect(await get('/main.js', 'br, gzip')).toEqual(file(false, 'text/javascript; charset=utf-8', MAIN_JS));
     });
@@ -142,6 +162,105 @@ describe('dev server routing without compression', () => {
       }
       expect(await get('/__thane-browser-events')).toEqual(index());
     });
+  });
+});
+
+describe('the host a request names', () => {
+  const REFUSAL = 'Forbidden: this server answers to localhost, to an IP address and to the name --host gives it.';
+  /** The status and the body of `/main.js` asked of a server on `serverHost`, under the `Host` header `host` */
+  const asked = async (
+    serverHost: string,
+    hosts: string[],
+    isProd = false,
+  ): Promise<Array<[string, number, string]>> => {
+    const info = console.info;
+    console.info = () => {};
+    const server = new DevServer({ distDir: dist, host: serverHost, port: 0, isProd });
+    try {
+      server.start(0);
+    } finally {
+      console.info = info;
+    }
+    const { port } = (server as unknown as { server: { port: number } }).server;
+    try {
+      const answers: Array<[string, number, string]> = [];
+      for (const host of hosts) {
+        const response = await fetch(
+          `http://${serverHost === 'localhost' ? serverHost : '127.0.0.1'}:${port}/main.js`,
+          {
+            headers: { Host: host.replace('PORT', String(port)) },
+          },
+        );
+        answers.push([host, response.status, response.status === 200 ? 'the file' : await response.text()]);
+      }
+      return answers;
+    } finally {
+      server.stop();
+    }
+  };
+
+  test('localhost, a name under it and an IP address are answered, with or without a port', async () => {
+    const hosts = ['localhost', 'localhost:PORT', 'LOCALHOST:PORT', 'app.localhost:PORT', '127.0.0.1:PORT'];
+    hosts.push('192.168.1.20:PORT', '[::1]:PORT', '[fe80::1]');
+    expect(await asked('127.0.0.1', hosts)).toEqual(hosts.map((host) => [host, 200, 'the file']));
+  });
+
+  test('another name is refused, in development and in production, and so is a request with no name', async () => {
+    const hosts = ['attacker.example', 'attacker.example:PORT', 'localhost.attacker.example:PORT'];
+    hosts.push('127.0.0.1.attacker.example', 'localhost@attacker.example', 'not a host', '');
+    for (const isProd of [false, true]) {
+      expect(await asked('127.0.0.1', hosts, isProd)).toEqual(hosts.map((host) => [host, 403, REFUSAL]));
+    }
+  });
+
+  test('the name --host gives is answered, and no other', async () => {
+    expect(await asked('localhost', ['localhost:PORT', 'my-machine.test:PORT'])).toEqual([
+      ['localhost:PORT', 200, 'the file'],
+      ['my-machine.test:PORT', 403, REFUSAL],
+    ]);
+    const server = new DevServer({ distDir: dist, host: 'My-Machine.test' });
+    const names = (server as unknown as { hostNames: Set<string> }).hostNames;
+    expect([...names]).toEqual(['my-machine.test']);
+  });
+
+  test('a server on every interface is answered under the name of the machine', async () => {
+    const machine = hostname().toLowerCase();
+    expect(await asked('0.0.0.0', [`${machine}:PORT`, `${machine}.local:PORT`, 'attacker.example:PORT'])).toEqual([
+      [`${machine}:PORT`, 200, 'the file'],
+      [`${machine}.local:PORT`, 200, 'the file'],
+      ['attacker.example:PORT', 403, REFUSAL],
+    ]);
+  });
+});
+
+describe('what a response says of its file', () => {
+  const headersOf = async (isProd: boolean, path: string): Promise<Array<string | null>> => {
+    let headers: Array<string | null> = [];
+    const info = console.info;
+    console.info = () => {};
+    const server = new DevServer({ distDir: dist, host: 'localhost', port: 0, isProd });
+    try {
+      server.start(0);
+    } finally {
+      console.info = info;
+    }
+    try {
+      const response = await fetch((server as unknown as { server: { url: URL } }).server.url.href + path);
+      headers = [response.headers.get('x-content-type-options'), response.headers.get('cross-origin-resource-policy')];
+    } finally {
+      server.stop();
+    }
+    return headers;
+  };
+
+  test('development: no sniffing of its type, and only a page of the server itself loads it', async () => {
+    expect(await headersOf(false, 'main.js')).toEqual(['nosniff', 'same-origin']);
+    expect(await headersOf(false, 'about')).toEqual(['nosniff', 'same-origin']);
+  });
+
+  test('production: no sniffing of its type', async () => {
+    expect(await headersOf(true, 'main.js')).toEqual(['nosniff', null]);
+    expect(await headersOf(true, 'about')).toEqual(['nosniff', null]);
   });
 });
 
@@ -193,8 +312,15 @@ describe('dev server routing with useGzip', () => {
 });
 
 describe('page reloads', () => {
-  /** A started server, and a page's browser-event socket connected to it */
-  const withSocket = async (fn: (server: DevServer, messages: string[]) => Promise<void>) => {
+  /**
+   * A started server, and a socket connected to it as the server's own page connects: from the server's origin,
+   * naming the build the page loaded from. `from` gives another origin (null: none), `build` another build.
+   */
+  const withSocket = async (
+    fn: (server: DevServer, messages: string[], socket: WebSocket) => Promise<void>,
+    from?: string | null,
+    build?: string,
+  ) => {
     const info = console.info;
     console.info = () => {};
     const server = new DevServer({ distDir: dist, host: 'localhost', port: 0, isProd: false });
@@ -204,7 +330,12 @@ describe('page reloads', () => {
       console.info = info;
     }
     const url = (server as unknown as { server: { url: URL } }).server.url;
-    const socket = new WebSocket(`ws://${url.host}/__thane-browser-events`);
+    const origin = from === undefined ? url.origin : from;
+    const named = build ?? server.currentBuild;
+    const socket = new WebSocket(
+      `ws://${url.host}/__thane-browser-events?build=${named}&at=${named}`,
+      (origin === null ? {} : { headers: { Origin: origin } }) as never,
+    );
     const messages: string[] = [];
     socket.addEventListener('message', (event) => messages.push(String(event.data)));
     try {
@@ -212,12 +343,78 @@ describe('page reloads', () => {
         socket.addEventListener('open', resolve);
         socket.addEventListener('error', reject);
       });
-      await fn(server, messages);
+      await fn(server, messages, socket);
     } finally {
       socket.close();
       server.stop();
     }
   };
+
+  /** What the server prints while `fn` runs */
+  const printed = async (fn: () => Promise<void>): Promise<string[]> => {
+    const lines: string[] = [];
+    const error = console.error;
+    console.error = (...args: unknown[]) => lines.push(args.join(' '));
+    try {
+      await fn();
+    } finally {
+      console.error = error;
+    }
+    return lines;
+  };
+  const pageError = JSON.stringify({ level: 'pageerror', message: 'boom' });
+
+  test('a socket from another origin, or from none, is refused', async () => {
+    for (const from of ['http://attacker.example', 'http://localhost:1', 'null', 'not an origin', null]) {
+      let opened = false;
+      await withSocket(async () => {
+        opened = true;
+      }, from).catch(() => {});
+      expect([from, opened]).toEqual([from, false]);
+    }
+  });
+
+  test('a socket that names another build than the page has is sent no update, and nothing it sends is printed', async () => {
+    for (const build of ['', 'guess.1', '.0']) {
+      await withSocket(
+        async (server, messages, socket) => {
+          await waitFor(() => messages.length > 0);
+          expect(messages).toEqual(['reload']);
+          const lines = await printed(async () => {
+            socket.send(pageError);
+            server.hotUpdate([{ key: 'src/card.ts', code: 'module.exports = 1;', needs: {}, lazy: [] }]);
+            server.reloadPages();
+            await Bun.sleep(60);
+          });
+          expect(lines).toEqual([]);
+          expect(messages).toEqual(['reload']);
+        },
+        undefined,
+        build,
+      );
+    }
+  });
+
+  test('the page of the server has its errors printed', async () => {
+    await withSocket(async (_server, _messages, socket) => {
+      let lines: string[] = [];
+      lines = await printed(async () => {
+        socket.send(pageError);
+        socket.send('not a message');
+        socket.send(JSON.stringify({ level: 'made-up', message: 'x' }));
+        for (let i = 0; i < 100 && lines.length < 2; i++) await Bun.sleep(10);
+        await Bun.sleep(30);
+      });
+      expect(lines).toEqual(['[THANE_BROWSER_ERROR] Uncaught boom', '']);
+    });
+  });
+
+  test('the name of a build cannot be guessed: it starts with random characters, other in every run', () => {
+    const builds = [0, 1].map(() => new DevServer({ distDir: dist }).currentBuild);
+    expect(builds[0]).toMatch(/^[\w-]{22}\.0$/);
+    expect(builds[1]).toMatch(/^[\w-]{22}\.0$/);
+    expect(builds[0]).not.toBe(builds[1]);
+  });
 
   const waitFor = async (condition: () => boolean): Promise<void> => {
     for (let i = 0; i < 100 && !condition(); i++) await Bun.sleep(10);
@@ -236,8 +433,8 @@ describe('page reloads', () => {
       const update = { key: 'src/card.ts', code: 'module.exports = 1;', needs: { thane: ['signal'] }, lazy: [] };
       server.hotUpdate([update]);
       await waitFor(() => messages.length > 0);
-      // With the build it brings the page to (none was built here)
-      expect(messages.map((message) => JSON.parse(message))).toEqual([{ hot: [update], build: '' }]);
+      // With the build it brings the page to
+      expect(messages.map((message) => JSON.parse(message))).toEqual([{ hot: [update], build: server.currentBuild }]);
     });
   });
 
@@ -431,7 +628,9 @@ describe('development: the files of earlier builds, for the pages still open on 
   };
   /** A page that loaded from `from` and ran its last update at `at` connects: its socket, and what it is told */
   const page = async (from: string, at = from): Promise<{ socket: WebSocket; messages: string[] }> => {
-    const socket = new WebSocket(`${base.replace('http', 'ws')}/__thane-browser-events?build=${from}&at=${at}`);
+    const socket = new WebSocket(`${base.replace('http', 'ws')}/__thane-browser-events?build=${from}&at=${at}`, {
+      headers: { Origin: base },
+    } as never);
     sockets.push(socket);
     const messages: string[] = [];
     socket.addEventListener('message', (event) => messages.push(String(event.data)));

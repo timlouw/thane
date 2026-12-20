@@ -6,7 +6,7 @@
  * its setup's signals start from the old instance's of their names, and its children's from the old children's.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { __hotGlobalStyles, __hotSignal, hotGlobalStyles, hotRegister, type HotRuntime } from './hot.js';
+import { __hotGlobalStyles, __hotSignal, hotGlobalStyles, hotRegister, hotRuntime, type HotRuntime } from './hot.js';
 import { signal } from './signal.js';
 import type { Signal } from './types.js';
 
@@ -341,6 +341,28 @@ describe("a module's global stylesheets", () => {
       hotGlobalStyles(hot, 'src/theme.ts', ['a {}']);
     });
     expect(adopted()).toEqual(['o {}', 'p {}', 'a {}']);
+  });
+
+  test('an element of the page that has the name of the hot state is not the hot state', () => {
+    // What the browser gives for window.__thaneHot in a page with <form id="__thaneHot"><input name="components">
+    class HTMLFormElement {
+      components = { name: 'components' };
+    }
+    const page = globalThis as { __thaneHot?: unknown };
+    try {
+      page.__thaneHot = new HTMLFormElement();
+      expect(hotRuntime()).toBeUndefined();
+      // Written as the app wrote it, and not kept for a module that is never run again
+      const written: string[][] = [];
+      __hotGlobalStyles('src/theme.ts', (...styles: string[]) => void written.push(styles), 'a {}');
+      expect(written).toEqual([['a {}']]);
+      page.__thaneHot = {};
+      expect(hotRuntime()).toBe(page.__thaneHot as HotRuntime);
+      page.__thaneHot = undefined;
+      expect(hotRuntime()).toBeUndefined();
+    } finally {
+      delete page.__thaneHot;
+    }
   });
 
   test('a page that has registered none has nothing to tell it a module ran again', () => {
