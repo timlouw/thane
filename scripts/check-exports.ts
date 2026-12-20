@@ -9,13 +9,15 @@
  *    per removed name or entry fails with "no exported member" / "cannot find module";
  *  - the tarball still ships the CLI binary and client.d.ts (the js-framework-benchmark projects
  *    include `node_modules/thane/client.d.ts` by path);
+ *  - every module the tarball ships has its source in src/: the build empties dist/ before it writes, so a
+ *    module whose source was removed is not published from a folder that was built before;
  *  - the tarball ships the guide for agents under both its names, AGENTS.md and llms.txt, with one
  *    text, and `thane init` of the installed package writes that guide into a new project.
  *
  * The lists below are the public surface; change them together with the package exports. --no-build skips `bun run build`; --keep leaves the temporary project in place.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import ts from 'typescript';
@@ -100,6 +102,7 @@ const KEPT: Record<string, EntrySurface> = {
       '__T',
       '__ac',
       '__any',
+      '__at',
       '__batchRows',
       '__bindIf',
       '__bindIfExpr',
@@ -214,6 +217,17 @@ try {
 
   for (const file of SHIPPED_FILES) {
     if (!existsSync(join(installed, file))) fail(`the tarball does not contain ${file}`);
+  }
+
+  // Every shipped module was built from a source file that is still there
+  for (const folder of ['compiler', 'contracts', 'runtime']) {
+    for (const entry of readdirSync(join(installed, 'dist', folder), { recursive: true })) {
+      const module = String(entry).replaceAll('\\', '/');
+      if (!module.endsWith('.js')) continue;
+      const source = `src/${folder}/${module.slice(0, -3)}.ts`;
+      if (!existsSync(join(repoRoot, source)))
+        fail(`the tarball ships dist/${folder}/${module}, and ${source} is gone`);
+    }
   }
 
   // The guide for agents: one text under both names, and the text a new project gets
