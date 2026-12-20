@@ -145,6 +145,14 @@ describe('resolveHead', () => {
     ]);
   });
 
+  test('a title is written into the template as it is, whatever it holds', () => {
+    const titled = (title: string) => resolveHead({ titleTemplate: '%s | Site' }, { title }, '/a', undefined).title;
+    expect(titled('Save $$ today')).toBe('Save $$ today | Site');
+    expect(titled('A $& B')).toBe('A $& B | Site');
+    expect(titled("tail $' end")).toBe("tail $' end | Site");
+    expect(titled('$1 and $<name>')).toBe('$1 and $<name> | Site');
+  });
+
   test('an app that gives nothing but titles gets the title alone', () => {
     expect(resolveHead({}, { title: 'A' }, '/a', undefined)).toEqual({ title: 'A', tags: [] });
     expect(resolveHead({ titleTemplate: '%s | S' }, { title: 'A' }, '/a', undefined)).toEqual({
@@ -180,9 +188,15 @@ describe('headTagHtml', () => {
     );
   });
 
-  test('a script cannot be closed by its JSON', () => {
+  test('a script cannot be closed by its JSON, nor kept open by it', () => {
     expect(headTagHtml({ script: { type: 'application/ld+json', text: '{"a":"</script><b>"}' } })).toBe(
-      '<script type="application/ld+json">{"a":"<\\/script><b>"}</script>',
+      '<script type="application/ld+json">{"a":"\\u003c/script>\\u003cb>"}</script>',
     );
+    // `<!--<script` would have the browser read the element's own end tag as a part of the script
+    const data = { name: '<!--<script>', note: 'a < b' };
+    const html = headTagHtml({ script: { type: 'application/ld+json', text: JSON.stringify(data) } });
+    const text = html.slice('<script type="application/ld+json">'.length, -'</script>'.length);
+    expect(text).not.toContain('<');
+    expect(JSON.parse(text)).toEqual(data);
   });
 });
