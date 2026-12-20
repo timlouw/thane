@@ -135,7 +135,9 @@ html`<tr @click=${navigate('/users/:id', { id: user.id })}><td>${user.name}</td>
 ### `navigate(pattern, params)` and `href()`
 
 For a route with parameters, pass its pattern and a value for each parameter, rather than building the path
-by hand. Each value is URL-encoded, and a page reads it back decoded from `route.params`:
+by hand. Each value is URL-encoded, and a page reads it back decoded from `route.params`. A value of `.` or `..`
+is refused with an error: a browser reads the two as steps in a path, encoded or not, so the address would be
+another route's.
 
 ```typescript
 import { href } from 'thane/router';

@@ -106,7 +106,8 @@ export const resolveHead = (
       : typeof titleTemplate === 'function'
         ? titleTemplate(page.title)
         : titleTemplate
-          ? titleTemplate.replace('%s', page.title)
+          ? // A function: a title is not a replacement pattern, and its `$` stays as it is
+            titleTemplate.replace('%s', () => page.title!)
           : page.title;
   // An app that gives nothing but titles gets the title alone, as a build without head support does
   const titlesOnly = (fields: Record<string, unknown>): boolean =>
@@ -221,6 +222,6 @@ export const headTagHtml = (tag: HeadTag): string => {
   const attributes = attributesOf(tag);
   let html = `<${kind}`;
   for (const name in attributes) if (name !== 'text') html += ` ${name}="${escapeAttribute(attributes[name]!)}"`;
-  // `</script` inside JSON would end the element: JSON allows `<\/`
-  return kind === 'script' ? `${html}>${(attributes['text'] ?? '').replace(/<\//g, '<\\/')}</script>` : `${html}>`;
+  // A `<` inside JSON could end the element (`</script`) or keep it from ending (`<!--<script`): JSON has `\u003c`
+  return kind === 'script' ? `${html}>${(attributes['text'] ?? '').replace(/</g, '\\u003c')}</script>` : `${html}>`;
 };

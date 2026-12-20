@@ -4,39 +4,76 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { logger } from '../../utils/index.js';
+import { isInside, logger } from '../../utils/index.js';
 
 type WatchCleanup = () => void;
 
 /** A path to leave out of a copy, relative to the copied folder, with `/` separators. */
 export type CopySkip = (relativePath: string) => boolean;
 
+/**
+ * Copy a link as the file it names, when that file is inside `within`. A link out of the project would publish
+ * a file the project does not hold, and a link to a folder can name a folder above itself.
+ */
+const copyLink = async (srcPath: string, destPath: string, within: string): Promise<void> => {
+  const target = await fs.promises.realpath(srcPath);
+  if (!isInside(await fs.promises.realpath(within), target)) {
+    throw new Error(`it is a link to ${target}, which is outside ${within}`);
+  }
+  if ((await fs.promises.stat(target)).isDirectory()) throw new Error('it is a link to a folder');
+  await fs.promises.copyFile(target, destPath);
+};
+
+/** A file that was not copied is said once, where the build's other warnings are, and the copy goes on */
+const notCopied = (srcPath: string, error: unknown): string => {
+  const problem = `${srcPath} was not copied: ${error instanceof Error ? error.message : error}`;
+  logger.warn('file-copy', problem);
+  return problem;
+};
+
+/**
+ * Copy what `src` holds into `dest`. Gives the files it could not copy, each one printed as a warning: one
+ * file that fails does not stop the others. `within` is the folder a link's target has to be in, the project;
+ * without one, the copied folder.
+ */
 export const recursivelyCopyAssetsIntoDist = async (
   src: string,
   dest: string,
   skip?: CopySkip,
+  within: string = src,
   relativeDir = '',
-): Promise<void> => {
+): Promise<string[]> => {
+  const problems: string[] = [];
   await fs.promises.mkdir(dest, { recursive: true });
 
+  let entries: fs.Dirent[];
   try {
-    const entries = await fs.promises.readdir(src, { withFileTypes: true });
+    entries = await fs.promises.readdir(src, { withFileTypes: true });
+  } catch (error) {
+    // A folder that is not there has nothing to copy: the default assets folder of an app without assets
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return problems;
+    return [notCopied(src, error)];
+  }
 
-    for (const entry of entries) {
-      const srcPath = path.join(src, entry.name);
-      const destPath = path.join(dest, entry.name);
-      const relativePath = relativeDir + entry.name;
-      if (skip?.(relativePath)) continue;
+  for (const entry of entries) {
+    const srcPath = path.join(src, entry.name);
+    const destPath = path.join(dest, entry.name);
+    const relativePath = relativeDir + entry.name;
+    if (skip?.(relativePath)) continue;
 
+    try {
       if (entry.isDirectory()) {
-        await recursivelyCopyAssetsIntoDist(srcPath, destPath, skip, relativePath + '/');
+        problems.push(...(await recursivelyCopyAssetsIntoDist(srcPath, destPath, skip, within, relativePath + '/')));
+      } else if (entry.isSymbolicLink()) {
+        await copyLink(srcPath, destPath, within);
       } else {
         await fs.promises.copyFile(srcPath, destPath);
       }
+    } catch (error) {
+      problems.push(notCopied(srcPath, error));
     }
-  } catch (error) {
-    logger.verbose(`[file-copy] Failed to copy assets from ${src}: ${error instanceof Error ? error.message : error}`);
   }
+  return problems;
 };
 
 /**
@@ -59,12 +96,13 @@ export const watchAndRecursivelyCopyAssetsIntoDist = (
   dest: string,
   onUpdate?: () => void,
   skip?: CopySkip,
+  within: string = src,
 ): WatchCleanup => {
   if (!fs.existsSync(src)) {
     return () => {};
   }
 
-  recursivelyCopyAssetsIntoDist(src, dest, skip);
+  void recursivelyCopyAssetsIntoDist(src, dest, skip, within);
 
   // One path is synchronised at a time, in the order its debounce ends: a deleted folder and a file
   // inside it are reported together, and removing both at once can fail on Windows
@@ -80,7 +118,9 @@ export const watchAndRecursivelyCopyAssetsIntoDist = (
       // keeps one, and Windows can report a deleted folder's `change` after its `rename`
       const stat = await fs.promises.lstat(srcPath).catch(() => null);
       if (stat?.isDirectory()) {
-        await recursivelyCopyAssetsIntoDist(srcPath, destPath, skip, relativePath + '/');
+        await recursivelyCopyAssetsIntoDist(srcPath, destPath, skip, within, relativePath + '/');
+      } else if (stat?.isSymbolicLink()) {
+        await copyLink(srcPath, destPath, within).catch((error: unknown) => notCopied(srcPath, error));
       } else if (stat) {
         await fs.promises.copyFile(srcPath, destPath);
       } else {

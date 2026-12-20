@@ -4,7 +4,7 @@
 
 import { build, context, formatMessages, type BuildOptions, type Message, type Plugin } from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { BuildConfig } from './types.js';
 import type { BuildContext } from '../types.js';
@@ -31,15 +31,20 @@ import { PostBuildPlugin } from '../plugins/post-build-processor/post-build-proc
 import { routeTablesOf } from '../plugins/router-typegen/route-head.js';
 import { listFeaturesOf, type ListFeatures } from '../plugins/reactive-binding-compiler/list-features.js';
 import { createHotState } from '../plugins/component-precompiler/hot-modules.js';
+import { outDirProblem } from './out-dir.js';
 import { buildHotUpdates } from './hot-updates.js';
 
-/** `--analyze`: esbuild's metafile, written to the output folder after every build and rebuild */
-export const AnalyzePlugin = (outDir: string): Plugin => ({
+/**
+ * `--analyze`: esbuild's metafile, written after every build and rebuild into `folder`, the project's `.thane`.
+ * It names every source file of the project, so it is not written into the folder that is deployed.
+ */
+export const AnalyzePlugin = (folder: string): Plugin => ({
   name: 'analyze',
   setup(build) {
     build.onEnd(async (result) => {
       if (!result.metafile) return;
-      const metafilePath = join(outDir, 'metafile.json');
+      const metafilePath = join(folder, 'metafile.json');
+      await mkdir(folder, { recursive: true });
       await writeFile(metafilePath, JSON.stringify(result.metafile, null, 2), 'utf8');
       console.info(consoleColors.blue, `📊 Metafile written to ${metafilePath}`);
     });
@@ -170,6 +175,9 @@ export const buildDefines = (
 export async function runBuild(config: BuildConfig): Promise<void> {
   const startTime = performance.now();
   const { projectRoot, buildContext, types } = await prepareBuild(config);
+  // Before anything is written or emptied
+  const outDir = outDirProblem(config, projectRoot);
+  if (outDir) throw new Error(outDir);
   const environment = config.isProd ? 'prod' : 'dev';
 
   console.info(consoleColors.blue, `Running ${environment} build...`);
@@ -231,10 +239,11 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       open: config.open,
       host: config.host,
       emptyOutDir: config.emptyOutDir,
+      emptyOutside: config.emptyOutside,
       base: config.base,
       hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define, target: targets }) : undefined,
     }),
-    ...(config.analyze ? [AnalyzePlugin(config.outDir)] : []),
+    ...(config.analyze ? [AnalyzePlugin(join(projectRoot, '.thane'))] : []),
     ReportPlugin(),
     TypesEndPlugin(types),
   ];

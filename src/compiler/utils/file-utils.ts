@@ -160,6 +160,12 @@ export const resolveProjectRoot = (entryFile: string): string => {
   }
 };
 
+/** Whether `target` is `folder` itself or lies inside it, as the two paths are written (no link is followed) */
+export const isInside = (folder: string, target: string): boolean => {
+  const relative = path.relative(path.resolve(folder), path.resolve(target));
+  return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+};
+
 /**
  * A warning when the project root lies above the folder Thane runs in. That folder has no package.json
  * or tsconfig.json of its own, so it builds as part of the enclosing one (a scratch app inside a

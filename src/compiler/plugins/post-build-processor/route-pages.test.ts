@@ -78,6 +78,29 @@ describe('route pages in a production build', () => {
     }
   }, 30000);
 
+  test('a page is written with what its route gives, whatever the text holds', async () => {
+    const project = await createTempProject(MAIN, {
+      'src/routes.ts': routes(
+        route('/offer', "{ title: 'Save $$ and $& today', jsonLd: { name: '<!--<script>', note: '</script>' } }"),
+        ", { meta: { title: 'Example', titleTemplate: '%s | Example' } }",
+      ),
+      'src/page.ts': PAGE,
+    });
+    try {
+      await runBuild(createTestBuildConfig(project, { strictTypeCheck: false, base: '/a&b/', ...PROD_BUILD }));
+      const offer = await readFile(join(project.outDir, 'offer', 'index.html'), 'utf8');
+      expect(offer).toContain('<title>Save $$ and $&amp; today | Example</title>');
+      // The structured data cannot end its element, nor keep it open over the scripts that follow
+      expect(offer).toContain(
+        '<script type="application/ld+json">{"name":"\\u003c!--\\u003cscript>","note":"\\u003c/script>"}</script>',
+      );
+      // The addresses of the scripts, as the text of an attribute
+      expect(offer).toMatch(/<script type="module" src="\/a&amp;b\/main-[A-Z0-9]+\.js"><\/script>/);
+    } finally {
+      await removeTempProject(project);
+    }
+  }, 30000);
+
   test('an app whose routes set nothing but titles: the head renderer is left out, the titles are written', async () => {
     const project = await createTempProject(MAIN, {
       'src/routes.ts': routes([route('/', "{ title: 'Home' }"), route('/about', "{ title: 'About' }")].join('\n')),

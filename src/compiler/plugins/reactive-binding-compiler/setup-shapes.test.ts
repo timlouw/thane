@@ -57,12 +57,13 @@ describe('setup shapes: the template returned alone', () => {
     expect(r.tpl).toBe('<button><!---->1<!----></button>');
   });
 
-  test("a template returned in a nested function is not the setup's", async () => {
-    const r = await compile(`export const App = defineComponent(() => {
+  test("a template returned in a nested function is not the setup's, and the build refuses it", async () => {
+    await expect(
+      compile(`export const App = defineComponent(() => {
   const make = () => html\`<i>x</i>\`;
   return { template: html\`<p>a</p>\` };
-});`);
-    expect(r.tpl).toBe('<p>a</p>');
+});`),
+    ).rejects.toThrow(/THANE403: The template `html`<i>x<\/i>`` stands where the compiler does not compile it/);
   });
 });
 

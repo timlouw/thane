@@ -4,7 +4,17 @@
  * defined with.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { syncProjectTypes } from './router-typegen.js';
@@ -144,4 +154,41 @@ describe('syncProjectTypes', () => {
     expect(statSync(file).mtimeMs).toBe(before);
     expect(readFileSync(file, 'utf8')).toBe(EXPECTED_ROUTES);
   });
+});
+
+describe('a generated folder that is a link', () => {
+  /** A project with a route table, whose `linked` path (inside `.thane`) is a link to a folder elsewhere */
+  const projectWithLink = (...linked: string[]): { project: string; elsewhere: string } => {
+    const project = mkdtempSync(join(tmpdir(), 'thane-typegen-link-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'thane-typegen-elsewhere-'));
+    writeFileSync(join(project, 'tsconfig.json'), TSCONFIG);
+    mkdirSync(join(project, 'src'));
+    writeFileSync(join(project, 'src', 'routes.ts'), FILES['nested/src/routes.ts']!);
+    mkdirSync(join(elsewhere, 'types', 'nested'), { recursive: true });
+    writeFileSync(join(elsewhere, 'mine.d.ts'), 'export {};\n');
+    writeFileSync(join(elsewhere, 'types', 'nested', 'deep.d.ts'), 'export {};\n');
+    mkdirSync(dirname(join(project, ...linked)), { recursive: true });
+    // A junction on Windows, which needs no privilege
+    symlinkSync(elsewhere, join(project, ...linked), 'junction');
+    return { project, elsewhere };
+  };
+  const filesOf = (dir: string): string[] =>
+    readdirSync(dir, { recursive: true })
+      .map((file) => String(file).replaceAll('\\', '/'))
+      .sort();
+
+  for (const linked of [['.thane'], ['.thane', 'types'], ['.thane', 'types', 'router']]) {
+    test(`${linked.join('/')} as a link stops the sync, and the folder it names is left as it was`, async () => {
+      const { project, elsewhere } = projectWithLink(...linked);
+      try {
+        const before = filesOf(elsewhere);
+        await expect(syncProjectTypes(project)).rejects.toThrow(/is a link\. Thane writes its generated types there/);
+        expect(filesOf(elsewhere)).toEqual(before);
+      } finally {
+        rmSync(join(project, ...linked), { recursive: false, force: true });
+        rmSync(project, { recursive: true, force: true });
+        rmSync(elsewhere, { recursive: true, force: true });
+      }
+    });
+  }
 });

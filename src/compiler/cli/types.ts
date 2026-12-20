@@ -55,11 +55,13 @@ export interface CLIOptions {
   envPrefix?: string | undefined;
   /** Clear output directory before building (default: true) */
   emptyOutDir?: boolean | undefined;
+  /** `--empty-out-dir` was on the command line: an output folder outside the project is emptied too */
+  emptyOutside?: boolean | undefined;
   /** Enable code splitting (default: true) */
   splitting?: boolean | undefined;
   /** How to handle legal/license comments: 'none' | 'eof' | 'linked' | 'external' (default: 'none') */
   legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
-  /** Write esbuild metafile to dist for bundle analysis (default: false) */
+  /** Write esbuild's metafile to .thane/metafile.json for bundle analysis (default: false) */
   analyze?: boolean | undefined;
   /** The severity of each lint rule and of THANE419, by code (config file only) */
   lint?: import('../errors.js').LintSeverities | undefined;
@@ -119,7 +121,7 @@ export interface ThaneBuildOptions {
   splitting?: boolean | undefined;
   /** How to handle legal/license comments: 'none' | 'eof' | 'linked' | 'external' (default: 'none') */
   legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
-  /** Write esbuild metafile to dist for bundle analysis (default: false) */
+  /** Write esbuild's metafile to .thane/metafile.json for bundle analysis (default: false) */
   analyze?: boolean | undefined;
   /**
    * The severity of the lint rules and of THANE419, by code: `"off"`, `"warning"` or `"error"`,
@@ -203,11 +205,13 @@ export interface BuildConfig {
   envPrefix: string;
   /** Clear output directory before building */
   emptyOutDir: boolean;
+  /** Empty an output folder that lies outside the project, or is a link: the command line asked for it */
+  emptyOutside?: boolean | undefined;
   /** Enable code splitting */
   splitting: boolean;
   /** Legal/license comment handling */
   legalComments: 'none' | 'eof' | 'linked' | 'external';
-  /** Write esbuild metafile to dist for bundle analysis */
+  /** Write esbuild's metafile to .thane/metafile.json for bundle analysis */
   analyze: boolean;
   /** The severity of lint rules and compiler warnings, by code */
   lint: import('../errors.js').LintSeverities;

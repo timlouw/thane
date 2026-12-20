@@ -6,7 +6,16 @@
  * folder to reach the expected state.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -21,6 +30,20 @@ let root = '';
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'thane-file-copy-'));
 });
+
+/** Whether this machine lets a test make a link to a file: Windows does only with a privilege, or in developer mode */
+const canLinkFiles = ((): boolean => {
+  const dir = mkdtempSync(join(tmpdir(), 'thane-link-probe-'));
+  try {
+    writeFileSync(join(dir, 'target'), '');
+    symlinkSync(join(dir, 'target'), join(dir, 'link'), 'file');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+})();
 
 afterAll(() => {
   clearAllDebounceTimers();
@@ -83,8 +106,66 @@ describe('recursivelyCopyAssetsIntoDist', () => {
 
   test('a missing source folder creates the destination and does not throw', async () => {
     const dest = join(root, 'missing-dest');
-    await recursivelyCopyAssetsIntoDist(join(root, 'no-such-folder'), dest);
+    expect(await recursivelyCopyAssetsIntoDist(join(root, 'no-such-folder'), dest)).toEqual([]);
     expect(existsSync(dest)).toBe(true);
+  });
+
+  /** A copy with the warnings it prints held back */
+  const copyQuietly = async (src: string, dest: string, within?: string): Promise<string[]> => {
+    const warn = console.warn;
+    console.warn = () => {};
+    try {
+      return await recursivelyCopyAssetsIntoDist(src, dest, undefined, within);
+    } finally {
+      console.warn = warn;
+    }
+  };
+
+  test('an entry that cannot be copied is reported, and the entries after it still arrive', async () => {
+    const src = join(root, 'broken-src');
+    const dest = join(root, 'broken-dest');
+    mkdirSync(join(src, 'sub'), { recursive: true });
+    writeFileSync(join(src, '_headers'), 'headers');
+    writeFileSync(join(src, 'sub', 'a.txt'), 'a');
+    writeFileSync(join(src, 'z.txt'), 'z');
+    // A junction on Windows, which needs no privilege: a link to a folder, and a link to nothing
+    symlinkSync(join(src, 'sub'), join(src, 'm-folder-link'), 'junction');
+    symlinkSync(join(root, 'never-made'), join(src, 'n-broken-link'), 'junction');
+
+    const problems = await copyQuietly(src, dest);
+
+    expect(read(join(dest, '_headers'))).toBe('headers');
+    expect(read(join(dest, 'sub', 'a.txt'))).toBe('a');
+    expect(read(join(dest, 'z.txt'))).toBe('z');
+    expect(existsSync(join(dest, 'm-folder-link'))).toBe(false);
+    // By name: a folder is read in the order the file system gives, which is not the alphabet's everywhere
+    const byName = [...problems].sort();
+    expect(byName).toHaveLength(2);
+    expect(byName[0]).toContain('m-folder-link was not copied: it is a link to a folder');
+    expect(byName[1]).toContain('n-broken-link was not copied');
+  });
+
+  test.skipIf(!canLinkFiles)('a link to a file outside the project is not copied; one inside it is', async () => {
+    const project = join(root, 'link-project');
+    const src = join(project, 'public');
+    const dest = join(root, 'link-dest');
+    mkdirSync(join(project, 'shared'), { recursive: true });
+    mkdirSync(src, { recursive: true });
+    writeFileSync(join(root, 'outside.txt'), 'not the project’s');
+    writeFileSync(join(project, 'shared', 'font.woff2'), 'font');
+    writeFileSync(join(src, 'plain.txt'), 'plain');
+    symlinkSync(join(root, 'outside.txt'), join(src, 'leak.txt'), 'file');
+    symlinkSync(join(project, 'shared', 'font.woff2'), join(src, 'font.woff2'), 'file');
+
+    const problems = await copyQuietly(src, dest, project);
+
+    expect(read(join(dest, 'plain.txt'))).toBe('plain');
+    expect(read(join(dest, 'font.woff2'))).toBe('font');
+    expect(existsSync(join(dest, 'leak.txt'))).toBe(false);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('leak.txt was not copied: it is a link to');
+    // Without a project, the copied folder is where a link has to stay
+    expect(await copyQuietly(src, join(root, 'link-dest-2'))).toHaveLength(2);
   });
 });
 

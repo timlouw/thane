@@ -69,12 +69,15 @@ const LINT: readonly Fixture[] = [
   [ErrorCode.NO_DEFAULT_EXPORT_COMPONENT, 'export default defineComponent(() => ({ template: html`<p></p>` }));'],
   [ErrorCode.NO_DEFAULT_EXPORT_COMPONENT, "export default definePage('/users/:id', () => html`<p></p>`);"],
   [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, 'let header = html`<h1></h1>`;\nvar sheet = css`p { color: red; }`;'],
+  [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, `const badge = () => html\`<b>\${${LONG_CALL}}</b>\`;`],
   [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p>\${format(html\`<b>\${${LONG_CALL}}</b>\`)}</p>\`;`],
   [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p title=\${html\`<b>\${${LONG_CALL}}</b>\`}>x</p>\`;`],
   [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const a = on ? html`<a></a>` : null;\nconst b = on && html`<b></b>`;'],
   [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const sheet = on ? css`a {}` : css`b {}`;\nconst extra = on && css`c {}`;'],
   [ErrorCode.COMPONENT_CONST_DECLARATION, 'export let App = defineComponent(() => ({ template: html`<p></p>` }));'],
   [ErrorCode.COMPONENT_CONST_DECLARATION, "export let UserPage = definePage('/users/:id', () => html`<p></p>`);"],
+  [ErrorCode.COMPONENT_CONST_DECLARATION, 'export const pages = { Home: defineComponent(() => html`<p></p>`) };'],
+  [ErrorCode.COMPONENT_CONST_DECLARATION, "export const pages = [definePage('/users/:id', () => html`<p></p>`)];"],
   [
     ErrorCode.NO_ALIASED_COMPONENT_EXPORT,
     'const Inner = defineComponent(() => ({ template: html`<a></a>` }));\n' +
@@ -316,6 +319,8 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   // The two attributes JSX has another name for
   [ErrorCode.PREFIXED_ATTRIBUTE, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
   [ErrorCode.PREFIXED_ATTRIBUTE, '<label htmlFor="name">${open()}</label>'],
+  // A value bound to an attribute the browser runs as a script
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<button onDeviceOrientationAbsolute=${label()}>Save</button>'],
   [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
   [
     ErrorCode.REPEAT_ROW_ROOT,
@@ -711,6 +716,7 @@ describe('every diagnostic', () => {
     const quoted = reported.filter((d) => d.message.includes('…`'));
     expect(new Set(quoted.map((d) => d.code))).toEqual(
       new Set([
+        ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
         ErrorCode.NO_UNCALLED_SIGNAL,

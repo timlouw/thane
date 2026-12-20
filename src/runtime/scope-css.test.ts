@@ -79,10 +79,9 @@ describe('scopeCssRules: braces inside strings', () => {
     ['.a::before { content: "}"; }', '.sel .a::before{ content: "}"; }'],
     [".a::before { content: '{'; } .b { c: d }", ".sel .a::before{ content: '{'; }.sel .b{ c: d }"],
     [".a::after { content: 'it\\'s {'; } .b { c: d }", ".sel .a::after{ content: 'it\\'s {'; }.sel .b{ c: d }"],
-    // A quote preceded by a backslash never closes a string, even when the backslash is itself
-    // escaped (`"\\"`): the string runs to the end, no brace matches, and the rest is copied
-    // unscoped. The shared string scanner keeps this rule (`s[i - 1] !== '\\'`).
-    ['.a::after { content: "\\\\"; } .b { c: d }', '.a::after { content: "\\\\"; } .b { c: d }'],
+    // A backslash takes the character after it, so the quote after an escaped backslash (`"\\"`) closes
+    // the string, and the rule after it is scoped
+    ['.a::after { content: "\\\\"; } .b { c: d }', '.sel .a::after{ content: "\\\\"; }.sel .b{ c: d }'],
     // An apostrophe in a comment opens a "string" too: every later rule is left unscoped
     [".a { /* it's */ color: blue } .b { c: d }", ".a { /* it's */ color: blue } .b { c: d }"],
   ]);

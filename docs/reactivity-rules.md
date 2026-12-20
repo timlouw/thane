@@ -821,6 +821,9 @@ export const Todos = defineComponent(() => {
 ```
 
 ```text
+src/main.ts:7:31 - error THANE403: The template `html`<li>${todo.title}</li>`` stands where the compiler does not compile it, and a template is no value when the code runs.
+  fix: Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403
 src/main.ts:8:19 - error THANE010: `repeat()`'s row, `row`, is not an arrow function, and the compiler reads a row's template in the call.
   fix: Write the row in the call: `repeat(items(), (item) => html`<li>${item.name}</li>`)`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane010

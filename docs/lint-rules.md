@@ -146,6 +146,31 @@ const styles = css`
 `;
 ```
 
+An `html` template is compiled where it is a component's template (what its setup returns, alone or as the
+`template` of the object it returns), a fragment (the value of a `const`), or a part of another template. Anywhere
+else it would be a value that the code reads: what a function of your own returns, a property, an element of an
+array, an argument. A template is no value when the code runs, so the compiler would leave nothing of it, and the
+page would show an empty place. It is reported, with the two things to write instead: a fragment, placed in a
+template as `${name}`, for markup that is the same every time, and a component for markup that takes values.
+
+<!-- fails: THANE403 -->
+```typescript
+// ❌ BAD — a function that returns a template
+const badge = (label: string) => html`<b class="badge">${label}</b>`;
+// ❌ BAD — a property
+export const parts = { header: html`<h1>Orders</h1>` };
+```
+
+```typescript
+// ✅ GOOD — a component takes the value, and a fragment is a const
+export const Badge = defineComponent<{ label: string }>(({ props }) => html`<b class="badge">${props.label}</b>`);
+export const Header = html`<h1>Orders</h1>`;
+html`${Header}<p>${Badge({ label: 'New' })}</p>`;
+```
+
+A template inside another one is [THANE404](#thane404)'s to report, and a variable that is one of two templates
+[THANE405](#thane405)'s.
+
 ---
 
 <a id="thane404"></a>
@@ -292,6 +317,25 @@ export var MyTimer = defineComponent(() => html`<p>0:00</p>`);
 ```typescript
 // ✅ GOOD
 export const MyCounter = defineComponent(() => html`<p>0</p>`);
+```
+
+The call is the whole value of the declaration: that is the one place where the compiler turns it into the
+component's code. A `defineComponent()` or `definePage()` call anywhere else, as a property, an argument, one side of
+a ternary, what a function returns, a member of a class, or in parentheses or under an `as`, would stay the call it
+is written as, which throws when it runs. It is reported where it stands:
+
+<!-- fails: THANE408 -->
+```typescript
+// ❌ BAD — a property, an argument, what a function returns
+export const pages = { Home: defineComponent(() => html`<h1>Home</h1>`) };
+export const Card = logged(defineComponent(() => html`<p>Card</p>`));
+export const makeRow = () => defineComponent(() => html`<li>Row</li>`);
+```
+
+```typescript
+// ✅ GOOD — each component declared on its own, and used by its name
+export const Home = defineComponent(() => html`<h1>Home</h1>`);
+export const pages = { Home };
 ```
 
 ---
@@ -1460,7 +1504,7 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And the two attributes JSX has another name for, `className` and `htmlFor`: write `class` and `for` |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And the two attributes JSX has another name for, `className` and `htmlFor`: write `class` and `for`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), or a component written as an element (`<Badge />`) |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
@@ -1525,6 +1569,24 @@ html`<label htmlFor="email">Email</label>`;
 ```typescript
 // ✅ GOOD
 html`<p class=${tone()}>Saved</p><label for="email">Email</label>`;
+```
+
+A value bound to an event handler attribute is reported under this code too: `onclick=${…}`, `onerror="…${…}"`, and
+JSX's `onClick=${…}`, which HTML reads as the same attribute. The browser runs the text of such an attribute as a
+script when the event happens, so the value would be code, and text that came from a user or a server would run. A
+handler is bound with `@` and the event's name ([Event Handling](event-handling.md)). An `on…` attribute written out
+in full, with no `${…}` in it, is the app's own text and stays as it is; the attributes are those the DOM has an event
+for, so `once=${…}` on an element of your own is an attribute like any other.
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD — fix: Write `@click=${handler}`.
+html`<button onclick=${action()}>Save</button>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<button @click=${save}>Save</button>`;
 ```
 
 <a id="thane007"></a>

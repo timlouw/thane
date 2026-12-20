@@ -42,11 +42,9 @@ export const GlobalCSSBundlerPlugin = (options: GlobalCSSBundlerOptions = {}): P
           loader: 'ts',
         };
       } catch (error) {
-        console.warn(`[${NAME}] CSS file not found: ${args.path}`);
-        return {
-          contents: `export default '';`,
-          loader: 'ts',
-        };
+        // An error of the build: an app whose stylesheet could not be read is not the app without its styles
+        const reason = error instanceof Error ? error.message : String(error);
+        return { errors: [{ text: `The stylesheet ${args.path} could not be read: ${reason}`, pluginName: NAME }] };
       }
     });
   },

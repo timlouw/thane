@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { matchRoute, defineRoutes, href, currentPath, isActive } from './router.js';
+import { matchRoute, defineRoutes, href, navigate, currentPath, isActive } from './router.js';
 import type { Route, RoutesMap } from './router.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -184,6 +184,22 @@ describe('href', () => {
     expect(href('/users/:id', { id: 42 })).toBe('/users/42');
     expect(href('/users/:id/posts/:post', { id: 'a b', post: 'x/y?z' })).toBe('/users/a%20b/posts/x%2Fy%3Fz');
     expect(href('/:lang/about', { lang: 'en' })).toBe('/en/about');
+  });
+
+  test('a parameter that a browser would read as a step in the path is refused', () => {
+    for (const id of ['.', '..']) {
+      expect(() => href('/users/:id', { id })).toThrow(
+        `[thane-router] The parameter "id" of the route "/users/:id" is "${id}", which a browser reads as a step in the path and not as a value. Check the value before it is given to navigate() or href().`,
+      );
+      // navigate() fills its pattern the same way, before it touches the page
+      expect(() => navigate('/users/:id/posts' as never, { id } as never)).toThrow('The parameter "id"');
+    }
+    // What a browser reads as a name stays a value
+    expect(href('/users/:id', { id: '...' })).toBe('/users/...');
+    expect(href('/users/:id', { id: '.a' })).toBe('/users/.a');
+    expect(href('/users/:id', { id: 'a..b' })).toBe('/users/a..b');
+    // And an address a value was to leave is the route's own
+    expect(new URL(href('/users/:id', { id: '../admin' }), 'http://x').pathname).toBe('/users/..%2Fadmin');
   });
 
   test('what it gives, matchRoute reads back as the same params', () => {

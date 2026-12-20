@@ -2,7 +2,9 @@
  * Post-Build Processor — HTTP dev server
  */
 
+import { randomBytes } from 'node:crypto';
 import { copyFileSync, linkSync, mkdirSync, rmSync } from 'node:fs';
+import { hostname as machineName } from 'node:os';
 import { basename, dirname, join, extname, relative, resolve, sep } from 'node:path';
 import type { Server } from 'bun';
 import { consoleColors, ansi, getContentType, logger } from '../../utils/index.js';
@@ -66,11 +68,42 @@ export const resolveRequestPath = (distDir: string, pathname: string): string | 
   } catch {
     return null;
   }
+  // No file has a NUL in its name, and the file system throws for one
+  if (decoded.includes('\0')) return null;
   const root = resolve(distDir);
   const requested = resolve(root, '.' + decoded);
   if (requested !== root && !requested.startsWith(root + sep)) return null;
   return requested;
 };
+
+/** The addresses that stand for every network interface of the machine */
+const EVERY_INTERFACE = new Set(['0.0.0.0', '::', '[::]']);
+
+/**
+ * Whether the server answers a request that names it as `host`: the value of a `Host` header, with or without a
+ * port. It answers to `localhost` and the names under it, to an IP address, and to `names` (what `--host` gave).
+ * Any other name is one that somebody else's DNS can point at this machine, and a page of that name would be
+ * the server's own page to the browser: it could read every file the server has.
+ */
+export const isAllowedHost = (host: string | null, names: ReadonlySet<string> = new Set()): boolean => {
+  if (!host) return false;
+  let name: string;
+  try {
+    name = new URL(`http://${host}`).hostname;
+  } catch {
+    return false;
+  }
+  return (
+    name === 'localhost' ||
+    name.endsWith('.localhost') ||
+    name.startsWith('[') ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(name) ||
+    names.has(name)
+  );
+};
+
+/** A file whose name carries the hash of its content (`main-K3JD92LS.js`): another content has another name */
+const HASHED_NAME = /-[A-Z0-9]{8}\.[a-z0-9]+(?:\.map)?$/;
 
 type ResolvedBrowserLocation = {
   source: string;
@@ -78,15 +111,56 @@ type ResolvedBrowserLocation = {
   column: number;
 };
 
-type BrowserRelayMessage = {
+/** A message a page relays, as the server prints it */
+export interface BrowserRelayMessage {
   level: 'error' | 'pageerror' | 'unhandledrejection';
-  pageUrl: string;
-  args?: string[] | undefined;
   message?: string | undefined;
   source?: string | undefined;
   lineno?: number | undefined;
   colno?: number | undefined;
   stack?: string | undefined;
+}
+
+/** The longest text of a relayed message, and of its stack, that is sent and printed, in characters */
+const RELAY_TEXT_LIMIT = 8000;
+/** The most stack lines of a relayed message that are printed */
+const RELAY_STACK_LINES = 30;
+/** What a terminal reads as a command and not as text: the control characters, apart from the newline and the tab */
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/gu;
+
+const relayText = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const text = value.replace(CONTROL_CHARACTERS, '');
+  return text.length > RELAY_TEXT_LIMIT ? `${text.slice(0, RELAY_TEXT_LIMIT)}…` : text;
+};
+
+const relayNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+
+/**
+ * What the server prints of a message that came over a page's socket, or null when it is not a relayed message.
+ * The text is the page's, and through the page anybody's: only the fields the server knows are read, each as
+ * the type it has, without the characters a terminal would obey and up to a length.
+ */
+export const readRelayMessage = (raw: string): BrowserRelayMessage | null => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return null;
+  const { level, message, source, lineno, colno, stack } = parsed as Record<string, unknown>;
+  if (level !== 'error' && level !== 'pageerror' && level !== 'unhandledrejection') return null;
+  return {
+    level,
+    message: relayText(message),
+    // One line: a file's address
+    source: relayText(source)?.replace(/\s+/gu, ' '),
+    lineno: relayNumber(lineno),
+    colno: relayNumber(colno),
+    stack: relayText(stack),
+  };
 };
 
 export class DevServer {
@@ -96,10 +170,17 @@ export class DevServer {
   private readonly serverHost: string;
   private readonly autoOpen: boolean;
   private readonly options: DevServerOptions;
+  /** The names, apart from `localhost` and IP addresses, that a request may give the server (isAllowedHost) */
+  private readonly hostNames: ReadonlySet<string>;
+  /**
+   * This run of the server, in random characters: a build's name starts with it, and a page's socket has to name
+   * the build the page loads from. So only a page that could read the HTML the server sent is sent updates,
+   * and has its messages printed.
+   */
+  private readonly run = randomBytes(16).toString('base64url');
   /** The build the server serves now: `<this run of the server>.<its number>` */
-  private build = '';
+  private build = `${this.run}.0`;
   private builds = 0;
-  private readonly run = Date.now().toString(36);
   /** The output files of the current build and of each build an open page loaded from, by build */
   private readonly outputs = new Map<string, string[]>();
   /** How many open pages loaded from each build */
@@ -112,6 +193,11 @@ export class DevServer {
     this.serverPort = options.port ?? 4200;
     this.serverHost = options.host ?? 'localhost';
     this.autoOpen = options.open ?? false;
+    // The name --host gave, and on every interface the machine's own name, which other devices open it by
+    const machine = machineName().toLowerCase();
+    this.hostNames = new Set(
+      EVERY_INTERFACE.has(this.serverHost) ? [machine, `${machine}.local`] : [this.serverHost.toLowerCase()],
+    );
   }
 
   get isStarted(): boolean {
@@ -199,16 +285,14 @@ export class DevServer {
   }
 
   private logBrowserRelayMessage(message: BrowserRelayMessage): void {
-    const summaryMessage = this.formatBrowserMessage(
-      message.level,
-      message.message ?? ((message.args ?? []).join(' ') || 'Unknown browser error'),
-    );
+    const summaryMessage = this.formatBrowserMessage(message.level, message.message || 'Unknown browser error');
     const location = this.formatBrowserLocation(
       this.resolveBrowserLocation(message.source, message.lineno, message.colno),
     );
     const stackLines = this.compactStackLines(message.stack, summaryMessage, location);
 
-    console.error(`[${BROWSER_ERROR_SENTINEL}] ${summaryMessage}`);
+    // A message's further lines are indented: none of them reads as a line of the server's own
+    console.error(`[${BROWSER_ERROR_SENTINEL}] ${summaryMessage.replace(/\n/gu, '\n  ')}`);
 
     if (location) {
       console.error(`source ${location}`);
@@ -300,6 +384,7 @@ export class DevServer {
 
       seen.add(stackLocation);
       lines.push(`at ${stackLocation}`);
+      if (lines.length === RELAY_STACK_LINES) break;
     }
 
     return lines;
@@ -451,8 +536,11 @@ export class DevServer {
     }
   };
 
+  // The server prints this much of a text at most
+  const clip = (text) => (typeof text === 'string' && text.length > ${RELAY_TEXT_LIMIT} ? text.slice(0, ${RELAY_TEXT_LIMIT}) + '…' : text);
+
   const send = (payload) => {
-    const message = JSON.stringify({ ...payload, pageUrl: location.href });
+    const message = JSON.stringify({ ...payload, message: clip(payload.message), stack: clip(payload.stack) });
     if (socket && socket.readyState === WebSocket.OPEN) {
       socket.send(message);
       return;
@@ -483,7 +571,7 @@ export class DevServer {
 
   const originalError = console.error.bind(console);
   console.error = (...args) => {
-    send({ level: 'error', args: args.map(serialize) });
+    send({ level: 'error', message: args.map(serialize).join(' ') });
     originalError(...args);
   };
 
@@ -539,7 +627,11 @@ export class DevServer {
       const headers: Record<string, string> = {
         'Content-Type': contentType,
         'Cache-Control': cacheControl,
+        // A file is what its Content-Type says, whatever its bytes look like
+        'X-Content-Type-Options': 'nosniff',
       };
+      // Development files are for the server's own pages: a page of another origin cannot load one as its script
+      if (!isProd) headers['Cross-Origin-Resource-Policy'] = 'same-origin';
 
       if (canCompress) {
         headers['Vary'] = 'Accept-Encoding';
@@ -571,10 +663,23 @@ export class DevServer {
             },
           }),
       fetch: async (req: Request, server) => {
+        // Before the address is read: it is made of the Host header, and is no address when that is no host
+        const host = req.headers.get('host');
+        if (!isAllowedHost(host, this.hostNames)) {
+          return new Response(
+            'Forbidden: this server answers to localhost, to an IP address and to the name --host gives it.',
+            { status: 403 },
+          );
+        }
         const url = new URL(req.url);
         const requestedUrl = url.pathname;
 
         if (!isProd && requestedUrl === '/__thane-browser-events') {
+          // A page of any origin can open a socket to any server: only a page this server sent is let in
+          const origin = req.headers.get('origin');
+          if (!origin || !URL.canParse(origin) || new URL(origin).host !== host!.toLowerCase()) {
+            return new Response('Forbidden', { status: 403 });
+          }
           const data: PageSocket = {
             build: url.searchParams.get('build') ?? '',
             at: url.searchParams.get('at') ?? '',
@@ -592,24 +697,29 @@ export class DevServer {
 
         const indexPath = join(canonicalDistDir, 'index.html');
         const hasFileExtension = extname(requestedUrl).length > 0;
-
-        try {
-          const file = Bun.file(requestedPath);
-          if (await file.exists()) {
-            const stat = await file.stat();
-            if (stat?.isFile()) {
-              // Development files are revalidated: an asset keeps its name when it is edited, and so
-              // does every output file under --no-hash-file-names, and a reloaded page must see the change
-              return await compressAndRespond(
-                requestedPath,
-                req,
-                getContentType(requestedUrl),
-                isProd ? 'public, max-age=31536000, immutable' : 'no-cache',
-              );
-            }
+        /** Whether `path` is a file; a path the file system refuses (too long, or a name it does not allow) is none */
+        const isFile = async (path: string): Promise<boolean> => {
+          try {
+            return (await Bun.file(path).stat()).isFile();
+          } catch {
+            return false;
           }
-        } catch {
-          // Not a readable file: answered below like a missing one
+        };
+
+        if (await isFile(requestedPath)) {
+          // Development files are revalidated: an asset keeps its name when it is edited, and so does every
+          // output file under --no-hash-file-names, and a reloaded page must see the change. In production a
+          // file is kept for a year when its name carries the hash of its content, and revalidated otherwise.
+          try {
+            return await compressAndRespond(
+              requestedPath,
+              req,
+              getContentType(requestedUrl),
+              isProd && HASHED_NAME.test(requestedPath) ? 'public, max-age=31536000, immutable' : 'no-cache',
+            );
+          } catch {
+            // A build removed it meanwhile: answered below like a missing one
+          }
         }
 
         // A file of an earlier build, which a page that loaded from that build asks for
@@ -626,16 +736,17 @@ export class DevServer {
         // A static route's own page, which a production build writes with the route's head in it
         if (!hasFileExtension) {
           const routePage = join(requestedPath, 'index.html');
-          if (await Bun.file(routePage).exists())
-            return compressAndRespond(routePage, req, getContentType(routePage), 'no-cache');
+          if (await isFile(routePage)) return compressAndRespond(routePage, req, getContentType(routePage), 'no-cache');
         }
 
         // Anything else that is not a file: a missing asset, or a client route served by index.html (if there is one)
-        return hasFileExtension || !(await Bun.file(indexPath).exists())
+        return hasFileExtension || !(await isFile(indexPath))
           ? new Response('Not Found', { status: 404 })
           : compressAndRespond(indexPath, req, getContentType(indexPath), 'no-cache');
       },
       websocket: {
+        // A page clips what it sends (the page script's clip), so a message of a megabyte is not a page's
+        maxPayloadLength: 1024 * 1024,
         open: (ws) => {
           const { build, at } = ws.data;
           // A page that left before the last update, or whose build's files are no longer kept, starts again
@@ -654,15 +765,12 @@ export class DevServer {
           else this.pages.delete(ws.data.build);
           this.prune();
         },
-        message: (_ws, rawMessage) => {
-          try {
-            const parsed = JSON.parse(rawMessage.toString()) as BrowserRelayMessage;
-            this.logBrowserRelayMessage(parsed);
-          } catch (error) {
-            logger.verbose(
-              `[browser] Failed to parse browser relay message: ${error instanceof Error ? error.message : error}`,
-            );
-          }
+        message: (ws, rawMessage) => {
+          // Only a page that named its build, which it read from the HTML, has its messages printed
+          if (!ws.data.counted) return;
+          const message = readRelayMessage(rawMessage.toString());
+          if (message) this.logBrowserRelayMessage(message);
+          else logger.verbose('[browser] A message from a page was not a relayed error, and was not printed');
         },
       },
     };
@@ -680,6 +788,12 @@ export class DevServer {
         console.info(consoleColors.cyan, `Watch terminal for ${BROWSER_ERROR_SENTINEL}`);
       }
       console.info(consoleColors.yellow, `Server running at ${this.server.url.href}`);
+      if (EVERY_INTERFACE.has(this.serverHost)) {
+        console.info(
+          consoleColors.yellow,
+          'It listens on every network interface (--host): other devices on this network can open it.',
+        );
+      }
       console.info('');
       console.info('');
       this.serverStarted = true;
