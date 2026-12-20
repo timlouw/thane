@@ -117,7 +117,8 @@ describe('a failed build prints each thing once', () => {
       ),
     );
     expect(status).toBe(1);
-    expect(errors).toEqual([
+    // The bundler marks an error with X in a Windows terminal and with ✘ elsewhere
+    expect(errors.map((line) => line.replace(/^✘ /, 'X '))).toEqual([
       'X [ERROR] Could not resolve "./missing.css"',
       '',
       '    src/main.ts:3:7:',
