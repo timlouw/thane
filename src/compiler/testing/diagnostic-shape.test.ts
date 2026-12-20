@@ -316,6 +316,8 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   // The two attributes JSX has another name for
   [ErrorCode.PREFIXED_ATTRIBUTE, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
   [ErrorCode.PREFIXED_ATTRIBUTE, '<label htmlFor="name">${open()}</label>'],
+  // A value bound to an attribute the browser runs as a script
+  [ErrorCode.PREFIXED_ATTRIBUTE, '<button onDeviceOrientationAbsolute=${label()}>Save</button>'],
   [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
   [
     ErrorCode.REPEAT_ROW_ROOT,

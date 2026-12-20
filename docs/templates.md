@@ -449,7 +449,7 @@ A template is HTML, and not JSX. These are build errors too, each with the line 
 | `<div class="spacer" />`         | `<div class="spacer"></div>`        | THANE009 |
 | `<>…</>`                         | the elements, side by side          | THANE009 |
 | `className=…`, `htmlFor=…`       | `class=…`, `for=…`                  | THANE006 |
-| `onClick=${save}`                | `@click=${save}`                    | TS1360   |
+| `onClick=${save}`                | `@click=${save}`                    | THANE006 |
 | `style=${{ color: tone() }}`     | `` style=${`color: ${tone()}`} ``   | TS1360   |
 
 A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with

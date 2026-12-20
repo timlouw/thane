@@ -12,6 +12,7 @@ import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { closestName } from '../closest-name.js';
 import { EVENT_MODIFIERS } from '../event-modifiers.js';
 import { boundListenerKey } from '../template-markup.js';
+import { handlerEvent } from './handler-attributes.js';
 
 /**
  * Shared argument parser for both when() and repeat() expressions.
@@ -970,6 +971,17 @@ export function findBindingsInAttributes(
         ErrorCode.PREFIXED_ATTRIBUTE,
         `\`${name}\` on \`<${snippet(element.tagName, 30)}>\` is the name JSX has for \`${inHtml}\`: HTML reads it as an attribute of its own, \`${name.toLowerCase()}\`.`,
         `Write \`${inHtml}=…\`.`,
+        name,
+      );
+    }
+    // JSX's `onClick=${save}`, and HTML's own `onclick`: the browser runs the text of an attribute `on…` as a
+    // script, so a value bound to one is code. A handler is bound with `@`.
+    const handled = attr.value.includes('${') ? handlerEvent(name) : undefined;
+    if (handled) {
+      throw new TemplateError(
+        ErrorCode.PREFIXED_ATTRIBUTE,
+        `\`${snippet(name)}=\${…}\` binds no handler: the browser runs the text of this attribute as a script.`,
+        `Write \`@${handled}=\${handler}\`.`,
         name,
       );
     }

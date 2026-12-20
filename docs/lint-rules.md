@@ -1460,7 +1460,7 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And the two attributes JSX has another name for, `className` and `htmlFor`: write `class` and `for` |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And the two attributes JSX has another name for, `className` and `htmlFor`: write `class` and `for`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), or a component written as an element (`<Badge />`) |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
@@ -1525,6 +1525,24 @@ html`<label htmlFor="email">Email</label>`;
 ```typescript
 // ✅ GOOD
 html`<p class=${tone()}>Saved</p><label for="email">Email</label>`;
+```
+
+A value bound to an event handler attribute is reported under this code too: `onclick=${…}`, `onerror="…${…}"`, and
+JSX's `onClick=${…}`, which HTML reads as the same attribute. The browser runs the text of such an attribute as a
+script when the event happens, so the value would be code, and text that came from a user or a server would run. A
+handler is bound with `@` and the event's name ([Event Handling](event-handling.md)). An `on…` attribute written out
+in full, with no `${…}` in it, is the app's own text and stays as it is; the attributes are those the DOM has an event
+for, so `once=${…}` on an element of your own is an attribute like any other.
+
+<!-- fails: THANE006 -->
+```typescript
+// ❌ BAD — fix: Write `@click=${handler}`.
+html`<button onclick=${action()}>Save</button>`;
+```
+
+```typescript
+// ✅ GOOD
+html`<button @click=${save}>Save</button>`;
 ```
 
 <a id="thane007"></a>

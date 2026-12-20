@@ -234,7 +234,7 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 `thane check` (`bun run check` after `thane init`) prints what a build would, type errors included, and builds
 nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says:
 
-- THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`, `className`: no prefix, `src=${…}`; `class`.
+- THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`, `className`, `onClick=${…}`: `src=${…}`; `class`; `@click=${…}`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
 - THANE009 an attribute written twice, `<div />`, `<Badge />`, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options not written in the call: write both there.

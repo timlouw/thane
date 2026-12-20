@@ -74,6 +74,27 @@ describe('One attribute grammar', () => {
     await expect(buildAndReadJs(componentApp('<img :src=${url()} />'))).rejects.toThrow(/THANE006/);
   });
 
+  test('so is a value bound to an `on…` attribute, which the browser would run as a script', async () => {
+    await expect(buildAndReadJs(componentApp('<button onclick=${kind()}>Go</button>'))).rejects.toThrow(
+      'THANE006: `onclick=${…}` binds no handler: the browser runs the text of this attribute as a script.',
+    );
+    await expect(buildAndReadJs(componentApp('<button onClick=${() => size()}>Go</button>'))).rejects.toThrow(
+      /THANE006: `onClick=\$\{…\}` binds no handler/,
+    );
+    await expect(buildAndReadJs(componentApp('<img src="a.png" onerror="report(${size()})" />'))).rejects.toThrow(
+      /THANE006: `onerror=\$\{…\}` binds no handler/,
+    );
+    await expect(
+      buildAndReadJs(componentApp('<ul>${repeat([1, 2], (n) => html`<li onmouseover=${n}>${n}</li>`)}</ul>')),
+    ).rejects.toThrow(/THANE006: `onmouseover=\$\{…\}` binds no handler/);
+    // An attribute with no value bound to it is the app's own text, and an event binding is one
+    const js = await buildAndReadJs(
+      componentApp('<button onclick="history.back()" @click=${() => size()} once=${kind()}>Go</button>'),
+    );
+    expect(componentTemplate(js)).toBe('<div><button onclick="history.back()" once="primary">Go</button></div>');
+    expect(js).toContain('__at(_b0, "once", v)');
+  });
+
   test("so are Lit's `.` and `?` prefixes, in a component's template, a row and a branch", async () => {
     await expect(buildAndReadJs(componentApp('<input .value=${kind()} />'))).rejects.toThrow(
       /THANE006: `\.value` is not a binding/,
