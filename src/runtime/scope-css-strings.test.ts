@@ -44,8 +44,11 @@ describe('scopeCssRules: strings inside selector lists', () => {
     [':is([a="x,y"], .b), .c { d: e }', '.sel :is([a="x,y"], .b), .sel .c{ d: e }'],
     // An unterminated string runs to the end of the prelude: no split
     ['[a="x, .b { c: d }', '.sel [a="x, .b{ c: d }'],
-    // A quote after a backslash never closes, even an escaped backslash: no split
-    ['.a[title="\\\\"], .b { c: d }', '.sel .a[title="\\\\"], .b{ c: d }'],
+    // A quote after a backslash does not close the string: no split
+    ['.a[title="\\", .b"], .c { d: e }', '.sel .a[title="\\", .b"], .sel .c{ d: e }'],
+    // A backslash after a backslash is the string's own, and the quote after it closes
+    ['.a[title="\\\\"], .b { c: d }', '.sel .a[title="\\\\"], .sel .b{ c: d }'],
+    ['.a[title="x\\\\\\""], .b { c: d }', '.sel .a[title="x\\\\\\""], .sel .b{ c: d }'],
   ]);
 });
 

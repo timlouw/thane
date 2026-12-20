@@ -132,7 +132,8 @@ export const __T = (markup: string): HTMLTemplateElement => {
 
 const skipString = (s: string, i: number): number => {
   const q = s[i];
-  while (++i < s.length && !(s[i] === q && s[i - 1] !== '\\'));
+  // A backslash takes the character after it: `\"` is a quote of the string, and `\\` a backslash of it
+  while (++i < s.length && s[i] !== q) if (s[i] === '\\') i++;
   return i;
 };
 
