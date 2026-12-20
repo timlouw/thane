@@ -208,3 +208,61 @@ describe('compile-time defects', () => {
     }
   });
 });
+
+describe('a component or a template written where the compiler does not compile it', () => {
+  // Each of these built, passed `thane check`, and failed when the app was opened: the definition threw
+  // `defineComponent() ran uncompiled`, and the template was a plain string or nothing
+  const entry = "import './part.js';\n";
+  const head = "import { defineComponent } from 'thane';\n";
+
+  const definitions: [shape: string, source: string][] = [
+    ['a property', 'export const pages = { Home: defineComponent(() => html`<h1>Home</h1>`) };'],
+    [
+      'an argument',
+      'const logged = <T>(made: T): T => made;\nexport const Card = logged(defineComponent(() => html`<p>Card</p>`));',
+    ],
+    ['what a function returns', 'export const makeRow = () => defineComponent(() => html`<li>Row</li>`);'],
+    [
+      'one side of a ternary',
+      'export const Shown = location.hash ? defineComponent(() => html`<p>A</p>`) : defineComponent(() => html`<p>B</p>`);',
+    ],
+    ['a member of a class', 'export class Parts {\n  static Row = defineComponent(() => html`<li>Row</li>`);\n}'],
+    ['a call under an `as`', 'export const Card = defineComponent(() => html`<p>Card</p>`) as unknown;'],
+  ];
+
+  test.each(definitions)('a defineComponent() call that is %s fails the build (THANE408)', async (_shape, source) => {
+    await expect(
+      buildAndReadJs(entry, { ...DEV, extraFiles: { 'src/part.ts': head + source + '\n' } }),
+    ).rejects.toThrow(/`defineComponent\(\)` is called where the compiler does not compile it/);
+  });
+
+  const templates: [shape: string, source: string][] = [
+    ['what a helper function returns', 'export const badge = (label: string) => html`<b class="badge">${label}</b>`;'],
+    ['a property', 'export const parts = { header: html`<h1>Orders</h1>` };'],
+    ['an element of an array', 'export const rows = [html`<li>One</li>`, html`<li>Two</li>`];'],
+    [
+      'what a function inside a setup returns',
+      'export const List = defineComponent(() => {\n  const row = (name: string) => html`<li>${name}</li>`;\n' +
+        "  return html`<ul>${row('one')}</ul>`;\n});",
+    ],
+  ];
+
+  test.each(templates)('an html template that is %s fails the build (THANE403)', async (_shape, source) => {
+    await expect(
+      buildAndReadJs(entry, { ...DEV, extraFiles: { 'src/part.ts': head + source + '\n' } }),
+    ).rejects.toThrow(/stands where the compiler does not compile it/);
+  });
+
+  test('a fragment and a component declared on their own build', async () => {
+    const js = await buildAndReadJs(mainFor('Orders', 'part'), {
+      ...DEV,
+      extraFiles: {
+        'src/part.ts':
+          head +
+          'const Header = html`<h1>Orders</h1>`;\n' +
+          'export const Orders = defineComponent(() => html`<section>${Header}<p>None yet</p></section>`);\n',
+      },
+    });
+    expect(js).toContain('<h1>Orders</h1>');
+  });
+});

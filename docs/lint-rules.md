@@ -146,6 +146,31 @@ const styles = css`
 `;
 ```
 
+An `html` template is compiled where it is a component's template (what its setup returns, alone or as the
+`template` of the object it returns), a fragment (the value of a `const`), or a part of another template. Anywhere
+else it would be a value that the code reads: what a function of your own returns, a property, an element of an
+array, an argument. A template is no value when the code runs, so the compiler would leave nothing of it, and the
+page would show an empty place. It is reported, with the two things to write instead: a fragment, placed in a
+template as `${name}`, for markup that is the same every time, and a component for markup that takes values.
+
+<!-- fails: THANE403 -->
+```typescript
+// ❌ BAD — a function that returns a template
+const badge = (label: string) => html`<b class="badge">${label}</b>`;
+// ❌ BAD — a property
+export const parts = { header: html`<h1>Orders</h1>` };
+```
+
+```typescript
+// ✅ GOOD — a component takes the value, and a fragment is a const
+export const Badge = defineComponent<{ label: string }>(({ props }) => html`<b class="badge">${props.label}</b>`);
+export const Header = html`<h1>Orders</h1>`;
+html`${Header}<p>${Badge({ label: 'New' })}</p>`;
+```
+
+A template inside another one is [THANE404](#thane404)'s to report, and a variable that is one of two templates
+[THANE405](#thane405)'s.
+
 ---
 
 <a id="thane404"></a>
@@ -292,6 +317,25 @@ export var MyTimer = defineComponent(() => html`<p>0:00</p>`);
 ```typescript
 // ✅ GOOD
 export const MyCounter = defineComponent(() => html`<p>0</p>`);
+```
+
+The call is the whole value of the declaration: that is the one place where the compiler turns it into the
+component's code. A `defineComponent()` or `definePage()` call anywhere else, as a property, an argument, one side of
+a ternary, what a function returns, a member of a class, or in parentheses or under an `as`, would stay the call it
+is written as, which throws when it runs. It is reported where it stands:
+
+<!-- fails: THANE408 -->
+```typescript
+// ❌ BAD — a property, an argument, what a function returns
+export const pages = { Home: defineComponent(() => html`<h1>Home</h1>`) };
+export const Card = logged(defineComponent(() => html`<p>Card</p>`));
+export const makeRow = () => defineComponent(() => html`<li>Row</li>`);
+```
+
+```typescript
+// ✅ GOOD — each component declared on its own, and used by its name
+export const Home = defineComponent(() => html`<h1>Home</h1>`);
+export const pages = { Home };
 ```
 
 ---

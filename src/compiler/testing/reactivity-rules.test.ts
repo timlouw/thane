@@ -24,7 +24,6 @@ const page = readExamplePage(readFileSync(join(process.cwd(), PAGE), 'utf8'));
 const FORM: readonly ErrorCode[] = [
   // How a component, its templates and its imports are declared
   ErrorCode.NO_DEFAULT_EXPORT_COMPONENT,
-  ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
   ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT,
   ErrorCode.COMPONENT_CONST_DECLARATION,
   ErrorCode.NO_ALIASED_COMPONENT_EXPORT,

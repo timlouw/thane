@@ -101,6 +101,73 @@ describe('THANE403 diagnostics', () => {
     ]);
   });
 
+  const misplaced = (template: string) =>
+    [
+      `The template \`${template}\` stands where the compiler does not compile it, and a template is no value when the code runs.`,
+      'Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.',
+    ] as const;
+
+  test('reports an html template that stands where the compiler does not compile it', () => {
+    const src = [
+      'const badge = (label: string) => html`<b>${label}</b>`;',
+      'function row(item: Item) {',
+      '  return html`<li>${item.name}</li>`;',
+      '}',
+      'export const parts = { header: html`<h1>x</h1>`, list: [html`<p>a</p>`] };',
+      'show(html`<i>x</i>`);',
+      'export default html`<u>x</u>`;',
+      'class Holder { static view = html`<s>x</s>`; }',
+      'let late; late = html`<em>x</em>`;',
+      'export const App = defineComponent(() => {',
+      '  const part = () => html`<q>x</q>`;',
+      '  onMount(() => { return html`<a>x</a>`; });',
+      '  return open() ? html`<p>a</p>` : html`<p>b</p>`;',
+      '});',
+      'const wrapped = logged(() => ({ template: html`<p>w</p>` }));',
+    ];
+    const at = (line: number, template: string) => error(src, line, template, misplaced(template));
+    expect(run(requireConstTaggedTemplates, src)).toStrictEqual([
+      at(1, 'html`<b>${label}</b>`'),
+      at(3, 'html`<li>${item.name}</li>`'),
+      at(5, 'html`<h1>x</h1>`'),
+      at(5, 'html`<p>a</p>`'),
+      at(6, 'html`<i>x</i>`'),
+      at(7, 'html`<u>x</u>`'),
+      at(8, 'html`<s>x</s>`'),
+      at(9, 'html`<em>x</em>`'),
+      at(11, 'html`<q>x</q>`'),
+      at(12, 'html`<a>x</a>`'),
+      at(13, 'html`<p>a</p>`'),
+      at(13, 'html`<p>b</p>`'),
+      at(15, 'html`<p>w</p>`'),
+    ]);
+  });
+
+  test("accepts a component's template, a fragment, a statement, and what another rule reports", () => {
+    const src = [
+      'const spinner = html`<i></i>`;',
+      'export const Badge = html`<b>${theme()}</b>`;',
+      'export const A = defineComponent(() => html`<p>a</p>`);',
+      'export const B = defineComponent(() => ({ template: html`<p>b</p>` }));',
+      'export const C = defineComponent(function () {',
+      '  const empty = html`<li>None</li>`;',
+      '  if (late()) return { template: (html`<p>late</p>`) };',
+      '  return { template: html`<ul>${repeat(items(), (item) => html`<li>${item}</li>`, { empty })}</ul>` };',
+      '});',
+      "export const P = definePage('/users/:id', ({ route }) => html`<p>${route.params.id}</p>`);",
+      'export const D = defineComponent(() => { return html`<p>d</p>` as Fragment; });',
+      // A statement, and a setup's return as the docs show it: nothing reads the value
+      'html`<p>shown in the docs</p>`;',
+      'return html`<p>shown in the docs</p>`;',
+      // Inside a template: THANE404's
+      'const view = html`<p>${format(html`<b>x</b>`)}</p>`;',
+      // One of two templates: THANE405's
+      'const panel = admin ? html`<p>a</p>` : (html`<p>b</p>`);',
+      'const extra = show && html`<p>c</p>`;',
+    ];
+    expect(run(requireConstTaggedTemplates, src)).toStrictEqual([]);
+  });
+
   test('ignores other tags, member tags, untagged and wrapped templates', () => {
     const src = [
       'let a = sql`x`;',
@@ -231,7 +298,51 @@ describe('THANE408 diagnostics', () => {
       error(src, 1, 'A =', message('A', 'let')),
       error(src, 3, 'B =', message('B', 'var')),
       error(src, 5, 'C =', message('C', 'using')),
+      // In parentheses the call is not the declaration's value as the compiler reads it
+      error(src, 9, 'defineComponent', uncompiled('component', 'defineComponent', 'MyComponent')),
     ]);
+  });
+
+  const uncompiled = (kind: string, fn: string, example: string) =>
+    [
+      `\`${fn}()\` is called where the compiler does not compile it, and it throws when it runs: a ${kind} is the whole value of a \`const\`.`,
+      `Declare it on its own, \`const ${example} = ${fn}(…)\`, and use \`${example}\` here.`,
+    ] as const;
+
+  test('reports a definition that is not the whole value of a declaration', () => {
+    const src = [
+      'const withLogging = (setup: Setup) => defineComponent(setup);',
+      'export const pages = { Home: defineComponent(() => ({ template: html`<a/>` })) };',
+      'export const make = () => defineComponent(() => ({}));',
+      'export const P = flag ? defineComponent(() => ({})) : null;',
+      'export const Q = id(defineComponent(() => ({})));',
+      'export class Holder { static P = defineComponent(() => ({})); }',
+      'export const R = defineComponent(() => ({})) as Component;',
+      'mount(defineComponent(() => ({})));',
+      "export const routes = [definePage('/users/:id', () => html`<a/>`)];",
+      'for (const S = defineComponent(() => ({})); ; ) {}',
+      'const { T } = defineComponent(() => ({}));',
+    ];
+    const component = uncompiled('component', 'defineComponent', 'MyComponent');
+    expect(run(componentConstDeclaration, src)).toStrictEqual([
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map((line) => error(src, line, 'defineComponent', component)),
+      error(src, 9, 'definePage', uncompiled('page', 'definePage', 'UserPage')),
+      error(src, 10, 'defineComponent', component),
+      error(src, 11, 'defineComponent', component),
+    ]);
+  });
+
+  test('accepts a declared component at any depth, and leaves a default export to THANE400', () => {
+    const src = [
+      'export const App = defineComponent(() => {',
+      '  const Inner = defineComponent(() => ({}));',
+      '  return html`<p>${Inner({})}</p>`;',
+      '});',
+      "const UserPage = definePage('/users/:id', () => html`<a/>`);",
+      'export default defineComponent(() => ({}));',
+      'const other = lib.defineComponent(() => ({}));',
+    ];
+    expect(run(componentConstDeclaration, src)).toStrictEqual([]);
   });
 });
 

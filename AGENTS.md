@@ -239,7 +239,7 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE009 an attribute written twice, `<div />`, `<Badge />`, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options not written in the call: write both there.
 - THANE011 `empty` with a `${…}` or two roots: one static element.
-- THANE012 a variable named like the compiler's own (`_subs`): rename it.
+- THANE012 a variable named like the compiler's own (`_subs`): rename.
 - THANE013 two components with one selector: rename one.
 - THANE014 a `when()` branch that is missing, no template or `` () => html`…` ``, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
@@ -250,11 +250,11 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE202 a bug in the compiler: report it.
 - THANE203 a source `tsconfig.json` leaves out: add its folder to `include`.
 - THANE400 `export default defineComponent(…)`: `export const Name = defineComponent(…)`.
-- THANE403 a template in a `let` or `var`: `const`.
+- THANE403 a template in a `let`, or a helper function's: `const`; a component.
 - THANE404 `` c ? html`…` : html`…` ``, `` c && html`…` `` or `` items.map(() => html`…`) ``: `when(c, A, B)`, `when(c, A)`, `repeat(items, (item) => A)`.
 - THANE405 `` const t = c ? html`…` : html`…` ``: one template with `when()`.
-- THANE408 a component in a `let` or `var`: `const`.
-- THANE409 `export { Local as Name }`, `export default Name`: export it where declared.
+- THANE408 a component in a `let`, property or call: `const`.
+- THANE409 `export { Local as Name }`, `export default Name`: export where declared.
 - THANE411 two `mount()` calls on one target: a `target` each.
 - THANE412 a setup with two `return`s: one, with `when()` in the template.
 - THANE413 `import { html as h }` or `import * as thane`: thane's own names.
@@ -274,8 +274,8 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE428 a cleanup returned from an `effect()`: `onCleanup(fn)` in it.
 - THANE429 an async function given to `computed()` by name: `computed(async (signal) => …)`.
 - THANE430 `todos.optimistic([...todos(), todo])`: `todos.optimistic((rows) => [...rows, todo])`.
-- THANE431 a `computed()` that reads a `const` declared after it: declare that one first.
-- THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: make it in the setup.
+- THANE431 a `computed()` that reads a `const` declared after it: declare that first.
+- THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: in the setup.
 
 A `TS1360` naming a `Thane…` type is a `${…}` holding what its position does not take: an object, a promise, a
 function, a handler for another event.

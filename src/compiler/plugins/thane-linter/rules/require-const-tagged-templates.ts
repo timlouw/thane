@@ -14,13 +14,86 @@
  * impossible for the compiler to resolve their value at compile time.
  * The compiler's template processing pipeline requires a statically
  * known template literal to generate binding code.
+ *
+ * An `html` template is compiled where it is a component's template (what its setup returns), a fragment (the
+ * value of a `const`), or a part of another template. Anywhere else it would be a value that the code reads,
+ * and a template is none when the code runs: the compiler leaves nothing of it.
+ *
+ *   const badge = (label: string) => html`<b>${label}</b>`;   // ❌ THANE403: what a function returns
+ *   export const parts = { header: html`<h1>Orders</h1>` };    // ❌ THANE403: a property
+ *   show(html`<p>Saved</p>`);                                  // ❌ THANE403: an argument
+ *
+ * A template inside another one is THANE404's, and a variable that is one of two templates THANE405's.
  */
 
 import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
-import { ErrorCode } from '../../../errors.js';
+import { ErrorCode, snippet } from '../../../errors.js';
+import { isDefineComponentCall } from '../../../utils/ast-utils.js';
+import { FN } from '../../../utils/constants.js';
 import { TEMPLATE_TAGS, createReporter, declarationKeyword, isTaggedWith } from './lint-utils.js';
+
+/** What leaves a value as it is: parentheses, `as`, `satisfies`, `!` */
+const isWrapper = (node: ts.Node): boolean =>
+  ts.isParenthesizedExpression(node) ||
+  ts.isAsExpression(node) ||
+  ts.isSatisfiesExpression(node) ||
+  ts.isNonNullExpression(node);
+
+/** `node` with the wrappers around it */
+const wrapped = (node: ts.Node): ts.Node => {
+  while (isWrapper(node.parent)) node = node.parent;
+  return node;
+};
+
+/** A choice between values that is made when the code runs: a ternary, `&&`, `||`, `??` */
+const isChoice = (node: ts.Node): boolean =>
+  ts.isConditionalExpression(node) ||
+  (ts.isBinaryExpression(node) &&
+    (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+      node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+      node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken));
+
+/** Whether a function is the setup of a component or a page: an argument of its definition */
+const isSetup = (fn: ts.Node): boolean =>
+  (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) &&
+  ts.isCallExpression(fn.parent) &&
+  isDefineComponentCall(fn.parent);
+
+/**
+ * Whether `value` is what a setup returns: the body of its arrow, or what a `return` of it gives. A `return`
+ * in no function is one too: the docs show a template as the line a setup returns it with.
+ */
+const isSetupResult = (value: ts.Node): boolean => {
+  const parent = value.parent;
+  if (ts.isArrowFunction(parent)) return parent.body === value && isSetup(parent);
+  if (!ts.isReturnStatement(parent)) return false;
+  const fn = ts.findAncestor(parent, ts.isFunctionLike);
+  return fn === undefined || isSetup(fn);
+};
+
+/**
+ * Whether an `html` template that is in no other template stands where the compiler compiles it, or where
+ * another rule reports it.
+ */
+const isCompiledWhereItStands = (template: ts.TaggedTemplateExpression): boolean => {
+  const value = wrapped(template);
+  const parent = value.parent;
+  // A fragment (one declared with `let` or `var` is reported above), or a statement, whose value nothing reads
+  if (ts.isVariableDeclaration(parent) || ts.isExpressionStatement(parent)) return true;
+  // A variable that is one of two templates: THANE405
+  let chosen = value;
+  while (isChoice(chosen.parent)) chosen = wrapped(chosen.parent);
+  if (chosen !== value && ts.isVariableDeclaration(chosen.parent)) return true;
+  // A component's template: what its setup returns, or the `template` of the object its setup returns
+  const isTemplateProperty =
+    ts.isPropertyAssignment(parent) &&
+    ts.isIdentifier(parent.name) &&
+    parent.name.text === 'template' &&
+    ts.isObjectLiteralExpression(parent.parent);
+  return isSetupResult(isTemplateProperty ? wrapped(parent.parent) : value);
+};
 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const { diagnostics, report } = createReporter(
@@ -48,6 +121,18 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       }
     }
 
+    if (isTaggedWith(node, [FN.HTML])) {
+      if (!isCompiledWhereItStands(node)) {
+        report(
+          node,
+          `The template \`${snippet(node.getText(sourceFile), 32)}\` stands where the compiler does not compile it, and a template is no value when the code runs.`,
+          'Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.',
+        );
+      }
+      // What is inside a template is compiled with it, or is THANE404's to report
+      return;
+    }
+
     ts.forEachChild(node, visit);
   };
 
@@ -60,7 +145,8 @@ export const requireConstTaggedTemplates: LintRuleDefinition = {
     code: ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
     name: 'require-const-tagged-templates',
     severity: 'error',
-    description: "html`` and css`` tagged templates must use 'const' declarations.",
+    description:
+      "html`` and css`` templates use 'const' declarations, and an html`` template stands where it is compiled.",
   },
   check,
 };

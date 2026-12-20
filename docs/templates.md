@@ -458,7 +458,8 @@ binding is a build error (THANE018, [Narrowing](directives/when.md#narrowing)).
 
 A template given to a child component as a prop is a slot ([Slots](components.md#slots)). An `html` template
 anywhere else in a `${…}`, such as an argument of your own function, would be a plain value, and is reported too
-(THANE404).
+(THANE404). So is a template outside every template that is neither a component's own nor a `const` fragment, such
+as what a function of your own returns (THANE403): markup that takes values is a component.
 
 #### Fragments Shared Across Files
 
