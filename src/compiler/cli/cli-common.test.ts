@@ -370,9 +370,36 @@ describe('createBuildConfig', () => {
     expect(createBuildConfig({ ...baseOptions, envPrefix: 'MY_APP_' }).envPrefix).toBe('MY_APP_');
   });
 
+  test('an empty envPrefix is refused: every variable of the machine starts with it', () => {
+    process.env['FAKE_SECRET_TOKEN'] = 'not-for-the-bundle';
+    try {
+      expect(() => createBuildConfig({ ...baseOptions, envPrefix: '' })).toThrow(/envPrefix is empty/);
+      expect(() => createBuildConfig({ ...baseOptions, envPrefix: 5 as unknown as string })).toThrow(/envPrefix/);
+      expect(JSON.stringify(createBuildConfig(baseOptions).define)).not.toContain('not-for-the-bundle');
+    } finally {
+      delete process.env['FAKE_SECRET_TOKEN'];
+    }
+  });
+
+  test('a base that is no path and no address is refused', () => {
+    expect(createBuildConfig({ ...baseOptions, base: 'https://cdn.example.com/app/' }).base).toBe(
+      'https://cdn.example.com/app/',
+    );
+    for (const base of ['app/', './', '/a"><script>', "/a'b", '/a b/', 'javascript:alert(1)']) {
+      expect(() => createBuildConfig({ ...baseOptions, base })).toThrow(/Invalid base/);
+    }
+  });
+
   test('emptyOutDir defaults to true and can be disabled', () => {
     expect(createBuildConfig(baseOptions).emptyOutDir).toBe(true);
     expect(createBuildConfig({ ...baseOptions, emptyOutDir: false }).emptyOutDir).toBe(false);
+  });
+
+  test('only the flag on the command line empties an output folder outside the project', () => {
+    expect(createBuildConfig(baseOptions).emptyOutside).toBe(false);
+    expect(createBuildConfig({ ...baseOptions, emptyOutDir: true }).emptyOutside).toBe(false);
+    expect(createBuildConfig(parseArgs(['--empty-out-dir'])).emptyOutside).toBe(true);
+    expect(createBuildConfig(parseArgs(['--no-empty-out-dir'])).emptyOutside).toBe(false);
   });
 
   test('splitting defaults to true and can be disabled', () => {

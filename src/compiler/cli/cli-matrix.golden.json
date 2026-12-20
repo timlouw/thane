@@ -152,9 +152,10 @@
         "hashFileNames": false,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
-      "--empty-out-dir": { "emptyOutDir": true },
+      "--empty-out-dir": { "emptyOutDir": true, "emptyOutside": true },
       "--empty-out-dir stray": {
         "emptyOutDir": true,
+        "emptyOutside": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--no-empty-out-dir": { "emptyOutDir": false },
@@ -238,8 +239,8 @@
       "--no-open --open": { "open": true },
       "--hash-file-names --no-hash-file-names": { "hashFileNames": false },
       "--no-hash-file-names --hash-file-names": { "hashFileNames": true },
-      "--empty-out-dir --no-empty-out-dir": { "emptyOutDir": false },
-      "--no-empty-out-dir --empty-out-dir": { "emptyOutDir": true },
+      "--empty-out-dir --no-empty-out-dir": { "emptyOutDir": false, "emptyOutside": true },
+      "--no-empty-out-dir --empty-out-dir": { "emptyOutDir": true, "emptyOutside": true },
       "--splitting --no-splitting": { "splitting": false },
       "--no-splitting --splitting": { "splitting": true },
       "--analyze --no-analyze": { "analyze": false },
@@ -505,8 +506,9 @@
         "hashFileNames": false,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
-      "--empty-out-dir": {},
+      "--empty-out-dir": { "emptyOutside": true },
       "--empty-out-dir stray": {
+        "emptyOutside": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--no-empty-out-dir": { "emptyOutDir": false },
@@ -588,8 +590,8 @@
       "--no-open --open": { "open": false },
       "--hash-file-names --no-hash-file-names": { "hashFileNames": false },
       "--no-hash-file-names --hash-file-names": { "hashFileNames": false },
-      "--empty-out-dir --no-empty-out-dir": { "emptyOutDir": false },
-      "--no-empty-out-dir --empty-out-dir": { "emptyOutDir": false },
+      "--empty-out-dir --no-empty-out-dir": { "emptyOutDir": false, "emptyOutside": true },
+      "--no-empty-out-dir --empty-out-dir": { "emptyOutDir": false, "emptyOutside": true },
       "--splitting --no-splitting": { "splitting": false },
       "--no-splitting --splitting": { "splitting": false },
       "--analyze --no-analyze": { "analyze": false },
@@ -881,9 +883,10 @@
       "--no-hash-file-names stray": {
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
-      "--empty-out-dir": { "emptyOutDir": true },
+      "--empty-out-dir": { "emptyOutDir": true, "emptyOutside": true },
       "--empty-out-dir stray": {
         "emptyOutDir": true,
+        "emptyOutside": true,
         "(warnings)": ["Warning: Unknown command 'stray'. Run 'thane --help' to see available commands."]
       },
       "--no-empty-out-dir": {},
@@ -964,8 +967,8 @@
       "--no-open --open": {},
       "--hash-file-names --no-hash-file-names": {},
       "--no-hash-file-names --hash-file-names": {},
-      "--empty-out-dir --no-empty-out-dir": {},
-      "--no-empty-out-dir --empty-out-dir": {},
+      "--empty-out-dir --no-empty-out-dir": { "emptyOutside": true },
+      "--no-empty-out-dir --empty-out-dir": { "emptyOutside": true },
       "--splitting --no-splitting": {},
       "--no-splitting --splitting": {},
       "--analyze --no-analyze": {},

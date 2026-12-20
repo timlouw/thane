@@ -41,12 +41,13 @@ Options:
   --hash-file-names   Include content hashes in output filenames (default: on)
   --no-hash-file-names  Disable content hashes in output filenames
   --env-prefix <pre>  Only env vars with this prefix are injected as defines (default: THANE_)
-  --empty-out-dir     Clear output directory before building (default: on)
+  --empty-out-dir     Clear output directory before building (default: on; one outside the
+                      project is cleared only when this flag is given)
   --no-empty-out-dir  Keep existing output directory contents
   --splitting         Enable code splitting (default: on)
   --no-splitting      Disable code splitting (single bundle)
   --legal-comments <mode>  Handle license comments: none, eof, linked, external (default: none)
-  --analyze           Write esbuild metafile to dist for bundle analysis
+  --analyze           Write esbuild's metafile to .thane/metafile.json for bundle analysis
   --no-analyze        Do not write metafile (default)
   --json              check: print each diagnostic as one JSON object on a line
   --verbose, -V       Verbose output (show debug info)

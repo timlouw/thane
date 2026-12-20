@@ -60,10 +60,13 @@ export const preloadsOf = (outputs: Outputs, entries: string[], component: strin
   return files;
 };
 
+/** `value` as the text of an attribute in double quotes: an address is written into a page through it */
+export const attributeValue = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
 /** `html` with a `<link rel="modulepreload">` for each address, before the first module script of its head */
 export const withModulePreloads = (html: string, hrefs: string[]): string => {
   if (hrefs.length === 0) return html;
-  const links = hrefs.map((href) => `<link rel="modulepreload" href="${href}">`).join('');
+  const links = hrefs.map((href) => `<link rel="modulepreload" href="${attributeValue(href)}">`).join('');
   const close = html.search(/<\/head>/i);
   if (close === -1) return html;
   const script = html.slice(0, close).search(/<script\b[^>]*\btype\s*=\s*["']?module\b/i);

@@ -96,6 +96,12 @@ describe('the links in a page', () => {
     );
   });
 
+  test('an address is written as the text of an attribute', () => {
+    expect(withModulePreloads('<head></head>', ['/a&b/c"d.js'])).toBe(
+      '<head><link rel="modulepreload" href="/a&amp;b/c&quot;d.js"></head>',
+    );
+  });
+
   test('at the end of a head without a module script, and a page with no file to name is as it was', () => {
     expect(
       withModulePreloads('<head><title>t</title></head><body><script type="module"></script></body>', ['/a.js']),

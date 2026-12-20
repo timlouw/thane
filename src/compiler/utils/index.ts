@@ -13,6 +13,7 @@ export {
   refreshBuildContext,
   resolveProjectRoot,
   projectRootWarning,
+  isInside,
 } from './file-utils.js';
 
 export { applyEdits } from './source-editor.js';

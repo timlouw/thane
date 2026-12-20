@@ -148,6 +148,25 @@ const ensureGeneratedDirectory = async (filePath: string): Promise<void> => {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
 };
 
+/**
+ * `.thane` is a folder of the project: generated files are written into it and stale ones are removed from it.
+ * A link on the way to a generated file names a folder that is not the project's, so nothing is written or
+ * removed through one.
+ */
+const refuseLinks = async (projectDir: string, generatedFile: string): Promise<void> => {
+  let folder = projectDir;
+  for (const name of path.relative(projectDir, path.dirname(generatedFile)).split(path.sep)) {
+    folder = path.join(folder, name);
+    const stat = await fs.lstat(folder).catch(() => null);
+    if (stat?.isSymbolicLink()) {
+      throw new Error(
+        `${folder} is a link. Thane writes its generated types there and removes the stale ones: ` +
+          'make it a folder of the project.',
+      );
+    }
+  }
+};
+
 const writeGeneratedFile = async (
   filePath: string,
   tableKey: string,
@@ -258,6 +277,7 @@ export const syncProjectTypes = async (projectRoot: string = process.cwd()): Pro
     (fileName) => fileName.endsWith('.ts') && !fileName.endsWith('.d.ts'),
   );
   const generatedRoot = path.join(projectRoot, GENERATED_ROOT_DIR);
+  await refuseLinks(projectRoot, path.join(generatedRoot, GENERATED_TYPES_DIR, GENERATED_ROUTER_DIR, 'x'));
   const generatedFiles = (await fs
     .stat(generatedRoot)
     .then(() => true)
@@ -277,6 +297,7 @@ export const syncProjectTypes = async (projectRoot: string = process.cwd()): Pro
 
   for (const projectConfigPath of projectConfigPaths) {
     const clientTypesPath = getGeneratedClientTypesPath(projectConfigPath);
+    await refuseLinks(path.dirname(projectConfigPath), clientTypesPath);
     nextGeneratedFiles.add(clientTypesPath);
     await writeGeneratedClientTypesFile(clientTypesPath, clientTypesReference(clientTypesPath));
   }
@@ -294,6 +315,7 @@ export const syncProjectTypes = async (projectRoot: string = process.cwd()): Pro
       continue;
     }
 
+    await refuseLinks(path.dirname(projectConfigPath), outputPath);
     nextGeneratedFiles.add(outputPath);
     // The table's key: its file, relative to the project that owns it
     const tableKey = path.relative(path.dirname(projectConfigPath), filePath).split(path.sep).join('/');

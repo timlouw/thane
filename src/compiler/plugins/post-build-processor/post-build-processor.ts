@@ -7,7 +7,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Metafile, Plugin } from 'esbuild';
-import { PLUGIN_NAME, consoleColors, logger } from '../../utils/index.js';
+import { PLUGIN_NAME, consoleColors, isInside, logger } from '../../utils/index.js';
+import { emptyFolder, ownsOutDir } from '../../cli/out-dir.js';
 import type { BuildContext } from '../../types.js';
 
 import {
@@ -21,7 +22,7 @@ import { collectFileSizes, printAllFileSizes, printTotalSizes } from './console-
 import { minifySelectorsInHTML } from '../minification/minification.js';
 import { minifyHTML } from '../minification/template-minifier.js';
 import { routePages, routeTablesOf } from '../router-typegen/route-head.js';
-import { preloadsOf, withModulePreloads } from './module-preloads.js';
+import { attributeValue, preloadsOf, withModulePreloads } from './module-preloads.js';
 import type { HotUpdate } from '../../cli/hot-updates.js';
 import { prerender, type PrerenderPage } from '../../cli/prerender/prerender.js';
 
@@ -47,6 +48,8 @@ export interface PostBuildOptions {
   open?: boolean | undefined;
   host?: string | undefined;
   emptyOutDir?: boolean | undefined;
+  /** Empty an output folder outside the project, or one that is a link (cli/out-dir.ts) */
+  emptyOutside?: boolean | undefined;
   /**
    * `thane dev`: the hot updates of a rebuild, sent to the open pages instead of a reload (null: reload).
    * The output folder is emptied before the first build only, so that the pages' chunks stay.
@@ -104,7 +107,9 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
     // Match indentation of </head> and inject scripts with one level deeper indent
     return html.replace(/([ \t]*)<\/head>/, (_, indent: string) => {
       const basePath = (config.base ?? '/').replace(/\/$/, '');
-      const lines = fileNames.map((f) => `${indent}  <script type="module" src="${basePath}/${f}"></script>`);
+      const lines = fileNames.map(
+        (f) => `${indent}  <script type="module" src="${attributeValue(`${basePath}/${f}`)}"></script>`,
+      );
       return `${lines.join('\n')}\n${indent}</head>`;
     });
   };
@@ -160,6 +165,8 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
             continue;
           }
           const file = path.join(config.distDir, page.file);
+          // routePages leaves out a route whose name is no folder's: nothing is written outside the output folder
+          if (!isInside(config.distDir, file)) continue;
           await fs.promises.mkdir(path.dirname(file), { recursive: true });
           await fs.promises.writeFile(file, pageHtml, 'utf8');
           written++;
@@ -276,8 +283,15 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
         const keepFolder = config.hotUpdates !== undefined && emptiedOnce;
         emptiedOnce = true;
         if (config.emptyOutDir !== false && fs.existsSync(distDir) && !keepFolder) {
-          // Resolve to an absolute path: Bun 1.4.x on Windows fails recursive rm on "./"-prefixed paths.
-          await fs.promises.rm(path.resolve(distDir), { recursive: true });
+          const projectRoot = config.buildContext?.projectRoot ?? process.cwd();
+          if (config.emptyOutside || ownsOutDir(distDir, projectRoot)) await emptyFolder(distDir);
+          else if ((await fs.promises.readdir(distDir)).length > 0) {
+            logger.warn(
+              NAME,
+              `The output folder ${distDir} is outside the project, or is a link, and was not emptied: ` +
+                'what earlier builds wrote stays in it. --empty-out-dir on the command line empties it.',
+            );
+          }
         }
         await fs.promises.mkdir(distDir, { recursive: true });
       });
@@ -286,6 +300,9 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
         totalBundleSizeInBytes = 0;
 
         const { assetsInputDir, assetsOutputDir, publicInputDir, serve, inputHTMLFilePath } = config;
+        // A link in a copied folder is followed inside the project only (file-copy.ts)
+        const within = config.buildContext?.projectRoot;
+        const notCopied: string[] = [];
         // The public folder first: a file the build writes (index.html, a bundle, a route's page) wins
         if (publicInputDir && fs.existsSync(publicInputDir)) {
           if (!publicIndexWarned && fs.existsSync(path.join(publicInputDir, 'index.html'))) {
@@ -299,22 +316,33 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
                 distDir,
                 () => devServer.reloadPages(),
                 skipPublicIndex,
+                within,
               ),
             );
           } else {
-            await recursivelyCopyAssetsIntoDist(publicInputDir, distDir, skipPublicIndex);
+            notCopied.push(...(await recursivelyCopyAssetsIntoDist(publicInputDir, distDir, skipPublicIndex, within)));
           }
         }
         if (assetsInputDir && assetsOutputDir) {
           if (serve && !watchersStarted) {
             cleanupCallbacks.add(
-              watchAndRecursivelyCopyAssetsIntoDist(assetsInputDir, assetsOutputDir, () => {
-                devServer.reloadPages();
-              }),
+              watchAndRecursivelyCopyAssetsIntoDist(
+                assetsInputDir,
+                assetsOutputDir,
+                () => devServer.reloadPages(),
+                undefined,
+                within,
+              ),
             );
           } else {
-            await recursivelyCopyAssetsIntoDist(assetsInputDir, assetsOutputDir);
+            notCopied.push(
+              ...(await recursivelyCopyAssetsIntoDist(assetsInputDir, assetsOutputDir, undefined, within)),
+            );
           }
+        }
+        // A site that is deployed without one of its files is not the site that was built: _headers, a font
+        if (notCopied.length > 0 && config.isProd && !serve) {
+          throw new Error(`${notCopied.length} file(s) were not copied into ${distDir}:\n${notCopied.join('\n')}`);
         }
 
         if (result.metafile) {

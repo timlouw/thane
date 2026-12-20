@@ -280,7 +280,7 @@ thane types
 | `--open` / `--no-open`                           | boolean         | `false`                       | Auto-open browser on dev start                                |
 | `--host <addr>`                                  | string          | `localhost`                   | Dev server host (`0.0.0.0` for LAN access)                    |
 | `--sourcemap` / `--no-sourcemap`                 | boolean         | `true` (dev) / `false` (prod) | Generate source maps                                          |
-| `--analyze` / `--no-analyze`                     | boolean         | `false`                       | Write esbuild metafile for bundle analysis                    |
+| `--analyze` / `--no-analyze`                     | boolean         | `false`                       | Write esbuild's metafile to `.thane/metafile.json`            |
 | `--target <targets>`                             | comma-separated | Thane defaults                | Override esbuild browser/JS targets (e.g. `es2022,chrome120`) |
 | `--env-prefix <prefix>`                          | string          | `THANE_`                      | Env var prefix for automatic define injection                 |
 | `--splitting` / `--no-splitting`                 | boolean         | `true`                        | Enable code splitting                                         |
@@ -290,12 +290,32 @@ thane types
 | `--base <path>`                                  | string          | `/`                           | Public base path for deployed assets                          |
 | `--strict-type-check` / `--no-strict-type-check` | boolean         | `true`                        | Fail the build on a TypeScript type error                     |
 | `--json`                                         | boolean         | `false`                       | `check`: one JSON object on a line for each diagnostic        |
-| `--empty-out-dir` / `--no-empty-out-dir`         | boolean         | `true`                        | Clear output directory before building                        |
+| `--empty-out-dir` / `--no-empty-out-dir`         | boolean         | `true`                        | Empty the output folder before building (see below)           |
 | `--legal-comments <mode>`                        | string          | `none`                        | Legal comment handling: `none`, `eof`, `linked`, `external`   |
 | `--verbose`, `-V` / `--quiet`, `-q`              | boolean         | normal                        | Logging verbosity                                             |
 | `--help`, `-h` / `--version`, `-v`               | boolean         |                               | Print the help text or the version, and exit                  |
 
 Compile-time constant replacements (`define`) can only be set in the config file.
+
+`--base` is a path that starts with `/`, or an address that starts with `http://` or `https://`, without spaces, quotes or
+angle brackets: it is written into every page as the start of the scripts' addresses. Anything else stops the command.
+`--analyze` writes esbuild's metafile to `.thane/metafile.json` in the project, beside the generated types: it names every
+source file of the project, and the output folder is what gets deployed.
+
+### The Output Folder
+
+A build empties its output folder (`--out`, `./dist` by default) before it writes, so that nothing of an earlier build
+is left in it. Two rules keep that from removing anything else:
+
+- A folder that holds the project, the folder the command runs in, an entry file, the HTML file, the assets folder,
+  the public folder or your home folder is refused as the output folder, with `--no-empty-out-dir` too:
+  `The output folder '.' holds the project, and a build empties its output folder. Give --out a folder of its own,
+  such as ./dist.`
+- A folder outside the project, and one that is a link, is built into and not emptied, and the build says so. It is
+  emptied when `--empty-out-dir` is written on the command line: `"emptyOutDir": true` in the config file is the
+  default, and does not reach outside the project.
+
+`thane dev` empties the folder before its first build only.
 
 ### The Public Folder
 
@@ -304,6 +324,11 @@ Files that must sit at the root of the site, such as `robots.txt`, `sitemap.xml`
 root of the output, and `thane dev` copies a changed file and reloads the page. A file the build writes itself wins: an
 `index.html` at the root of the public folder is not copied (the build writes `index.html` from `--html`, and warns), and a
 route's own page replaces a file of the same path. When `--assets` is `./public`, there is no default public folder.
+
+A link in the public folder or the assets folder is copied as the file it points at, when that file is in the
+project. A link to a file outside the project, a link to a folder and a link to nothing are not copied, and neither
+is a file that cannot be read: each is named in a warning, every other file is copied, and a production build that
+is not being served then fails, with the count and the names of what is missing from its output.
 
 ### Flags That Take a Value
 
@@ -408,7 +433,7 @@ The `commands` object lets you set different options for each CLI command (`buil
 
 ## Environment Variables
 
-Environment variables prefixed with `THANE_` (or your custom `--env-prefix`) are automatically injected as compile-time constants:
+Environment variables prefixed with `THANE_` (or your custom `--env-prefix`) are automatically injected as compile-time constants. An empty prefix is refused: every variable of the machine that builds, its keys and tokens among them, would be readable by the bundle.
 
 ```bash
 THANE_API_URL=https://api.example.com thane build

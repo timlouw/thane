@@ -275,6 +275,7 @@ const mergeCLIAndConfig = (args: string[], parsedCLI: CLIOptions): CLIOptions =>
     ...perCommand,
     command: parsedCLI.command,
     configPath: loaded.path,
+    emptyOutside: parsedCLI.emptyOutside,
   };
 
   // CLI overrides config (Angular/React-style precedence). A value flag overrides with the value
@@ -318,6 +319,9 @@ export function parseArgs(args: string[]): CLIOptions {
       console.warn(`Warning: Unknown command '${arg}'. Run 'thane --help' to see available commands.`);
     }
   }
+
+  // Said on the command line, which a config file cannot do: see cli/out-dir.ts
+  if (args.includes('--empty-out-dir')) options.emptyOutside = true;
 
   return applyCommandModeDefaults(options);
 }
@@ -366,12 +370,13 @@ Options:
   --hash-file-names   Include content hashes in output filenames (default: on)
   --no-hash-file-names  Disable content hashes in output filenames
   --env-prefix <pre>  Only env vars with this prefix are injected as defines (default: THANE_)
-  --empty-out-dir     Clear output directory before building (default: on)
+  --empty-out-dir     Clear output directory before building (default: on; one outside the
+                      project is cleared only when this flag is given)
   --no-empty-out-dir  Keep existing output directory contents
   --splitting         Enable code splitting (default: on)
   --no-splitting      Disable code splitting (single bundle)
   --legal-comments <mode>  Handle license comments: none, eof, linked, external (default: none)
-  --analyze           Write esbuild metafile to dist for bundle analysis
+  --analyze           Write esbuild's metafile to .thane/metafile.json for bundle analysis
   --no-analyze        Do not write metafile (default)
   --json              check: print each diagnostic as one JSON object on a line
   --verbose, -V       Verbose output (show debug info)
@@ -404,6 +409,9 @@ export function printVersion(): void {
   }
 }
 
+/** A base path: `/`, `/app/` or an http(s) address, with no character that would end the attribute it is written into */
+const BASE_PATH = /^(\/|https?:\/\/)[^\s"'<>`]*$/;
+
 /** What `thane build --prerender` and `thane serve --prerender` say without `--prod`: the build would write no page with content */
 export const PRERENDER_NEEDS_PROD =
   '--prerender is for a production build, which is the one that writes a page for each route. ' +
@@ -425,8 +433,22 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
   const outputHTMLFilePath = `${distDir}/${indexHTMLFileName}`;
   const entryPoints = options.entry ? [options.entry] : ['./src/main.ts'];
 
-  // Collect THANE_* (or custom prefix) env vars as compile-time defines
+  // Collect THANE_* (or custom prefix) env vars as compile-time defines. Every name starts with an empty prefix:
+  // the bundle, and any package in it, could then read every variable of the machine that builds
   const envPrefix = options.envPrefix ?? 'THANE_';
+  if (typeof envPrefix !== 'string' || envPrefix === '') {
+    throw new Error(
+      'envPrefix is empty, so every environment variable would be readable by the bundle. ' +
+        'Give it the prefix of the variables the app reads, such as THANE_ (the default).',
+    );
+  }
+  const base = options.base ?? '/';
+  if (typeof base !== 'string' || !BASE_PATH.test(base)) {
+    throw new Error(
+      `Invalid base ${JSON.stringify(base)}: it is written into each page as the address of the scripts. ` +
+        'Give a path that starts with /, such as /app/, or an http(s) address.',
+    );
+  }
   const envDefines: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (key.startsWith(envPrefix) && value !== undefined) {
@@ -453,12 +475,13 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     port: options.port ?? 4200,
     open: options.open ?? false,
     host: typeof options.host === 'boolean' ? (options.host ? '0.0.0.0' : 'localhost') : (options.host ?? 'localhost'),
-    base: options.base ?? '/',
+    base,
     target: options.target ?? [],
     hashFileNames: options.hashFileNames ?? true,
     define: { ...envDefines, ...(options.define ?? {}) },
     envPrefix,
     emptyOutDir: options.emptyOutDir ?? true,
+    emptyOutside: options.emptyOutside ?? false,
     splitting: options.splitting ?? true,
     legalComments: options.legalComments ?? 'none',
     analyze: options.analyze ?? false,

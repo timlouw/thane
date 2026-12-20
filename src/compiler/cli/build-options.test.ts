@@ -111,9 +111,11 @@ describe('--analyze', () => {
   const metafileOf = async (outDir: string) =>
     JSON.parse(await readFile(join(outDir, 'metafile.json'), 'utf8')) as { outputs: Record<string, unknown> };
 
-  test('thane build writes metafile.json to the output folder', async () => {
+  test('thane build writes metafile.json to .thane, and not into the folder that is deployed', async () => {
     await runBuild(createTestBuildConfig(project, { strictTypeCheck: false, analyze: true }));
-    expect(Object.keys((await metafileOf(project.outDir)).outputs).some((file) => file.endsWith('.js'))).toBe(true);
+    const metafile = await metafileOf(join(project.root, '.thane'));
+    expect(Object.keys(metafile.outputs).some((file) => file.endsWith('.js'))).toBe(true);
+    expect(await readdir(project.outDir)).not.toContain('metafile.json');
   });
 
   test('a watch context, as thane dev and thane serve use, writes it after every rebuild', async () => {
