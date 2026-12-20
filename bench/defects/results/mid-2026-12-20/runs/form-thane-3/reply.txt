@@ -1,0 +1,9 @@
+I built the profile page in Thane. `./check` passes and all 4 visible tests pass. I used 2 of the 15 runs.
+
+- **Files:** `src/app/profile.store.ts` holds the people list, the picked person, the profile and the save as async computeds. `src/app/app.component.ts` holds `App` and a `ProfileForm` component that is rebuilt for each loaded profile.
+- **How it works:** a save result is accepted only for the form that started it, so a save started before another person was picked changes nothing in the form or status. A server `took` also reloads the people list.
+- **Not tested:** the visible tests don't cover out-of-order answers, a refresh that fails, or a save that is refused or fails. I wrote the code to the brief for those but never ran them.
+- **Unsure:**
+  - Whether a new run of an async computed clears `loading` and `error` in the same tick. If it doesn't, there may be a one-frame stale state.
+  - Re-clicking the person already picked does not reload the profile.
+  - If you save person A, pick B and save B while A's save is still in the air, A's list refresh may be skipped.

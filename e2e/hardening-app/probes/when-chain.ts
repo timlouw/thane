@@ -3,8 +3,8 @@ import { expose } from '../shared/expose.js';
 
 // A when() written as a branch of a when(): a chain of conditions, a chain in the then-branch whose inner branch
 // reads its value, a when() as the body of a branch function, and an async computed shown as loading on every run
-// and then by its state, and as a condition on its value, which keeps what loaded when a reload fails. The spec
-// answers each run of the computed through `window.__probe`.
+// and then by its state, and as a condition on its value, which keeps what loaded whatever was asked for after it.
+// The spec answers each run of the computed through `window.__probe`.
 export const HardeningWhenChain = defineComponent(() => {
   const step = signal<'a' | 'b' | 'c'>('a');
   const user = signal<{ name: string } | null>(null);

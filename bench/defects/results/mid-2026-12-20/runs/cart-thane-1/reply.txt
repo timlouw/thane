@@ -1,0 +1,8 @@
+I built the cart in `src/app/app.component.ts`. `./check` passes and `./test` passes 4 of 4, using 4 of the 15 runs.
+
+The cart is an async `computed` over `fetchCart`. A `change` action calls `cart.optimistic` keyed per line id, then `setQuantity`, then `cart.reload()`. `status` comes from the action's `pending()` and `error()` plus the cart's refresh error.
+
+I could not test several parts of the brief:
+- **Overlapping saves:** I relied on the framework's per-key optimistic choice being latest-wins for the `more`/`less` case, and on `change.pending()` staying true while any save is in flight.
+- **Out-of-order answers:** I did not check that no answer arriving in between changes a line the user has changed.
+- **Status when both fail:** if a save and a refresh both fail, `status` shows the save error. A failed first load shows only the cart error, not a `could not refresh` message.

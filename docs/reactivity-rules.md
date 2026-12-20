@@ -1251,7 +1251,10 @@ src/store.ts:12:46 - error THANE427: `user()` in the async computed `team` does 
 `when(user, ready, { loading, failed })` shows what the computed has to show. `loading` shows until the first value
 is in. `ready` shows from then on, whatever the value is, and stays on screen through every reload: it is a
 template, or a function of what it loaded, `(u) => …`, in which `u` is the value without the `undefined` of AS-1.
-`failed` shows while the latest run has failed (AS-4). Either option can be left out, and shows nothing then.
+`failed` shows while the latest run has failed (AS-4) and nothing that loaded answers what it asked: a first load,
+or a load that a changed signal asked for. A read of the same thing that fails (`user.reload()`, or the reload after
+an action) leaves `ready` on screen, and `user.error()` says that it failed. Either option can be left out, and
+shows nothing then.
 
 ```ts
 import { defineComponent, signal, computed, html, when } from 'thane';
@@ -1455,7 +1458,7 @@ export const Profile = defineComponent(() => {
     })}
     <input bind:value=${draft} />
     <button @click=${rename(draft())} disabled=${rename.pending()}>Save</button>
-    ${when(rename.error(), html`<p>${rename.error()?.message}</p>`)}
+    ${when(rename.error() ?? user.error(), (error) => html`<p>${error.message}</p>`)}
   `;
 });
 ```
@@ -1534,8 +1537,9 @@ export const Todos = defineComponent(() => {
           ${repeat(list, (todo) => html`<li @click=${remove(todo.id)}>${todo.title}</li>`, { key: 'id' })}
         </ul>
       `,
-      { loading: html`<p>Loading…</p>`, failed: html`<p>${todos.error()?.message}</p>` },
+      { loading: html`<p>Loading…</p>`, failed: html`<button @click=${todos.reload()}>Try again</button>` },
     )}
+    ${when(todos.error(), (error) => html`<p>Not loaded: ${error.message}</p>`)}
     ${when(add.error(), html`<p>Not added: ${add.error()?.message}</p>`)}
     ${when(remove.error(), html`<p>Not removed: ${remove.error()?.message}</p>`)}
   `;
@@ -1580,8 +1584,9 @@ export const Cart = defineComponent(() => {
           )}
         </ul>
       `,
-      { loading: html`<p>Loading…</p>`, failed: html`<p>${cart.error()?.message}</p>` },
+      { loading: html`<p>Loading…</p>`, failed: html`<button @click=${cart.reload()}>Try again</button>` },
     )}
+    ${when(cart.error(), (error) => html`<p>Not loaded: ${error.message}</p>`)}
     ${when(change.error(), html`<p>Not saved: ${change.error()?.message}</p>`)}
   `;
 });
@@ -1826,11 +1831,11 @@ export const Search = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
-src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 

@@ -12,9 +12,9 @@
  * - `batch` drains once when the outermost batch ends. A batch that ends inside a subscriber
  *   drains in that moment, at depth > 0, so the cascades it causes wait for the outer drain.
  * - A computed is dirty-marked when a source notifies, and notifies its own subscribers from a
- *   queue that runs when the outermost notification ends. Read before its source has notified
- *   (inside a cascade or a batch), it computes again when a signal was written since: the read
- *   is fresh.
+ *   queue that runs when the outermost notification ends. A write its subscribers make waits until
+ *   they have all run, as it does for a signal's. Read before its source has notified (inside a
+ *   cascade or a batch), it computes again when a signal was written since: the read is fresh.
  *
  * Throwing subscribers are re-thrown through queueMicrotask; the tests capture those. Signals that
  * keep setting each other stop with an error in development builds and overflow the stack in production.
@@ -25,7 +25,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { batch, computed, signal } from './signal.js';
+import { batch, computed, effect, signal, untrack } from './signal.js';
 
 /** Run `fn` with queueMicrotask captured, and return the errors it would have re-thrown. */
 const captureRethrown = (fn: () => void): string[] => {
@@ -264,9 +264,11 @@ describe('circular dependencies', () => {
       try { s(1); } catch (e) { note(e, true); }
       const after = []; const d = signal(0); d.subscribe((v) => after.push('d:' + v), true); d(1);
     `);
-    // Thrown inside the computed's subscriber, it is rethrown as every subscriber error is
-    expect(errors.some((e) => e.message.includes('[thane] Signals keep setting each other'))).toBe(true);
-    expect(errors.some((e) => e.name === 'RangeError')).toBe(false);
+    // The subscriber's write waits for the computed's notification to end: two drains a round, and the
+    // error is thrown where the first write was made, as the pair's is
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatchObject({ name: 'Error', sync: true });
+    expect(errors[0]!.message).toContain('[thane] Signals keep setting each other');
     expect(after).toEqual(['d:1']);
   });
 
@@ -621,13 +623,12 @@ describe('computed in each situation', () => {
       'eval b',
       'eval c',
       'a:2 d()=7',
-      // queued computed notifications, in the order their sources marked them: d is dirty again
+      // queued computed notifications, in the order their sources marked them. b is current: notified with the
+      // value its subscribers have not seen, without computing again
+      'b:4',
+      // b's notification and c's each dirty-marked d, which waited for both: it computes once
       'eval d',
       'd:7',
-      // b is current: notified with the value its subscribers have not seen, without computing again
-      'b:4',
-      // c's notification dirty-marks d, which computes to the same 7 and notifies nothing
-      'eval d',
     ]);
   });
 
@@ -725,23 +726,50 @@ describe('computed in each situation', () => {
     expect(log).toEqual(['a1 after batch cb()=30', 'a2', 'cb:30', 'done']);
   });
 
-  test("a computed subscriber's write is notified synchronously (the computed queue runs at depth 0)", () => {
+  test("a computed subscriber's write is notified after every subscriber of the computed, as a signal's is", () => {
     const log: string[] = [];
     const a = signal(1);
     const z = signal(0);
     const ca = computed(() => a() * 10);
     ca.subscribe((v) => {
-      log.push(`ca:${v}`);
+      log.push(`ca1:${v}`);
       z(v);
-      log.push('ca after set z');
+      log.push(`ca1 set z, z()=${z()}`);
     }, true);
+    ca.subscribe((v) => log.push(`ca2:${v}`), true);
     z.subscribe((v) => log.push(`z:${v}`), true);
     a.subscribe((v) => log.push(`a:${v}`), true);
 
     a(2);
     log.push('done');
 
-    expect(log).toEqual(['a:2', 'ca:20', 'z:20', 'ca after set z', 'done']);
+    expect(log).toEqual(['a:2', 'ca1:20', 'ca1 set z, z()=20', 'ca2:20', 'z:20', 'done']);
+  });
+
+  test('what waits does not run inside a subscriber of a computed that writes: an effect, the computed again', () => {
+    const log: string[] = [];
+    const a = signal(1);
+    const z = signal(0);
+    const settled = signal(0);
+    const ca = computed(() => a() * 10 + settled());
+    // Writes what the computed reads, when a changes
+    effect(() => {
+      a();
+      untrack(() => settled(settled() + 1));
+      log.push('effect');
+    });
+    ca.subscribe((v) => {
+      log.push(`ca:${v} in`);
+      z(v);
+      log.push(`ca:${v} out`);
+    }, true);
+    z.subscribe((v) => log.push(`z:${v}`), true);
+    log.length = 0;
+
+    a(2);
+
+    // The subscriber is told of 21, then of 22: the second call starts when the first has returned
+    expect(log).toEqual(['ca:21 in', 'ca:21 out', 'z:21', 'effect', 'ca:22 in', 'ca:22 out', 'z:22']);
   });
 
   test('a throwing computed subscriber inside a batch does not stop the others', () => {

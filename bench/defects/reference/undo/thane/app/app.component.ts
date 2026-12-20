@@ -1,28 +1,21 @@
-// The reference task list in Thane. The list is an async computed, and the changes laid over it are a signal of
-// their own (`changes`, oldest first), not optimistic values: a declined change must leave on its own, and an
-// undo that is declined must show again the change it took back, which a value given with a key no longer has.
-// A change stands while any change of the same task and field is saving, or until the list read after its save
-// is in. One action saves every change; the undo history keeps the five latest, and an undo is a change that
-// remembers the entry it took, to put it back if it is declined.
+// The reference tasks in Thane. The list is an async computed, and one action saves every change: it puts the
+// change over the list as an optimistic value, with a key for what the change sets (a task's mark, its title, or
+// whether it is there), and sends it. What a task shows while saves of it are in the air, in whatever order they
+// answer, is the framework's: a key's latest value shows, a value is taken away when its save is declined, and it
+// stays until the list read after its save is in. The app keeps the undo history and the message.
 import { action, computed, defineComponent, html, repeat, signal, when } from 'thane';
 import { type Task, deleteTask, fetchTasks, renameTask, restoreTask, setDone } from '../api.js';
 
-type Field = 'title' | 'done' | 'gone';
 type Kind = 'rename' | 'toggle' | 'delete';
 
 /** A change Undo can take back: the task as it showed before it */
 type Entry = { seq: number; kind: Kind; before: Task };
 
+/** A change as it is saved: what it shows, how it is sent, and what the message says when it is declined */
 type Change = {
-  id: number;
-  field: Field;
-  value: string | boolean;
-  /** the task to show again when a delete is taken back and the server no longer lists it */
-  restores: Task | null;
-  saving: boolean;
-  /** the read asked after the save was accepted: the change stands until a read as late as it is in */
-  read: number;
-  /** what the message says when the save is declined */
+  key: string;
+  show: (rows: Task[]) => Task[];
+  send: () => Promise<unknown>;
   failure: string;
   /** the entry the change puts in the history, or the one an undo took out of it */
   entry: Entry | null;
@@ -32,45 +25,19 @@ type Change = {
 const KEEP = 5;
 const marked = (done: boolean): string => (done ? 'done' : 'not done');
 const byAge = (a: Entry, b: Entry): number => a.seq - b.seq;
-
-/** The changes that still stand: those of a task field that has a save in the air or a read still to come */
-const standing = (changes: Change[], landed: number): Change[] => {
-  const open = new Set<string>();
-  for (const c of changes) if (c.saving || c.read > landed) open.add(`${c.id} ${c.field}`);
-  return changes.filter((c) => open.has(`${c.id} ${c.field}`));
-};
-
-/** The tasks as they show: the server's, with every standing change laid over them in order */
-const overlay = (server: Task[], changes: Change[]): Task[] => {
-  const tasks = new Map(server.map((task) => [task.id, { ...task }]));
-  const gone = new Set<number>();
-  for (const c of changes) {
-    if (c.field === 'gone') {
-      if (c.value) gone.add(c.id);
-      else {
-        gone.delete(c.id);
-        if (!tasks.has(c.id) && c.restores) tasks.set(c.id, { ...c.restores });
-      }
-      continue;
-    }
-    const task = tasks.get(c.id);
-    if (!task) continue;
-    if (c.field === 'title') task.title = c.value as string;
-    else task.done = c.value as boolean;
-  }
-  return [...tasks.values()].filter((task) => !gone.has(task.id)).sort((a, b) => a.id - b.id);
-};
+const set = (id: number, values: Partial<Task>) => (rows: Task[]) =>
+  rows.map((row) => (row.id === id ? { ...row, ...values } : row));
+const without = (id: number) => (rows: Task[]) => rows.filter((row) => row.id !== id);
+const withTask = (task: Task) => (rows: Task[]) =>
+  rows.some((row) => row.id === task.id) ? rows : [...rows, task].sort((a, b) => a.id - b.id);
 
 export const App = defineComponent(() => {
   const tasks = computed(async () => fetchTasks());
-  const changes = signal<Change[]>([]);
   const history = signal<Entry[]>([]);
-  // The newest read that is in, and how many have been asked
-  const landed = signal(0);
-  let asked = 0;
+  // The failed read a change was made after: the message of that one is over
+  const seen = signal<Error | undefined>(undefined);
   let seq = 0;
-  // The editors that are open, by task, with what each holds. Here and not in the row: a row is made again when
-  // its task changes, and what was typed must stay
+  // The editors that are open, by task, with what each holds
   const drafts = signal<Record<number, string>>({});
   const type = (id: number, text: string) => drafts({ ...drafts(), [id]: text });
   const close = (id: number) => {
@@ -79,73 +46,59 @@ export const App = defineComponent(() => {
     drafts(open);
   };
 
-  const shown = computed(() => overlay(tasks() ?? [], standing(changes(), landed())));
+  const shown = computed(() => tasks() ?? []);
   const done = computed(() => shown().filter((task) => task.done).length);
-  const saving = computed(() => changes().some((c) => c.saving));
 
-  const save = action(async (change: Change, send: () => Promise<unknown>) => {
-    changes([...changes(), change]);
-    if (change.undid) history(history().filter((e) => e !== change.undid));
-    else if (change.entry) history([...history(), change.entry].slice(-KEEP));
+  const save = action(async (change: Change) => {
+    tasks.optimistic(change.show, { key: change.key });
+    seen(tasks.error());
+    const { entry, undid } = change;
+    if (undid) history(history().filter((e) => e !== undid));
+    else if (entry) history([...history(), entry].slice(-KEEP));
     try {
-      await send();
+      await change.send();
     } catch (thrown) {
-      changes(changes().filter((c) => c !== change));
-      const undid = change.undid;
-      history(undid ? [...history(), undid].sort(byAge).slice(-KEEP) : history().filter((e) => e !== change.entry));
-      // What the call throws is the message: `error()` is the latest call's, and the next call clears it
+      history(undid ? [...history(), undid].sort(byAge).slice(-KEEP) : history().filter((e) => e !== entry));
       throw new Error(`${change.failure}: ${(thrown as Error).message}`);
-    }
-    change.saving = false;
-    change.read = ++asked;
-    changes([...changes()]);
-    tasks.reload();
-    try {
-      await tasks.load();
-      // What loaded is the newest read: every read asked so far is in
-      landed(asked);
-      changes(standing(changes(), landed()));
-    } catch (thrown) {
-      throw new Error(`could not reload: ${(thrown as Error).message}`);
     }
   });
 
-  const make = (
-    task: Task,
-    field: Field,
-    value: string | boolean,
-    failure: string,
-    send: () => Promise<unknown>,
-    kind: Kind | null,
-    undid: Entry | null = null,
-  ) => {
-    const change: Change = {
-      id: task.id,
-      field,
-      value,
-      restores: field === 'gone' && value === false ? task : null,
-      saving: true,
-      read: Infinity,
-      failure,
-      entry: kind ? { seq: ++seq, kind, before: task } : null,
-      undid,
-    };
-    void save(change, send);
-  };
+  const message = computed(() => {
+    const failed = tasks.error();
+    return (
+      save.error()?.message ?? (failed && failed !== seen() && tasks() ? `could not reload: ${failed.message}` : '')
+    );
+  });
+
+  const entry = (kind: Kind, before: Task): Entry => ({ seq: ++seq, kind, before });
 
   const toggle = (task: Task) =>
-    make(
-      task,
-      'done',
-      !task.done,
-      `could not mark "${task.title}" ${marked(!task.done)}`,
-      () => setDone(task.id, !task.done),
-      'toggle',
-    );
+    save({
+      key: `done ${task.id}`,
+      show: set(task.id, { done: !task.done }),
+      send: () => setDone(task.id, !task.done),
+      failure: `could not mark "${task.title}" ${marked(!task.done)}`,
+      entry: entry('toggle', task),
+      undid: null,
+    });
   const remove = (task: Task) =>
-    make(task, 'gone', true, `could not delete "${task.title}"`, () => deleteTask(task.id), 'delete');
+    save({
+      key: `gone ${task.id}`,
+      show: without(task.id),
+      send: () => deleteTask(task.id),
+      failure: `could not delete "${task.title}"`,
+      entry: entry('delete', task),
+      undid: null,
+    });
   const rename = (task: Task, title: string) =>
-    make(task, 'title', title, `could not rename "${task.title}"`, () => renameTask(task.id, title), 'rename');
+    save({
+      key: `title ${task.id}`,
+      show: set(task.id, { title }),
+      send: () => renameTask(task.id, title),
+      failure: `could not rename "${task.title}"`,
+      entry: entry('rename', task),
+      undid: null,
+    });
 
   const saveTitle = (task: Task) => {
     const title = (drafts()[task.id] ?? '').trim();
@@ -154,28 +107,47 @@ export const App = defineComponent(() => {
   };
 
   const undo = () => {
-    const entry = history().at(-1);
-    if (!entry) return;
-    const { before } = entry;
+    const undid = history().at(-1);
+    if (!undid) return;
+    const { before } = undid;
     const now = shown().find((task) => task.id === before.id) ?? before;
-    if (entry.kind === 'rename') {
-      const failure = `could not rename "${now.title}"`;
-      make(now, 'title', before.title, failure, () => renameTask(before.id, before.title), null, entry);
-    } else if (entry.kind === 'toggle') {
-      const failure = `could not mark "${now.title}" ${marked(before.done)}`;
-      make(now, 'done', before.done, failure, () => setDone(before.id, before.done), null, entry);
+    if (undid.kind === 'rename') {
+      save({
+        key: `title ${before.id}`,
+        show: set(before.id, { title: before.title }),
+        send: () => renameTask(before.id, before.title),
+        failure: `could not rename "${now.title}"`,
+        entry: null,
+        undid,
+      });
+    } else if (undid.kind === 'toggle') {
+      save({
+        key: `done ${before.id}`,
+        show: set(before.id, { done: before.done }),
+        send: () => setDone(before.id, before.done),
+        failure: `could not mark "${now.title}" ${marked(before.done)}`,
+        entry: null,
+        undid,
+      });
     } else {
-      make(before, 'gone', false, `could not restore "${before.title}"`, () => restoreTask(before.id), null, entry);
+      save({
+        key: `gone ${before.id}`,
+        show: withTask(before),
+        send: () => restoreTask(before.id),
+        failure: `could not restore "${before.title}"`,
+        entry: null,
+        undid,
+      });
     }
   };
 
   return html`
-    <p data-testid="saving">${saving() ? 'saving' : ''}</p>
-    <p data-testid="message">${save.error()?.message ?? ''}</p>
+    <p data-testid="saving">${save.pending() ? 'saving' : ''}</p>
+    <p data-testid="message">${message()}</p>
     <button data-testid="undo" disabled=${history().length === 0} @click=${undo}>Undo (${history().length})</button>
     <section data-testid="tasks">
       ${when(
-        tasks(),
+        tasks,
         html`
           ${when(shown().length === 0, html`<p>no tasks</p>`)}
           <ul>
@@ -206,15 +178,13 @@ export const App = defineComponent(() => {
             )}
           </ul>
         `,
-        when(
-          tasks.error(),
-          (error) =>
-            html`<p>
-              tasks error: ${error.message}
-              <button data-testid="retry" @click=${tasks.reload()}>retry</button>
-            </p>`,
-          html`<p>loading tasks</p>`,
-        ),
+        {
+          loading: html`<p>loading tasks</p>`,
+          failed: html`<p>
+            tasks error: ${tasks.error()?.message}
+            <button data-testid="retry" @click=${tasks.reload()}>retry</button>
+          </p>`,
+        },
       )}
     </section>
     <p data-testid="count">${done()} of ${shown().length} done</p>

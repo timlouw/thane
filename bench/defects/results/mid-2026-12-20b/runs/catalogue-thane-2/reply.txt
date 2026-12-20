@@ -1,0 +1,5 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I did not write my own tests for the rest of the brief.
+
+- **List and detail:** the list and the detail are each async computeds. Changing the category or the selection starts a new run, and I rely on that to drop stale answers. The two retry buttons call `reload()`.
+- **Selection:** an effect clears the selection when a loaded list doesn't contain the selected product. It does nothing while the list is loading or has failed.
+- **Unconfirmed:** none of the following is covered by the visible tests, so I haven't confirmed it. Stale answers are dropped. During a reload the detail shows `loading #id` and not the old product. The list's `loading <category>` text also appears during a retry. The selection clears when a loaded list doesn't contain the selected product.

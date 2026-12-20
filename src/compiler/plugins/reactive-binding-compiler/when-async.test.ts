@@ -65,8 +65,8 @@ const refused = (template: string, setup = '', typed?: Typed): TemplateError => 
 };
 
 const LOADING = 'user.error() === undefined && user.loading() && !user._l';
-const READY = 'user.error() === undefined && (!user.loading() || user._l)';
-const FAILED = 'user.error() !== undefined';
+const READY = '(user.error() === undefined || user._l > 1) && (!user.loading() || user._l)';
+const FAILED = 'user.error() !== undefined && !(user._l > 1)';
 
 describe('when() for an async computed', () => {
   test('the contract: the options it takes, and the property that says a value has loaded', () => {
@@ -188,7 +188,7 @@ describe('what tells an async computed', () => {
 
   test('with a type check: an AsyncComputed, under any name and with two arguments', () => {
     const out = compile('<div>${when(profile, html`<p>a</p>`)}</div>', '', { profile: { kind: 'async-computed' } });
-    expect(out).toContain('profile.error() === undefined && (!profile.loading() || profile._l)');
+    expect(out).toContain('(profile.error() === undefined || profile._l > 1) && (!profile.loading() || profile._l)');
   });
 
   test('with a type check: one that may be missing is a condition, and shows while there is one', () => {
@@ -329,8 +329,8 @@ export const used = [maybe, open, user];
   test('an imported async computed is shown by its state, and one that may be missing is a condition', async () => {
     const js = await buildAndReadJs(ALL, { extraFiles: { 'src/store.ts': STORE }, config: { strictTypeCheck: true } });
     expect(js).toContain('[user.error, user.loading], () => user.error() === void 0 && user.loading() && !user._l');
-    expect(js).toContain('() => user.error() === void 0 && (!user.loading() || user._l)');
-    expect(js).toContain('[user.error], () => user.error() !== void 0');
+    expect(js).toContain('() => (user.error() === void 0 || user._l > 1) && (!user.loading() || user._l)');
+    expect(js).toContain('[user.error], () => user.error() !== void 0 && !(user._l > 1)');
     expect(js).not.toContain('maybe._l');
     expect(await checkFiles({ 'src/main.ts': ALL, 'src/store.ts': STORE })).toBe('');
   }, 60000);
@@ -359,10 +359,12 @@ export const used = [maybe, open, user];
     );
   }, 90000);
 
-  test('a production build keeps the property that says a value has loaded: the run writes it, two conditions read it', async () => {
+  test('a production build keeps the property that says a value has loaded: the run writes it, the three conditions read it', async () => {
     const js = await buildAndReadJs(ALL, { extraFiles: { 'src/store.ts': STORE }, config: PROD_BUILD });
-    expect(js.match(/\._l\b/g)).toHaveLength(3);
-    expect(js).toContain('._l=1');
+    // The run: `_l = 2` with a value, and `_l && (_l = 1)` when a signal it read changes. The conditions: one
+    // read for `loading`, two for `ready`, one for `failed`
+    expect(js.match(/\._l\b/g)).toHaveLength(7);
+    expect(js).toContain('._l=2');
   }, 60000);
 });
 
@@ -373,8 +375,20 @@ describe('as a branch of a condition', () => {
     expect(() => compile(`<div>\${when(user.loading(), html\`<p>Loading</p>\`, html\`\${${states}}\`)}</div>`)).toThrow(
       'is a template that holds one `when()` and nothing else',
     );
-    // Loading on every run, and then the value or the failure
+    // Loading on every run, and then the value or the failure: nothing of it was on screen through the run, so
+    // a reload that fails has nothing to leave there
     expect(written).toContain('user.loading()');
-    expect(written).toContain('user.error() !== undefined');
+    expect(written).toContain('user.error() === undefined && (!user.loading() || user._l)');
+    expect(written).toContain('user.error() !== undefined,');
+    expect(written).not.toContain('user._l > 1');
+  });
+
+  test('a condition on something else, or on its own value, leaves it as anywhere else', () => {
+    const states = 'when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Failed</p>` })';
+    for (const condition of ['open()', 'user()', 'other.loading()']) {
+      const written = compile(`<div>\${when(${condition}, html\`<p>Other</p>\`, ${states})}</div>`);
+      expect(written).toContain(READY);
+      expect(written).toContain(FAILED);
+    }
   });
 });

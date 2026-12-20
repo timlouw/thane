@@ -151,10 +151,10 @@ describe('Finding 9: two loads written with `.then()`, where the one that answer
     expect(output).not.toStartWith('resolved');
     expect(output).toContain('src/main.ts:6:7 - error THANE423');
     expect(output).toContain(
-      '`result(value)` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.',
+      '`result(value)` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.',
     );
     expect(output).toContain(
-      'Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.',
+      'A load is `const result = computed(async () => …)`; a save is `action(async () => …)`, which may write signals after its `await`.',
     );
   }, 60000);
 
@@ -172,7 +172,9 @@ describe('Finding 9: two loads written with `.then()`, where the one that answer
     );
     expect(output).not.toStartWith('resolved');
     expect(output).toContain('src/main.ts:5:5 - error THANE423');
-    expect(output).toContain('writes a signal after an `await`, outside an action');
+    expect(output).toContain(
+      'writes a signal after an `await` outside an `action()`: nothing knows which call started last',
+    );
   }, 60000);
 
   test('builds as an async computed, whose newest run wins', async () => {
@@ -203,7 +205,7 @@ describe('Finding 10: a load that fails, with its state set in `.then()` only', 
     expect(output).not.toStartWith('resolved');
     expect(output).toContain('src/main.ts:4:53 - error THANE423');
     expect(output).toContain(
-      "`status('ready')` writes a signal in `.then()`, outside an action: nothing knows which call was started last, or that one failed.",
+      "`status('ready')` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.",
     );
   }, 60000);
 

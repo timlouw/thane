@@ -1,0 +1,10 @@
+I built the profile form as one component in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass; I used 4 of the 15 runs.
+
+The people list and the profile load through async computeds. A save is an async computed driven by a request signal, because Thane forbids writing signals after an `await`. The fields, saved baseline, server messages and status are derived from the profile and save outcome with `linked()`. Picking another person clears the save request, which is how a stale save is ignored.
+
+I could not test these cases:
+- Out-of-order answers.
+- A refused or failed save.
+- Reset.
+- Whether `linked()` leaves typed text alone when a refused save re-derives the same baseline.
+- Whether `loading profile` shows the moment a person is picked.

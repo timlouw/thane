@@ -17,7 +17,7 @@ export const App = defineComponent(() => {
     await ask('like');
   });
   return html`
-    <button @click=${like()}>${when(liked, (loaded) => html`<b>${loaded}</b>`, { failed: html`<b>failed</b>` })}</button>
+    <button @click=${like()}>${when(liked, (loaded) => html`<b>${loaded}</b>`, { failed: html`<b>failed</b>` })} ${liked.error()?.message}</button>
   `;
 });
 ```
@@ -42,7 +42,7 @@ export const App = defineComponent(() => {
   effect(() => {
     saved.optimistic(draft());
   });
-  return html`${when(saved, (loaded) => html`<p>${loaded}</p>`, { failed: html`<p>failed</p>` })}`;
+  return html`${when(saved, (loaded) => html`<p>${loaded}</p>`)}<p>${saved.error()?.message}</p>`;
 });
 ```
 

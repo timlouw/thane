@@ -1,0 +1,5 @@
+I built the stock watcher in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass (2 of 15 runs used).
+
+- **Feed:** a single `effect` opens the feed whenever a product is picked and not paused. It closes the feed on cleanup, and a closed feed's late figures are ignored.
+- **State:** picking a different product resets the figure, the update count and the pause state. Picking the same product again does nothing. Resuming keeps the figure and the count.
+- **Unsure:** retry after a failed product load, the pause/resume flow and close are not covered by the visible tests, so they are unverified. The `watching <title>` text relies on `when(picked(), (product) => …)` updating when a different product is picked while the panel stays open.

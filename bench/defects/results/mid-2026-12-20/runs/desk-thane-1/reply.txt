@@ -1,0 +1,6 @@
+I built the support desk in `src/app/`. `./check` passes and `./test` passes all 4 visible tests, using 2 of the 15 runs. The state is in `desk.store.ts`: the tickets and messages are async computeds, and stars and read marks are actions using `tickets.optimistic` with a key per ticket and field. The view components are in `views.component.ts`, the header, reply feed and failure notices in `app.component.ts`.
+
+I never ran the hidden-test cases:
+- **Out-of-order saves:** I rely on the framework's keyed `optimistic` to keep the latest star choice whatever order the saves answer in, and to restore the old value when a save is declined.
+- **Reply feed:** it closes when a tab is clicked or another ticket is opened.
+- **Refresh failure:** a failed reload after a save is accepted also shows `could not refresh: …`.

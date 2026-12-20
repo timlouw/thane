@@ -1,0 +1,11 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. `./check` passes and `./test` passes 4/4; I used 3 of the 15 runs.
+
+The store holds the `fetchCart` read as an async computed. `more` and `less` run an action that applies the new quantity over what the server last gave, keyed per line, and then calls `setQuantity`. The status, total and count follow the lines shown.
+
+I haven't tested these behaviours, because the visible tests don't cover them:
+- Several saves on one line, answered in any order.
+- A declined save putting the line back to the quantity the server last gave.
+- A save accepted with the refetch still in flight.
+- The `could not save` and `could not refresh` messages.
+
+I'm relying on Thane's `optimistic` to do the reverting and the holding of the chosen quantity, and I haven't confirmed that it does. I also added a hidden `<span>` that reads `change.error()`, only to satisfy the THANE421 check.

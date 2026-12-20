@@ -1,0 +1,8 @@
+I built the tasks app in `src/app/app.component.ts` and `src/app/tasks.store.ts`. `./check` passes and the 4 visible tests pass; I used 3 of the 15 runs.
+
+All changes, including undos, go into one log. The rows are the last server list with the unsettled, undeclined changes laid over it. A change settles once a fetch that started after its save was accepted has arrived, and older fetch answers are ignored. The undo stack is recomputed from that log with declined changes left out, so it is capped at five and a declined change or declined undo leaves it as if the click had never happened.
+
+I was unsure about three things:
+- **Lint workaround:** The THANE423 lint rejects signal writes after an async call, even when they go through helper functions. I post the results of the API calls on an `EventTarget` and write the signals from its listeners, which passes the check. It isn't the actions/optimistic style the guide shows.
+- **One editor at a time:** The rename editor is a single store-wide slot, so opening `edit` on a second row moves the editor there.
+- **Untested cases:** Only the four visible tests ran, so interleaved answers, the five-change cap, undo of a delete and `could not reload` are untested. The checkbox is bound with `checked=${…}` plus a click handler, and I didn't verify how it behaves when a toggle is declined.

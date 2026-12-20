@@ -15,9 +15,10 @@ const UserCard = defineComponent<{ user: AsyncComputed<User> }>(
 );
 
 // when() over an async computed: `loading` until the first value is in, `ready` from then on and through every
-// reload, `failed` while the latest run has failed. Whether it has loaded comes from the run, not from the value:
-// a loaded null is ready. A state that is left out shows nothing, and a computed whose `when()` has no `failed`
-// has its `error()` read somewhere else (THANE420).
+// reload, `failed` while the latest run has failed and nothing it loaded answers what it asks. A reload that fails
+// read the same thing again: `ready` stays, and `error()` says so. Whether it has loaded comes from the run, not
+// from the value: a loaded null is ready. A state that is left out shows nothing, and a computed whose `when()`
+// has no `failed` has its `error()` read somewhere else (THANE420).
 export const WhenStates = defineComponent(() => {
   const id = signal(1);
   // Not a signal: the next run fails, and writing it starts none
@@ -42,7 +43,7 @@ export const WhenStates = defineComponent(() => {
   // One async computed for each row of a list
   const rows = [1, 2].map((n) => ({ id: n, label: computed(async (signal) => later(`row ${n}`, signal)) }));
 
-  expose('whenStates', { id, fail: (on: boolean) => (failing = on) });
+  expose('whenStates', { id, fail: (on: boolean) => (failing = on), reload: () => user.reload() });
   return html`
     <section class="ws-user">
       ${when(user, (u) => html`<h1 class="ws-ready" class:stale=${user.loading()}>${u.name}</h1>`, {
@@ -53,6 +54,7 @@ export const WhenStates = defineComponent(() => {
         </p>`,
       })}
     </section>
+    <p class="ws-told">${String(user.error() ?? '')}</p>
     <section class="ws-null">
       ${when(nothing, (n) => html`<p class="ws-null-ready">${n?.name ?? 'loaded null'}</p>`, {
         loading: html`<p class="ws-null-loading">Loading…</p>`,

@@ -54,6 +54,7 @@ export const ActionsProbe = defineComponent(() => {
       <button class="act-rename" @click=${rename('grace')}>Rename</button>
       <button class="act-refuse" @click=${rename('refused')}>Rename to a name that is refused</button>
       ${when(rename.error(), html`<p class="act-name-error">${String(rename.error())}</p>`)}
+      ${when(name.error(), html`<p class="act-name-unread">${String(name.error())}</p>`)}
     </section>
     <section class="act-list">
       <ul>

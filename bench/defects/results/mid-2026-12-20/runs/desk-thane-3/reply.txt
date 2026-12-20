@@ -1,0 +1,9 @@
+I built the support desk in Thane, and `./check` passes. `./test` passes all 4 visible tests. I used 2 of the 15 runs.
+
+The tickets and the messages are async computeds. Stars and read marks go through `action()` with `tickets.optimistic` keyed per ticket, so the latest choice shows and a declined save reverts. A small effect keeps one reply feed open for the open ticket only. The code is in `src/app/` (`desk.store.ts`, `app.component.ts`, `lists.component.ts`, `ticket-view.component.ts`, `ticket-row.component.ts`).
+
+Not verified, because the visible tests don't cover them:
+- Whether `optimistic` shows the latest star choice when several saves answer out of order.
+- Whether a ticket's read mark and star stay stable across the reload after a save.
+- The three notice messages, apart from the first-load error.
+- Re-opening a ticket after leaving it, which relies on `openId` being cleared when the view is left.

@@ -536,7 +536,7 @@ When subscribers keep setting each other's signals, each round of the cascade ru
 Error: [thane] Signals keep setting each other: a subscriber's write triggers itself again, 500 cascades deep. Look for two signals (or a computed and its source) whose subscribers set each other.
 ```
 
-The same holds for a `computed` whose subscriber sets the computed's own source; that error is reported the way any subscriber's error is, asynchronously. A production build has no check, which would cost every app bytes: there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and the runtime's bookkeeping can be left broken, so that later writes are never notified. Treat a cycle as a bug to fix, not an error to catch. A cascade that settles, such as two signals that set each other until a limit is reached, runs to the end.
+The same holds for a `computed` whose subscriber sets the computed's own source. A production build has no check, which would cost every app bytes: there a cycle that never settles ends in a stack overflow (`RangeError: Maximum call stack size exceeded`), and the runtime's bookkeeping can be left broken, so that later writes are never notified. Treat a cycle as a bug to fix, not an error to catch. A cascade that settles, such as two signals that set each other until a limit is reached, runs to the end.
 
 ---
 

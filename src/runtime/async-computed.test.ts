@@ -5,7 +5,7 @@
  * that form by hand. The browser tests are e2e/tests/findings.spec.ts.
  */
 import { describe, expect, test } from 'bun:test';
-import { ASYNC_LOADED } from '../contracts/index.js';
+import { ASYNC_KEPT, ASYNC_LOADED } from '../contracts/index.js';
 import { __ac } from './async-computed.js';
 import { __owning, batch, computed, effect, signal, type Owner } from './signal.js';
 
@@ -469,15 +469,27 @@ describe('an async computed that fails', () => {
     expect(await waited).toBe(user.error());
   });
 
-  test('a failure that nothing follows is reported as an error nothing caught, and one that is followed is not', async () => {
+  test('a failure whose value is followed and whose error is not is reported as an error nothing caught', async () => {
     const unseen = await reported(async () => {
       const user = __ac(() => async (): Promise<string> => {
         throw new Error('nobody watches');
       });
+      user.subscribe(() => {}, true);
       user();
       await settled();
     });
     expect(unseen.map(String)).toEqual(['Error: nobody watches']);
+
+    // An effect that reads the value follows it
+    const read = await reported(async () => {
+      const user = __ac(() => async (): Promise<string> => {
+        throw new Error('read by an effect');
+      });
+      const stop = effect(() => void user());
+      await settled();
+      stop();
+    });
+    expect(read.map(String)).toEqual(['Error: read by an effect']);
 
     const followed = await reported(async () => {
       const user = __ac(() => async (): Promise<string> => {
@@ -496,6 +508,24 @@ describe('an async computed that fails', () => {
       await settled();
     });
     expect(awaited).toEqual([]);
+  });
+
+  test('the failure of a computed that nothing follows at all is kept, not reported', async () => {
+    // A page that was left while it loaded, an entry of a cache that is not on screen: nothing shows its value
+    // without its failure, and what follows it next reads the failure
+    let user!: ReturnType<typeof __ac<string>>;
+    const left = await reported(async () => {
+      user = __ac(() => async (): Promise<string> => {
+        throw new Error('left');
+      });
+      const leave = user.subscribe(() => {}, true);
+      user();
+      leave();
+      await settled();
+    });
+    expect(left).toEqual([]);
+    expect(user.error()?.message).toBe('left');
+    expect(user.loading()).toBe(false);
   });
 
   test('a failure first followed by what the end of loading puts on the page is not reported', async () => {
@@ -538,8 +568,8 @@ describe('an async computed that fails', () => {
 describe('whether a value has loaded comes from the run, not from the value', () => {
   /** What the compiled `when(user, ready, { loading, failed })` reads: the three conditions, as it writes them */
   const shown = (user: ReturnType<typeof __ac<unknown>>): string => {
-    const loaded = (user as unknown as Record<string, unknown>)[ASYNC_LOADED];
-    if (user.error() !== undefined) return 'failed';
+    const loaded = (user as unknown as Record<string, number | undefined>)[ASYNC_LOADED];
+    if (user.error() !== undefined && !(loaded! > ASYNC_KEPT)) return 'failed';
     return !user.loading() || loaded ? 'ready' : 'loading';
   };
 
@@ -558,7 +588,7 @@ describe('whether a value has loaded comes from the run, not from the value', ()
     }
   });
 
-  test('ready stays through a reload, a failure is failed, and a reload after one is ready again', async () => {
+  test('ready stays through a reload, and through one that fails: the value is kept, and error() says it failed', async () => {
     let request = deferred<string>();
     const user = __ac(() => () => request.promise);
     const states: string[] = [];
@@ -573,15 +603,91 @@ describe('whether a value has loaded comes from the run, not from the value', ()
     expect(shown(user)).toBe('ready');
     request.reject(new Error('down'));
     await settled();
-    expect(shown(user)).toBe('failed');
+    expect(shown(user)).toBe('ready');
+    expect(user()).toBe('Ada');
+    expect(user.error()?.message).toBe('down');
 
     request = deferred();
     user.reload();
     expect(shown(user)).toBe('ready');
+    expect(user.error()).toBeUndefined();
     request.resolve('Grace');
     await settled();
-    expect(states).toEqual(['loading', 'ready', 'failed', 'ready']);
+    expect(states).toEqual(['loading', 'ready']);
     expect(user()).toBe('Grace');
+  });
+
+  test('a run that a changed signal asked for, and that fails, is failed: the value it kept answers something else', async () => {
+    const id = signal(1);
+    let request = deferred<string>();
+    const user = __ac(() => () => {
+      id();
+      return request.promise;
+    });
+    const states: string[] = [];
+    const note = (): void => void (states.at(-1) !== shown(user) && states.push(shown(user)));
+    user.loading.subscribe(note);
+    user.error.subscribe(note, true);
+    request.resolve('Ada');
+    await settled();
+
+    request = deferred();
+    id(2);
+    await settled();
+    expect(shown(user)).toBe('ready');
+    request.reject(new Error('down'));
+    await settled();
+    expect(shown(user)).toBe('failed');
+
+    // Asked again, the same thing fails again: still nothing that answers it
+    request = deferred();
+    user.reload();
+    request.reject(new Error('down again'));
+    await settled();
+    expect(shown(user)).toBe('failed');
+
+    request = deferred();
+    user.reload();
+    request.resolve('Grace');
+    await settled();
+    expect(states).toEqual(['loading', 'ready', 'failed', 'ready', 'failed', 'ready']);
+
+    // And what loaded for it is kept from then on
+    request = deferred();
+    user.reload();
+    request.reject(new Error('down'));
+    await settled();
+    expect(shown(user)).toBe('ready');
+  });
+
+  test('a signal that changes after a re-read failed shows no failure on the way to the next run', async () => {
+    const id = signal(1);
+    let request = deferred<string>();
+    const user = __ac(() => () => {
+      id();
+      return request.promise;
+    });
+    const states: string[] = [];
+    const note = (): void => void states.push(shown(user));
+    user.loading.subscribe(note);
+    user.error.subscribe(note, true);
+    request.resolve('Ada');
+    await settled();
+    request = deferred();
+    user.reload();
+    request.reject(new Error('down'));
+    await settled();
+    expect(shown(user)).toBe('ready');
+
+    states.length = 0;
+    request = deferred();
+    id(2);
+    await settled();
+    expect(states.length).toBeGreaterThan(0);
+    expect(new Set(states)).toEqual(new Set(['ready']));
+    request.reject(new Error('down'));
+    await settled();
+    expect(shown(user)).toBe('failed');
   });
 
   test('a first run that fails has loaded nothing: a reload after it is loading', async () => {

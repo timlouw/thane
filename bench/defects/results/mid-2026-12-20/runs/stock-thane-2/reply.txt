@@ -1,0 +1,7 @@
+I built the app in `src/app/app.component.ts`. `./check` passes, and the 4 visible tests pass.
+
+It has the product list with loading, error and retry states, and the panel with stock, updates, the low-stock badge, pause/resume and close. One effect opens a feed whenever a product is picked and not paused, and closes it when the pick or pause state changes. A closed feed's late figures are ignored.
+
+I couldn't test two things:
+- The "stock: …" placeholder uses the single ellipsis character, which I assumed is what the tests expect.
+- Retry calls `products.reload()`, and I assumed it goes back to `loading products` until the answer.

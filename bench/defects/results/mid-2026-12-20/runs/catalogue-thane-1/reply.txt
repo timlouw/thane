@@ -1,0 +1,10 @@
+I built the catalogue in `src/app/app.component.ts`. `./check` passes and the 4 visible tests pass.
+
+It uses signals for the category and the selected id, and async computeds for the products and the detail, so a newer request replaces an older one. An effect clears the selection when a loaded list doesn't contain the selected product.
+
+The hidden-test behaviours I'm least sure of:
+- The list and detail show `loading` as soon as the category or selection changes.
+- `retry-detail` and the selection-follows-the-list rule match the brief.
+- The rows, count and detail stay empty while a request is loading or has failed.
+
+I only checked these by reading the code, since the visible tests don't cover them.

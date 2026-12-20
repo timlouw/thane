@@ -1,0 +1,6 @@
+I built the catalogue in `src/app/app.component.ts`. It has a category signal, async computeds for the product list and the detail, an effect that clears the selection once a loaded list no longer contains it, and `repeat` rows that set `aria-current`. `./check` passes and the 4 visible tests pass. I used 2 of the 15 runs.
+
+I'm unsure about three things:
+- Stale or out-of-order answers rely on Thane's async computed dropping superseded runs. I also check `signal.aborted` after each fetch, and I didn't test this beyond the visible tests.
+- `retry-list` and `retry-detail` call `.reload()`. I'm assuming the `loading` state and the replace-on-answer behaviour then hold, but I haven't checked either.
+- `retry-detail` sits inside the `detail` element and shows whenever a product is selected.

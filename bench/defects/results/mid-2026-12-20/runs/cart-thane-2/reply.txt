@@ -1,0 +1,5 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`. It uses an async `computed` for the cart and an `action` that applies the change with `cart.optimistic` (keyed per line) before it calls `setQuantity`. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+
+I haven't tested out-of-order answers, repeated clicks on one line, or the declined-save revert. For those I'm relying on Thane's keyed optimistic update, which should show the latest choice, restore the server's value on a decline and refetch after a save. I also assumed that `optimistic` on a line whose quantity reaches 0 makes the line disappear at once.
+
+The `status` text is an approximation. It shows the save error before the refresh error, rather than whichever failed last.

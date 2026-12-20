@@ -1,0 +1,6 @@
+I built the support desk in `src/app/desk.store.ts` and `src/app/app.component.ts`. It has the header with counts, tabs, refresh and notice, plus the Inbox, Starred and Ticket views, and `./check` and the 4 visible tests pass. Stars and read marks are optimistic: the user's choice shows until the refetch after an accepted save arrives, and a declined save reverts it with a notice. The feed is closed whenever a tab is clicked or another ticket is opened.
+
+The brief leaves some cases open, and the visible tests don't cover them (races, multiple stars, declines, retries), so these are my guesses:
+- **Stale answers:** an older `fetchTickets` answer that arrives after a newer one is ignored.
+- **Overlapping saves:** with several saves outstanding for one ticket, the latest choice stays shown until all of them finish.
+- **Refetch fails after an accepted save:** the choice is dropped, so the ticket shows the last server value, and the notice reads `could not refresh`.

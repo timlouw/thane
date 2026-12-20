@@ -79,15 +79,18 @@ await user.load(); // the value, for other async code
   `error()` that is not `undefined` is a run that failed, and a template shows `user.error()?.message`, with no
   check of what was thrown. A failure that no binding,
   effect or computed follows through `error()`, and no `load()` waits for, is reported as an uncaught error, so
-  that none is lost. A branch that the end of loading puts on the page follows it in time: `when(user.loading(),
+  that none is lost: the failure of a computed that something follows, by its value or its `loading()`. One that
+  nothing follows at all, of a page that was left while it loaded or of a cache's entry that is not on screen, is
+  not reported: it stays in `error()` for what reads it next. A branch that the end of loading puts on the page follows it in time: `when(user.loading(),
   …, …)` may show `user.error()` in its second template.
 - **In a template** it is shown by its state: `when(user, ready, { loading, failed })` is given the computed
   itself, and shows `ready` once a value has loaded, whatever the value is and through every reload, `loading`
-  until then, and `failed` while the latest run has failed
+  until then, and `failed` while the latest run has failed and nothing that loaded answers what it asked. A
+  reload that fails leaves `ready` on screen, and `error()` says so
   ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, receives what
   it loaded: `u` is a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
-  template or by a read of its `error()`: the build refuses one that has neither
-  ([THANE420](lint-rules.md#thane420)).
+  template or by a read of its `error()`, and by that read where it is loaded again (`reload()`, or an action's
+  `optimistic()`): the build refuses one that is not ([THANE420](lint-rules.md#thane420)).
 - **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
   its run and so cancels a request that was given `signal`. It cannot be written
   ([THANE419](lint-rules.md#thane419)), and its function writes no signal
@@ -208,7 +211,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | `html`     | `(strings: TemplateStringsArray, ...values: any[]) => Fragment`                                                                                                                   | Tagged template for HTML content             |
 | `css`      | `(strings: TemplateStringsArray, ...values: any[]) => string`                                                                                                                     | Tagged template for CSS content              |
 | `when`     | `<T>(value: T, then: Fragment \| ((value: Truthy<T>) => Fragment), otherwise?: Fragment) => Fragment`                                                                             | Show `then` while the value is truthy, `otherwise` (or nothing) while it is not |
-| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: T) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed |
+| `when`     | `<T>(value: AsyncComputed<T>, ready: Fragment \| ((value: T) => Fragment), states?: { loading?: Fragment; failed?: Fragment }) => Fragment`                        | Show an async computed by its state: `ready` once a value has loaded, `loading` until then, `failed` while the latest run has failed with nothing loaded for what it asked |
 | `repeat`   | `<T>(items: readonly T[], row: (item: T, index: number) => Fragment, options?: { key?: keyof T \| ((item: T, index: number) => string \| number); empty?: Fragment }) => Fragment` | List rendering with keyed reconciliation     |
 
 A condition is not a value that is always a function: pass a signal's value, `when(open(), …)`, not the signal. A value that

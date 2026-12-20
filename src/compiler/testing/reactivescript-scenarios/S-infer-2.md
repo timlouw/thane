@@ -22,8 +22,8 @@ export const App = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:9:5 - error THANE423: `status(r)` writes a signal after an `await`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/main.ts:9:5 - error THANE423: `status(r)` writes a signal after an `await` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `const status = computed(async () => …)`; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 
@@ -50,7 +50,7 @@ export const App = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:12:5 - error THANE423: `saving(false)` writes a signal after an `await`, outside an action: nothing knows which call was started last, or that one failed.
-  fix: Load the value with `computed(async (signal) => …)` and drop the signals written here; an `action()` is for saving a change the user makes.
+src/main.ts:12:5 - error THANE423: `saving(false)` writes a signal after an `await` outside an `action()`: nothing knows which call started last, or that one failed.
+  fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```

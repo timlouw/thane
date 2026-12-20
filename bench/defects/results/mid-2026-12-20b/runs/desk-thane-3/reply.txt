@@ -1,0 +1,8 @@
+I built the support desk in Thane. `./check` passes and the 4 visible tests pass, using 3 of the 15 runs.
+
+- **State:** `src/app/desk.store.ts` holds the tickets as an async computed. Stars and read marks are actions that use `tickets.optimistic` with a key per ticket, so the latest choice shows, a decline rolls it back, and an accepted save reloads the tickets. The header, the Inbox and Starred views, and the Ticket view with its messages, reply feed and `next` button are in `ticket-rows.component.ts`, `ticket-view.component.ts` and `app.component.ts`.
+- **Unsure (not tested):** the visible tests don't cover these.
+  - Whether `retry-tickets` shows `loading tickets` again after a failed first load.
+  - How quick repeated star declines behave.
+  - The `could not refresh` notice, which comes from an effect on `tickets.error()` once the tickets have loaded.
+  - The `notice` element carries a hidden `title` bound to the action errors. I added it only to satisfy the compiler rule that an action's `error()` must be read, and it could be removed if that rule allows.

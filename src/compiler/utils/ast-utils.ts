@@ -39,6 +39,31 @@ export const isAsyncComputedCall = (node: ts.Expression | undefined): boolean =>
   );
 };
 
+/**
+ * Whether a `when()` that is given an async computed is written in a branch of a `when()` whose condition reads
+ * that computed's `loading()`: `when(user.loading(), A, when(user, ready, { failed }))`, loading on every run.
+ * Nothing of the computed is on screen while it loads there, so a run that fails has nothing to leave on screen,
+ * and shows `failed` whatever it read. Anywhere else `ready` stays through the run, and through one that read
+ * the same thing again and failed.
+ */
+export const underOwnLoading = (call: ts.CallExpression, sourceFile: ts.SourceFile): boolean => {
+  const value = call.arguments[0];
+  if (!value) return false;
+  const reads = `${value.getText(sourceFile).replace(/\s+/g, '')}.loading()`;
+  for (
+    let inner: ts.Node = call, outer: ts.Node | undefined = call.parent;
+    outer;
+    inner = outer, outer = outer.parent
+  ) {
+    if (!ts.isCallExpression(outer) || !isFunctionCall(outer, FN.WHEN)) continue;
+    const condition = outer.arguments[0];
+    if (condition && condition !== inner && condition.getText(sourceFile).replace(/\s+/g, '').includes(reads)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /** The `const name = signal(…)` declarations among `statements` (not nested ones): each name with its call */
 export const constSignalDeclarations = (
   statements: readonly ts.Statement[],

@@ -1,0 +1,10 @@
+I built the tasks app in `src/app/app.component.ts`, with its state in `src/app/tasks.store.ts`. `./check` passes and all 4 visible tests pass; I used 2 of the 15 runs.
+
+State is a server list plus a log of changes, each marked in the air, accepted, settled or declined. The shown rows are the server list with the in-air and accepted changes applied in order. Undo takes the last 5 non-declined, non-undo changes that have not been undone.
+
+I was unsure about three things, because the brief doesn't settle them:
+- Undo clicks do not count toward the five-change limit.
+- A reload answer is ignored if a newer read was started after it.
+- Only one rename editor is open at a time.
+
+None of these are covered by the visible tests, so they are untested.

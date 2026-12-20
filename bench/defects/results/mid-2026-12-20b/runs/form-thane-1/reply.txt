@@ -1,0 +1,3 @@
+I built the profile form in one component, `src/app/app.component.ts`, covering every item in the brief. `./check` passes and the 4 visible tests pass; I used 2 of the 15 runs.
+- **Stale answers:** people, profile and save answers are checked against a counter, so only the latest request of each kind shows. A save answered after another person was picked changes nothing in the form or status, and still re-asks for the list if the server took it.
+- **Unsure:** the hidden tests may exercise out-of-order answers. I did not know whether Thane's `action` runs overlapping calls at the same time, and the visible tests don't cover that.

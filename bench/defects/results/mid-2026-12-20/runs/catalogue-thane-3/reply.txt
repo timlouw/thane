@@ -1,0 +1,5 @@
+I built the catalogue in `src/app/app.component.ts`. It has the filter, the list with its count, the detail, `aria-current` on the selected row, and the selection clearing when a loaded list lacks the product. `./check` passes and the 4 visible tests pass.
+
+I haven't tested the harder cases. These are out-of-order answers, a retry, a `null` product, and the selection staying put while the list loads or fails. Stale-answer handling rests on my reading of async `computed`: it should drop answers for an older category or selection. I did not check that.
+
+Both `retry-list` and `retry-detail` call `reload()`. The detail's "not found" case is a thrown error, so it shows the same way as a failure.

@@ -425,6 +425,33 @@ test.describe('hardening probes', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a list from a computed is not updated again inside its own update', async ({ page }) => {
+    const probe = await mountProbe(page, 'rowWhenComputed');
+    const rows = page.locator('.when-computed-row');
+    await expect(rows).toHaveText(['one 1', 'two 1', 'three 1']);
+
+    // A row fewer: the effect writes what the list reads, which is a second update of the list
+    await page.evaluate(() => {
+      const handles = (window as any).__probe.rowWhenComputed;
+      handles.loaded(handles.loaded().slice(0, 2));
+    });
+    await expect(rows).toHaveText(['one 2', 'two 2']);
+
+    // The same rows again, and one more
+    await page.evaluate(() => {
+      const handles = (window as any).__probe.rowWhenComputed;
+      handles.loaded([...handles.loaded()]);
+      handles.marked(2);
+    });
+    await expect(rows).toHaveText(['one 3', 'two 3 marked']);
+    await page.evaluate(() => {
+      const handles = (window as any).__probe.rowWhenComputed;
+      handles.loaded([...handles.loaded(), { id: 4, label: 'four' }]);
+    });
+    await expect(rows).toHaveText(['one 4', 'two 4 marked', 'four 4']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a row that is a component call may hold a template literal in its props', async ({ page }) => {
     const probe = await mountProbe(page, 'componentRowTemplate');
     await expect(page.locator('.component-row .card')).toHaveText(['x-a', 'x-b']);
@@ -3041,6 +3068,14 @@ test.describe("a signal's literal first value", () => {
     await call('settle', 'two');
     await expect(page.locator('.wc-async')).toHaveText('two 2');
     expect(await html('.wc-async')).toBe('<b>two 2</b>');
+    expect(await html('.wc-kept')).toBe('<b>two 2</b>');
+    // Reading the same thing again and failing. Loading on every run had nothing of it on screen through the
+    // run, and shows the failure; the condition on the value keeps what loaded
+    await call('reload');
+    await expect(page.locator('.wc-async')).toHaveText('loading 2');
+    await call('fail', 'again');
+    await expect(page.locator('.wc-note')).toHaveText('not refreshed: again');
+    expect(await html('.wc-async')).toBe('<u>again</u>');
     expect(await html('.wc-kept')).toBe('<b>two 2</b>');
     expect(probe.pageErrors).toEqual([]);
   });

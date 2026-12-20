@@ -11,6 +11,7 @@ import {
   type FragmentDeclaration,
   isHtmlTemplate,
   isAsyncComputedCall,
+  underOwnLoading,
   constSignalDeclarations,
   hotSignalEdits,
   applyEdits,
@@ -23,7 +24,7 @@ import {
 } from '../../utils/index.js';
 import { getSetupFunction, unwrapParens } from '../../utils/component-ast.js';
 import { ErrorCode, REPORT_IT, TemplateError, snippet } from '../../errors.js';
-import { ASYNC_LOADED } from '../../../contracts/index.js';
+import { ASYNC_KEPT, ASYNC_LOADED } from '../../../contracts/index.js';
 import { checkBindingNames } from './binding-names.js';
 import type {
   BindingInfo,
@@ -722,10 +723,21 @@ const asyncStates = (
   }
   const failed = state('failed');
   const settled = `${value}.error() === undefined`;
+  // In a branch of a condition on its `loading()`, nothing of it was on screen through the run: the value, or
+  // the failure
+  if (underOwnLoading(expr, sourceFile)) {
+    return (
+      show(`${settled} && ${value}.loading() && !${value}.${ASYNC_LOADED}`, loading) +
+      show(`${settled} && (!${value}.loading() || ${value}.${ASYNC_LOADED})`, loaded) +
+      show(`${value}.error() !== undefined`, failed)
+    );
+  }
+  // The value that loaded still answers what the computed asks: a read of the same thing that fails keeps it
+  const kept = `${value}.${ASYNC_LOADED} > ${ASYNC_KEPT}`;
   return (
     show(`${settled} && ${value}.loading() && !${value}.${ASYNC_LOADED}`, loading) +
-    show(`${settled} && (!${value}.loading() || ${value}.${ASYNC_LOADED})`, loaded) +
-    show(`${value}.error() !== undefined`, failed)
+    show(`(${settled} || ${kept}) && (!${value}.loading() || ${value}.${ASYNC_LOADED})`, loaded) +
+    show(`${value}.error() !== undefined && !(${kept})`, failed)
   );
 };
 

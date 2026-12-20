@@ -1,0 +1,9 @@
+I built the Tasks app in `src/app/app.component.ts` and `src/app/tasks.store.ts`. `./check` passes and all 4 visible tests pass; I used 4 of the 15 runs.
+
+The store keeps a log of changes laid over the last list read from the server. It marks a change declined when its save fails, and settled once a later read has arrived. Undo is worked out by replaying that log with declined changes left out, which gives the five-change limit and the "as if never made" behaviour. The editor drafts live in the store, so rows don't lose what was typed.
+
+I could not test these parts against the hidden tests:
+- Declines that follow other declines, such as undoing a delete after a declined rename.
+- Overlapping reads. I rely on the framework dropping an older read's answer when a newer one starts.
+- A failed reload after the first load shows `could not reload` only if the framework keeps the old list while `tasksRead.error()` is set.
+- The app loads its tasks once at import, so a remount after unmount would not fetch again.
