@@ -24,7 +24,7 @@
     "url": "https://github.com/timlouw/thane/issues"
   },
   "engines": {
-    "bun": ">=1.0.0"
+    "bun": ">=1.5.0"
   },
   "main": "dist/runtime/index.js",
   "types": "dist/runtime/index.d.ts",
@@ -78,17 +78,17 @@
     "./tsconfig.json": "./tsconfig.base.json"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc -p tsconfig.build.json && bun scripts/build-ts-plugin.ts",
+    "build": "rm -rf dist && bun run tsc -p tsconfig.build.json && bun scripts/build-ts-plugin.ts",
     "test": "bun test ./src",
-    "e2e:test": "playwright test -c ./e2e/playwright.config.ts",
-    "e2e:test:headed": "playwright test -c ./e2e/playwright.config.ts --headed --workers=1",
-    "e2e:ui": "playwright test -c ./e2e/playwright.config.ts --ui --headed --workers=1",
-    "e2e:ui:trace": "playwright test -c ./e2e/playwright.config.ts --ui --headed --trace on --workers=1",
-    "format": "prettier --write \"**/*.{ts,json,html}\"",
-    "format:check": "prettier --check \"**/*.{ts,json,html}\"",
+    "e2e:test": "bun run playwright test -c ./e2e/playwright.config.ts",
+    "e2e:test:headed": "bun run playwright test -c ./e2e/playwright.config.ts --headed --workers=1",
+    "e2e:ui": "bun run playwright test -c ./e2e/playwright.config.ts --ui --headed --workers=1",
+    "e2e:ui:trace": "bun run playwright test -c ./e2e/playwright.config.ts --ui --headed --trace on --workers=1",
+    "format": "bun run prettier --write \"**/*.{ts,json,html}\"",
+    "format:check": "bun run prettier --check \"**/*.{ts,json,html}\"",
     "types:apps": "bun scripts/apps.ts types",
     "test:apps": "bun scripts/apps.ts check",
-    "test:benchmark": "bun pm pack --filename example-apps/benchmark/thane.tgz && cd example-apps/benchmark && rm -rf bun.lock node_modules/thane && bun install && bun run build",
+    "test:benchmark": "bun pm pack --filename example-apps/benchmark/thane.tgz && cd example-apps/benchmark && rm -rf bun.lock node_modules/thane && bun install && bun run thane build --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",
     "bench": "bun bench/run.ts",
     "bench:compare": "bun bench/compare.ts",
     "bench:micro": "bun bench/micro.ts",
@@ -107,7 +107,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "@types/bun": "^1.4.2",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.5.0",
     "prettier": "^3.9.6"
   }

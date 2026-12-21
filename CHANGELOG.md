@@ -156,6 +156,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 
 ### Changed
 
+- **Thane asks for Bun 1.5 or later** (`engines.bun` is `>=1.5.0`, and the docs say so). It said `>=1.0.0`, which no release was tested on: every build, unit test and browser test runs on Bun 1.5.0.
 - **What a page relays to the terminal of `thane dev` is printed as text.** The control characters a terminal would obey are taken out, a message is cut at 8,000 characters and a stack at thirty lines, each further line of a message is indented under its first, and a `console.error` with several values is one message. The socket takes a message of at most 1 MB.
 - **`thane serve --prod` sends only the files named by their content to be cached for a year** (`main-K3JD92LS.js`); `index.html`, the assets and every other file are revalidated. Each file is sent with `X-Content-Type-Options: nosniff`, and in development with `Cross-Origin-Resource-Policy: same-origin`.
 - **A stylesheet that cannot be read fails the build**, with the file and the reason. It printed `CSS file not found` and went on with an empty stylesheet.
@@ -373,6 +374,7 @@ The simplification and hardening round fixed these defects in valid code:
 
 ### Internal
 
+- Toolchain: Bun 1.5.0 and `@types/bun` 1.5. No bundle changes with it: the benchmark bundle is the same code, and every row of `bun run size` has the bytes it had (the gzip figures move by a fraction of a percent, since Bun 1.5 compresses the same bytes differently). The package scripts start `tsc`, `prettier`, `playwright` and the benchmark app's `thane` with `bun run`, which reads a package's `bin` entry itself: a script that names the command alone goes through the launcher Bun writes into `node_modules/.bin`, and Windows with Smart App Control on refuses to start the unsigned launcher Bun 1.5 writes there.
 - **`bun run build` empties `dist` first**, and `check:exports` fails when the tarball would ship a compiled module whose source is gone: a module that was deleted or renamed stayed in `dist`, and in the package, until the folder was removed by hand.
 - `bun run bench:first-paint` takes `--http2` and `--latency <ms>`. Over HTTP/1.1 with 562.5 ms charged to each request, an app of about twenty files read far slower than a static host serves it: a browser asks one host for six files at a time. `--http2` serves over HTTP/2 with a certificate the lab makes for itself at each run, and `--latency` gives `--slow` the latency of a request (`bench/README.md`, "First paint").
 - A list row that shares its list's update function declares no variable for a text node. Only a row's own update function read it, and the shared one keeps the node on the row's record: 12 bytes of the benchmark bundle, which had two.
