@@ -65,7 +65,7 @@ test.describe('browser error relay', () => {
       );
 
       expect(output).toContain('[THANE_BROWSER_ERROR] Uncaught ReferenceError: thane e2e browser relay test error');
-      const sourceMatch = output.match(/source (main-[A-Z0-9]+\.js:\d+:\d+)/u);
+      const sourceMatch = output.match(/source (main-[a-z0-9]+\.js:\d+:\d+)/u);
       expect(sourceMatch?.[1]).toBeTruthy();
       expect(output).not.toContain(`stack at ${sourceMatch?.[1]}`);
     } finally {

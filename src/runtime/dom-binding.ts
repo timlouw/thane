@@ -11,9 +11,7 @@ declare const __THANE_KEY_FUNCTIONS__: boolean | undefined;
 /** Defined by a production build: false when the app has no list, or no component with an `onMount`. */
 declare const __THANE_ROW_MOUNTS__: boolean | undefined;
 
-// The keyed reconciler's build constants. They lead the file: esbuild inlines them there, and declared after
-// its other statements they stay variables, and nothing is left out. An import of code is such a statement,
-// wherever it is written: this file imports types alone.
+// The keyed reconciler's build constants. The bundler inlines each, and the code a false one guards is left out.
 /** Whether a list may ask for its rows' positions; the reconciler's code for that is left out otherwise. */
 const ROW_INDEX = typeof __THANE_ROW_INDEX__ === 'undefined' || __THANE_ROW_INDEX__;
 /** Whether a list may key its rows by a function (the index, without a key); otherwise every key is a name. */

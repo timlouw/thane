@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import path from 'node:path';
-import type { OnStartResult, Plugin } from 'esbuild';
+import type { OnStartResult, Plugin } from '../../bundler.js';
 import { syncProjectTypes } from '../router-typegen/router-typegen.js';
 import { collectFilesRecursively, logger, PLUGIN_NAME, sourceCache, supportsColor } from '../../utils/index.js';
 import {
@@ -299,7 +299,7 @@ export const TSCTypeCheckerPlugin = (options?: {
     return inside !== '' && !inside.startsWith('..') && !path.isAbsolute(inside) && !file.includes('node_modules');
   };
 
-  /** Runs in onStart: esbuild waits for it, and never overlaps two builds of one context. */
+  /** Runs in onStart: the bundler waits for it, and never overlaps two builds. */
   const runTypeCheck = async (): Promise<OnStartResult | undefined> => {
     // A build that makes no program (a failed sync, no tsconfig.json) has no types to ask
     options?.types?.use(null);
@@ -368,7 +368,7 @@ export const TSCTypeCheckerPlugin = (options?: {
 
 /**
  * Lets go of a build's program when the build has ended, so that `thane dev` holds no program, and no checker,
- * from one build to the next. It is registered last: esbuild ends the plugins in their order, and the one
+ * from one build to the next. It is registered last: the bundler ends the plugins in their order, and the one
  * before it compiles the build's hot updates as it ends, which ask the types too.
  */
 export const TypesEndPlugin = (types: TypeSource): Plugin => ({

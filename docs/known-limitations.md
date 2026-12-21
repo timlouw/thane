@@ -150,7 +150,8 @@ rule inside a rule (the `&` selector):
 |  120+  |  117+   | 17.2+  | 120+ |
 
 Scoping itself does not need nesting: each selector is prefixed with the component's class. In an older browser the
-nested rules of a stylesheet do not apply. `--target` builds for other browsers ([CLI](cli.md#cli-options)).
+nested rules of a stylesheet do not apply. The build keeps the JavaScript an app is written in, and rewrites
+none of it for an older browser: there is no option that names other browsers.
 
 ### Modern Browsers Only
 

@@ -7,7 +7,7 @@
  *  - dist/runtime: the tsc output per file, unminified (needs `bun run build`, which runs first
  *    unless --no-build is given). Raw is the length in characters here, as in earlier reports
  *    (the files hold some non-ASCII comment characters); elsewhere it is bytes;
- *  - bundles: esbuild bundles of src/runtime feature sets (ESM, es2022, minified, tree-shaken),
+ *  - bundles: bundles of src/runtime feature sets (ESM, minified, tree-shaken),
  *    that is, what an app that imports that set pays, built as production builds them (`__THANE_DEV__`
  *    false: no development checks; `__THANE_PRERENDER__` false, as in every build without `--prerender`). The
  *    router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
@@ -28,7 +28,7 @@
  * on the same bytes), so the report records the Bun version and --compare warns when it differs.
  * Compare only reports taken with the same Bun.
  */
-import { build } from 'esbuild';
+import { bundle } from '../src/compiler/bundler.ts';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -53,7 +53,7 @@ export interface SizeReport {
 
 const SECTION_TITLES: Record<SizeRow['section'], string> = {
   dist: 'dist/runtime (tsc output, unminified)',
-  bundles: 'esbuild minified bundles (esm, es2022, tree-shaken)',
+  bundles: 'minified bundles (esm, tree-shaken)',
   apps: 'built apps, prod (total .js)',
 };
 
@@ -162,8 +162,10 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
 
   for (const [name, set] of Object.entries(FEATURE_SETS)) {
     const { contents, define } = typeof set === 'string' ? { contents: set, define: {} } : set;
-    const r = await build({
-      stdin: { contents, resolveDir: repoRoot, loader: 'ts', sourcefile: 'size-entry.ts' },
+    const entry = join(repoRoot, 'size-entry.ts');
+    const r = await bundle({
+      entryPoints: [entry],
+      files: { [entry]: contents },
       // as a production build without --prerender: no development checks, and nothing that takes a page over
       define: {
         __THANE_DEV__: 'false',
@@ -173,15 +175,9 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
         __THANE_ROW_MOUNTS__: 'false',
         ...define,
       },
-      bundle: true,
       minify: true,
-      format: 'esm',
-      target: 'es2022',
-      write: false,
-      treeShaking: true,
-      logLevel: 'silent',
     });
-    const b = r.outputFiles[0]!.contents;
+    const b = Buffer.from(r.outputFiles[0]!.text);
     rows.push({ section: 'bundles', name, raw: b.length, gzip: gz(b) });
   }
 

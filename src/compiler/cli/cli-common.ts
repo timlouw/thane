@@ -69,16 +69,6 @@ const OPTIONS: OptionSpec[] = [
   toggle('open', 'open'),
   { key: 'host', flag: '--host', parse: (v) => v || '0.0.0.0', config: true },
   { key: 'base', flag: '--base', parse: (v) => v || '/', config: true },
-  {
-    key: 'target',
-    flag: '--target',
-    parse: (v) =>
-      (v || '')
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
-    config: true,
-  },
   toggle('hashFileNames', 'hash-file-names'),
   { key: 'define', config: true },
   { key: 'envPrefix', flag: '--env-prefix', parse: (v) => v || 'THANE_', config: true },
@@ -99,6 +89,15 @@ for (const { key, set = {}, flag, parse } of OPTIONS) {
 }
 const VALUE_FLAGS = new Set(OPTIONS.flatMap(({ flag }) => (flag ? [flag] : [])));
 const CONFIG_KEYS = OPTIONS.filter((o) => o.config).map((o) => o.key as keyof ThaneBuildOptions);
+
+/**
+ * `--target` named the browsers the bundler rewrote newer JavaScript for. The bundler rewrites none now, and a
+ * build that went on without the option would be one for other browsers than its author asked for.
+ */
+const TARGET_IS_GONE =
+  'There is no target option any more: the build keeps the JavaScript an app is written in, for the browsers of ' +
+  'today (Chrome 120, Firefox 117, Safari 17.2, Edge 120 and later), and rewrites none of it for older ones. ' +
+  'Take the option out.';
 
 const setOption = (options: Partial<CLIOptions>, key: keyof CLIOptions, value: unknown): void => {
   (options as Record<string, unknown>)[key] = value;
@@ -216,6 +215,7 @@ const warnAboutUnreadConfig = (config: Record<string, unknown>, file: string): v
     console.warn(`Warning: ${what} in ${name} is ignored${near ? `; did you mean '${near}'?` : '.'}`);
   const checkKeys = (section: Record<string, unknown>, where: string) => {
     for (const key of Object.keys(section)) {
+      if (key === 'target') throw new Error(`'target'${where} in ${name}: ${TARGET_IS_GONE}`);
       if (!CONFIG_KEYS.includes(key as keyof ThaneBuildOptions)) {
         warn(`Unknown key '${key}'${where}`, closestName(key, CONFIG_KEYS));
       }
@@ -311,6 +311,8 @@ export function parseArgs(args: string[]): CLIOptions {
       setOption(options, flag.key, flag.parse(next === undefined || next.startsWith('-') ? undefined : args[++i]));
     } else if (flag) {
       setOption(options, flag.key, flag.value);
+    } else if (arg === '--target') {
+      throw new Error(`--target: ${TARGET_IS_GONE}`);
     } else if (arg.startsWith('--') || (arg.startsWith('-') && arg.length === 2)) {
       console.warn(`Warning: Unknown flag '${arg}'. Run 'thane --help' to see available options.`);
     } else if (takesWords && i > commandAt && arg !== '' && !arg.startsWith('-')) {
@@ -366,9 +368,8 @@ Options:
   --no-open           Do not auto-open browser
   --host <addr>       Dev server host address (default: localhost; use 0.0.0.0 for LAN)
   --base <path>       Public base path for deployed assets (default: /)
-  --target <targets>  Comma-separated esbuild targets (e.g. es2022,chrome120)
-  --hash-file-names   Include content hashes in output filenames (default: on)
-  --no-hash-file-names  Disable content hashes in output filenames
+  --hash-file-names   Name each entry file by the hash of its content (default: on)
+  --no-hash-file-names  Name an entry file main.js; a chunk split off it keeps its hash
   --env-prefix <pre>  Only env vars with this prefix are injected as defines (default: THANE_)
   --empty-out-dir     Clear output directory before building (default: on; one outside the
                       project is cleared only when this flag is given)
@@ -376,7 +377,7 @@ Options:
   --splitting         Enable code splitting (default: on)
   --no-splitting      Disable code splitting (single bundle)
   --legal-comments <mode>  Handle license comments: none, eof, linked, external (default: none)
-  --analyze           Write esbuild's metafile to .thane/metafile.json for bundle analysis
+  --analyze           Write the bundler's metafile to .thane/metafile.json for bundle analysis
   --no-analyze        Do not write metafile (default)
   --json              check: print each diagnostic as one JSON object on a line
   --verbose, -V       Verbose output (show debug info)
@@ -476,7 +477,6 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     open: options.open ?? false,
     host: typeof options.host === 'boolean' ? (options.host ? '0.0.0.0' : 'localhost') : (options.host ?? 'localhost'),
     base,
-    target: options.target ?? [],
     hashFileNames: options.hashFileNames ?? true,
     define: { ...envDefines, ...(options.define ?? {}) },
     envPrefix,

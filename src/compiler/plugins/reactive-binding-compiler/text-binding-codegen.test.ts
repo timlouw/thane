@@ -247,7 +247,7 @@ mount(App);
     // (the selection class binding is owned by the list-level subscription, so the row update
     // path no longer recomputes it; its guarded fill is asserted below)
     // Create path: the template already ships class="", so an empty result skips the write
-    // (esbuild shortens the strict comparison against a string literal to `!=`; the class
+    // (the bundler may shorten the strict comparison against a string literal to `!=`; the class
     // write itself goes through className on HTML elements)
     expect(js).toMatch(/\)\s*!==?\s*""\s*&&\s*\(?[\w$]+\.className\s*=/);
   });

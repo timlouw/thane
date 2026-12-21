@@ -6,7 +6,7 @@
  * nothing changed, or a bundle failed.
  */
 import path from 'node:path';
-import { build } from 'esbuild';
+import { bundle } from '../bundler.js';
 import type { BuildContext } from '../types.js';
 import { ComponentPrecompilerPlugin } from '../plugins/component-precompiler/component-precompiler.js';
 import { GlobalCSSBundlerPlugin } from '../plugins/global-css-bundler/global-css-bundler.js';
@@ -27,9 +27,8 @@ export interface HotUpdate {
 
 export interface HotUpdateOptions {
   buildContext: BuildContext;
-  /** The build's constants and browser targets, which the updates are compiled with too */
+  /** The build's constants, which the updates are compiled with too */
   define: Record<string, string>;
-  target: string[];
 }
 
 export const buildHotUpdates = async (options: HotUpdateOptions): Promise<HotUpdate[] | null> => {
@@ -41,16 +40,10 @@ export const buildHotUpdates = async (options: HotUpdateOptions): Promise<HotUpd
     for (const file of plan) {
       const packages = new Map<string, Map<string, Set<string>>>();
       const lazy = new Map<string, string[]>();
-      const result = await build({
-        absWorkingDir: process.cwd(),
+      const result = await bundle({
         entryPoints: [file],
-        bundle: true,
-        write: false,
         format: 'cjs',
-        platform: 'browser',
-        target: options.target,
         define: options.define,
-        logLevel: 'silent',
         plugins: [
           ComponentPrecompilerPlugin(buildContext, { hotUpdate: true, packages, lazy }),
           GlobalCSSBundlerPlugin(),

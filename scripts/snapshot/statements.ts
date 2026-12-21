@@ -9,7 +9,7 @@
  *  - with --marker: checks that the changed files are exactly the base files matching the regex
  *    (the bundles that contain the changed runtime code), and reports both kinds of mismatch;
  *  - prints, for each changed file, the differing statements after splitting on ; { } and
- *    replacing identifiers of up to 3 characters (minified names) with `_`, so that esbuild's
+ *    replacing identifiers of up to 3 characters (minified names) with `_`, so that the minifier's
  *    renaming does not hide where the real change is. Limited to --show statements per file;
  *  - with --unordered: compares each file's statements as a multiset, so a module that only moved
  *    within a bundle shows no difference (in order, a moved module is ±100 statements).

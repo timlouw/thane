@@ -24,7 +24,7 @@ What holds the compiler and the runtime together is `RUNTIME_HELPER` and two tes
 - A compiled file with a list imports `_cloneNode` and `_insertBefore` (Node's `cloneNode` and `insertBefore`) from `DOM_RUNTIME_SPECIFIER` (`thane/runtime/dom`), a module of its own: it reads `Node.prototype` when it loads, so only an app with a list includes it, and `thane/runtime` still loads where there is no DOM. Every such file shares the one read. A file that imports `thane` by a path of its own (a test) declares the pair itself instead.
 - `src/compiler/plugins/reactive-binding-compiler/contract-conformance.test.ts` builds components and checks that the compiled output calls the helpers by those names; `helper-imports.test.ts` checks that a component imports exactly the helpers its code calls.
 
-The runtime imports nothing from `src/contracts/`: esbuild does not inline object properties, so an import would cost bytes in every app. The runtime writes the helper names itself, and the tests keep the two sides in step.
+The runtime imports nothing from `src/contracts/`: the bundler does not inline object properties, so an import would cost bytes in every app. The runtime writes the helper names itself, and the tests keep the two sides in step.
 
 ## The compiled-output contract
 
@@ -135,7 +135,7 @@ Keep in `src/contracts/` only what binds the compiler to the runtime, or what bo
 
 When a change touches compiler ↔ runtime coupling:
 
-1. **A new helper** goes into `RUNTIME_HELPER`, is exported from `src/runtime/internal.ts` (`thane/runtime`), and is added to `internal-contract.test.ts`. One that only a development build calls goes into `HOT_RUNTIME_HELPER` and `src/runtime/hot-exports.ts` instead: a line added to a file that production bundles hold changes the names esbuild's minifier picks in every built app, even when the line itself is left out.
+1. **A new helper** goes into `RUNTIME_HELPER`, is exported from `src/runtime/internal.ts` (`thane/runtime`), and is added to `internal-contract.test.ts`. One that only a development build calls goes into `HOT_RUNTIME_HELPER` and `src/runtime/hot-exports.ts` instead: a line added to a file that production bundles hold changes the names the bundler's minifier picks in every built app, even when the line itself is left out.
 2. **The compiler emits it through `RUNTIME_HELPER`**, never as a string literal of its own, so that the import list and the conformance tests see it.
 3. **A change to a helper's signature or to the markup of compiled templates** changes the compiled-output contract. Change the compiler and the runtime in the same commit, update this page, and add a "Breaking" line to the CHANGELOG: components compiled by an earlier version must be rebuilt.
 4. **Run the checks** that cover the contract:

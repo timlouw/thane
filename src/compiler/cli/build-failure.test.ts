@@ -103,7 +103,7 @@ describe('a failed build prints each thing once', () => {
     expect(stderr).not.toMatch(/^\s+at /m);
   }, 60_000);
 
-  test("an error of the bundler's own: its block once, at the line as written, without colour codes", async () => {
+  test("an error of the bundler's own: once, in the layout of every error, with the line as written and no colour codes", async () => {
     const { status, errors } = await build(
       lines(
         "import { defineComponent, signal, html, mount } from 'thane';",
@@ -117,13 +117,10 @@ describe('a failed build prints each thing once', () => {
       ),
     );
     expect(status).toBe(1);
-    // The bundler marks an error with X in a Windows terminal and with ✘ elsewhere
-    expect(errors.map((line) => line.replace(/^✘ /, 'X '))).toEqual([
-      'X [ERROR] Could not resolve "./missing.css"',
-      '',
-      '    src/main.ts:3:7:',
-      "      3 │ import './missing.css';",
-      '        ╵        ~~~~~~~~~~~~~~~',
+    expect(errors).toEqual([
+      'src/main.ts:3:8 - error BUILD: Could not resolve: "./missing.css"',
+      "  3 | import './missing.css';",
+      '    |        ~~~~~~~~~~~~~~~',
       'Build failed with 1 error.',
     ]);
   }, 60_000);

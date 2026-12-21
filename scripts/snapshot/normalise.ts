@@ -14,6 +14,6 @@ export const normaliseOutput = (text: string, key = ''): string => {
   let out = text.replace(/\r\n/g, '\n').split(process.cwd()).join('<root>');
   if (key) out = out.split(`.tmp-thane-snap-${key}`).join('.tmp-thane-snap');
   out = out.replace(/\.tmp-thane-[A-Za-z0-9]{6}\b/g, '.tmp-thane-X');
-  out = out.replace(/-[A-Z0-9]{8}(?=\.js\b)/g, '-HASH');
+  out = out.replace(/-[a-z0-9]{8}(?=\.js\b)/g, '-HASH');
   return out;
 };

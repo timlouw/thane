@@ -1,12 +1,12 @@
 /**
  * Post-Build Processor — orchestrates file copying, compression, HTML templating,
- * dev server, page reloads, and console reporting after esbuild completes.
+ * dev server, page reloads, and console reporting after the bundler completes.
  */
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Metafile, Plugin } from 'esbuild';
+import type { Metafile, Plugin } from '../../bundler.js';
 import { PLUGIN_NAME, consoleColors, isInside, logger } from '../../utils/index.js';
 import { emptyFolder, ownsOutDir } from '../../cli/out-dir.js';
 import type { BuildContext } from '../../types.js';
@@ -50,6 +50,8 @@ export interface PostBuildOptions {
   emptyOutDir?: boolean | undefined;
   /** Empty an output folder outside the project, or one that is a link (cli/out-dir.ts) */
   emptyOutside?: boolean | undefined;
+  /** Whether the entry files are named by the hash of their content (default: true). A chunk always is. */
+  hashFileNames?: boolean | undefined;
   /**
    * `thane dev`: the hot updates of a rebuild, sent to the open pages instead of a reload (null: reload).
    * The output folder is emptied before the first build only, so that the pages' chunks stay.
@@ -266,8 +268,18 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
     }
 
     cachedHashedFileNames = { ...hashedFileNames };
-    if (config.serve && !config.isProd) {
-      devServer.built(Object.keys(outputs).map((output) => path.relative(distDir, output).replaceAll('\\', '/')));
+    if (config.serve) {
+      const inDist = (output: string): string => path.relative(distDir, output).replaceAll('\\', '/');
+      // Every output is named by its content, but an entry and its source map without --hash-file-names
+      const plain = new Set(
+        config.hashFileNames === false ? entryOutputs.flatMap((file) => [file, `${file}.map`]) : [],
+      );
+      devServer.namedByContent(
+        Object.keys(outputs)
+          .filter((output) => !plain.has(output))
+          .map(inDist),
+      );
+      if (!config.isProd) devServer.built(Object.keys(outputs).map(inDist));
     }
     await copyIndexHTMLIntoDistAndStartServer(hashedFileNames);
   };

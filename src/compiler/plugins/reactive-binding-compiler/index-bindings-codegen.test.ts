@@ -32,7 +32,7 @@ describe('Lists whose bindings read the index ask the reconciler to refresh move
     );
     expect(js).toMatch(/_update_b\d+\)\s*\)/);
     expect(js).not.toMatch(/_update_b\d+\),\s*true\s*\)/);
-    expect(js).not.toMatch(/void 0,\s*true\s*\)/);
+    expect(js).not.toMatch(/undefined,\s*true\s*\)/);
   });
 
   test('a closure-row list takes the index through its update function', async () => {
@@ -41,9 +41,9 @@ describe('Lists whose bindings read the index ask the reconciler to refresh move
         '${repeat(rows(), (item, index) => html`<li>${when(show(), html`<i>${index}</i>`)}${item.label}-${index}</li>`, { key: "id" })}',
       ),
     );
-    // the update takes the row's current index (esbuild renames the shadowing parameters)
-    expect(js).toMatch(/update: \(item2?, index2?\) =>/);
-    // closure rows have no batch descriptor, so the flag follows an explicit `undefined` (`void 0` after esbuild)
-    expect(js).toMatch(/,\s*void 0,\s*true\s*\)/);
+    // the update takes the row's current index
+    expect(js).toMatch(/update: \(item, index\) =>/);
+    // closure rows have no batch descriptor, so the flag follows an explicit `undefined`
+    expect(js).toMatch(/,\s*undefined,\s*true\s*\)/);
   });
 });

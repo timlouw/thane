@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import type { Plugin } from 'esbuild';
+import type { Plugin } from '../../bundler.js';
 import { PLUGIN_NAME } from '../../utils/index.js';
 import { KEYFRAME_SCOPING, transformCss } from '../minification/css-transform.js';
 import type { SelectorMap } from '../minification/selector-minifier.js';

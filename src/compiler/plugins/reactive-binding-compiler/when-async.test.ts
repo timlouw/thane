@@ -328,9 +328,9 @@ export const used = [maybe, open, user];
 
   test('an imported async computed is shown by its state, and one that may be missing is a condition', async () => {
     const js = await buildAndReadJs(ALL, { extraFiles: { 'src/store.ts': STORE }, config: { strictTypeCheck: true } });
-    expect(js).toContain('[user.error, user.loading], () => user.error() === void 0 && user.loading() && !user._l');
-    expect(js).toContain('() => (user.error() === void 0 || user._l > 1) && (!user.loading() || user._l)');
-    expect(js).toContain('[user.error], () => user.error() !== void 0 && !(user._l > 1)');
+    expect(js).toContain('[user.error, user.loading], () => user.error() === undefined && user.loading() && !user._l');
+    expect(js).toContain('() => (user.error() === undefined || user._l > 1) && (!user.loading() || user._l)');
+    expect(js).toContain('[user.error], () => user.error() !== undefined && !(user._l > 1)');
     expect(js).not.toContain('maybe._l');
     expect(await checkFiles({ 'src/main.ts': ALL, 'src/store.ts': STORE })).toBe('');
   }, 60000);

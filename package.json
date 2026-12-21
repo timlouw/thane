@@ -102,7 +102,6 @@
     "verify": "bun run format:check && bun run build && bun run test:benchmark && bun run test:apps && bun run test && bun run e2e:test"
   },
   "dependencies": {
-    "esbuild": "^0.28.2",
     "typescript": "^6.0.3"
   },
   "devDependencies": {

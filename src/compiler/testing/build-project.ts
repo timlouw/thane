@@ -13,7 +13,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { join } from 'node:path';
 import { runBuild } from '../cli/build.js';
 import type { BuildConfig } from '../cli/types.js';
-import type { OnLoadResult, OnStartResult, PluginBuild } from 'esbuild';
+import type { OnLoadResult, OnStartResult, PluginBuild } from '../bundler.js';
 import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { createTypeSource, type TypeSource } from '../utils/callee-kinds.js';
 
@@ -81,7 +81,6 @@ export const createTestBuildConfig = (project: TempProject, overrides: Partial<B
   open: false,
   host: 'localhost',
   base: '/',
-  target: [],
   hashFileNames: true,
   define: {},
   envPrefix: 'THANE_',
@@ -153,7 +152,7 @@ export const TEST_TSCONFIG = JSON.stringify({
 });
 
 /**
- * What the type check's plugin registers with a build, to call as esbuild would: `start` as a build starts, and
+ * What the type check's plugin registers with a build, to call as the bundler would: `start` as a build starts, and
  * `load` for a source the build reads (undefined where the plugin has nothing to say about the file).
  */
 export const typeCheckHooks = (

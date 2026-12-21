@@ -26,7 +26,9 @@ beforeAll(() => {
   mkdirSync(join(dist, 'dir.d'), { recursive: true });
   writeFileSync(join(dist, 'index.html'), INDEX);
   writeFileSync(join(dist, 'main.js'), MAIN_JS);
-  writeFileSync(join(dist, 'main-K3JD92LS.js'), MAIN_JS);
+  writeFileSync(join(dist, 'main-k3jd92ls.js'), MAIN_JS);
+  // An asset whose name looks like one with a hash, and has none
+  writeFileSync(join(dist, 'assets', 'team-building.js'), MAIN_JS);
   writeFileSync(join(dist, 'assets', 'My Logo.png'), 'PNGDATA');
   writeFileSync(join(dist, 'café.txt'), 'cafe');
   writeFileSync(join(root, 'secret.txt'), 'secret');
@@ -57,6 +59,8 @@ const withServer = async (
   const info = console.info;
   console.info = () => {};
   const server = new DevServer({ distDir: dist, host: 'localhost', port: 0, ...options });
+  // What a build tells the server of its output
+  server.namedByContent(['main-k3jd92ls.js']);
   try {
     server.start(0);
   } finally {
@@ -116,7 +120,8 @@ const routes = (isProd: boolean, vary: Record<string, string>): Array<[string, S
   ['/', index(vary)],
   ['/main.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
   ['/main.js?v=1', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
-  ['/main-K3JD92LS.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary, true)],
+  ['/main-k3jd92ls.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary, true)],
+  ['/assets/team-building.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
   // A directory without an extension falls back to index.html; with an extension it is a 404
   ['/assets', index(vary)],
   ['/assets/', index(vary)],
@@ -619,7 +624,7 @@ describe('development: the files of earlier builds, for the pages still open on 
     const response = await fetch(base + path);
     return response.status === 200 ? response.text() : String(response.status);
   };
-  /** A build: esbuild writes its files, and removes the ones of the build before that it did not write again */
+  /** A build: the bundler writes its files, and removes the ones of the build before that it did not write again */
   const build = (files: Record<string, string>): string => {
     for (const name of readdirSync(out)) rmSync(join(out, name));
     for (const [name, content] of Object.entries(files)) writeFileSync(join(out, name), content);

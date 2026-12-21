@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { PluginBuild } from 'esbuild';
+import type { PluginBuild } from '../bundler.js';
 import ts from 'typescript';
 import { TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
@@ -77,7 +77,7 @@ export const App = defineComponent<{ title?: Signal<string> }>(({ props }) => {
 `;
 
 /**
- * The plugin's callbacks, as esbuild would call them: `start` runs the check and returns what it prints, `end`
+ * The plugin's callbacks, as the bundler would call them: `start` runs the check and returns what it prints, `end`
  * is the end of that build
  */
 const typeCheck = (

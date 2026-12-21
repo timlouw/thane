@@ -68,7 +68,7 @@ describe('route pages in a production build', () => {
       expect(about).toContain('<meta name="twitter:card" content="summary_large_image">');
       expect(about).toContain('<meta name="author" content="Ada">');
       // The same page otherwise: the entry script is there
-      expect(about).toMatch(/<script type="module" src="\/main-[A-Z0-9]+\.js"><\/script>/);
+      expect(about).toMatch(/<script type="module" src="\/main-[a-z0-9]+\.js"><\/script>/);
       // A route with parameters has no page of its own; notFound neither
       expect(existsSync(join(project.outDir, 'users'))).toBe(false);
       // The head renderer is in the bundle
@@ -95,7 +95,7 @@ describe('route pages in a production build', () => {
         '<script type="application/ld+json">{"name":"\\u003c!--\\u003cscript>","note":"\\u003c/script>"}</script>',
       );
       // The addresses of the scripts, as the text of an attribute
-      expect(offer).toMatch(/<script type="module" src="\/a&amp;b\/main-[A-Z0-9]+\.js"><\/script>/);
+      expect(offer).toMatch(/<script type="module" src="\/a&amp;b\/main-[a-z0-9]+\.js"><\/script>/);
     } finally {
       await removeTempProject(project);
     }
@@ -115,7 +115,7 @@ describe('route pages in a production build', () => {
     }
   }, 30000);
 
-  test("each page names its route's scripts before the entry, and the root index.html those of /", async () => {
+  test("each page names its route's script before the entry, and the root index.html that of /", async () => {
     const page = (name: string): string =>
       `import { defineComponent, html, signal } from 'thane';\n` +
       `const shown = signal('${name}');\n` +
@@ -144,17 +144,11 @@ describe('route pages in a production build', () => {
         await named('about/index.html'),
         await named('old/index.html'),
       ];
-      // A redirect has no component: its page names what the entry imports, which every page names first
-      expect(old.length).toBeGreaterThan(0);
-      expect(index.slice(0, old.length)).toEqual(old);
-      expect(about.slice(0, old.length)).toEqual(old);
-      // Then the file of the route's own component, and no other route's
-      expect(index.slice(old.length).filter((file) => /^(home|about)-/.test(file))).toEqual([
-        expect.stringMatching(/^home-[A-Z0-9]+\.js$/),
-      ]);
-      expect(about.slice(old.length).filter((file) => /^(home|about)-/.test(file))).toEqual([
-        expect.stringMatching(/^about-[A-Z0-9]+\.js$/),
-      ]);
+      // A redirect has no component, and the code the entry shares with the pages is in the entry: no file to name
+      expect(old).toEqual([]);
+      // A page names the file of its route's own component, and no other route's
+      expect(index).toEqual([expect.stringMatching(/^home-[a-z0-9]+\.js$/)]);
+      expect(about).toEqual([expect.stringMatching(/^about-[a-z0-9]+\.js$/)]);
       // Every file named is one the build wrote, named once, and none is the entry
       for (const files of [index, about]) {
         expect(new Set(files).size).toBe(files.length);
@@ -165,7 +159,7 @@ describe('route pages in a production build', () => {
       }
       // The links stand together, before the entry script
       expect(await read('about/index.html')).toMatch(
-        /(<link rel="modulepreload" href="\/[^"]+">)+<script type="module" src="\/main-[A-Z0-9]+\.js"><\/script>/,
+        /(<link rel="modulepreload" href="\/[^"]+">)+<script type="module" src="\/main-[a-z0-9]+\.js"><\/script>/,
       );
     } finally {
       await removeTempProject(project);

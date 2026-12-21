@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { OnLoadArgs, OnLoadResult, PluginBuild } from 'esbuild';
+import type { OnLoadArgs, OnLoadResult, PluginBuild } from '../../bundler.js';
 import { GlobalCSSBundlerPlugin } from './global-css-bundler.js';
 
 let root = '';

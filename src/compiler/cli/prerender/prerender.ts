@@ -6,12 +6,12 @@
  * backend.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join, resolve, sep } from 'node:path';
-import { transformSync } from 'esbuild';
+import { minifyStylesheet } from '../../bundler.js';
 import { getContentType } from '../../utils/index.js';
 import { findBrowser, launchBrowser, NO_BROWSER, NoAnswer, type Browser } from './browser.js';
 import { prerenderedPage, READ_PAGE, verdict, type Snapshot } from './page.js';
@@ -339,20 +339,17 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
 
   // A stylesheet that goes into a page goes minified, as the build's own output is
   const sheets = new Map<string, string>();
+  for (const name of readdirSync(distDir, { recursive: true, encoding: 'utf8' })) {
+    if (!/\.css$/i.test(name)) continue;
+    const file = resolve(distDir, name);
+    // A stylesheet the bundler does not read goes in as it is
+    sheets.set(file, await minifyStylesheet(file).catch(() => readFileSync(file, 'utf8')));
+  }
   const read = (path: string): string | undefined => {
     const file = fileAt(distDir, options.base, path);
     if (!file || !/\.css$/i.test(file)) return undefined;
-    let css = sheets.get(file);
-    if (css === undefined) {
-      css = readFileSync(file, 'utf8');
-      try {
-        css = transformSync(css, { loader: 'css', minify: true }).code.trim();
-      } catch {
-        /* a stylesheet esbuild does not read goes in as it is */
-      }
-      sheets.set(file, css);
-    }
-    return css;
+    // Windows finds a file under a name in another case than the folder lists it by
+    return sheets.get(file) ?? readFileSync(file, 'utf8');
   };
   const written: string[] = [];
   const keptStylesheets = new Set<string>();

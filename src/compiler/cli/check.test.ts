@@ -273,7 +273,7 @@ describe('what a check finds', () => {
         file: 'src/main.ts',
         line: 3,
         column: 8,
-        message: 'Could not resolve "./missing.css"',
+        message: 'Could not resolve: "./missing.css"',
         fix: null,
         docs: null,
       },

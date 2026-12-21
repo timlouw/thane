@@ -384,7 +384,7 @@ describe('the updates of a change', () => {
       recordHotModule(hot, path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true), resolveImport);
     }
     for (const file of changed) hot.changed.add(resolve(root, file));
-    return buildHotUpdates({ buildContext, define: { __THANE_DEV__: 'true' }, target: ['es2022'] });
+    return buildHotUpdates({ buildContext, define: { __THANE_DEV__: 'true' } });
   };
 
   test("a component file's is its compiled code, which imports every other module and package from the page", async () => {
@@ -393,7 +393,7 @@ describe('the updates of a change', () => {
     expect(update!.key).toBe('src/label.ts');
     expect(update!.code).toContain('require("__thane_module__:src/store.ts")');
     expect(update!.code).toContain('require("__thane_package__:thane/runtime")');
-    expect(update!.code).toContain('__registerComponent)("hot-label"');
+    expect(update!.code).toContain('__registerComponent("hot-label"');
     // Its stylesheet is part of it
     expect(update!.code).toContain('b { color: red; }');
     expect(update!.code).not.toMatch(/__thaneModules|__thane_hot_self/);
@@ -408,14 +408,14 @@ describe('the updates of a change', () => {
   test("a store's runs it again, keeping its signals, then the component file that imports it", async () => {
     const updates = (await updatesFor(['src/store.ts']))!;
     expect(updates.map((update) => update.key)).toEqual(['src/store.ts', 'src/label.ts']);
-    expect(updates[0]!.code).toMatch(/__hotSignal\)\(\(0, import_thane\d*\.signal\)\(0\), "clicks", "src\/store.ts"\)/);
+    expect(updates[0]!.code).toMatch(/__hotSignal\(import_thane\d*\.signal\(0\), "clicks", "src\/store.ts"\)/);
   });
 
   test("a module's that registers global styles registers them as the module's own", async () => {
     const updates = (await updatesFor(['src/theme.css']))!;
     expect(updates.map((update) => update.key)).toEqual(['src/theme.ts', 'src/label.ts']);
     expect(updates[0]!.code).toMatch(
-      /__hotGlobalStyles\)\("src\/theme\.ts", import_thane\d*\.registerGlobalStyles, theme_default, /,
+      /__hotGlobalStyles\("src\/theme\.ts", import_thane\d*\.registerGlobalStyles, theme_default, /,
     );
     expect(updates[0]!.code).toContain('body { margin: 0; }');
     expect(updates[0]!.needs).toEqual({
@@ -426,7 +426,7 @@ describe('the updates of a change', () => {
 
   test("a module's with a `css` template keeps its signals, as one the compiler leaves as it is does", async () => {
     const [theme] = (await updatesFor(['src/theme.ts']))!;
-    expect(theme!.code).toMatch(/__hotSignal\)\(\(0, import_thane\d*\.signal\)\(false\), "dark", "src\/theme.ts"\)/);
+    expect(theme!.code).toMatch(/__hotSignal\(import_thane\d*\.signal\(false\), "dark", "src\/theme.ts"\)/);
     expect(theme!.code).toContain('`a { color: red; }`');
   });
 
@@ -454,7 +454,7 @@ describe('the updates of a change', () => {
     };
     const [typed] = (await updatesFor(['src/typed.ts'], types))!;
     // A plain function: the binding follows what it reads as it runs
-    expect(typed!.code).toMatch(/__track\)\(\(\) => \{[^}]*clicksLabel\)\(\)/);
+    expect(typed!.code).toMatch(/__track\(\(\) => \{[^}]*clicksLabel\(\)/);
     expect(typed!.code).not.toContain('.subscribe(');
     expect(typed!.needs['thane/runtime']).toContain('__track');
     // Without the type check the name is read as a signal, which the development build checks

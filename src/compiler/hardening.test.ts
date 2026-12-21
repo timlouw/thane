@@ -153,7 +153,7 @@ describe('compile-time defects', () => {
     expect(undeclaredNames(js)).toEqual([]);
   });
 
-  test("importing an .scss file fails with esbuild's no-loader error", async () => {
+  test("importing an .scss file fails with the bundler's no-loader error", async () => {
     await expect(
       buildAndReadJs(mainFor('Sc', 'sc'), {
         ...DEV,
@@ -187,7 +187,7 @@ describe('compile-time defects', () => {
     const build = async () => {
       await runBuild(createTestBuildConfig(project, DEV.config));
       return {
-        // esbuild's `// <file>` markers name each module relative to the working directory
+        // The bundler's `// <file>` markers name each module relative to the working directory
         js: (await readBuiltJs(project.outDir)).replace(/^\/\/(# sourceMappingURL=| ).*$/gm, ''),
         html: await readFile(join(project.outDir, 'index.html'), 'utf8'),
       };
@@ -198,9 +198,11 @@ describe('compile-time defects', () => {
       const fromOutside = await build();
       process.chdir(previousCwd);
 
-      expect(inside.html).toMatch(/<script type="module" src="\/main-[A-Z0-9]+\.js"><\/script>/);
-      expect(fromOutside.html).toMatch(/<script type="module" src="\/main-[A-Z0-9]+\.js"><\/script>/);
-      expect(fromOutside.js).toBe(inside.js);
+      expect(inside.html).toMatch(/<script type="module" src="\/main-[a-z0-9]+\.js"><\/script>/);
+      expect(fromOutside.html).toMatch(/<script type="module" src="\/main-[a-z0-9]+\.js"><\/script>/);
+      // The id a bundle and its source map share is made of the map, which names the sources from the working directory
+      const code = (js: string): string => js.replace(/^\/\/# debugId=\w+$/m, '');
+      expect(code(fromOutside.js)).toBe(code(inside.js));
     } finally {
       process.chdir(previousCwd);
       await removeTempProject(project);

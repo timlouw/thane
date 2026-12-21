@@ -68,7 +68,7 @@ const capture = async (fn: () => Promise<void>) => {
   return { outcome, ...lines };
 };
 
-/** The plugin's onStart callback, as esbuild would call it. */
+/** The plugin's onStart callback, as the bundler would call it. */
 const onStartOf = (options: {
   strict?: boolean;
   projectRoot?: string;
@@ -78,9 +78,9 @@ const onStartOf = (options: {
   const { start } = typeCheckHooks(options);
   return async () => {
     const result = await start();
-    // What esbuild is handed fails the build as a rejection does
+    // What the bundler is handed fails the build as a rejection does
     const errors = result?.errors ?? [];
-    if (errors.length > 0) throw new Error(`esbuild is given: ${errors.map((error) => error.text).join('; ')}`);
+    if (errors.length > 0) throw new Error(`the bundler is given: ${errors.map((error) => error.text).join('; ')}`);
   };
 };
 
@@ -117,7 +117,7 @@ describe('TSCTypeCheckerPlugin', () => {
     const problem = `There is no tsconfig.json in ${displayPath(noConfig)}, so the type check cannot run.`;
     for (const strict of [true, false]) {
       const r = await capture(onStartOf({ strict, projectRoot: noConfig }));
-      expect(r.outcome).toBe(`rejected: esbuild is given: THANE200: ${problem}`);
+      expect(r.outcome).toBe(`rejected: the bundler is given: THANE200: ${problem}`);
       expect(r.log).toEqual([]);
       expect(r.warn).toEqual([]);
       expect(r.error).toEqual([
@@ -133,7 +133,7 @@ describe('TSCTypeCheckerPlugin', () => {
   test('a tsconfig.json that cannot be read stops the build too, strict or not', async () => {
     for (const strict of [true, false]) {
       const r = await capture(onStartOf({ strict, projectRoot: unreadable }));
-      expect(r.outcome).toStartWith('rejected: esbuild is given: THANE200: tsconfig.json could not be read: ');
+      expect(r.outcome).toStartWith('rejected: the bundler is given: THANE200: tsconfig.json could not be read: ');
       expect(r.error).toHaveLength(1);
       expect(r.error[0]).toContain('  fix: Correct the file: it is JSON, and comments are allowed.');
     }

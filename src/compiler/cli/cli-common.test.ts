@@ -151,9 +151,10 @@ describe('parseArgs', () => {
     expect(parseArgs(['--base', '/app/']).base).toBe('/app/');
   });
 
-  test('parses --target flag with comma-separated values', () => {
-    const opts = parseArgs(['--target', 'es2020,chrome100']);
-    expect(opts.target).toEqual(['es2020', 'chrome100']);
+  test('--target is refused: a build that went on without it would be one for other browsers', () => {
+    expect(() => parseArgs(['--target', 'es2020,chrome100'])).toThrow(
+      '--target: There is no target option any more: the build keeps the JavaScript an app is written in',
+    );
   });
 
   test('parses --hash-file-names and --no-hash-file-names flags', () => {
@@ -215,7 +216,6 @@ describe('createBuildConfig', () => {
     expect(config.open).toBe(false);
     expect(config.host).toBe('localhost');
     expect(config.base).toBe('/');
-    expect(config.target).toEqual([]);
     expect(config.hashFileNames).toBe(true);
     expect(config.define).toEqual({});
     expect(config.envPrefix).toBe('THANE_');
@@ -344,14 +344,6 @@ describe('createBuildConfig', () => {
   test('base defaults to / and can be set', () => {
     expect(createBuildConfig(baseOptions).base).toBe('/');
     expect(createBuildConfig({ ...baseOptions, base: '/app/' }).base).toBe('/app/');
-  });
-
-  test('target defaults to empty array and can be overridden', () => {
-    expect(createBuildConfig(baseOptions).target).toEqual([]);
-    expect(createBuildConfig({ ...baseOptions, target: ['es2020', 'chrome100'] }).target).toEqual([
-      'es2020',
-      'chrome100',
-    ]);
   });
 
   test('hashFileNames defaults to true and can be disabled', () => {

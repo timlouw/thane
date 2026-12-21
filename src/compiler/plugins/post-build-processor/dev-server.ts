@@ -102,9 +102,6 @@ export const isAllowedHost = (host: string | null, names: ReadonlySet<string> = 
   );
 };
 
-/** A file whose name carries the hash of its content (`main-K3JD92LS.js`): another content has another name */
-const HASHED_NAME = /-[A-Z0-9]{8}\.[a-z0-9]+(?:\.map)?$/;
-
 type ResolvedBrowserLocation = {
   source: string;
   line: number;
@@ -187,6 +184,8 @@ export class DevServer {
   private readonly pages = new Map<string, number>();
   /** The files in `keptDir` */
   private readonly kept = new Set<string>();
+  /** The files of the build that are named by their content (namedByContent) */
+  private contentNamed: ReadonlySet<string> = new Set();
 
   constructor(options: DevServerOptions) {
     this.options = options;
@@ -210,7 +209,16 @@ export class DevServer {
   }
 
   /**
-   * A build has written its output: `files` are their paths inside `distDir`. esbuild removes the files of the
+   * The output files of the build whose names carry the hash of their content (`main-k3jd92ls.js`), by their
+   * paths inside `distDir`: another content has another name, so a production server lets a browser keep one
+   * for a year. The build says which they are. A name does not: an asset may be called `team-building.jpg`.
+   */
+  namedByContent(files: readonly string[]): void {
+    this.contentNamed = new Set(files);
+  }
+
+  /**
+   * A build has written its output: `files` are their paths inside `distDir`. The bundler removes the files of the
    * build before that the new one did not write again, and a page that hot updates left open still loads from
    * them: a lazy route's chunk, by the name its build gave it. So each file is kept in `keptDir` (a hard link, or
    * a copy where that is another volume) for as long as a page that loaded from its build is open, and served
@@ -707,15 +715,16 @@ export class DevServer {
         };
 
         if (await isFile(requestedPath)) {
-          // Development files are revalidated: an asset keeps its name when it is edited, and so does every
-          // output file under --no-hash-file-names, and a reloaded page must see the change. In production a
+          // Development files are revalidated: an asset keeps its name when it is edited, and so does an
+          // entry file under --no-hash-file-names, and a reloaded page must see the change. In production a
           // file is kept for a year when its name carries the hash of its content, and revalidated otherwise.
+          const named = this.contentNamed.has(relative(canonicalDistDir, requestedPath).replace(/\\/gu, '/'));
           try {
             return await compressAndRespond(
               requestedPath,
               req,
               getContentType(requestedUrl),
-              isProd && HASHED_NAME.test(requestedPath) ? 'public, max-age=31536000, immutable' : 'no-cache',
+              isProd && named ? 'public, max-age=31536000, immutable' : 'no-cache',
             );
           } catch {
             // A build removed it meanwhile: answered below like a missing one

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import type { PluginBuild } from 'esbuild';
+import type { PluginBuild } from '../../bundler.js';
 import { join, relative } from 'node:path';
 import { runBuild } from '../../cli/build.js';
 import { createTempProject, createTestBuildConfig, removeTempProject } from '../../testing/build-project.js';
@@ -16,7 +16,7 @@ export const App = defineComponent(() => ({
 mount(App);
 `;
 
-const ENTRY_SCRIPT = /<script type="module" src="\/main-[A-Z0-9]+\.js"><\/script>/;
+const ENTRY_SCRIPT = /<script type="module" src="\/main-[a-z0-9]+\.js"><\/script>/;
 
 describe('Entry script injection', () => {
   test('an absolute entry path (as a config file produces) still gets its script tag', async () => {

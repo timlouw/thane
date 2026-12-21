@@ -190,7 +190,7 @@ thane build --prod --prerender
 
 ## Compiler
 
-How the build pipeline works — esbuild plugins, template compilation, binding generation, and optimizations.
+How the build pipeline works — the bundler's plugins, template compilation, binding generation, and optimizations.
 
 **→ [Compiler](compiler.md)**
 

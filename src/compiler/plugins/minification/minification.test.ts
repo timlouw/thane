@@ -48,7 +48,7 @@ const FAKE_LIB: Record<string, string> = {
 };
 
 describe('Production minification', () => {
-  test('a chunk built only from node_modules is left exactly as esbuild emitted it', async () => {
+  test('a chunk built only from node_modules is left exactly as the bundler wrote it', async () => {
     const js = await prod(
       `
 import { defineComponent, mount } from 'thane';
@@ -66,7 +66,7 @@ void import('fake-lib').then((lib) => {
     expect(js).toContain('a:   b;   c:   d   { x:   y }');
   });
 
-  test('library code bundled into the same file as the application is left as esbuild emitted it', async () => {
+  test('library code bundled into the same file as the application is left as the bundler wrote it', async () => {
     const js = await buildAndReadJs(
       `
 import { defineComponent, mount } from 'thane';
@@ -98,7 +98,7 @@ export const TestApp = defineComponent(() => {
 });
 mount(TestApp);
 `);
-    // esbuild prints "\\n" as a template literal holding a real line break
+    // The bundler prints "\\n" as a template literal holding a real line break
     expect(js).toMatch(/\.join\((?:`\n`|"\\n")\)/);
     expect(js).toMatch(/Error: {3}\$\{\w+\}; {3}retry: {3}later/);
   });

@@ -52,10 +52,6 @@
       "--base": { "base": "/" },
       "--base --prod": { "prod": true, "base": "/" },
       "--base ''": { "base": "/" },
-      "--target es2020, chrome100,,": { "target": ["es2020", "chrome100"] },
-      "--target": { "target": [] },
-      "--target --prod": { "prod": true, "target": [] },
-      "--target ''": { "target": [] },
       "--env-prefix CLI_": { "envPrefix": "CLI_" },
       "--env-prefix": { "envPrefix": "THANE_" },
       "--env-prefix --prod": { "prod": true, "envPrefix": "THANE_" },
@@ -66,7 +62,6 @@
       "--legal-comments ''": { "legalComments": "none" },
       "--port 1 --port 2": { "port": 2 },
       "--entry ./a.ts --entry ./b.ts": { "entry": "./b.ts" },
-      "--target es2020 --target es2022": { "target": ["es2022"] },
       "--config ./missing.json": { "configPath": "./missing.json" },
       "--port abc": { "(error)": "Invalid --port value 'abc': expected a number, e.g. --port 4200." },
       "--port 0": { "port": 0 },
@@ -324,8 +319,7 @@
       "serve": false,
       "sourcemap": true,
       "splitting": true,
-      "strictTypeCheck": true,
-      "target": ["es2021"]
+      "strictTypeCheck": true
     },
     "rows": {
       "--app cli-app": {
@@ -375,8 +369,7 @@
         "prerender": "<absent>",
         "sourcemap": "<absent>",
         "splitting": "<absent>",
-        "strictTypeCheck": "<absent>",
-        "target": "<absent>"
+        "strictTypeCheck": "<absent>"
       },
       "--config": {},
       "--config --prod": {},
@@ -393,10 +386,6 @@
       "--base": { "base": "/" },
       "--base --prod": { "base": "/" },
       "--base ''": { "base": "/" },
-      "--target es2020, chrome100,,": { "target": ["es2020", "chrome100"] },
-      "--target": { "target": [] },
-      "--target --prod": { "target": [] },
-      "--target ''": { "target": [] },
       "--env-prefix CLI_": { "envPrefix": "CLI_" },
       "--env-prefix": { "envPrefix": "THANE_" },
       "--env-prefix --prod": { "envPrefix": "THANE_" },
@@ -407,7 +396,6 @@
       "--legal-comments ''": { "legalComments": "none" },
       "--port 1 --port 2": { "port": 2 },
       "--entry ./a.ts --entry ./b.ts": { "entry": "./b.ts" },
-      "--target es2020 --target es2022": { "target": ["es2022"] },
       "--config ./missing.json": {
         "analyze": "<absent>",
         "assetsDir": "<absent>",
@@ -431,8 +419,7 @@
         "prod": false,
         "sourcemap": "<absent>",
         "splitting": "<absent>",
-        "strictTypeCheck": "<absent>",
-        "target": "<absent>"
+        "strictTypeCheck": "<absent>"
       },
       "--port abc": { "(error)": "Invalid --port value 'abc': expected a number, e.g. --port 4200." },
       "--port 0": { "port": 0 },
@@ -694,8 +681,7 @@
       "serve": false,
       "sourcemap": true,
       "splitting": false,
-      "strictTypeCheck": false,
-      "target": ["es2019", "firefox100"]
+      "strictTypeCheck": false
     },
     "rows": {
       "--app cli-app": {
@@ -748,8 +734,7 @@
         "prod": true,
         "sourcemap": "<absent>",
         "splitting": "<absent>",
-        "strictTypeCheck": "<absent>",
-        "target": "<absent>"
+        "strictTypeCheck": "<absent>"
       },
       "--config": {},
       "--config --prod": { "prod": true },
@@ -766,10 +751,6 @@
       "--base": { "base": "/" },
       "--base --prod": { "base": "/", "prod": true },
       "--base ''": { "base": "/" },
-      "--target es2020, chrome100,,": { "target": ["es2020", "chrome100"] },
-      "--target": { "target": [] },
-      "--target --prod": { "prod": true, "target": [] },
-      "--target ''": { "target": [] },
       "--env-prefix CLI_": { "envPrefix": "CLI_" },
       "--env-prefix": { "envPrefix": "THANE_" },
       "--env-prefix --prod": { "envPrefix": "THANE_", "prod": true },
@@ -780,7 +761,6 @@
       "--legal-comments ''": { "legalComments": "none" },
       "--port 1 --port 2": { "port": 2 },
       "--entry ./a.ts --entry ./b.ts": { "entry": "./b.ts" },
-      "--target es2020 --target es2022": { "target": ["es2022"] },
       "--config ./missing.json": {
         "analyze": "<absent>",
         "assetsDir": "<absent>",
@@ -802,8 +782,7 @@
         "prerender": "<absent>",
         "sourcemap": "<absent>",
         "splitting": "<absent>",
-        "strictTypeCheck": "<absent>",
-        "target": "<absent>"
+        "strictTypeCheck": "<absent>"
       },
       "--port abc": { "(error)": "Invalid --port value 'abc': expected a number, e.g. --port 4200." },
       "--port 0": { "port": 0 },

@@ -2,18 +2,17 @@
  * Thane Build Runner
  */
 
-import { build, context, formatMessages, type BuildOptions, type Message, type Plugin } from 'esbuild';
+import { bundle, createBundler, formatMessages, type BundleOptions, type Message, type Plugin } from '../bundler.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { BuildConfig } from './types.js';
 import type { BuildContext } from '../types.js';
-import { ReportedFailure, reportedCount } from '../errors.js';
+import { ReportedFailure, displayPath, reportedCount } from '../errors.js';
 import {
   ansi,
   consoleColors,
   createBuildContext,
-  BROWSER_TARGETS,
   logger,
   projectRootWarning,
   resolveProjectRoot,
@@ -35,7 +34,7 @@ import { outDirProblem } from './out-dir.js';
 import { buildHotUpdates } from './hot-updates.js';
 
 /**
- * `--analyze`: esbuild's metafile, written after every build and rebuild into `folder`, the project's `.thane`.
+ * `--analyze`: the bundler's metafile, written after every build and rebuild into `folder`, the project's `.thane`.
  * It names every source file of the project, so it is not written into the folder that is deployed.
  */
 export const AnalyzePlugin = (folder: string): Plugin => ({
@@ -76,19 +75,19 @@ const asWritten = (error: Message): Message => {
 
 /**
  * What a failed build says at its end. The compiler's plugins print their diagnostics as they find them, and
- * esbuild prints nothing (`logLevel: 'silent'`), so each is shown once. This prints the errors that are
- * esbuild's own (an import that does not resolve, a syntax error), which nothing has shown yet, and then one
- * line that counts the build's errors. It runs after every build of `thane dev` too.
+ * the bundler prints nothing, so each is shown once. This prints the errors that are the bundler's own (an
+ * import that does not resolve, a syntax error), which nothing has shown yet, and then one line that counts the
+ * build's errors. It runs after every build of `thane dev` too.
  */
 export const ReportPlugin = (): Plugin => ({
   name: 'report',
   setup(build) {
-    build.onEnd(async (result) => {
+    build.onEnd((result) => {
       if (result.errors.length === 0) return;
       const unprinted = result.errors.filter((error) => reportedCount(error.detail) === null);
       if (unprinted.length > 0) {
-        const shown = await formatMessages(unprinted.map(asWritten), { kind: 'error', color: supportsColor });
-        console.error(shown.join('').trimEnd());
+        const shown = formatMessages(unprinted.map(asWritten), { color: supportsColor, displayPath });
+        console.error(shown.join('\n'));
       }
       const count = result.errors.reduce((sum, error) => sum + (reportedCount(error.detail) ?? 1), 0);
       console.error(`${ansi.red}Build failed with ${count} error${count === 1 ? '' : 's'}.${ansi.reset}`);
@@ -97,7 +96,7 @@ export const ReportPlugin = (): Plugin => ({
 });
 
 /**
- * What a build and a check make before esbuild runs: the project the entry belongs to, its build context, and
+ * What a build and a check make before the bundler runs: the project the entry belongs to, its build context, and
  * the source of types its plugins share. An entry that is not there stops both.
  */
 export const prepareBuild = async (
@@ -183,7 +182,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   console.info(consoleColors.blue, `Running ${environment} build...`);
 
   // Templates, stylesheets and selectors are minified by the compiler as it emits them (see
-  // plugins/minification); esbuild minifies the JavaScript. Nothing edits the emitted files.
+  // plugins/minification); the bundler minifies the JavaScript. Nothing edits the emitted files.
   buildContext.minify = config.isProd;
   // `thane dev` swaps a changed component file in the open page instead of reloading it
   if (config.serve && !config.isProd) buildContext.hot = createHotState();
@@ -199,9 +198,6 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       : undefined,
     buildContext.lists,
   );
-
-  // Resolve esbuild targets: user-specified or built-in defaults
-  const targets = config.target.length > 0 ? config.target : [...BROWSER_TARGETS];
 
   const plugins = [
     TSCTypeCheckerPlugin({ strict: config.strictTypeCheck, projectRoot, types, severities: config.lint }),
@@ -240,67 +236,52 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       host: config.host,
       emptyOutDir: config.emptyOutDir,
       emptyOutside: config.emptyOutside,
+      hashFileNames: config.hashFileNames,
       base: config.base,
-      hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define, target: targets }) : undefined,
+      hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define }) : undefined,
     }),
     ...(config.analyze ? [AnalyzePlugin(join(projectRoot, '.thane'))] : []),
     ReportPlugin(),
     TypesEndPlugin(types),
   ];
 
-  // Resolve entry/chunk naming pattern based on hashFileNames
-  const names = config.hashFileNames ? '[name]-[hash]' : '[name]';
-
   // Console and debugger statements are dropped in production builds only.
   const prodDrop: ('console' | 'debugger')[] = [];
   if (config.dropConsole) prodDrop.push('console');
   if (config.dropDebugger) prodDrop.push('debugger');
 
-  const buildConfig: BuildOptions = {
-    // esbuild's default is the directory it was loaded in; the post-build step resolves the
-    // metafile's paths against the current one
-    absWorkingDir: process.cwd(),
+  // The plugins print their diagnostics, and ReportPlugin what is left: nothing is shown twice
+  const buildConfig: BundleOptions = {
     entryPoints: config.entryPoints,
-    bundle: true,
-    platform: 'browser',
-    target: targets,
     outdir: config.outDir,
-    treeShaking: true,
-    // The plugins print their diagnostics, and ReportPlugin what is left: nothing is shown twice
-    logLevel: 'silent',
     splitting: config.splitting,
-    format: 'esm',
     sourcemap: config.sourcemap,
-    metafile: true,
-    entryNames: names,
-    chunkNames: names,
+    hashEntryNames: config.hashFileNames,
     legalComments: config.legalComments,
     define,
-    // `minify` implies minifyWhitespace, minifyIdentifiers and minifySyntax.
     minify: config.isProd,
     ...(config.isProd && prodDrop.length > 0 && { drop: prodDrop }),
-    write: true,
     plugins,
   };
 
   try {
     if (!config.serve) {
-      await build(buildConfig);
+      await bundle(buildConfig);
       console.info(consoleColors.green, `\n⏱️  Build completed in ${(performance.now() - startTime).toFixed(2)}ms`);
     } else {
-      const ctx = await context(buildConfig);
-      await ctx.watch({});
+      const bundler = createBundler(buildConfig);
+      // The output folder may lie in the project: what the build writes into it starts no build
+      await bundler.watch({ root: projectRoot, ignored: [config.outDir] });
       console.info(consoleColors.blue, 'Watching for changes...');
 
-      // Graceful shutdown — dispose esbuild watcher on SIGINT/SIGTERM.
-      // Use ctx.dispose() without process.exit() so that registered cleanup
-      // handlers (beforeExit, close callbacks) run naturally.
+      // Graceful shutdown: the watcher is disposed on SIGINT/SIGTERM, without process.exit(), so that the
+      // registered cleanup handlers (beforeExit, close callbacks) run naturally.
       let shuttingDown = false;
       const shutdown = () => {
         if (shuttingDown) return; // guard against duplicate signals
         shuttingDown = true;
         clearAllDebounceTimers();
-        ctx.dispose().catch(() => {
+        bundler.dispose().catch(() => {
           /* ignore dispose errors during shutdown */
         });
       };

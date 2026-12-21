@@ -37,9 +37,8 @@ Options:
   --no-open           Do not auto-open browser
   --host <addr>       Dev server host address (default: localhost; use 0.0.0.0 for LAN)
   --base <path>       Public base path for deployed assets (default: /)
-  --target <targets>  Comma-separated esbuild targets (e.g. es2022,chrome120)
-  --hash-file-names   Include content hashes in output filenames (default: on)
-  --no-hash-file-names  Disable content hashes in output filenames
+  --hash-file-names   Name each entry file by the hash of its content (default: on)
+  --no-hash-file-names  Name an entry file main.js; a chunk split off it keeps its hash
   --env-prefix <pre>  Only env vars with this prefix are injected as defines (default: THANE_)
   --empty-out-dir     Clear output directory before building (default: on; one outside the
                       project is cleared only when this flag is given)
@@ -47,7 +46,7 @@ Options:
   --splitting         Enable code splitting (default: on)
   --no-splitting      Disable code splitting (single bundle)
   --legal-comments <mode>  Handle license comments: none, eof, linked, external (default: none)
-  --analyze           Write esbuild's metafile to .thane/metafile.json for bundle analysis
+  --analyze           Write the bundler's metafile to .thane/metafile.json for bundle analysis
   --no-analyze        Do not write metafile (default)
   --json              check: print each diagnostic as one JSON object on a line
   --verbose, -V       Verbose output (show debug info)
