@@ -165,9 +165,6 @@ export const buildDefines = (
     __THANE_ROW_INDEX__: String(lists?.rowIndex ?? true),
     // The list reconciler's code for a key function, left out when every list's key is a property's name
     __THANE_KEY_FUNCTIONS__: String(lists?.keyFunctions ?? true),
-    // What lets the onMount of a list row's component wait until the row is in the document, left out of an app
-    // without a list or without an onMount
-    __THANE_ROW_MOUNTS__: String(lists ? lists.lists && lists.mounts : true),
   };
 };
 

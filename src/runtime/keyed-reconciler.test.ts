@@ -23,6 +23,9 @@ class FakeNode {
     return copy;
   }
 
+  get parentElement(): FakeNode | null {
+    return this.parentNode && this.parentNode.name !== '#fragment' ? this.parentNode : null;
+  }
   get nextSibling(): FakeNode | null {
     if (!this.parentNode) return null;
     const siblings = this.parentNode.childNodes;
@@ -161,15 +164,14 @@ describe('createKeyedReconciler — append fast path', () => {
     expect(order()).toEqual(['row:1', 'row:2', 'row:3', 'row:4', 'anchor']);
   });
 
-  test('the container stays attached while rows are appended to a non-empty list', () => {
+  test('the container stays in the document while rows are created: what it holds keeps its focus and its state', () => {
     const { table, tbody, reconciler } = setup();
     reconciler.reconcile(rows(1, 2));
-    // The initial fill detaches the container once so the browser skips per-insert style work
-    expect(tbody.removals).toBe(1);
+    expect(tbody.removals).toBe(0);
     expect(tbody.parentNode).toBe(table);
 
     reconciler.reconcile(rows(1, 2, 3, 4));
-    expect(tbody.removals).toBe(1);
+    expect(tbody.removals).toBe(0);
     expect(tbody.parentNode).toBe(table);
   });
 

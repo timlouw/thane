@@ -135,6 +135,9 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
       computed._l = 2;
       computed._w(outcome as T);
     }
+    // One of these writes' subscribers may have changed a signal the run read (a page past the last one): another
+    // run is asked for, which ends the loading and is what a `load()` waits for
+    if (state < 2) return;
     loading(false);
     for (const waiter of waiters.splice(0)) waiter[failed ? 1 : 0](outcome as never);
     // A failure that nothing shows and nothing waits for is reported, as an error nothing catches is. What shows

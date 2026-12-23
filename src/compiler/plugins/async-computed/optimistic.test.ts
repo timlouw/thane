@@ -395,7 +395,7 @@ mount(App);
       { config: PROD_BUILD },
     );
     expect(without).not.toContain('An action');
-    expect(without).not.toContain('reduce(');
+    expect(without).not.toContain('.some(');
 
     const withOne = await buildAndReadJs(
       "import { action, computed, defineComponent, html, mount, signal } from 'thane';\n" +
@@ -407,7 +407,7 @@ mount(App);
       { config: PROD_BUILD },
     );
     expect(withOne).toContain('An action');
-    expect(withOne).toContain('reduce(');
+    expect(withOne).toContain('.some(');
     // The development check is not in a production build
     expect(withOne).not.toContain('ran after its action had ended');
   }, 60000);

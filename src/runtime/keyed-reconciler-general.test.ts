@@ -24,6 +24,9 @@ class FakeNode {
   get ownerDocument(): { createDocumentFragment: () => FakeNode } {
     return { createDocumentFragment: () => new FakeNode('#fragment', false) };
   }
+  get parentElement(): FakeNode | null {
+    return this.parentNode && this.parentNode.name !== '#fragment' ? this.parentNode : null;
+  }
   get nextSibling(): FakeNode | null {
     if (!this.parentNode) return null;
     const siblings = this.parentNode.childNodes;
@@ -192,8 +195,8 @@ describe('general path: the first row moves', () => {
     expect(reconcile([b!, c!, ...rows('Y'), a!])).toEqual([
       'create Y@2 at C',
       'insert Y before C',
-      // the order walk starts at B (the first wanted row), so A is moved last, not B and C first
-      'insert C before Y',
+      // the order walk starts at A, where B is wanted next: A is passed over and moved last, not B and C before it
+      'insert Y before anchor',
       'insert A before anchor',
     ]);
     expect(order()).toEqual(['B', 'C', 'Y', 'A', 'anchor']);
@@ -211,7 +214,7 @@ describe('general path: the first row moves', () => {
       'remove D',
       'create X@1 at C',
       'insert X before C',
-      'insert X before anchor',
+      'insert C before A',
       'insert A before anchor',
       'update C@0 v0',
       'update A@2 v0',
@@ -264,15 +267,22 @@ describe('general path: all new rows, different length', () => {
       'remove anchor',
       'clear list',
       'insert anchor before end',
-      // bulkCreate on an empty list detaches the container while the rows go in
-      'remove list',
+      // the container stays where it is while the rows go in
       'create X@0 at anchor',
       'insert X before anchor',
       'create Y@1 at anchor',
       'insert Y before anchor',
-      'insert list before end',
     ]);
     expect(order()).toEqual(['X', 'Y', 'anchor']);
+  });
+
+  test('same length, new first and last keys: a row between them that is still there is kept', () => {
+    const { reconcile, order } = setup();
+    const [a, b, c] = rows('A', 'B', 'C');
+    reconcile([a!, b!, c!]);
+    const log = reconcile([...rows('X'), b!, ...rows('Y')]);
+    expect(log.filter((entry) => /B/.test(entry) && !/ (at|before) B/.test(entry))).toEqual([]);
+    expect(order()).toEqual(['X', 'B', 'Y', 'anchor']);
   });
 });
 
@@ -292,7 +302,7 @@ describe('general path with static nodes around the rows', () => {
       'remove B',
       'create X@1 at C',
       'insert X before C',
-      'insert X before anchor',
+      'insert C before A',
       'insert A before anchor',
     ]);
     expect(order()).toEqual(['head', '#comment', 'C', 'X', 'A', 'anchor', '#text', 'tail']);
@@ -307,7 +317,7 @@ describe('general path with static nodes around the rows', () => {
       'insert X before A',
       'create Y@3 at anchor',
       'insert Y before anchor',
-      'insert B before A',
+      'insert A before Y',
     ]);
     expect(order()).toEqual(['head', '#comment', 'X', 'B', 'A', 'Y', 'anchor', '#text', 'tail']);
   });
@@ -328,12 +338,10 @@ describe('general path with static nodes around the rows', () => {
       // static nodes share the container, so the rows are removed one by one instead of clearing it
       'remove A',
       'remove B',
-      'remove list',
       'create X@0 at anchor',
       'insert X before anchor',
       'create Y@1 at anchor',
       'insert Y before anchor',
-      'insert list before end',
     ]);
     expect(order()).toEqual(['head', '#comment', 'X', 'Y', 'anchor', '#text', 'tail']);
   });
@@ -376,8 +384,8 @@ describe('same-length reorder pass: more than two displaced rows before a new ke
       'remove D',
       'create X@3 at anchor',
       'insert X before anchor',
-      'insert A before X',
-      'insert B before X',
+      // the last row goes first: one move, not one for each row it passes
+      'insert C before A',
     ]);
     expect(order()).toEqual(['C', 'A', 'B', 'X', 'anchor']);
 

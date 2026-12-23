@@ -57,6 +57,9 @@ When the array changes:
 - **New key:** New DOM node is created and inserted.
 - **Missing key:** DOM node is removed and its bindings are disposed.
 
+Each key is one item's. Two items with the same key are an error in a development build, and in production only one
+row is found again for them; a list put together from pages that can overlap leaves the second one out.
+
 Without a key, rows are keyed by their index: the row at each position is reused and updated with the item now at that position, and rows are only added or removed at the end.
 
 A key that only reads a property, `(item) => item.id`, is read as its name, `'id'`. When every list of an app keys its
@@ -230,11 +233,11 @@ The reconciler includes several fast paths for common operations:
 | Scenario | Optimization |
 |:---------|:-------------|
 | Array cleared (0 new items) | Batch teardown: all cleanups run, then the container is emptied in one operation when it holds nothing but the list; otherwise the rows are removed one by one and the container's other content stays |
-| Array populated from empty | Bulk create: container is temporarily detached for batch insertion; rows without per-row cleanups are cloned in batches |
+| Array populated from empty | Bulk create: rows without per-row cleanups are cloned in batches |
 | Items appended | Only the new rows are created |
 | Single item removed | Detected by key scan — only the removed item's DOM node is torn down |
-| Same keys, different order | Two-element swap or general reorder — DOM nodes are moved, not recreated |
-| A list of the same length whose first and last keys are both new | Taken as a new list: full clear + bulk create, without a per-item diff. A row whose key is in both is created again |
+| Same keys, different order | DOM nodes are moved, not recreated: two for a swap, one when a row goes to another place |
+| A list of the same length with no key of the old one | Full clear + bulk create |
 
 ## Full Example — Product Grid
 

@@ -3,12 +3,11 @@
  * Uses native DOM (no Shadow DOM). Scoped styles via adoptedStyleSheets.
  */
 
-import { __owning, type Owner } from './signal.js';
+import { __guarded, __owning, type Owner } from './signal.js';
 import type { PagePattern, RouteContext, UntypedRouteContext } from './router.js';
 import type { Fragment } from './markers.js';
 import { hotRegister, hotRuntime, hotStyles } from './hot.js';
 import { keepText, pageContent, takeOver } from './prerendered.js';
-import { whenMounted } from './dom-binding.js';
 
 /** False in a production build, which leaves the development server's hot swapping out */
 declare const __THANE_DEV__: boolean | undefined;
@@ -19,7 +18,6 @@ declare const __THANE_DEV__: boolean | undefined;
  */
 declare const __THANE_PRERENDER__: boolean | undefined;
 /** Defined by a production build: false when the app has no list, or no component with an `onMount`. */
-declare const __THANE_ROW_MOUNTS__: boolean | undefined;
 import type { ComponentRoot } from './types.js';
 
 // ============================================================================
@@ -438,12 +436,7 @@ export function __registerComponent(
     const elements = clone.querySelectorAll('*');
     root.append(clone);
     const bindingsCleanup = result.__b?.(ctx, elements);
-    if (result.onMount) {
-      // In a row that a list creates outside the document, it waits until the row is in
-      if (typeof __THANE_ROW_MOUNTS__ === 'undefined' || __THANE_ROW_MOUNTS__) {
-        whenMounted(root, () => __owning(owned, result.onMount!));
-      } else __owning(owned, result.onMount);
-    }
+    if (result.onMount) __owning(owned, result.onMount);
 
     const instance: ComponentInstance = { root };
     if (bindingsCleanup) {
@@ -451,7 +444,7 @@ export function __registerComponent(
     }
     // Its destroy: onDestroy, then what the setup and onMount own, each once, in the order they were made
     instance.__onDestroy = () => {
-      result.onDestroy?.();
+      if (result.onDestroy) __guarded(() => result.onDestroy!());
       for (const cleanup of owned.splice(0)) cleanup();
     };
     return instance;

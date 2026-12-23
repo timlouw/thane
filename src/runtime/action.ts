@@ -24,7 +24,7 @@
  *     order they end. The earlier value is kept under it until the later call returns: when that call throws, the
  *     earlier choice, whose save is still in flight, shows again
  */
-import { signal, __failure, __tracking } from './signal.js';
+import { signal, __failure, __guarded, __tracking } from './signal.js';
 import type { Action, AsyncComputed } from './types.js';
 
 /**
@@ -96,7 +96,7 @@ export const action = <A extends unknown[]>(run: (...args: A) => Promise<unknown
 type Entry = [apply: (current: unknown) => unknown, by: unknown, key?: string | number];
 
 /** The optimistic values over an async computed, in the order they were given, and what shows its loaded value under them */
-type Layer = [entries: Entry[], show: () => void];
+type Layer = [entries: Entry[], show: (given?: Entry) => void];
 
 /** An async computed as its own module and this one know it (async-computed.ts) */
 type Layered = AsyncComputed<unknown> & { _l?: 1 | 2; _w: (loaded: unknown) => void; _o?: Layer };
@@ -142,18 +142,18 @@ export const __opt = (): Optimistic => {
       const write = computed._w;
       // What the computed loaded last: the value of its signal as long as nothing is over it
       let loaded = (write as unknown as { _v: unknown })._v;
-      const show = (): void => {
+      const show = (given?: Entry): void => {
         if (computed._l) {
-          write(
-            entries.reduce(
-              // A value with a key shows as long as no later value has that key
-              (value, entry, i) =>
-                entry.length > 2 && entries.some((later, j) => j > i && later[2] === entry[2])
-                  ? value
-                  : entry[0](value),
-              loaded,
-            ),
-          );
+          let shown = loaded;
+          entries.forEach((entry, i) => {
+            // A value with a key shows as long as no later value has that key
+            if (entry.length > 2 && entries.some((later, j) => j > i && later[2] === entry[2])) return;
+            // What the function of the value just given throws is its action's failure. One given before may no longer
+            // fit what is under it (its row is gone): that is reported, and the others show
+            if (entry === given) shown = entry[0](shown);
+            else __guarded(() => (shown = entry[0](shown)));
+          });
+          write(shown);
         }
       };
       computed._w = (value) => {
@@ -167,9 +167,10 @@ export const __opt = (): Optimistic => {
     const entries = computed._o[0];
     const apply = typeof next === 'function' ? (next as Entry[0]) : () => next;
     // With a key it is the later choice for that key, and the one that shows (see show)
-    entries.push(options ? [apply, optimistic, options.key] : [apply, optimistic]);
+    const entry: Entry = options ? [apply, optimistic, options.key] : [apply, optimistic];
+    entries.push(entry);
     over.add(computed);
-    computed._o[1]();
+    computed._o[1](entry);
   }) as Optimistic;
 
   starting!.e = (failed) => {

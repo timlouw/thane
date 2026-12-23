@@ -276,9 +276,7 @@ describe('circular dependencies', () => {
     const { calls, errors, after } = await runCycle(`
       const s = signal(0);
       let calls = 0;
-      const stop = effect(() => { calls++; s(s() + 1); });
-      try { s(10); } catch (e) { note(e, true); }
-      stop();
+      try { effect(() => { calls++; s(s() + 1); }); } catch (e) { note(e, true); }
       const after = []; const d = signal(0); d.subscribe((v) => after.push('d:' + v), true); d(1);
     `);
     // Each run waits for the notification of the write before it: two drains a run

@@ -231,10 +231,21 @@ describe('what an effect writes', () => {
     log.length = 0;
 
     a(2);
-    // The reader was asked first, and reads the new a; the writer's b then runs it again
-    expect(log).toEqual(['reader 2 2', 'writer 2', 'reader 2 4']);
+    // The writer's first run wrote b once it followed a, so the reader follows a after it and hears of both at once
+    expect(log).toEqual(['writer 2', 'reader 2 4']);
     reader();
     writer();
+  });
+
+  test('a signal it reads itself, in its first run: it runs again too', () => {
+    const page = signal(9);
+    const seen: number[] = [];
+    const stop = effect(() => {
+      seen.push(page());
+      if (page() > 3) page(3);
+    });
+    expect(seen).toEqual([9, 3]);
+    stop();
   });
 
   test('a signal it reads itself: it runs again with what it wrote, and settles', () => {

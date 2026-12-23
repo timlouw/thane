@@ -72,6 +72,14 @@ const LINT: readonly Fixture[] = [
   [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, `const badge = () => html\`<b>\${${LONG_CALL}}</b>\`;`],
   [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p>\${format(html\`<b>\${${LONG_CALL}}</b>\`)}</p>\`;`],
   [ErrorCode.NO_NESTED_HTML_TAGS, `const view = html\`<p title=\${html\`<b>\${${LONG_CALL}}</b>\`}>x</p>\`;`],
+  [
+    ErrorCode.VALUE_AS_TEXT,
+    `const ${'name'.repeat(20)} = 1;\nconst view = html\`<p>{${'name'.repeat(20)}}</p>{#each a as b}<i></i>{/each}{#if a}b{/if}\`;`,
+  ],
+  [
+    ErrorCode.VALUE_AS_TEXT,
+    "const save = () => {};\nconst view = html`<button onclick=\"save()\">${on ? '<b>on</b>' : ''}${rows.map((r) => '<i>a</i>').join('')}</button>`;",
+  ],
   [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const a = on ? html`<a></a>` : null;\nconst b = on && html`<b></b>`;'],
   [ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'const sheet = on ? css`a {}` : css`b {}`;\nconst extra = on && css`c {}`;'],
   [ErrorCode.COMPONENT_CONST_DECLARATION, 'export let App = defineComponent(() => ({ template: html`<p></p>` }));'],
@@ -313,14 +321,24 @@ const ASYNC = 'const user = computed(async () => 1);';
 const OPTIONS_WITH_A_CONDITION = `<div>\${when(${LONG_CALL}, html\`a\`, { loading: html\`<p>${LONG_TEXT}</p>\` })}</div>`;
 
 const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: string])[] = [
-  [ErrorCode.PREFIXED_ATTRIBUTE, '<img :src=${open()} />'],
-  [ErrorCode.PREFIXED_ATTRIBUTE, '<input .value=${label()} />'],
-  [ErrorCode.PREFIXED_ATTRIBUTE, '<button ?disabled=${open()}>Save</button>'],
+  [ErrorCode.FOREIGN_NAME, '<img :src=${open()} />'],
+  [ErrorCode.FOREIGN_NAME, '<input .value=${label()} />'],
+  [ErrorCode.FOREIGN_NAME, '<button ?disabled=${open()}>Save</button>'],
   // The two attributes JSX has another name for
-  [ErrorCode.PREFIXED_ATTRIBUTE, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
-  [ErrorCode.PREFIXED_ATTRIBUTE, '<label htmlFor="name">${open()}</label>'],
+  [ErrorCode.FOREIGN_NAME, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
+  [ErrorCode.FOREIGN_NAME, '<label htmlFor="name">${open()}</label>'],
+  [ErrorCode.FOREIGN_NAME, `<button @click="${LONG_CALL}">\${open()}</button>`],
+  [ErrorCode.FOREIGN_NAME, '<button @click>${open()}</button>'],
+  [ErrorCode.FOREIGN_NAME, `<p v-${'if'.repeat(40)}="open">\${open()}</p>`],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<div><slot></slot>${open()}</div>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<p>${open()}<div>${open()}</div></p>'],
+  // A two-way binding of a radio button, and the value of a checkbox
+  [ErrorCode.DIRECTIVE_ATTRIBUTE, '<input type="radio" bind:checked=${open} />'],
+  [ErrorCode.DIRECTIVE_ATTRIBUTE, '<input type="checkbox" bind:value=${label} />'],
+  [ErrorCode.DIRECTIVE_ATTRIBUTE, '<input type="radio" bind:group=${label} />'],
+  [ErrorCode.DIRECTIVE_ATTRIBUTE, '<div bind:this=${label}>${open()}</div>'],
   // A value bound to an attribute the browser runs as a script
-  [ErrorCode.PREFIXED_ATTRIBUTE, '<button onDeviceOrientationAbsolute=${label()}>Save</button>'],
+  [ErrorCode.FOREIGN_NAME, '<button onDeviceOrientationAbsolute=${label()}>Save</button>'],
   [ErrorCode.REPEAT_ROW_ROOT, '<ul>${repeat(items(), (item) => html`<li>${item.label}</li><li>${item.id}</li>`)}</ul>'],
   [
     ErrorCode.REPEAT_ROW_ROOT,
@@ -570,6 +588,20 @@ const sharedPageSelector = (): Promise<unknown> => {
   );
 };
 
+/** A build of a component that is placed by its tag, as Angular places one */
+const placedByTag = (): Promise<unknown> =>
+  buildAndReadJs(
+    "import { defineComponent, mount } from 'thane';\nimport { TodoItem } from './item.js';\n" +
+      'export const App = defineComponent(() => html`<ul>${TodoItem()}<li><todo-item></todo-item></li></ul>`);\nmount(App);\n',
+    {
+      extraFiles: {
+        'src/item.ts':
+          "import { defineComponent } from 'thane';\nexport const TodoItem = defineComponent(() => html`<p>a</p>`);\n",
+      },
+      config: { strictTypeCheck: false },
+    },
+  );
+
 /** A build of two components with one selector: the one derived from the name both have, in two files */
 const sharedSelector = (): Promise<unknown> => {
   const card = (name: string): string =>
@@ -638,6 +670,7 @@ beforeAll(async () => {
 
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedSelector, true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedPageSelector, true), [reported, located]);
+  take(ErrorCode.TEMPLATE_STRUCTURE, await logged(placedByTag, true), [reported, located]);
 
   // The type check without a tsconfig.json, and with one that cannot be read: both stop the build
   scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));
@@ -736,6 +769,8 @@ describe('every diagnostic', () => {
         ErrorCode.NO_RETURNED_CLEANUP,
         ErrorCode.COMPUTED_READS_LATER_DECLARATION,
         ErrorCode.NO_SIGNAL_IN_COMPUTED,
+        ErrorCode.VALUE_AS_TEXT,
+        ErrorCode.FOREIGN_NAME,
         ErrorCode.TEMPLATE_STRUCTURE,
         ErrorCode.REPEAT_ARGUMENTS,
         ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
@@ -879,8 +914,8 @@ describe('every place the compiler reports from', () => {
     // selector check and the type check
     expect(places.length).toBeGreaterThan(62);
     // THANE202: a file the compiler failed on, three lost positions in a template, a list that needs what the
-    // build's read of the lists left out, and a list or an onMount that the read did not find
-    expect(places.filter((place) => place.own)).toHaveLength(7);
+    // build’s read of the lists left out, and a list that the read did not find
+    expect(places.filter((place) => place.own)).toHaveLength(6);
   });
 
   test('is reached by a fixture, in each wording it has', () => {
@@ -982,7 +1017,7 @@ describe('a diagnostic as it is printed', () => {
 
 describe('a template error', () => {
   test('carries its code and both sentences, and reads as one message', () => {
-    const error = new TemplateError(ErrorCode.PREFIXED_ATTRIBUTE, 'What is wrong.', 'What to write instead.', ':src');
+    const error = new TemplateError(ErrorCode.FOREIGN_NAME, 'What is wrong.', 'What to write instead.', ':src');
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toBe('THANE006: What is wrong. What to write instead.');
     expect([error.code, error.problem, error.fix, error.near]).toEqual([
@@ -995,7 +1030,7 @@ describe('a template error', () => {
 
   test('is located once it has an offset, and keeps the first location it is given', () => {
     const source = ts.createSourceFile('a.ts', 'one\ntwo three\n', ts.ScriptTarget.Latest);
-    const error = new TemplateError(ErrorCode.PREFIXED_ATTRIBUTE, 'What is wrong.', 'What to write instead.');
+    const error = new TemplateError(ErrorCode.FOREIGN_NAME, 'What is wrong.', 'What to write instead.');
     expect(error.locatedIn('a.ts', source).location).toBeUndefined();
     expect(error.toDiagnostic('a.ts').location).toEqual({ file: 'a.ts', line: 0, column: 0 });
     expect(error.at(8).locatedIn('a.ts', source).location).toEqual({ file: 'a.ts', line: 2, column: 5 });

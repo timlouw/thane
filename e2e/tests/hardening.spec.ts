@@ -600,7 +600,7 @@ test.describe('lookups and branches', () => {
       await expect(page.locator('table.rebuilt-table > tbody > tr.rebuilt-tr')).toHaveAttribute('title', t);
       await expect(page.locator('tr.rebuilt-tr > td.rebuilt-td')).toHaveText(x);
       await expect(page.locator('tr.rebuilt-tr > td.rebuilt-td2')).toHaveAttribute('title', t);
-      await expect(page.locator('.rebuilt-pwrap > p')).toHaveCount(2);
+      await expect(page.locator('.rebuilt-pwrap > p')).toHaveCount(1);
       await expect(page.locator('.rebuilt-pwrap > p.rebuilt-p')).toHaveText('intro');
       await expect(page.locator('.rebuilt-pwrap > div.rebuilt-div')).toHaveAttribute('title', t);
       await expect(page.locator('.rebuilt-pwrap > div.rebuilt-div')).toHaveText(x);
@@ -2913,6 +2913,50 @@ test.describe("a signal's literal first value", () => {
     await expect(page.locator('.hf-mount')).toHaveText('click');
     await expect(page.locator('.hf-mount')).toHaveAttribute('title', 'click');
     await expect(page.locator('.hf-call')).toHaveText('click');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a select shows its value among options that a list makes, then or later; a radio group is one signal', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'selectOptions');
+    const set = (name: string, value: unknown) =>
+      page.evaluate(([n, v]) => (window as any).__probe.selectOptions[n as string](v), [name, value] as const);
+    const values = (selector: string) =>
+      page.locator(selector).evaluateAll((all) => all.map((select) => (select as HTMLSelectElement).value));
+    const options = (ids: string) => [...ids].map((id) => ({ id, name: id.toUpperCase() }));
+
+    // The options that are there are chosen from; without options a select shows nothing
+    expect(await values('.so')).toEqual(['b', '', '', 'b']);
+    expect(await values('.so-row')).toEqual(['b', 'c']);
+    await set('late', options('abc'));
+    expect(await values('.so')).toEqual(['b', 'b', 'b', 'b']);
+
+    // The chosen option goes, and comes back; the signal is what it was
+    await set('now', options('ax'));
+    expect(await values('.so')).toEqual(['', 'b', 'b', '']);
+    await set('now', options('xcba'));
+    expect(await values('.so')).toEqual(['b', 'b', 'b', 'b']);
+    expect(await values('.so-row')).toEqual(['b', 'c']);
+
+    // What the user picks stays chosen as the options change
+    await page.locator('.so').nth(1).selectOption('c');
+    await set('now', options('cb'));
+    await set('late', options('zc'));
+    expect(await values('.so')).toEqual(['c', 'c', 'c', 'c']);
+    await set('rows', [{ id: 1, pick: 'c' }]);
+    expect(await values('.so-row')).toEqual(['c']);
+    await set('show', false);
+    await set('show', true);
+    expect(await values('.so')).toEqual(['c', 'c', 'c', 'c']);
+
+    const size = page.locator('.so-size');
+    await size.nth(1).check();
+    expect(await page.evaluate(() => (window as any).__probe.selectOptions.size())).toBe('l');
+    await expect(size.nth(0)).not.toBeChecked();
+    await set('size', 's');
+    await expect(size.nth(0)).toBeChecked();
+    await expect(size.nth(1)).not.toBeChecked();
     expect(probe.pageErrors).toEqual([]);
   });
 

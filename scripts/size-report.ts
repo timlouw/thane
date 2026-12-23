@@ -14,8 +14,7 @@
  *    `__THANE_LINKS__` as a production build would: false for an app whose routes set nothing but titles,
  *    have no guards or redirects, and whose templates have no plain link; true for each feature's own row. The
  *    list reconciler's `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` are true, as for an app whose lists
- *    use both, except in the row of the reconciler without them. `__THANE_ROW_MOUNTS__` is false, as for an app
- *    without a list or without an `onMount`, except in the row of a list with a component that has one;
+ *    use both, except in the row of the reconciler without them;
  *  - apps: `thane build --prod` of the apps in the snapshot set (total of the emitted .js files).
  *    example-apps/benchmark is left out: it is the same source as bench/app, built from a tarball.
  *    Minified names can differ between two checkouts of the same commit, which moves gzip by a few
@@ -71,11 +70,7 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
   'when() + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
   'keyed reconciler, keys by name, no row index': {
     contents: `import { createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [createKeyedReconciler];`,
-    define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false', __THANE_ROW_MOUNTS__: 'false' },
-  },
-  'keyed reconciler + full component, a row’s onMount waits for the document': {
-    contents: `import { mountComponent, __registerComponent, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, createKeyedReconciler];`,
-    define: { __THANE_ROW_MOUNTS__: 'true' },
+    define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false' },
   },
   'keyed reconciler + full component': `import { mountComponent, __registerComponent, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, createKeyedReconciler];`,
   'router (defineRoutes+navigate+mount)': {
@@ -172,7 +167,6 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
         __THANE_PRERENDER__: 'false',
         __THANE_ROW_INDEX__: 'true',
         __THANE_KEY_FUNCTIONS__: 'true',
-        __THANE_ROW_MOUNTS__: 'false',
         ...define,
       },
       minify: true,

@@ -11,7 +11,7 @@ import type { Diagnostic, DiagnosticSeverity, SourceLocation } from './types.js'
  */
 export enum ErrorCode {
   // Parse errors
-  PREFIXED_ATTRIBUTE = 'THANE006',
+  FOREIGN_NAME = 'THANE006',
   REPEAT_ROW_ROOT = 'THANE007',
   // THANE008 (a conditional on a row's root element) is retired and not reused: a `when()` goes in content, and
   // one that is a row's whole content is THANE007
@@ -68,6 +68,7 @@ export enum ErrorCode {
   OPTIMISTIC_READS_ITS_COMPUTED = 'THANE430',
   COMPUTED_READS_LATER_DECLARATION = 'THANE431',
   NO_SIGNAL_IN_COMPUTED = 'THANE432',
+  VALUE_AS_TEXT = 'THANE433',
 }
 
 /** What `lint` in thane.config.json sets a code to: left out, or reported as a warning or an error */

@@ -8,45 +8,14 @@ import type { Signal } from './types.js';
 declare const __THANE_ROW_INDEX__: boolean | undefined;
 /** Defined by a production build: false when every list of the app keys its rows by a property's name. */
 declare const __THANE_KEY_FUNCTIONS__: boolean | undefined;
-/** Defined by a production build: false when the app has no list, or no component with an `onMount`. */
-declare const __THANE_ROW_MOUNTS__: boolean | undefined;
+/** False in a production build, which leaves the development checks out. */
+declare const __THANE_DEV__: boolean | undefined;
 
 // The keyed reconciler's build constants. The bundler inlines each, and the code a false one guards is left out.
 /** Whether a list may ask for its rows' positions; the reconciler's code for that is left out otherwise. */
 const ROW_INDEX = typeof __THANE_ROW_INDEX__ === 'undefined' || __THANE_ROW_INDEX__;
 /** Whether a list may key its rows by a function (the index, without a key); otherwise every key is a name. */
 const KEY_FUNCTIONS = typeof __THANE_KEY_FUNCTIONS__ === 'undefined' || __THANE_KEY_FUNCTIONS__;
-/** Whether a row may hold a component with an `onMount`, which waits until the row is in the document. */
-const ROW_MOUNTS = typeof __THANE_ROW_MOUNTS__ === 'undefined' || __THANE_ROW_MOUNTS__;
-
-// A list that starts empty creates its rows outside the document (bulkCreate). The `onMount` of a component in
-// one of those rows waits here until the rows are in the document, where an element can be measured and
-// focused. A production build of an app without a list, or without an `onMount`, holds none of this.
-const waitingMounts: [root: Element, run: () => void][] = [];
-let creatingRows = 0;
-
-/** @internal A list starts to create rows outside the document. */
-export const holdMounts = (): void => {
-  creatingRows++;
-};
-
-/**
- * @internal The list's rows are in the document: what waited runs, in the order it was made. The rows of a list
- * inside a row that is itself still outside go on waiting.
- */
-export const runMounts = (): void => {
-  creatingRows--;
-  for (const entry of waitingMounts.splice(0)) {
-    if (creatingRows && !entry[0].isConnected) waitingMounts.push(entry);
-    else entry[1]();
-  }
-};
-
-/** @internal Runs a component's `onMount`: at once, or when the rows that hold the component are in the document. */
-export const whenMounted = (root: Element, run: () => void): void => {
-  if (creatingRows && !root.isConnected) waitingMounts.push([root, run]);
-  else run();
-};
 
 /** Lazy template element for HTML parsing. */
 let tempEl: HTMLTemplateElement | null = null;
@@ -201,12 +170,50 @@ export const __batchRows = <T>(
 export const __at = (el: Element, name: string, value: unknown): void =>
   value == null ? el.removeAttribute(name) : el.setAttribute(name, value as string);
 
+/**
+ * @internal — Writes the value of a `<select>` whose options come from a binding. A select can only show an option
+ * it has, and takes its first one when the chosen one is not there or goes: so the value is written again when
+ * the options have changed, before the page is painted.
+ */
+export const __sv = (select: HTMLSelectElement & { __v?: string }, value: unknown): void => {
+  if (select.__v === undefined) {
+    new MutationObserver(() => (select.value = select.__v!)).observe(select, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['value'],
+    });
+  }
+  select.value = select.__v = `${value ?? ''}`;
+};
+
 /** @internal — The cleanups of every row that has none (the rows of lists passed __batchRows): one shared empty array. */
 export const __nc: (() => void)[] = [];
 
 // ─────────────────────────────────────────────────────────────
 //  createKeyedReconciler — keyed-only, direct-update mode
 // ─────────────────────────────────────────────────────────────
+
+/**
+ * Development builds: a key that two items have is an error, for neither row would be known from the other. It stands
+ * here, not in the reconciler: the bundler leaves out a module's function that nothing calls, and keeps a function's.
+ */
+const refuseSharedKeys = <T>(items: T[], keyFn: KeyFn<T>): void => {
+  const seen = new Set<string | number>();
+  for (let i = 0; i < items.length; i++) {
+    const key = keyFn(items[i]!, i);
+    if (seen.has(key)) {
+      throw new Error(
+        '[thane] Two items of a repeat() have the key ' +
+          JSON.stringify(key) +
+          ', the second at index ' +
+          i +
+          '. A row is found again by its key: give each item one of its own, or leave out an item that comes twice.',
+      );
+    }
+    seen.add(key);
+  }
+};
 
 /**
  * @internal — The rows of a `repeat()`: `reconcile(items)` adds, removes, moves and updates the rows before
@@ -312,47 +319,37 @@ export function createKeyedReconciler<T>(
   };
 
   /**
-   * Create rows for `items[from..]` and insert them before the anchor. When the list starts
-   * empty the container is detached while the rows go in, so the browser does no style work
-   * per insertion; when rows already exist it stays attached, because removing and re-adding
-   * a large subtree costs more than the incremental inserts it would save. The `onMount` of a
-   * component in a row that is created detached runs when the container is back (whenMounted).
+   * Create rows for `items[from..]` and insert them before the anchor. The container stays in the document: taken
+   * out while its rows go in, a list whose container holds a field, or is an open dialog, lost the focus or closed.
+   * Each row is the list's as soon as it is in, so when a later one throws the next write finds those before it.
    */
   const bulkCreate = (items: T[], from = 0) => {
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) refuseSharedKeys(items, keyFn);
     const end = items.length;
-    const count = end - from;
-    if (count <= 0) return;
-
-    const base = managedItems.length;
-    // Where the container is now, not at creation: later rows change a row's next sibling
-    const parent = base === 0 ? container.parentNode : null;
-    const next = container.nextSibling;
-    if (parent) container.remove();
-    if (ROW_MOUNTS && parent) holdMounts();
-
-    managedItems.length = base + count;
-    let write = base;
+    let write = managedItems.length;
+    managedItems.length += end - from;
     const put = (managed: ManagedItem<T>, item: T, i: number) =>
-      (managedItems[write++] = adopt(managed, keyFn(item, i), i));
-    // Whole batches first (a list compiled with __batchRows), then single rows
-    let i = batch ? batch(items, from, end, put, container, anchor) : from;
-
-    for (; i < end; i++) {
-      const item = items[i]!;
-      managedItems[write++] = adopt(createItemFn(item, i, anchor), keyFn(item, i), i);
+      void (managedItems[write++] = adopt(managed, keyFn(item, i), i));
+    try {
+      // Whole batches first (a list compiled with __batchRows), then single rows
+      let i = batch ? batch(items, from, end, put, container, anchor) : from;
+      for (; i < end; i++) put(createItemFn(items[i]!, i, anchor), items[i]!, i);
+    } finally {
+      // When a row throws, the list is the rows that are in: not those of a batch that did not go in with it
+      while (write && !managedItems[write - 1]!.el.parentElement) write--;
+      managedItems.length = write;
     }
-
-    if (parent) parent.insertBefore(container, next);
-    if (ROW_MOUNTS && parent) runMounts();
   };
 
   // Rows are single elements side by side, followed by the list's anchor (a comment). The walk goes
-  // node by node, so it ends at the anchor, and a row placed after the last one goes before it
+  // node by node from the first row on the page, so it ends at the anchor, and a row placed after the
+  // last one goes before it. A row that stands where the one after it is wanted is passed over: it is
+  // the one that moves, when its turn comes. So a row that goes to another place is one move, up or down
   const applyOrder = (next: ManagedItem<T>[], currentEl: ChildNode | null) => {
     const len = next.length;
     for (let i = 0; i < len; i++) {
       const wanted = next[i]!.el;
-      if (wanted === currentEl) currentEl = currentEl.nextSibling;
+      if (wanted === currentEl || wanted === currentEl?.nextSibling) currentEl = wanted.nextSibling;
       else container.insertBefore(wanted, currentEl);
     }
     managedItems.length = len;
@@ -436,8 +433,9 @@ export function createKeyedReconciler<T>(
       // skipped there because their value now matches).
       if (matchInPlace(newItems, 0, newLength, 0) === newLength) return;
 
-      // Fast path: reorder with same keys (fused allKeysExist + update in single pass)
-      let allKeysExist = true;
+      // Otherwise one lookup for each item that is not where it was: two rows that changed places, a list that has
+      // no row of the old one, or the general case below, which skips the rows that are updated here
+      let created = 0;
       let mismatchCount = 0,
         mismatch1 = -1,
         mismatch2 = -1;
@@ -450,8 +448,8 @@ export function createKeyedReconciler<T>(
         if (managed.value === newItem) continue;
         const existing = find(keyFn(newItem, i));
         if (!existing) {
-          allKeysExist = false;
-          break;
+          created++;
+          continue;
         }
         if (existing.value !== newItem) updateRow(existing, newItem, i);
         if (managed !== existing) {
@@ -461,68 +459,55 @@ export function createKeyedReconciler<T>(
         }
       }
 
-      if (allKeysExist) {
-        if (mismatchCount === 0) return;
-
-        if (mismatchCount === 2) {
-          const m1 = managedItems[mismatch1]!,
-            m2 = managedItems[mismatch2]!;
-          const k1 = keyFn(newItems[mismatch1]!, mismatch1),
-            k2 = keyFn(newItems[mismatch2]!, mismatch2);
-          if (find(k1) === m2 && find(k2) === m1) {
-            const el1 = m1.el,
-              el2 = m2.el;
-            const next1 = el1.nextSibling,
-              next2 = el2.nextSibling;
-            if (next1 === el2) container.insertBefore(el2, el1);
-            else if (next2 === el1) container.insertBefore(el1, el2);
-            else {
-              container.insertBefore(el2, next1);
-              container.insertBefore(el1, next2);
-            }
-            managedItems[mismatch1] = m2;
-            managedItems[mismatch2] = m1;
-            if (ROW_INDEX && trackIndex) syncIndexes!();
-            return;
-          }
-        }
-
-        const newManagedItems: ManagedItem<T>[] = new Array(newLength);
-        const byKey = keys();
-        for (let i = 0; i < newLength; i++) newManagedItems[i] = byKey.get(keyFn(newItems[i]!, i))!;
-        applyOrder(newManagedItems, managedItems[0]!.el);
+      if (created === newLength) {
+        clearAll();
+        bulkCreate(newItems);
         return;
       }
 
-      // Fast path: complete replacement (first and last keys both new)
-      const firstNewKey = keyFn(newItems[0]!, 0);
-      if (find(firstNewKey) === undefined) {
-        const lastNewKey = keyFn(newItems[newLength - 1]!, newLength - 1);
-        if (find(lastNewKey) === undefined) {
-          clearAll();
-          bulkCreate(newItems);
+      if (created === 0 && mismatchCount === 2) {
+        const m1 = managedItems[mismatch1]!,
+          m2 = managedItems[mismatch2]!;
+        const k1 = keyFn(newItems[mismatch1]!, mismatch1),
+          k2 = keyFn(newItems[mismatch2]!, mismatch2);
+        if (find(k1) === m2 && find(k2) === m1) {
+          const el1 = m1.el,
+            el2 = m2.el;
+          const next1 = el1.nextSibling,
+            next2 = el2.nextSibling;
+          if (next1 === el2) container.insertBefore(el2, el1);
+          else if (next2 === el1) container.insertBefore(el1, el2);
+          else {
+            container.insertBefore(el2, next1);
+            container.insertBefore(el1, next2);
+          }
+          managedItems[mismatch1] = m2;
+          managedItems[mismatch2] = m1;
+          if (ROW_INDEX && trackIndex) syncIndexes!();
           return;
         }
       }
     }
 
     // General keyed reconciliation
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) refuseSharedKeys(newItems, keyFn);
     const retainedKeys = new Set<string | number>();
     for (let i = 0; i < newLength; i++) retainedKeys.add(keyFn(newItems[i]!, i));
 
+    // One row for each key: a second one with the same key (two items had it) goes, or nothing would find it again
     const kept: ManagedItem<T>[] = [];
     for (let i = 0; i < oldLength; i++) {
       const managed = managedItems[i]!;
-      if (retainedKeys.has(managed.key!)) kept.push(managed);
-      else {
-        removeItem(managed);
-        if (keyMap !== null) keyMap.delete(managed.key!);
-      }
+      if (retainedKeys.delete(managed.key!)) kept.push(managed);
+      else removeItem(managed);
     }
     managedItems.length = kept.length;
     for (let i = 0; i < kept.length; i++) managedItems[i] = kept[i]!;
+    keyMap = null;
 
     const newManagedItems: ManagedItem<T>[] = [];
+    // The first row on the page: one that was kept, or a new one that went before it
+    let first = kept[0]?.el as Element;
     for (let i = 0; i < newLength; i++) {
       const newItem = newItems[i]!;
       const key = keyFn(newItem, i);
@@ -531,13 +516,16 @@ export function createKeyedReconciler<T>(
         if (existing.value !== newItem) updateRow(existing, newItem, i);
         newManagedItems.push(existing);
       } else {
-        const refNode = i < managedItems.length ? managedItems[i]!.el : anchor;
-        newManagedItems.push(adopt(createItemFn(newItem, i, refNode), key, i));
+        const created = adopt(createItemFn(newItem, i, i < kept.length ? kept[i]!.el : anchor), key, i);
+        newManagedItems.push(created);
+        // The list's from here on, should a later row throw; applyOrder puts it where it belongs
+        managedItems.push(created);
+        if (i === 0) first = created.el;
       }
     }
 
     // Every row element is in the container: a row is one element, which nothing replaces (THANE007)
-    applyOrder(newManagedItems, newManagedItems[0]!.el);
+    applyOrder(newManagedItems, first);
   };
 
   return { reconcile, clearAll, get: find };

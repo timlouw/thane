@@ -353,8 +353,11 @@ export const buildDomModel = (html: string): DomModel => {
       stack.pop();
     }
   };
-  const closeP = (): void => {
+  /** The start tag that ended the last `<p>` before its end tag */
+  let endedP: string | undefined;
+  const closeP = (by: string): void => {
     if (!inScope('p', SCOPE, ['button'])) return;
+    endedP = by;
     impliedEnds('p');
     popUntil(is('p'));
   };
@@ -543,17 +546,17 @@ export const buildDomModel = (html: string): DomModel => {
         }
         if (SPECIAL.has(t) && t !== 'address' && t !== 'div' && t !== 'p') break;
       }
-      closeP();
+      closeP(tag);
       return open(tag, attrs, false, false);
     }
     if (HEADINGS.has(tag)) {
-      closeP();
+      closeP(tag);
       const top = current();
       if (top && !top.foreign && HEADINGS.has(top.node.tag)) stack.pop();
       return open(tag, attrs, false, false);
     }
     if (CLOSES_P.has(tag)) {
-      closeP();
+      closeP(tag);
       // A <form> inside another is dropped
       if (tag === 'form' && stack.some((o) => o.node.tag === 'form')) {
         return drop(
@@ -602,7 +605,13 @@ export const buildDomModel = (html: string): DomModel => {
     if (m === 'select' && tag !== 'select' && tag !== 'option' && tag !== 'optgroup') return;
     if (tag === 'p') {
       if (!inScope('p', SCOPE, ['button'])) {
-        // A stray </p> becomes an empty <p>
+        // The </p> of a paragraph that a block element has ended becomes an empty <p>
+        if (endedP) {
+          problem(
+            `A \`<p>\` cannot hold a \`<${endedP}>\`: the browser ends the paragraph where the \`<${endedP}>\` starts, and puts it after the paragraph.`,
+            'Write the outer element as a `<div>`.',
+          );
+        }
         reconstruct();
         open('p', new Map(), false, true);
         return;

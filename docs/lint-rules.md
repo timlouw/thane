@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 24 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE432; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 25 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE433; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -21,7 +21,7 @@ The rules read the app's own files. A package in `node_modules` is not checked, 
 
 A rule runs on the files that hold what it is about. The rules about a `computed()`, an `effect()`, an `action()`, a
 `mount()` or a promise run on every file that has one, a store module included. The rules about a template (THANE403,
-404, 405, and THANE414 for an event handler) run on every file that holds one, so a module of fragments, or of
+404, 405, 433, and THANE414 for an event handler) run on every file that holds one, so a module of fragments, or of
 functions that return a template, is read as a component's file is; THANE413 runs on every file that imports
 `thane`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
 one with `defineComponent()` or `definePage()`. The compiler and the type check read every file.
@@ -75,6 +75,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE430 | [optimistic-reads-its-computed](#thane430)   | Error    |
 | THANE431 | [computed-reads-later-declaration](#thane431) | Error    |
 | THANE432 | [no-signal-in-computed](#thane432)           | Error    |
+| THANE433 | [value-as-text](#thane433)                   | Error    |
 
 ---
 
@@ -1496,6 +1497,60 @@ the name of one of the four.
 
 ---
 
+<a id="thane433"></a>
+
+## THANE433 — value-as-text
+
+**Severity:** Error
+
+A value in a template is `${…}`. Written as JSX, Vue, Angular or Svelte writes one it is text, and the page shows the
+braces. Markup in a string is text too, and the page shows its tags.
+
+<!-- fails: THANE433 -->
+```typescript
+// ❌ BAD — fix: Write `${name()}`.
+export const Hello = defineComponent(() => {
+  const name = signal('Ada');
+  return html`<p title="{{ name }}">Hello {name()}</p>`;
+});
+```
+
+<!-- fails: THANE433 -->
+```typescript
+// ❌ BAD — fix: Make each row a template: `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.
+html`<ul>${items().map((item) => `<li>${item.name}</li>`).join('')}</ul>`;
+```
+
+```typescript
+// ✅ GOOD
+html`
+  <p title=${name()}>Hello ${name()}</p>
+  <ul>${repeat(items(), (item) => html`<li>${item.name}</li>`, { key: 'id' })}</ul>
+`;
+```
+
+```text
+src/hello.ts:3:32 - error THANE433: `{{ name }}` is text here, and the page shows it with its braces.
+  fix: Write `${name()}`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane433
+```
+
+It reports, in the markup of an `html` template:
+
+- `{name}`, `{{ name }}` and an escaped `\${name}`, when the file declares a `name` and what is in the braces reads as
+  an expression of it. Any other pair of braces is text: `{ "a": 1 }`;
+- a block of Svelte's or Angular's: `{#if …}`, `{#each …}`, `@if (…)`, `@for (…)`. A conditional is `when()`, and a
+  list `repeat()`;
+- a string that starts with a tag, where the content of an element can be it: itself, one of the two of a `? :`, or the
+  rows of a `.map(…).join('')`;
+- `onclick="save()"`, where `save` is the file's: the browser runs that text as a script of the page, which has no
+  `save`. A handler is `@click=${save}`.
+
+Not reported: what stands in a `<code>`, `<pre>`, `<kbd>`, `<samp>`, `<textarea>`, `<script>` or `<style>`, which show
+their text as it is written or show none.
+
+---
+
 ## Template Errors
 
 These are reported by the compiler while it compiles a template, as build errors. They are located in the template:
@@ -1504,9 +1559,9 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And the two attributes JSX has another name for, `className` and `htmlFor`: write `class` and `for`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), or a component written as an element (`<Badge />`) |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
@@ -1514,7 +1569,7 @@ otherwise.
 | THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, a branch that is a template around one `when()` and nothing else, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
-| THANE017 | A `bind:` other than `bind:value` and `bind:checked`, or a `class:name` without a condition |
+| THANE017 | A `bind:` other than `bind:value` and `bind:checked`, one of the two on a radio button, `bind:value` on a checkbox, or a `class:name` without a condition |
 | THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
 <a id="thane006"></a>
@@ -1549,10 +1604,28 @@ html`<button ?disabled=${busy()}>Save</button>`;
 html`<img src=${url()} /><input value=${name()} /><button disabled=${busy()}>Save</button>`;
 ```
 
-The two attributes that JSX has another name for are reported under this code too: `className` and `htmlFor`. A
-template is HTML, where they are attributes of their own (`classname`, `htmlfor`) that nothing reads, so the
-element would get no class and the label no field. Every other attribute is the same in HTML however its letters
-are cased (`tabIndex`, `readOnly`).
+What React, Vue, Angular and Svelte write in a tag is reported under this code too. A template is HTML, where any name
+is an attribute, and one that HTML does not know does nothing: the build would pass, and the element would have no
+class, the label no field, the button no handler. The fix is what a template has for it:
+
+| Written                                                                         | In a template                                             |
+| :------------------------------------------------------------------------------ | :-------------------------------------------------------- |
+| `className`, `htmlFor`, `httpEquiv`, `acceptCharset`; in an `<svg>`, `strokeWidth` | `class`, `for`, `http-equiv`, `accept-charset`; `stroke-width` |
+| `defaultValue`, `defaultChecked`                                                 | `value`, `checked`                                        |
+| `key=${item.id}` on a row                                                       | `repeat(items(), row, { key: 'id' })`                     |
+| `ref=${box}`, `bind:this`, `#box`, `use:action`                                | `<div ${box}>`, with `const box = ref()`                 |
+| `on:click`, `v-on:click`, `(click)`, and `@click="save"` with text              | `@click=${save}`                                         |
+| `v-bind:src`, `[src]`                                                           | `src=${…}`                                               |
+| `v-model`, `[(ngModel)]`                                                        | `bind:value=${signal}`, `bind:checked=${signal}`         |
+| `v-if`, `v-show`, `*ngIf`                                                       | `${when(open(), html\`…\`)}` around the element           |
+| `v-for`, `*ngFor`                                                               | `${repeat(items(), (item) => html\`…\`)}` around it       |
+| `textContent`, `innerText`, `v-text`                                            | the value in the content: `<p>${value()}</p>`            |
+| `innerHTML`, `dangerouslySetInnerHTML`, `v-html`                                | a template; for markup that comes as text, a `ref()`     |
+| `classList`                                                                     | `class:name=${condition}`                                |
+| `{...props}`                                                                    | each attribute with its value                             |
+
+Every other attribute of HTML is the same however its letters are cased (`tabIndex`, `readOnly`). An element with a `-`
+in its name is another library's, and may have an attribute `key`, `ref` or `classList`.
 
 <!-- fails: THANE006 -->
 ```typescript
@@ -1995,6 +2068,17 @@ html`<p bind:text=${label} class:active>…</p>`;
 ```typescript
 // ✅ GOOD
 html`<input bind:value=${label} /><p class:active=${selected()}>…</p>`;
+```
+
+Any other `bind:` is reported, with what a template has for it: `bind:this` is a [ref](templates.md#element-refs), and
+`bind:group` a radio group's one signal. So is `bind:checked` or `bind:value` on a radio button, and `bind:value` on a
+checkbox. A browser tells a page which radio of a group is chosen, and not which one no longer is, so with a signal for
+each the ones chosen before would stay `true` ([Two-Way Bindings](templates.md#two-way-bindings)):
+
+<!-- fails: THANE017 -->
+```typescript
+// ❌ BAD — fix: Write `checked=${size() === 's'} @change=${size('s')}` on each radio, with one signal for the group.
+html`<input type="radio" name="size" bind:checked=${small} />`;
 ```
 
 <a id="thane018"></a>

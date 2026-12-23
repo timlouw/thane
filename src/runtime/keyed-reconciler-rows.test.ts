@@ -20,6 +20,9 @@ class FakeNode {
   get ownerDocument(): { createDocumentFragment: () => FakeNode } {
     return { createDocumentFragment: () => new FakeNode('#fragment', false) };
   }
+  get parentElement(): FakeNode | null {
+    return this.parentNode && this.parentNode.name !== '#fragment' ? this.parentNode : null;
+  }
   get nextSibling(): FakeNode | null {
     if (!this.parentNode) return null;
     const siblings = this.parentNode.childNodes;
@@ -135,36 +138,61 @@ describe('general path: the order walk starts at the first wanted row', () => {
   });
 });
 
-describe('creating rows in an empty list: the container is detached and put back where it is now', () => {
-  // A list inside a row is created while that row is the last one; later rows go after it, so
-  // the container's next sibling changes. Until it was fixed, the reconciler put the container back before
-  // the sibling it had at creation, which reordered the outer rows.
-  test('a sibling placed after the container since creation stays after it', () => {
-    const { list, reconcile, order } = setup();
-    const host = list.parentNode!;
-    // the next outer row, inserted after the list was created
-    host.appendChild(new FakeNode('later'));
+describe('a row that throws', () => {
+  /** A list whose factory throws for the row `bad` */
+  const failing = () => {
+    const list = new FakeNode('list');
+    new FakeNode('host').appendChild(list);
+    const anchor = new FakeNode('anchor', false);
+    list.appendChild(anchor);
+    const reconciler = createKeyedReconciler<Row>(
+      list as any,
+      anchor as any,
+      (item, _index, ref) => {
+        if (item.id === 'bad') throw new Error('no user');
+        const el = new FakeNode(item.id);
+        list.insertBefore(el, ref as any);
+        return { el: el as any, cleanups: [], value: item, update: () => {} };
+      },
+      'id',
+    );
+    return { reconcile: reconciler.reconcile, order: () => list.childNodes.map((n) => n.name) };
+  };
 
-    expect(reconcile(rows('A'))).toEqual([
-      'remove list',
-      'create A@0 at anchor',
-      'insert A before anchor',
-      'insert list before later',
-    ]);
+  test('in an empty list: the rows before it are there, and the next write goes on from them', () => {
+    const { reconcile, order } = failing();
+    const [a, bad, c] = rows('A', 'bad', 'C');
+    expect(() => reconcile([a!, bad!, c!])).toThrow('no user');
     expect(order()).toEqual(['A', 'anchor']);
-    expect(host.childNodes.map((n) => n.name)).toEqual(['list', 'later']);
+    reconcile([a!, c!]);
+    expect(order()).toEqual(['A', 'C', 'anchor']);
+    expect(() => reconcile([bad!])).toThrow('no user');
+    reconcile([]);
+    expect(order()).toEqual(['anchor']);
   });
 
-  test('a container moved to another parent is put back into that parent', () => {
-    const { list, reconcile, order } = setup();
-    const moved = new FakeNode('moved');
-    moved.appendChild(new FakeNode('head'));
-    moved.appendChild(list);
-    moved.appendChild(new FakeNode('tail'));
+  test('among other rows: those created before it go again with the next write', () => {
+    const { reconcile, order } = failing();
+    const [a, b, bad, x] = rows('A', 'B', 'bad', 'X');
+    reconcile([a!, b!]);
+    expect(() => reconcile([x!, a!, bad!, b!])).toThrow('no user');
+    reconcile([b!, a!]);
+    expect(order()).toEqual(['B', 'A', 'anchor']);
+    reconcile([]);
+    expect(order()).toEqual(['anchor']);
+  });
+});
 
-    reconcile(rows('A', 'B'));
-    expect(order()).toEqual(['A', 'B', 'anchor']);
-    expect(moved.childNodes.map((n) => n.name)).toEqual(['head', 'list', 'tail']);
+describe('two items with one key', () => {
+  test('are an error in a development build, which names the key', () => {
+    const { reconcile } = setup();
+    expect(() => reconcile(rows('A', 'B', 'A'))).toThrow(
+      '[thane] Two items of a repeat() have the key "A", the second at index 2.',
+    );
+    const { reconcile: later } = setup();
+    later(rows('A', 'B'));
+    expect(() => later(rows('A', 'B', 'B'))).toThrow('the key "B", the second at index 2');
+    expect(() => later(rows('B', 'C', 'C', 'D'))).toThrow('the key "C", the second at index 2');
   });
 });
 
@@ -177,7 +205,7 @@ describe('same-length reorder pass: rows after the third displaced row', () => {
     const [a, b, c, d, e] = rows('A', 'B', 'C', 'D', 'E');
     reconcile([a!, b!, c!, d!, e!]);
     const e2 = { id: 'E', v: 1 };
-    expect(reconcile([c!, a!, b!, e2, d!])).toEqual(['update E@3 v1', 'insert C before A', 'insert E before D']);
+    expect(reconcile([c!, a!, b!, e2, d!])).toEqual(['update E@3 v1', 'insert C before A', 'insert D before anchor']);
     expect(order()).toEqual(['C', 'A', 'B', 'E', 'D', 'anchor']);
     expect(reconciler.get('E')!.value).toBe(e2);
   });
@@ -193,8 +221,8 @@ describe('same-length reorder pass: rows after the third displaced row', () => {
       'update F@4 v2',
       'insert D before A',
       'insert C before A',
-      'insert B before A',
-      'insert F before E',
+      'insert A before E',
+      'insert E before anchor',
       // index tracking: the rows at a new position that the pass did not update
       'update C@1 v0',
       'update B@2 v0',
@@ -216,8 +244,7 @@ describe('same-length reorder pass: rows after the third displaced row', () => {
       'remove E',
       'create X@4 at anchor',
       'insert X before anchor',
-      'insert A before D',
-      'insert B before D',
+      'insert C before A',
     ]);
     expect(order()).toEqual(['C', 'A', 'B', 'D', 'X', 'anchor']);
   });
@@ -227,7 +254,7 @@ describe('same-length reorder pass: rows after the third displaced row', () => {
     const [a, b, c, d, e] = rows('A', 'B', 'C', 'D', 'E');
     reconcile([a!, b!, c!, d!, e!]);
     const a2 = { id: 'A', v: 1 };
-    expect(reconcile([c!, a2, b!, e!, d!])).toEqual(['update A@1 v1', 'insert C before A', 'insert E before D']);
+    expect(reconcile([c!, a2, b!, e!, d!])).toEqual(['update A@1 v1', 'insert C before A', 'insert D before anchor']);
     expect(order()).toEqual(['C', 'A', 'B', 'E', 'D', 'anchor']);
   });
 });

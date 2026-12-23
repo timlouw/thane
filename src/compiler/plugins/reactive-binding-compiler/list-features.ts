@@ -1,8 +1,8 @@
 /**
  * What an app's lists ask of the keyed reconciler (`createKeyedReconciler`), read from the `repeat()` calls of
  * the modules its entry points reach, before the build starts: the bundler's constants are fixed then. A production
- * build defines `__THANE_ROW_INDEX__`, `__THANE_KEY_FUNCTIONS__` and `__THANE_ROW_MOUNTS__` from them, and the
- * runtime's code for what no list asks is left out of the bundle.
+ * build defines `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` from them, and the runtime's code for what no
+ * list asks is left out of the bundle.
  *
  * The read errs on the side of the code: a call it cannot read asks for both. The compiler checks each list it
  * compiles against the build's answer, and stops the build on one the read missed (codegen.ts, reconcilerArgs).
@@ -19,8 +19,6 @@ export interface ListFeatures {
   keyFunctions: boolean;
   /** The app has a list */
   lists: boolean;
-  /** An object has an `onMount`: in an app with a list, a row's component may wait for the document with it */
-  mounts: boolean;
 }
 
 /** What a build without a read of its lists assumes of them, and what a read starts from. */
@@ -28,7 +26,6 @@ export const noListFeatures = (): ListFeatures => ({
   rowIndex: false,
   keyFunctions: false,
   lists: false,
-  mounts: false,
 });
 
 const SIMPLE_KEY = /^\s*\(?\s*(\w+)\s*\)?\s*=>\s*\1\.(\w+)\s*$/;
@@ -81,18 +78,10 @@ export const readLists = (file: ts.SourceFile, features: ListFeatures): void => 
     if (!trackBy || keyProperty(trackBy) === null) features.keyFunctions = true;
   };
   const visit = (node: ts.Node): void => {
-    if (features.rowIndex && features.keyFunctions && features.mounts) return;
+    if (features.rowIndex && features.keyFunctions) return;
     // Every call of a function named `repeat`: the compiler reads each one in a template, whatever its import
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'repeat') {
       read(node);
-    }
-    // Every property named `onMount`, in any form: a component's is one of them
-    if (
-      (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node) || ts.isMethodDeclaration(node)) &&
-      (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
-      node.name.text === 'onMount'
-    ) {
-      features.mounts = true;
     }
     ts.forEachChild(node, visit);
   };

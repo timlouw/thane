@@ -358,6 +358,21 @@ export const __owned = (dispose: () => void): void => {
 };
 
 /**
+ * Runs a cleanup of the app's. What it throws is reported, as a subscriber's error is, and what follows it goes on:
+ * the other cleanups, the removal of the row or the page it belongs to, an effect's next run.
+ * @internal
+ */
+export const __guarded = (cleanup: () => void): void => {
+  try {
+    cleanup();
+  } catch (err) {
+    queueMicrotask(() => {
+      throw err;
+    });
+  }
+};
+
+/**
  * Registers `fn` to run when what is running now ends: the component whose setup or `onMount` is running, when it
  * is destroyed, or the effect whose run this is, before its next run and when it is disposed.
  *
@@ -368,7 +383,7 @@ export const __owned = (dispose: () => void): void => {
  * },
  */
 export function onCleanup(fn: () => void): void {
-  if (_owner) _owner.push(fn);
+  if (_owner) _owner.push(() => __guarded(fn));
   else if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
     throw new Error(
       "[thane] onCleanup() is called while a component's setup or onMount runs, or inside an effect: here nothing would call it.",
@@ -533,30 +548,9 @@ export function computed<T>(
   // The value the subscribers were last given: a change is measured against it, not against the
   // value, which a fresh read may already have updated
   let notified: T = undefined as T;
-  const notifySubs = () => {
-    notified = value;
-    const subscribers = slots._s;
-    const len = subscribers.length;
-    slots._nc++;
-    // A subscriber's write waits until every subscriber has run, as it does for a signal's subscribers. Notified
-    // at once, the write ended a notification of its own, and what waited ran inside the subscriber that wrote:
-    // an effect, or this computed again, so that a keyed list was reconciled in the middle of its own update
-    _notificationDepth++;
-    for (let i = 0; i < len; i++) {
-      const cb = subscribers[i]!;
-      if (cb !== null) {
-        try {
-          cb(value);
-        } catch (err) {
-          queueMicrotask(() => {
-            throw err;
-          });
-        }
-      }
-    }
-    if (--slots._nc === 0 && slots._nn > 0) _compact(slots);
-    if (!--_notificationDepth && _pendingSignals.size) _flushPending();
-  };
+  // Whether a read was given another value since: in a batch() that writes, reads and takes the write back, what
+  // read it is to hear of the value it has now, though that is the one the subscribers were last given
+  let shown = false;
 
   // Deps set populated during evaluation (null outside evaluate)
   let _evalDeps: Set<Signal<unknown>> | null = null;
@@ -580,12 +574,41 @@ export function computed<T>(
     }
   };
 
-  /** Re-evaluate, and notify the subscribers when the value is not the one they were last given. */
+  /**
+   * Re-evaluate, and notify the subscribers when the value is not the one they were last given.
+   *
+   * All of it is one notification. The function's reads are fresh in it: a computed it reads may have a source that
+   * has not notified yet, the second signal of a batch(). And a subscriber's write waits until every subscriber has
+   * run, as it does for a signal's subscribers. Notified at once, the write ended a notification of its own, and
+   * what waited ran inside the subscriber that wrote: an effect, or this computed again, so that a keyed list was
+   * reconciled in the middle of its own update.
+   */
   const notifyIfChanged = () => {
     pendingNotify = false;
-    if (disposed || slots._s.length === slots._nn) return;
+    const subscribers = slots._s;
+    const len = subscribers.length;
+    if (disposed || len === slots._nn) return;
+    _notificationDepth++;
     if (dirty || computedAt !== _writes) evaluate();
-    if (failed || !Object.is(notified, value)) notifySubs();
+    if (failed || shown || !Object.is(notified, value)) {
+      notified = value;
+      shown = false;
+      slots._nc++;
+      for (let i = 0; i < len; i++) {
+        const cb = subscribers[i];
+        if (cb) {
+          try {
+            cb(value);
+          } catch (err) {
+            queueMicrotask(() => {
+              throw err;
+            });
+          }
+        }
+      }
+      if (--slots._nc === 0 && slots._nn > 0) _compact(slots);
+    }
+    if (!--_notificationDepth && _pendingSignals.size) _flushPending();
     if (failed === 1) queueMicrotask(reportUnread);
   };
 
@@ -667,6 +690,7 @@ export function computed<T>(
     if (dirty || (_notificationDepth > 0 && computedAt !== _writes)) {
       evaluate();
     }
+    if (!Object.is(notified, value)) shown = true;
     if (failed) {
       failed = 2;
       throw error;
@@ -684,7 +708,11 @@ export function computed<T>(
     if (first || !skipInitial) {
       // Re-evaluate if dirty before calling subscriber
       if (dirty && !disposed) evaluate();
-      notified = value;
+      // Those that follow already are still to be told of a change that waits
+      if (first) {
+        notified = value;
+        shown = false;
+      }
     }
     if (!skipInitial) {
       if (failed) {
@@ -770,7 +798,7 @@ export function effect(fn: () => void): () => void {
   if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) unsubs._c = _owner?._c;
   let disposed = false;
   // The count of writes when the last run started
-  let ranAt = 0;
+  let ranAt = -1;
 
   // Reusable tracking objects
   const deps = new Set<Signal<unknown>>();
@@ -819,9 +847,10 @@ export function effect(fn: () => void): () => void {
     _effectQueue.push(rerun);
   };
   /**
-   * The run a dependency asked for. Nothing was written since the last run started when a second dependency
-   * of one batch asks, or the same one twice: that run read every value there is, and this one is left out.
-   * A write inside the run waits for its end, as a subscriber's does.
+   * The first run, and each a dependency asked for. Nothing was written since the last run started when a second
+   * dependency of one batch asks, or the same one twice: that run read every value there is, and this one is left
+   * out. A write inside the run waits for its end, as a subscriber's does: by then the effect follows what it read,
+   * and one that wrote what it had read runs again.
    */
   const rerun = () => {
     if (ranAt === _writes) return;
@@ -833,7 +862,7 @@ export function effect(fn: () => void): () => void {
     }
   };
 
-  run();
+  rerun();
 
   const dispose = (): void => {
     disposed = true;
@@ -918,14 +947,27 @@ export const linked = <T>(derivation: () => T): Signal<T> & { dispose: () => voi
   const tracker: Tracker = { _track: (source) => reads.add(source) };
   let disposed = false;
 
-  /** Runs the function: its value. The signals it read are the ones followed from here on. */
+  /** What a source holds: its value, or the error it throws (a computed's) */
+  const held = (source: Signal<unknown>): unknown => {
+    try {
+      return untrack(source);
+    } catch (err) {
+      return err;
+    }
+  };
+
+  /**
+   * Runs the function: its value. The signals it read are the ones followed from here on, also when it threw: one
+   * of them is what will let it run.
+   */
   const derive = (): T => {
     const read = (reads = new Set());
     const before = _activeTracker;
     _activeTracker = tracker;
     try {
-      const derived = derivation();
-      _activeTracker = null;
+      return derivation();
+    } finally {
+      _activeTracker = before;
       for (const [source, entry] of sources) {
         if (!read.has(source)) {
           entry[1]();
@@ -934,27 +976,15 @@ export const linked = <T>(derivation: () => T): Signal<T> & { dispose: () => voi
       }
       for (const source of read) {
         const entry = sources.get(source);
-        if (entry) entry[0] = source();
-        else if (!disposed) sources.set(source, [source(), source.subscribe(sync, true)]);
+        if (entry) entry[0] = held(source);
+        else if (!disposed) sources.set(source, [held(source), source.subscribe(sync, true)]);
       }
-      return derived;
-    } finally {
-      _activeTracker = before;
     }
   };
 
   /** Whether a signal the function read no longer holds the value it had */
   const stale = (): boolean => {
-    const before = _activeTracker;
-    _activeTracker = null;
-    try {
-      for (const [source, entry] of sources) if (!Object.is(source(), entry[0])) return true;
-    } catch {
-      // A source that throws now (a computed) has changed: the function's run is what reports it
-      return true;
-    } finally {
-      _activeTracker = before;
-    }
+    for (const [source, entry] of sources) if (!Object.is(held(source), entry[0])) return true;
     return false;
   };
 

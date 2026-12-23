@@ -31,7 +31,6 @@ describe('What the lists of a file ask of the reconciler', () => {
         rowIndex: false,
         keyFunctions: false,
         lists: true,
-        mounts: false,
       });
     }
   });
@@ -68,16 +67,6 @@ describe('What the lists of a file ask of the reconciler', () => {
       "{ key: 'id' }",
     );
     expect(featuresOf(nested)).toMatchObject({ rowIndex: true, keyFunctions: true });
-  });
-
-  test('an onMount in any form, in a file with a list or without one', () => {
-    for (const hook of ['onMount: () => start()', 'onMount() { start(); }', 'onMount', "'onMount': start"]) {
-      const source = `const start = () => {}; const onMount = start; export const parts = { ${hook} };`;
-      expect(featuresOf(source)).toEqual({ ...noListFeatures(), mounts: true });
-    }
-    expect(featuresOf(`export const parts = { onDestroy: () => stop() };`).mounts).toBe(false);
-    const both = component('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }") + 'export const p = { onMount };';
-    expect(featuresOf(both)).toMatchObject({ lists: true, mounts: true });
   });
 
   test("the compiler's key rule: the name a simple key function reads", () => {
@@ -130,7 +119,7 @@ describe("The compiler and the build's read of the lists agree", () => {
     expect(() => compile(component('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }"), none)).not.toThrow();
   });
 
-  test('a list, or an onMount, that the build’s read did not find stops the build', () => {
+  test('a list that the build’s read did not find stops the build', () => {
     const message = (source: string, lists: ListFeatures): string => {
       try {
         compile(source, lists);
@@ -141,12 +130,6 @@ describe("The compiler and the build's read of the lists agree", () => {
     };
     const list = component('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }");
     expect(message(list, noListFeatures())).toContain('did not find this `repeat()`');
-    const mounted = `import { defineComponent, html } from 'thane';
-export const App = defineComponent(() => ({ template: html\`<p>a</p>\`, onMount: () => console.log('in') }));`;
-    expect(message(mounted, noListFeatures())).toContain("did not find this component's `onMount`");
-    expect(message(mounted, { ...noListFeatures(), mounts: true })).toBe('');
-    // An onMount that does nothing is not kept, and asks for nothing
-    expect(message(mounted.replace("console.log('in')", '{}'), noListFeatures())).toBe('');
   });
 });
 
@@ -165,17 +148,7 @@ describe('The build constants', () => {
     expect(buildDefines(config)).toMatchObject({
       __THANE_ROW_INDEX__: 'true',
       __THANE_KEY_FUNCTIONS__: 'true',
-      __THANE_ROW_MOUNTS__: 'true',
     });
-    // What lets a row's onMount wait for the document: in an app with both a list and an onMount
-    const mounts = (lists: boolean, mounts: boolean) =>
-      buildDefines(config, undefined, { ...noListFeatures(), lists, mounts })['__THANE_ROW_MOUNTS__'];
-    expect([mounts(true, true), mounts(true, false), mounts(false, true), mounts(false, false)]).toEqual([
-      'true',
-      'false',
-      'false',
-      'false',
-    ]);
   });
 
   test('what takes a prerendered page over is in a production build that prerenders, and in no other', () => {

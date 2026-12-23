@@ -103,7 +103,7 @@ The browser keeps these clicks:
 - a click that a handler of the link has already taken (`@click.prevent=${…}`);
 - a click with a modifier key or another mouse button (a new tab or window);
 - a link with a `target` other than `_self`, a `download`, or `rel="external"`;
-- a link to another site, or to a `#hash` on this page;
+- a link to another site, or to a `#hash` on this page (`#` alone is the top of the page);
 - a link to a path that no route has, such as a file (`/sitemap.xml`, `/report.pdf`): it loads as usual.
 
 A production build leaves the link handling out when no template, and no `index.html`, has a plain link
@@ -235,7 +235,8 @@ const Routes = defineRoutes({
   - `false` to stay on the page on screen: the address bar shows its URL again. On the first load there is no
     page on screen, so the `notFound` route is shown.
 
-  It may be async; a navigation started while it runs wins, as for a slow chunk.
+  It may be async; a navigation started while it runs wins, as for a slow chunk. One that throws, or whose promise
+  rejects (the session could not be read), lets no one in: the `error` route is shown, with `route.error`.
 - Both paths are typed as `RoutePaths`: a path that is no route is a type error.
 - A loop of redirects stops after 10 in a row, with an error in the console.
 
@@ -561,11 +562,11 @@ The URL and `currentPath()` change as soon as a navigation starts, so an active 
 
 - **A newer navigation cancels an older one.** If the user clicks another link while a chunk is still loading, only the latest page mounts; the overtaken one never appears.
 - **Going back to the page on screen keeps it.** If the user returns (back button, or the same link) before the next page has arrived, the load is cancelled and the current page is not re-created, so its state survives.
-- **A chunk that fails to load**, a loader that gives no page, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
+- **A chunk that fails to load**, a loader that gives no page, a guard or a `meta` function that throws, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
 
 ### The Error Route
 
-An `error` route next to `notFound` is shown when a page's chunk fails to load (the network dropped, a deploy replaced the chunk), when its loader gives no page (the module itself, or a name the module does not export, written in plain JavaScript or behind a cast), or when its component throws while mounting. The URL stays the failed page's; the error route's head applies, and its page receives what failed as `route.error`:
+An `error` route next to `notFound` is shown when a page's chunk fails to load (the network dropped, a deploy replaced the chunk), when its loader gives no page (the module itself, or a name the module does not export, written in plain JavaScript or behind a cast), when its guard, its `meta` function or a value of its `search` throws, or when its component throws while mounting. The URL stays the failed page's; the error route's head applies, and its page receives what failed as `route.error`:
 
 ```typescript
 // routes.ts, next to notFound
@@ -586,8 +587,12 @@ A reload is the way back from a failed chunk, because the browser keeps the fail
 
 The router manages scroll position automatically:
 
-- **On navigate:** Scrolls to top (0, 0)
-- **On back/forward:** Restores the saved scroll position
+- **On navigate:** Scrolls to top (0, 0), or to the section the address names: `<a href="/docs#install">` ends at the
+  element with the id `install`, when the page has it as it mounts
+- **On back/forward:** Restores the saved scroll position, also from a section of the page to where the reader was
+
+The position is saved when the scrolling pauses and before each navigation, not while the page scrolls: a browser
+limits how often a page writes to its history.
 
 ### Configuration
 

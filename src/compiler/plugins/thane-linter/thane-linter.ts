@@ -21,7 +21,7 @@ const NAME = PLUGIN_NAME.LINTER;
  * Rule codes about a template itself, which apply to every file that holds one: a module of fragments or of
  * helpers that return a template is such a file, and it has no component
  */
-const TEMPLATE_RULES = new Set(['THANE403', 'THANE404', 'THANE405', 'THANE414']);
+const TEMPLATE_RULES = new Set(['THANE403', 'THANE404', 'THANE405', 'THANE414', 'THANE433']);
 
 /** Quick string check for files that hold a tagged template of thane's */
 const hasTemplate = (source: string): boolean => source.includes('html`') || source.includes('css`');

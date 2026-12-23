@@ -503,17 +503,13 @@ describe('more tag and attribute paths', () => {
     '  text "t" 13-14',
     'error @0: Unclosed tag <my-el> (reached end of template)',
   ]);
-  tree(
-    'event bindings with modifiers, and an event value that is not an expression',
-    '<button @click.stop.prevent=${() => go()} @input="plain">b</button>',
-    [
-      '<button> tag 0-7 open-end 57 close 58-67',
-      '  attr @click.stop.prevent="${() => go()}" 8-41 value 28-41',
-      '  attr @input="plain" 42-56 value 50-55',
-      '  text "b" 57-58',
-      'binding event on <button@0> signalName="" eventName="click" eventModifiers=["stop","prevent"] handlerExpression="() => go()" expressionStart=8 expressionEnd=41 fullExpression="@click.stop.prevent=\\"${() => go()}\\""',
-    ],
-  );
+  tree('event bindings with modifiers', '<button @click.stop.prevent=${() => go()} title="plain">b</button>', [
+    '<button> tag 0-7 open-end 56 close 57-66',
+    '  attr @click.stop.prevent="${() => go()}" 8-41 value 28-41',
+    '  attr title="plain" 42-55 value 49-54',
+    '  text "b" 56-57',
+    'binding event on <button@0> signalName="" eventName="click" eventModifiers=["stop","prevent"] handlerExpression="() => go()" expressionStart=8 expressionEnd=41 fullExpression="@click.stop.prevent=\\"${() => go()}\\""',
+  ]);
 });
 describe('binding shapes', () => {
   tree(
@@ -731,7 +727,63 @@ describe('errors thrown by binding detection', () => {
     expect(refusal('<label htmlFor="name">Name</label>')).toBe(
       'THANE006: `htmlFor` on `<label>` is the name JSX has for `for`: HTML reads it as an attribute of its own, `htmlfor`. Write `for=…`.',
     );
-    // Any other attribute is the same in HTML however its letters are cased
+    // Any other attribute of HTML is the same however its letters are cased
     expect(refusal('<input tabIndex="1" readOnly />')).toBe('');
+  });
+
+  test('what React, Vue, Angular and Svelte write in a tag is refused, each with what a template has for it', () => {
+    const fixes: [string, string][] = [
+      ['<input defaultValue=${name()} />', 'Write `value=…`.'],
+      ['<input type="checkbox" defaultChecked />', 'Write `checked=…`.'],
+      ['<meta httpEquiv="refresh" />', 'Write `http-equiv=…`.'],
+      ['<svg><path strokeWidth="2" /></svg>', 'Write `stroke-width=…`.'],
+      ['<svg><use xlinkHref="#a" /></svg>', 'Write `xlink:href=…`.'],
+      ['<li key=${item.id}>x</li>', "Give the list the name of the key: `repeat(items(), row, { key: 'id' })`."],
+      [
+        '<input ref="box" />',
+        'Declare `const box = ref()` in the component, and write it alone in the tag: `<input ${box}>`.',
+      ],
+      ['<p textContent=${name()}></p>', 'Write the value in the content of the element: `<p>${value()}</p>`.'],
+      ['<p innerHTML=${name()}></p>', 'Write markup as a template.'],
+      ['<p dangerouslySetInnerHTML=${html}></p>', 'Write markup as a template.'],
+      ['<p classList=${on()}></p>', 'Write `class:active=${condition}` for each class.'],
+      ['<p {...props}></p>', 'Write each attribute with its value: `title=${title()}`.'],
+      ['<p v-if="open">x</p>', 'Write it around the element: `${when('],
+      ['<li v-for="a in b">x</li>', 'Write it around the element: `${repeat('],
+      ['<input v-model.trim="name" />', 'Write `bind:value=${signal}`'],
+      ['<a v-bind:href="url">x</a>', 'Write `href=${…}`.'],
+      ['<a v-on:click.prevent="go">x</a>', 'Write `@click=${handler}`.'],
+      ['<a v-tooltip="tip">x</a>', 'Take it out, and write what it did in the component.'],
+      ['<a on:click=${go}>x</a>', 'Write `@click=${handler}`.'],
+      ['<div use:drag>x</div>', 'Declare `const box = ref()` in the component'],
+      ['<p *ngIf="open">x</p>', 'Write it around the element: `${when('],
+      ['<li *ngFor="let a of b">x</li>', 'Write it around the element: `${repeat('],
+      ['<a (click)="go()">x</a>', 'Write `@click=${handler}`.'],
+      ['<img [src]="url" />', 'Write `src=${…}`.'],
+      ['<p [class.on]="open">x</p>', 'Write `class:on=${condition}`.'],
+      ['<p [style.width.px]="w">x</p>', 'Write `style="width: ${value()}"`.'],
+      ['<p [attr.aria-label]="w">x</p>', 'Write `aria-label=${…}`.'],
+      ['<input [(ngModel)]="name" />', 'Write `bind:value=${signal}`'],
+      ['<input #box />', 'Declare `const box = ref()` in the component'],
+      ['<button @click="save">x</button>', 'Write `@click=${save}`.'],
+      ['<button @click="save(1, 2)">x</button>', 'Write `@click=${save(1, 2)}`.'],
+      ['<button @click="count++">x</button>', 'Write `@click=${handler}`.'],
+      ['<form @submit.prevent>x</form>', 'Write `@submit.prevent=${handler}`.'],
+    ];
+    for (const [template, fix] of fixes) {
+      const message = refusal(template);
+      expect(message, template).toStartWith('THANE006: ');
+      expect(message, template).toContain(fix);
+      // A sentence for what is wrong and one or two for what to write, each as short as every other diagnostic's
+      expect(message.length, template).toBeLessThan(320);
+    }
+    // An element of another library may have an attribute of any name
+    expect(refusal('<x-chart key="a" ref="b" classList="c"></x-chart>')).toBe('');
+    expect(refusal('<svg viewBox="0 0 1 1" preserveAspectRatio="none"></svg>')).toBe('');
+  });
+
+  test('a <slot>, which shows what a parent passes only in a shadow DOM', () => {
+    expect(refusal('<div><slot></slot></div>')).toStartWith('THANE009: `<slot>` places nothing');
+    expect(refusal('<div><slot name="a" /></div>')).toStartWith('THANE009: `<slot>` places nothing');
   });
 });

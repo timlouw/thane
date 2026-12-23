@@ -15,7 +15,7 @@ export function walkElements(roots: HtmlElement[], callback: (element: HtmlEleme
 }
 
 /** Whether the element sits inside an `<svg>` subtree (including the `<svg>` element itself). */
-function isInsideSvg(element: HtmlElement | null): boolean {
+export function isInsideSvg(element: HtmlElement | null): boolean {
   for (let el = element; el; el = el.parent) {
     if (el.tagName.toLowerCase() === 'svg') return true;
   }
@@ -45,6 +45,16 @@ const HTML_ATTRIBUTE_PROPERTIES: Record<string, string> = {
   muted: 'muted',
 };
 
+/** What attributeDomProperty gives for the value of a `<select>` whose options come from a `${…}` (the runtime's `__sv`) */
+export const SELECT_VALUE = 'select.value';
+
+/** Whether an element's content is not all there in its template: a `${…}` in it, or in an attribute inside it */
+const hasDynamicContent = (element: HtmlElement): boolean =>
+  element.textContent.some((text) => text.content.includes('${')) ||
+  element.children.some(
+    (child) => [...child.attributes.values()].some((attr) => attr.value.includes('${')) || hasDynamicContent(child),
+  );
+
 /**
  * The DOM property a dynamic attribute is written through instead of `setAttribute`, or
  * undefined for a plain attribute. SVG elements keep `setAttribute` for everything (their
@@ -52,7 +62,10 @@ const HTML_ATTRIBUTE_PROPERTIES: Record<string, string> = {
  */
 export function attributeDomProperty(attrName: string, element: HtmlElement | null): string | undefined {
   if (isInsideSvg(element)) return undefined;
-  return HTML_ATTRIBUTE_PROPERTIES[attrName.toLowerCase()];
+  const property = HTML_ATTRIBUTE_PROPERTIES[attrName.toLowerCase()];
+  return property === 'value' && element?.tagName.toLowerCase() === 'select' && hasDynamicContent(element)
+    ? SELECT_VALUE
+    : property;
 }
 
 /**

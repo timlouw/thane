@@ -33,7 +33,8 @@ const FORM: readonly ErrorCode[] = [
   ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
   ErrorCode.SHARED_SELECTOR,
   // What a template's markup may hold
-  ErrorCode.PREFIXED_ATTRIBUTE,
+  ErrorCode.FOREIGN_NAME,
+  ErrorCode.VALUE_AS_TEXT,
   ErrorCode.TEMPLATE_STRUCTURE,
   ErrorCode.BINDING_NAME_COLLISION,
   ErrorCode.EVENT_MODIFIER,

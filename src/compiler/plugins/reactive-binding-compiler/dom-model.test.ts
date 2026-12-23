@@ -31,11 +31,6 @@ describe('the tree the browser builds', () => {
     ['`/>` is ignored on an HTML element', '<div/><span>x</span>', 'div(span("x"))'],
     ['`/>` closes an svg element', '<svg><circle/><rect/></svg><b>x</b>', 'svg(circle rect) b("x")'],
     [
-      'a <p> closes before a block element, and the stray </p> is a new <p>',
-      '<p>a<div>b</div></p>',
-      'p("a") div("b") p',
-    ],
-    [
       'a <p> closes before a table',
       '<p>a<table><tbody><tr><td>c</td></tr></tbody></table>',
       'p("a") table(tbody(tr(td("c"))))',
@@ -108,6 +103,19 @@ describe('the tree the browser builds', () => {
       expect(problems(html)).toEqual([]);
     });
   }
+
+  test('a <p> that a block element ends is a problem where its end tag follows, and none where it is left out', () => {
+    expect(problems('<p>a<div>b</div></p>')).toEqual([
+      {
+        problem:
+          'A `<p>` cannot hold a `<div>`: the browser ends the paragraph where the `<div>` starts, and puts it after the paragraph.',
+        fix: 'Write the outer element as a `<div>`.',
+      },
+    ]);
+    expect(problems('<p>a<ul><li>b</li></ul></p>')).toHaveLength(1);
+    expect(tree('<p>a<div>b</div><p>c<p>d')).toBe('p("a") div("b") p("c") p("d")');
+    expect(problems('<p>a<div>b</div><p>c<p>d')).toEqual([]);
+  });
 
   test('elements are numbered in document order, as querySelectorAll("*") lists them', () => {
     const model = buildDomModel('<p>a<div><b>x</b></div></p><table><tr><td>c</td></tr></table>');

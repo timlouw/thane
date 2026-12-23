@@ -64,7 +64,7 @@ const shapes: { name: string; template: string; ids: Record<string, number> }[] 
     name: 'a table without <tbody>, a <p> before a block, an unclosed <li> and a <select> list',
     template:
       '<div><table id="d-table"><tr title=${t()}><td>${t()}</td><td @click=${inc}>c</td></tr></table>' +
-      '<div><p>intro<div id="d-block" title=${t()}>${t()}</div></p><span title=${t()}>${t()}</span></div>' +
+      '<div><p>intro<div id="d-block" title=${t()}>${t()}</div><span title=${t()}>${t()}</span></div>' +
       '<ul><li title=${t()}>one<li id="d-li" title=${t()}>${t()}</ul>' +
       '<select id="d-select"><option value="">Choose</option>${repeat(items(), (o) => html`<option value=${o}>${o}</option>`)}</select></div>',
     ids: { 'd-table': 1, 'd-block': 1, 'd-li': 1, 'd-select': 1 },

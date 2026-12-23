@@ -72,6 +72,7 @@ import { HardeningRowWhenRepeat } from './probes/row-when-repeat.js';
 import { HardeningRowConstants } from './probes/row-constants.js';
 import { HardeningRowWhenComputed } from './probes/row-when-computed.js';
 import { HardeningRowWhenSignal } from './probes/row-when-signal.js';
+import { HardeningSelectOptions } from './probes/select-options.js';
 import { HardeningSeveralComponents } from './probes/several-components.js';
 import { HardeningSignalItemBindings } from './probes/signal-item-bindings.js';
 import { HardeningSignalRows } from './probes/signal-rows.js';
@@ -150,6 +151,7 @@ const probes: Record<string, Component<any>> = {
   rowConstants: HardeningRowConstants,
   rowWhenComputed: HardeningRowWhenComputed,
   rowWhenSignal: HardeningRowWhenSignal,
+  selectOptions: HardeningSelectOptions,
   severalComponents: HardeningSeveralComponents,
   signalItemBindings: HardeningSignalItemBindings,
   signalRows: HardeningSignalRows,

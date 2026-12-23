@@ -460,6 +460,38 @@ describe('router lifecycle', () => {
     expect(log).toEqual(['history.back']);
   });
 
+  test('back from a section of the page restores where the reader was, without mounting the page again', async () => {
+    const b = install('http://app.test/a');
+    startRouter(routes(), new FakeElement('outlet') as any);
+    await settle();
+    b.setUrl('http://app.test/a#install');
+    for (const fn of b.listeners.get('popstate') ?? []) fn({ state: null });
+    await settle();
+    log = [];
+    b.setUrl('http://app.test/a');
+    for (const fn of b.listeners.get('popstate') ?? []) fn({ state: { __thaneScroll: { left: 0, top: 500 } } });
+    await settle();
+    expect(log).toEqual(['scrollTo {"left":0,"top":500,"behavior":"auto"}']);
+  });
+
+  test('a navigation to a section of another page ends at the section', async () => {
+    const b = install('http://app.test/a');
+    startRouter(routes(), new FakeElement('outlet') as any);
+    await settle();
+    b.document.elements.set('über', { scrollIntoView: () => log.push('section in view') });
+    log = [];
+    navigate('/b#%C3%BCber' as any);
+    await settle();
+    expect(log.filter((line) => /scroll|section/i.test(line) && !/State/.test(line))).toEqual(['section in view']);
+    // A section the page does not have: the top
+    log = [];
+    navigate('/a#none' as any);
+    await settle();
+    expect(log.filter((line) => /^scrollTo|section/.test(line))).toEqual([
+      'scrollTo {"left":0,"top":0,"behavior":"auto"}',
+    ]);
+  });
+
   test('navigate to the current URL does nothing', async () => {
     install('http://app.test/a?q=1#h');
     startRouter(routes(), new FakeElement('outlet') as any, { scrollRestoration: false });
@@ -469,16 +501,18 @@ describe('router lifecycle', () => {
     expect(log).toEqual([]);
   });
 
-  test('a scroll event schedules one save per frame', async () => {
+  test('the position is saved once the scrolling has paused: a browser limits the writes to the history', async () => {
     const b = install('http://app.test/a');
     startRouter(routes(), new FakeElement('outlet') as any);
     await settle();
     log = [];
-    for (const fn of b.listeners.get('scroll') ?? []) fn();
-    for (const fn of b.listeners.get('scroll') ?? []) fn();
-    expect(rafs.length).toBe(1);
+    for (let i = 0; i < 5; i++) {
+      for (const fn of b.listeners.get('scroll') ?? []) fn();
+      await Bun.sleep(30);
+    }
     b.window.scrollY = 99;
-    runRafs();
+    expect(log).toEqual([]);
+    await Bun.sleep(200);
     expect(log).toEqual(['replaceState {"__thaneScroll":{"left":11,"top":99}} http://app.test/a']);
   });
 });
@@ -687,6 +721,57 @@ describe('route context', () => {
       expect(seen.route.error).toBeUndefined();
     });
 
+    test('a guard that throws or rejects, a meta function or a search value that throws: the error route', async () => {
+      const boom = (what: string) => () => {
+        throw new Error(what);
+      };
+      const seen: { route?: any } = {};
+      install('http://app.test/a');
+      startRouter(
+        {
+          routes: {
+            '/a': { component: page('A') },
+            '/guard': { component: page('G'), canEnter: boom('guard') },
+            '/session': { component: page('S'), canEnter: async () => boom('session')() },
+            '/meta': { component: page('M'), meta: boom('meta') },
+            '/search': { component: page('Q'), search: { page: boom('search') } },
+          },
+          notFound: { component: page('NF') },
+          error: { component: page('ERR', seen) },
+        } as any,
+        new FakeElement('outlet') as any,
+      );
+      await settle();
+      for (const what of ['guard', 'session', 'meta', 'search']) {
+        log = [];
+        navigate(`/${what}` as any);
+        await settle();
+        expect(log.filter((line) => /^mount/.test(line))).toEqual(['mount ERR into outlet']);
+        expect(seen.route.error.message).toBe(what);
+      }
+    });
+
+    test('the class of a page that throws as it mounts does not stay on the outlet', async () => {
+      const outlet = new FakeElement('outlet');
+      outlet.className = 'main';
+      install('http://app.test/bad');
+      const bad = {
+        __f: (target: any) => {
+          target.classList.add('bad');
+          throw new Error('no chart');
+        },
+      } as any;
+      startRouter(
+        { routes: { '/bad': { component: bad }, '/a': { component: page('A') } }, notFound: { component: page('NF') } },
+        outlet as any,
+      );
+      await settle();
+      expect(outlet.className).toBe('main');
+      navigate('/a');
+      await settle();
+      expect(outlet.className).toBe('main A');
+    });
+
     test('without an error route the outlet stays empty, and the failure is reported', async () => {
       capture();
       install('http://app.test/a');
@@ -794,6 +879,34 @@ describe('route context', () => {
       expect(log).not.toContain('mount Slow into outlet');
     });
 
+    test('a guard that sends back to the page on screen is no loop, however often it does', async () => {
+      const errors: unknown[] = [];
+      const consoleError = console.error;
+      console.error = (...args: unknown[]) => void errors.push(args);
+      try {
+        const b = install('http://app.test/login');
+        startRouter(
+          {
+            routes: {
+              '/login': { component: page('L') },
+              '/dash': { component: page('D'), canEnter: () => '/login' },
+            },
+            notFound: { component: page('NF') },
+          } as any,
+          new FakeElement('outlet') as any,
+        );
+        await settle();
+        for (let i = 0; i < 15; i++) {
+          navigate('/dash');
+          await settle();
+          expect(b.window.location.pathname).toBe('/login');
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        console.error = consoleError;
+      }
+    });
+
     test('a loop of redirects stops, with an error', async () => {
       const errors: unknown[][] = [];
       const consoleError = console.error;
@@ -864,6 +977,7 @@ describe('route context', () => {
       const b = start();
       await settle();
       expect(click(b, { href: '#section' })).toBe(false);
+      expect(click(b, { href: '#' })).toBe(false);
       expect(click(b, { href: '/sitemap.xml' })).toBe(false);
       expect(click(b, { href: '/nowhere' })).toBe(false);
       // target="_self" is the page itself, like no target
@@ -1240,12 +1354,12 @@ describe('transition: viewTransition', () => {
     await settle();
     log = [];
     for (const fn of b.listeners.get('scroll') ?? []) fn();
-    runRafs();
+    await Bun.sleep(200);
     expect(log).toEqual([]);
     await callUpdate(updates.shift()!);
     log = [];
     for (const fn of b.listeners.get('scroll') ?? []) fn();
-    runRafs();
+    await Bun.sleep(200);
     expect(log).toHaveLength(1);
     expect(log[0]).toStartWith('replaceState {"__thaneScroll"');
   });
