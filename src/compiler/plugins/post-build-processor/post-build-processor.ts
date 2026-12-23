@@ -169,7 +169,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
           const file = path.join(config.distDir, page.file);
           // routePages leaves out a route whose name is no folder's: nothing is written outside the output folder
           if (!isInside(config.distDir, file)) continue;
-          await fs.promises.mkdir(path.dirname(file), { recursive: true });
+          await fs.promises.mkdir(path.dirname(path.resolve(file)), { recursive: true });
           await fs.promises.writeFile(file, pageHtml, 'utf8');
           written++;
         }
@@ -305,7 +305,8 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
             );
           }
         }
-        await fs.promises.mkdir(distDir, { recursive: true });
+        // Resolved: on Windows, Bun fails to make a folder that is there already when its path starts with `..`
+        await fs.promises.mkdir(path.resolve(distDir), { recursive: true });
       });
 
       build.onEnd(async (result) => {

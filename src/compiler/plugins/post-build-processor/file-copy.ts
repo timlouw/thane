@@ -44,7 +44,7 @@ export const recursivelyCopyAssetsIntoDist = async (
   relativeDir = '',
 ): Promise<string[]> => {
   const problems: string[] = [];
-  await fs.promises.mkdir(dest, { recursive: true });
+  await fs.promises.mkdir(path.resolve(dest), { recursive: true });
 
   let entries: fs.Dirent[];
   try {
