@@ -77,7 +77,7 @@ describe('sole content: text node', () => {
     [
       '> inside an attribute expression of the parent (the parent already has an id)',
       '<li title="${x() > 1}">${item.name}</li>',
-      '<li data-thane-ref="b1" title="${x()> 1}">${item.name}</li>',
+      '<li data-thane-ref="b1" title="${x() > 1}">${item.name}</li>',
       [['b1', 'text', 'item.name', 'textNode']],
     ],
     [
@@ -112,7 +112,7 @@ describe('sole content: comment marker', () => {
     [
       'mixed text after (> in the expression)',
       '<li>${item.a > 1 ? "a" : "b"} items</li>',
-      '<li><!--i1-->${item.a> 1 ? "a" : "b"} items</li>',
+      '<li><!--i1-->${item.a > 1 ? "a" : "b"} items</li>',
       [['i1', 'text', 'item.a > 1 ? "a" : "b"', 'commentMarker']],
     ],
     [
@@ -245,7 +245,7 @@ describe('sole content: the parent tag as the parser reads it', () => {
       // Before the parse-tree rule, the forward scan only accepted `</name>`: comment marker
       'whitespace in the closing tag',
       '<li>${item.name}</li >',
-      '<li data-thane-ref="i1">${item.name}</li>',
+      '<li data-thane-ref="i1">${item.name}</li >',
       [['i1', 'text', 'item.name', 'textNode']],
     ],
   ]);

@@ -499,7 +499,7 @@ describe('an optimistic value given with a key takes the place of the one shown 
       { id: 2, quantity: 5 },
     ]);
     await settled();
-    const saves: ReturnType<typeof deferred>[] = [];
+    const saves: ReturnType<typeof deferred<void>>[] = [];
     const change = action(async (id: number, quantity: number) => {
       const _o = __opt();
       const save = deferred();

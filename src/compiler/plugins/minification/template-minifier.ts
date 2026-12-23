@@ -1,64 +1,22 @@
 /**
- * Text minifiers for the two languages the compiler owns. They are only ever given text the
- * compiler knows to be HTML (a compiled template) or CSS (a `css` template, a `.css` import),
- * at compile time. Emitted JavaScript is never passed through them.
+ * Text minifiers for the page's HTML and for CSS (a `css` template, a `.css` import). Emitted JavaScript is never
+ * passed through them.
  */
+
+import { applyEdits } from '../../utils/source-editor.js';
+import { withoutComments } from '../../utils/template-markup.js';
+import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
+
+/** Stands for the `$` of a page's own `${` while it is read as markup: a noncharacter, which no page holds */
+const DOLLAR = '\ufdef';
 
 /**
- * Elements whose content is not HTML text: whitespace is significant in it (`pre`, `textarea`)
- * or it is another language (`script`, where a line break ends a `//` comment, and `style`).
- * They are carried through exactly as written.
+ * A page (`index.html`) without its comments, and with its whitespace and its tags as a compiled template has them
+ * (utils/template-text.ts). A template needs none of this: it is compiled that way.
  */
-const VERBATIM_ELEMENT = /<(pre|textarea|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
-// Private-use characters: never in real markup
-const VERBATIM_OPEN = '';
-const VERBATIM_CLOSE = '';
-
-/**
- * Apply `transform` to the HTML outside verbatim elements, which are masked while it runs and put
- * back as written. Every place that collapses a template's whitespace goes through it.
- */
-export const outsideVerbatim = (html: string, transform: (html: string) => string): string => {
-  const verbatim: string[] = [];
-  const masked = html.replace(VERBATIM_ELEMENT, (block) => {
-    verbatim.push(block);
-    return `${VERBATIM_OPEN}${verbatim.length - 1}${VERBATIM_CLOSE}`;
-  });
-  const result = transform(masked);
-  if (verbatim.length === 0) return result;
-  return result.replace(
-    new RegExp(`${VERBATIM_OPEN}(\\d+)${VERBATIM_CLOSE}`, 'g'),
-    (_match, index: string) => verbatim[Number(index)]!,
-  );
-};
-
-/**
- * Whitespace between two tags, by Vue's "condense" rule: whitespace-only text that holds a line break
- * goes (it is the template's own formatting), and one that does not stays as one space, which the
- * browser shows (`<b>x</b> <i>y</i>` reads "x y"). Whitespace next to a comment is left to the
- * caller: anchors, markers and boundaries have rules of their own.
- */
-export const condenseBetweenTags = (html: string): string =>
-  html.replace(/(?<!--)>(\s+)<(?!!)/g, (_match, space: string) => (/[\n\r]/.test(space) ? '><' : '> <'));
-
-export const minifyHTML = (html: string): string => outsideVerbatim(html, collapseHTML);
-
-const collapseHTML = (html: string): string => {
-  return (
-    condenseBetweenTags(html)
-      .replace(/\s+/g, ' ')
-      // Next to a comment: a binding's boundary keeps the space before an element, which is text
-      .replace(/(?<=--)(?<!<!----)>\s+<(?![!-])|(?<=--)>\s+<(?=\/)/g, '><')
-      // Strip non-binding HTML comments (preserve <!--bN-->, <!--iN-->, <!--[if]-->, and <!----> boundary)
-      .replace(/<!--(?!b\d)(?!i\d)(?!\[)(?!--)[\s\S]*?-->/g, '')
-      // Repair: aggressive strip may have merged binding markers with boundary comments;
-      // re-insert the placeholder text node that nextSibling.data relies on
-      .replace(/(<!--[ib]\d+-->)(<!---->)/g, '$1 $2')
-      .replace(/\s+>/g, '>')
-      .replace(/^\s+</g, '<')
-      .replace(/>\s+$/g, '>')
-      .trim()
-  );
+export const minifyHTML = (page: string): string => {
+  const html = withoutComments(page.replaceAll('${', `${DOLLAR}{`));
+  return staticMarkup(applyEdits(html, whitespaceEdits(html, 'trim'))).replaceAll(DOLLAR, '$');
 };
 
 const NO_SPACE_AFTER = new Set(['{', '}', ';', ',', ':', '(']);

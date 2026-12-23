@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { ErrorCode, TemplateError } from '../../errors.js';
-import type { CalleeKind, CalleeKinds } from '../../utils/callee-kinds.js';
+import { UNTYPED, type CalleeKind, type CalleeKinds } from '../../utils/callee-kinds.js';
 import { ASYNC_LOADED, WHEN_STATES } from '../../../contracts/index.js';
 import { PROD_BUILD, buildAndReadJs } from '../../testing/build-project.js';
 import { checkFiles } from '../../testing/examples.js';
@@ -32,10 +32,8 @@ export const App = defineComponent<{ label: string; rows: { id: number; user: ty
 });
 `;
   const types: CalleeKinds | undefined = typed && {
+    ...UNTYPED,
     has: () => true,
-    reportedUncalled: () => false,
-    referencesOf: () => undefined,
-    mayBeFunction: () => false,
     kindAt: (_file, start, end, members = []) =>
       typed[[source.slice(start, end), ...members].join('.')]?.kind ?? 'unknown',
     mayBeMissing: (_file, start, end) => typed[source.slice(start, end)]?.missing ?? false,

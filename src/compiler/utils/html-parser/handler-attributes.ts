@@ -32,6 +32,25 @@ export const HANDLER_EVENTS: ReadonlySet<string> = new Set(
   ).split(' '),
 );
 
+/**
+ * The event of the DOM that `@name` was written for, when it is written another way: `keydown` for `@keyDown`, as
+ * the DOM's events are in lower case, and `dblclick`. A listener under such a name is never called.
+ */
+export const domEventMeant = (name: string): string | undefined => {
+  const event = name.toLowerCase();
+  if (event === 'doubleclick') return 'dblclick';
+  const known = HANDLER_EVENTS.has(event) || event === 'focusin' || event === 'focusout';
+  return known && event !== name ? event : undefined;
+};
+
+/**
+ * The event of an attribute that takes a `${…}` on `<tag>`, when a browser may run its text: every `on…` on an
+ * element of HTML or SVG, as a browser can have an event that is not in the list, and the listed ones on a custom
+ * element, which has attributes of its own.
+ */
+export const boundHandlerEvent = (attribute: string, tag: string): string | undefined =>
+  handlerEvent(attribute) ?? (tag.includes('-') ? undefined : /^on([a-z]{3,})$/.exec(attribute.toLowerCase())?.[1]);
+
 /** The event of a handler attribute (`onClick` → `click`: HTML reads an attribute's name in any case), or undefined */
 export const handlerEvent = (attribute: string): string | undefined => {
   const name = attribute.toLowerCase();

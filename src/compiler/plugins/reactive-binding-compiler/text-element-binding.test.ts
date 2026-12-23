@@ -72,6 +72,21 @@ describe('THANE009: a value in the content of an element whose content is text',
     );
   });
 
+  test('a noscript, at any depth in it', () => {
+    for (const template of [
+      '<noscript>${note()}</noscript>',
+      '<div><noscript><p title=${note()}>x</p></noscript></div>',
+      '<noscript><p>${when(on(), html`<b>x</b>`)}</p></noscript>',
+      '<noscript><ul>${repeat(items(), (i) => html`<li>${i}</li>`)}</ul></noscript>',
+    ]) {
+      const error = refused(template);
+      expect(error.code).toBe(ErrorCode.TEMPLATE_STRUCTURE);
+      expect(error.problem).toBe(problem('noscript'));
+      expect(error.fix).toContain('index.html');
+    }
+    expect(compile('<noscript><p>Needs scripts</p></noscript><p>${note()}</p>')).toContain('<noscript>');
+  });
+
   test('what is bound in the tag, text that is written out, and a binding beside the element all compile', () => {
     for (const template of [
       '<textarea value=${note()}></textarea>',

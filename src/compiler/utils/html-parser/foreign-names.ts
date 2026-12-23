@@ -72,6 +72,11 @@ const directiveFix = (name: string): string | undefined => {
   const directive = /^[vx]-([a-z-]+)/.exec(name)?.[1];
   if (directive && Object.hasOwn(DIRECTIVES, directive)) return DIRECTIVES[directive];
   if (/^v-/.test(name)) return 'Take it out, and write what it did in the component.';
+  // Svelte's `style:width`, and its transitions
+  if (name.startsWith('style:')) return attribute(`style.${name.slice(6)}`);
+  if (/^(?:transition|in|out|animate):/.test(name)) {
+    return "Write a CSS `transition` or `animation` in the component's `styles`.";
+  }
   // Angular's `*ngIf`, `[(ngModel)]`, `(click)` and `[src]`, and `#box`
   if (name.startsWith('*')) return /for/i.test(name) ? WRITE_REPEAT : WRITE_WHEN;
   if (name.startsWith('[(')) return WRITE_BIND;

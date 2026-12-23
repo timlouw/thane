@@ -14,23 +14,19 @@ import {
   type BindingDetectionOptions,
 } from './binding-detection.js';
 import { foreignName } from './foreign-names.js';
+import { foreignContent, holdsHtml } from './html-utils.js';
 import { BIND_PROPERTIES, PARSER_STATE } from '../../../contracts/index.js';
 import { boundListenerKey, isBoundWrite } from '../template-markup.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 
 /**
  * Whether an element is read as SVG or MathML, where `/>` ends an element: an `<svg>` or a `<math>`, what is
- * inside one and not in the HTML a `<foreignObject>` holds, and an element of neither HTML nor a component
- * (`<circle />` in a row of its own template, whose `<svg>` is in the template around it).
+ * inside one and not in the HTML a `<foreignObject>` holds, and an element of neither HTML nor a component.
  */
 const isForeign = (element: HtmlElement): boolean => {
   const own = element.tagName.toLowerCase();
-  if (own === 'svg' || own === 'math') return true;
-  for (let up = element.parent; up; up = up.parent) {
-    const tag = up.tagName.toLowerCase();
-    if (tag === 'foreignobject') return false;
-    if (tag === 'svg' || tag === 'math') return true;
-  }
+  if (own === 'svg' || own === 'math' || foreignContent(element.parent)) return true;
+  for (let up = element.parent; up; up = up.parent) if (holdsHtml(up.tagName)) return false;
   return !HTML_ELEMENTS.has(own) && !own.includes('-');
 };
 
@@ -102,6 +98,8 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   let commentStart = 0;
 
   /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
+  /** What is wrong with the attributes, found over the whole template and thrown together */
+  const errors: TemplateError[] = [];
   let whenInTag: { element: HtmlElement; value: { text: string; start: number; end: number } } | undefined;
 
   const flushText = () => {
@@ -124,7 +122,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
           closeTagEnd: 0,
           attributes: new Map(),
           children: [],
-          parent: null,
+          parent: options?.within ?? null,
           isSelfClosing: false,
           isVoid: false,
           textContent: [],
@@ -143,6 +141,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       element.parent = parent;
     } else {
       roots.push(element);
+      element.parent = options?.within ?? null;
     }
     if (!element.isSelfClosing && !element.isVoid) {
       elementStack.push(element);
@@ -249,7 +248,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         firstLine(html.slice(pushed.tagStart)),
       );
     }
-    findBindingsInAttributes(pushed, bindings, options);
+    errors.push(...findBindingsInAttributes(pushed, bindings, options));
     const when = pushed.tagValues?.find((value) => isWhenInTag(value.text));
     if (when && !whenInTag) whenInTag = { element: pushed, value: when };
     currentElement = null;
@@ -492,6 +491,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   flushText();
 
   // A conditional goes in content, around its element: the error holds the line to write for this element
+  if (errors.length > 0) throw TemplateError.together(errors);
   if (whenInTag) throw whenInTagError(whenInTag.element, whenInTag.value, html);
 
   // Report any tags still open at end of input

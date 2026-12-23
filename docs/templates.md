@@ -44,7 +44,7 @@ Each binding gets its own text node — updating `first` doesn't touch the `last
 
 A call to a function the component declares is not a signal read: the binding follows the signals the
 function reads, wherever they are declared: in the setup, at the top of the file, or in a store module the file
-imports.
+imports. A `get` of an object or a class is followed the same way: `${cart.count}`, where it reads a signal.
 
 ```typescript
 import { currency } from './store.js'; // export const currency = signal('EUR');
@@ -168,7 +168,8 @@ where it adds nothing. Most attributes are written with `setAttribute`. Form and
 of an HTML element are written as DOM properties, so their values keep their JavaScript meaning:
 `value`, `checked`, `selected`, `disabled`, `open`, `hidden`, `readonly`, `required`, `multiple`,
 `indeterminate` and `muted` (`checked=${false}` unchecks; `value=${name()}` moves the field's live
-value). Inside an `<svg>` every attribute is written with `setAttribute`. A prefix on the name
+value). Inside an `<svg>` every attribute is written with `setAttribute`. `&amp;` and the other character
+references mean in the text around an expression what they mean in HTML: `href="/search?a=1&amp;b=${id()}"`. A prefix on the name
 means nothing, so one is a build error (THANE006): `:src`, `.value` and `?disabled` are written
 `src`, `value` and `disabled`.
 
@@ -214,8 +215,8 @@ html`<input class="field" class:invalid=${errors().email !== ''} class:filled=${
 ```
 
 Each toggle writes its own class (`classList.toggle`), so the classes do not need to be assembled into one string. A whole
-`class=${…}` binding replaces every class of the element, toggled ones included: use one form or the other on an
-element. A `class:` without a condition is a build error (THANE017).
+`class=${…}` binding replaces every class of the element, toggled ones included, so an element has one form or the
+other: both on one element, and a `class:` without a condition, are build errors (THANE017).
 
 ### Two-Way Bindings
 
@@ -280,7 +281,8 @@ html`
 The first form writes `style.cssText`. The second binds each declaration on its own; in a
 `repeat()` row, a style with a declaration that reads the row's item is one binding, the whole `style`. Static text next to an
 expression belongs to the value: `width: ${width()}px` writes `40px`, and
-`margin: ${y()}px ${x()}px` is one binding that reads both signals.
+`margin: ${y()}px ${x()}px` is one binding that reads both signals. A style with `!important` beside an expression, or
+with an expression that gives declarations of its own (`style="color: red; ${extra()}"`), is one binding, the whole `style`.
 
 ## Ternary Expressions
 
@@ -323,9 +325,11 @@ This injects the pre-built HTML fragment at that position.
 
 Compiled templates keep the text you write, with whitespace tidied the same way in development and production builds:
 
-- A run of spaces, tabs and newlines inside text becomes one space.
-- Whitespace-only text between two tags is condensed, as Vue's `condense` rule does: when it holds a line break it is removed (that is the template's own formatting), and when it does not it stays as one space, so `<b>x</b> <i>y</i>` renders as "x y". Next to a list's or a directive's anchor it is always removed.
-- A space next to a text binding is kept, whether the binding's neighbour is text, another binding, an element or a directive: `<b>Name:</b> ${name()}` and `${count()} <small>items</small>` render with their space. At the edges of an element it is not kept reliably: a space after the last binding (`<b>${a()} </b>`) is removed, and one before the first binding is kept in component templates but removed in `repeat()` rows. Put such a space outside the element.
+- A space you write on a line is a space on the page, and a run of them is one: `<b>x</b> <i>y</i>` renders as "x y", and so do `<b>Total:</b> ${total()}`, `<b>x</b> ${when(open(), html`<i>y</i>`)}` and `<b>x</b> ${Badge()}`.
+- Whitespace that holds a line break is the layout of your file, and goes: between two elements, directives or components, and at the start and the end of an element's content. Beside text and beside a `${value()}` it is one space.
+- Whitespace around a `${…}` that is all its element holds goes: `<td> ${name()} </td>` is `<td>${name()}</td>`.
+- An attribute's value is kept as you write it, but `class`, whose names one space separates. A no-break space is a character like any other.
+- An HTML comment is a note in your source: the page has none, and markup that is commented out is not compiled.
 - Inside `<pre>`, `<textarea>`, `<script>` and `<style>`, content is kept exactly as written. A `${…}` in the
   content of a `<textarea>`, a `<title>`, a `<style>` or a `<script>` is a build error
   ([THANE009](lint-rules.md#thane009)): that content is text. A textarea is bound by `value=${…}` or `bind:value`.
@@ -535,6 +539,14 @@ const tpl = html`<div>...</div>`;
 ### Markup the Browser Rebuilds
 
 The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, a `<div>` or another block inside a `<p>`, anything but options in a `<select>`, a template that ends inside a tag, a quoted value or a comment, an end tag that ends no element, and an element that is not void closed with `/>` (`<div />` is read as `<div>`, so write `<div></div>`; `<input />` and the elements of an `<svg>` end with `/>`).
+
+What a list, a `when()`, a fragment or a slot puts in an `<svg>` or a `<math>` is read as SVG or MathML, and what it puts in a `<foreignObject>` as HTML. A component's element is one of HTML, which an `<svg>` does not show: put the component in a `<foreignObject>`, or write the shape as a fragment.
+
+```typescript
+const marker = html`<circle r="2" />`;
+
+html`<svg viewBox="0 0 100 20">${repeat(bars(), (bar, i) => html`<rect x=${i * 10} height=${bar} width="8" />`)}${marker}</svg>`;
+```
 
 ### Names That Start With `_`
 

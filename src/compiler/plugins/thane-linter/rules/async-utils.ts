@@ -6,7 +6,7 @@ import { snippet } from '../../../errors.js';
 import type { CalleeKinds } from '../../../utils/callee-kinds.js';
 import { underOwnLoading } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { declaredSignal, type DeclaredFunction } from './lint-utils.js';
+import { declaredSignal, eventOfSlot, isTaggedWith, slotsOf, type DeclaredFunction } from './lint-utils.js';
 
 /** A function written where it is given: `async (signal) => …`, `async function () { … }` */
 export type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
@@ -232,12 +232,25 @@ export type Use =
   | 'load'
   /** It is given to something else, which may do any of these: a prop, an argument, a member of an object */
   | 'passed'
-  /** It is written in an `html` template */
+  /** It is written in an `html` template, or in a computed or a function that a template reads */
   | 'shown';
 
 const inTemplate = (node: ts.Node): boolean => {
   for (let outer = node.parent; outer; outer = outer.parent) {
-    if (ts.isTaggedTemplateExpression(outer) && ts.isIdentifier(outer.tag) && outer.tag.text === FN.HTML) return true;
+    if (isTaggedWith(outer, [FN.HTML])) return true;
+  }
+  return false;
+};
+
+/** Whether `node` is written in the handler of an event of a template, which reads when the event comes */
+const inHandler = (node: ts.Node): boolean => {
+  for (let outer = node.parent; outer; outer = outer.parent) {
+    if (
+      isTaggedWith(outer, [FN.HTML]) &&
+      slotsOf(outer).some((slot) => within(node, slot.expression) && eventOfSlot(slot) !== undefined)
+    ) {
+      return true;
+    }
   }
   return false;
 };
@@ -337,6 +350,28 @@ const namedInFile = (name: ts.Identifier, sourceFile: ts.SourceFile): ts.Identif
   return found;
 };
 
+/** The name of the function, or of the `computed()`, that `node` is worked out in: `const rows = () => …` */
+const derivedAround = (node: ts.Node): ts.Identifier | undefined => {
+  const fn = functionAround(node);
+  // An `async` one has a failure of its own
+  if (!fn || isAsync(fn)) return undefined;
+  if (ts.isFunctionDeclaration(fn)) return fn.name;
+  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
+  const held = givenTo(fn, 'computed') ?? givenTo(fn, FN.LINKED) ?? fn;
+  const { parent } = wrapped(held);
+  return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) ? parent.name : undefined;
+};
+
+/** Whether a reference is shown: written in a template, or in a computed or a function that one reads */
+const isShown = (reference: ts.Identifier, types: CalleeKinds, seen: Set<ts.Identifier>): boolean => {
+  if (inTemplate(reference)) return true;
+  const derived = derivedAround(reference);
+  if (!derived || seen.has(derived)) return false;
+  seen.add(derived);
+  const references = types.referencesTo(derived) ?? namedInFile(derived, derived.getSourceFile());
+  return references.some((other) => !inHandler(other) && isShown(other, types, seen));
+};
+
 /**
  * What the build's sources do with the async computed or the action that `name` declares, as far as a failure
  * of it goes. With the build's type check, every file's; without it, this file's, and nothing (undefined) for a
@@ -357,7 +392,7 @@ export const usesOf = (
   for (const reference of references) {
     const use = useOf(reference);
     if (use) uses.add(use);
-    if (inTemplate(reference)) uses.add('shown');
+    if (!uses.has('shown') && isShown(reference, types, new Set())) uses.add('shown');
   }
   return uses;
 };

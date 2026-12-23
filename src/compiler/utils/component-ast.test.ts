@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import ts from 'typescript';
-import { getSetupFunction, unwrapParens } from './component-ast.js';
+import { constantOf, getSetupFunction, unwrapParens, writtenValue } from './component-ast.js';
 
 /** The first call expression in `source`. */
 const firstCall = (source: string): ts.CallExpression => {
@@ -101,5 +101,40 @@ describe('unwrapParens', () => {
     const setup = getSetupFunction(call) as ts.ArrowFunction;
     const body = unwrapParens(setup.body as ts.Expression);
     expect(ts.isObjectLiteralExpression(body)).toBe(true);
+  });
+});
+
+describe('constantOf', () => {
+  /** What the `name` in `use(name)` is declared with */
+  const constant = (source: string): string | undefined => {
+    const sf = ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true);
+    let read: ts.Identifier | undefined;
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && node.expression.getText() === 'use') read = node.arguments[0] as ts.Identifier;
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return constantOf(read!)?.getText();
+  };
+
+  test('is the nearest declaration around the read, wherever else the name is declared', () => {
+    expect(constant('const a = 1; { const a = 2; } use(a);')).toBe('1');
+    expect(constant('const a = 1; const f = () => { const a = 2; use(a); };')).toBe('2');
+    expect(constant('const f = () => { const a = 2; }; const g = () => { use(a); }; const a = 3;')).toBe('3');
+  });
+
+  test('is none where the name is a parameter, an import, a function or a part of a pattern', () => {
+    expect(constant('const a = 1; const f = (a) => use(a);')).toBeUndefined();
+    expect(constant('const a = 1; const f = ({ a }) => { use(a); };')).toBeUndefined();
+    expect(constant("import { a } from './a.js'; use(a);")).toBeUndefined();
+    expect(constant('const a = 1; { function a() {} use(a); }')).toBeUndefined();
+    expect(constant('const a = 1; for (const a of list) use(a);')).toBeUndefined();
+  });
+});
+
+describe('writtenValue', () => {
+  test('is the expression inside parentheses, as and satisfies', () => {
+    expect(writtenValue(firstExpression('((a as const) satisfies B);')).getText()).toBe('a');
+    expect(writtenValue(firstExpression('f(a);')).getText()).toBe('f(a)');
   });
 });

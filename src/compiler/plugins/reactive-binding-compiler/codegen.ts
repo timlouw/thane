@@ -30,7 +30,7 @@ import {
   expressionIsNeverNullish,
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
-import { SELECT_VALUE, TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
+import { SELECT_VALUE, TRACKED, escapeTemplateLiteral, type ForeignRoot } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, hasTextContent, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { hostTag } from './child-hosts.js';
@@ -155,12 +155,28 @@ interface NavScope {
   head: string[];
 }
 
+/** Whether markup has an element, which is an SVG one or a MathML one by where it is read; text and comments are not */
+const hasElement = (html: string): boolean => /<[a-z]/i.test(html);
+
+/**
+ * A branch's markup as a template literal holds it. Where the branch stands in an `<svg>` or a `<math>`, one is
+ * written around it, for the browser to read it as that, which the runtime takes off (runtime/foreign.ts).
+ */
+const markupIn = (html: string, foreign: ForeignRoot | undefined): string => {
+  const markup = escapeTemplateLiteral(stripMarks(html));
+  return foreign && hasElement(html) ? `<${foreign} _>${markup}</${foreign}>` : markup;
+};
+
+/** The call that makes a `<template>` of a row, a fragment or an empty list */
+const templateCall = (html: string, foreign: ForeignRoot | undefined, use: (helper: RuntimeHelperName) => string) =>
+  `${use(foreign && hasElement(html) ? BIND_FN.FOREIGN_TEMPLATE : BIND_FN.TEMPLATE)}(\`${markupIn(html, foreign)}\`)`;
+
 /**
  * The tree the browser builds of a template as it is emitted (see dom-model.ts). An element the browser
  * drops is not in it: one that something is bound to (it carries the mark) is the template's fault.
  */
-const modelOf = (html: string, emit: EmitOptions): DomModel => {
-  const model = buildDomModel(cookTemplateText(emit.html(html)));
+const modelOf = (html: string, foreign?: ForeignRoot): DomModel => {
+  const model = buildDomModel(cookTemplateText(html), foreign);
   const lost = model.dropped.find((element) => element.attrs.has(BOUND_MARK));
   if (lost) throw new TemplateError(ErrorCode.TEMPLATE_STRUCTURE, lost.problem, lost.fix, `<${lost.tag}`);
   return model;
@@ -189,9 +205,21 @@ const TEXT_ELEMENT_FIX: Record<string, string> = {
     'Bind its value in the tag: `<textarea value=${note()}></textarea>`, or `bind:value=${note}` for a signal it writes.',
   title:
     "Set the title in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`, or `document.title` in an `effect()`.",
+  noscript:
+    'Write what it says into the template, or into index.html: an app that runs has its scripts, and never shows it.',
   style:
     "Put the rules in the component's `styles`, and bind what changes as a `class:name` or a `style` attribute of an element.",
 };
+
+/** THANE009: a `${…}` in the content of `<tag>` */
+const boundInText = (tag: string): Error =>
+  new TemplateError(
+    ErrorCode.TEMPLATE_STRUCTURE,
+    `A \`\${…}\` is written in the content of a \`<${tag}>\`, which the browser reads as text: nothing there can be bound.`,
+    TEXT_ELEMENT_FIX[tag] ??
+      `Take the \`\${…}\` out of the \`<${tag}>\`: a template binds the content and the attributes of elements.`,
+    `<${tag}`,
+  );
 
 /**
  * THANE009 when the node marked `id` is not a node at all: its marker stands in the content of a `<textarea>`,
@@ -202,37 +230,24 @@ const inTextElement = (model: DomModel, id: string): Error | null => {
     const parent = node.parent;
     if (node.kind !== 'text' || !parent || !hasTextContent(parent.tag)) continue;
     if (!node.data.includes(`<!--${id}-->`) && !node.data.includes(`${BOUND_MARK}="${id}"`)) continue;
-    return new TemplateError(
-      ErrorCode.TEMPLATE_STRUCTURE,
-      `A \`\${…}\` is written in the content of a \`<${parent.tag}>\`, which the browser reads as text: nothing there can be bound.`,
-      TEXT_ELEMENT_FIX[parent.tag] ??
-        `Take the \`\${…}\` out of the \`<${parent.tag}>\`: a template binds the content and the attributes of elements.`,
-      `<${parent.tag}`,
-    );
+    return boundInText(parent.tag);
   }
   return null;
 };
 
-/**
- * The node marked `id` in a template's model; its absence is a compiler bug. Ids count from 0 in
- * every file, so a comment the developer wrote in the marker's form (`<!--b0-->`) could be
- * taken for the marker: that is reported instead.
- */
+/** The node marked `id` in a template's model; its absence is a compiler bug. */
 const markedNode = (model: DomModel, id: string): DomNode => {
   if (model.problems.length > 0) throw structureError(model);
-  const found = [...nodesOf(model.roots)].filter((n) =>
-    n.kind === 'comment' ? n.data === id : n.attrs.get(BOUND_MARK) === id,
-  );
-  if (found.length > 1) {
-    throw new TemplateError(
-      ErrorCode.TEMPLATE_STRUCTURE,
-      `A comment in this template, \`<!--${id}-->\`, has the form of the compiler's own markers, so the node it marks cannot be told apart.`,
-      'Change or remove the comment.',
-      `<!--${id}-->`,
-    );
+  for (const node of nodesOf(model.roots)) {
+    if (node.kind === 'comment' ? node.data !== id : node.attrs.get(BOUND_MARK) !== id) continue;
+    // A template's `<noscript>` holds elements, and no visitor of a running app sees them. A prerendered page does
+    // hold them, as text that nothing escaped
+    for (let above = node.parent; above; above = above.parent) {
+      if (above.tag === 'noscript') throw boundInText('noscript');
+    }
+    return node;
   }
-  if (!found[0]) throw inTextElement(model, id) ?? lostNode();
-  return found[0];
+  throw inTextElement(model, id) ?? lostNode();
 };
 
 /** The text node a text binding writes: the one after its marker comment. */
@@ -373,6 +388,13 @@ const branchScope = (model: DomModel, indent: string): NavScope =>
   model.roots.length > 0
     ? createScope(model, indent, [{ node: model.roots[0]!, expr: '_c', cost: 2 }])
     : createScope(model, indent, []);
+
+/** Whether an attribute says which values an input takes: a range takes none beyond its `max` */
+const isLimit = (property: string | undefined): boolean => /^(?:min|max|step|type)$/i.test(property ?? '');
+
+/** Whether a binding writes the `value` of an element that has an expression for a limit of it */
+const isLimited = (binding: BindingInfo, all: readonly BindingInfo[]): boolean =>
+  binding.property === 'value' && all.some((b) => b.id === binding.id && isExpressionBinding(b) && isLimit(b.property));
 
 /** Whether a binding writes an attribute that the runtime leaves out for `null` and `undefined` (see attributeWrite). */
 const canLeaveOut = (binding: {
@@ -994,10 +1016,11 @@ export const generateInitBindingsFunction = (
   childHosts: ReadonlySet<string> = new Set(),
   fragment = false,
   held: ReadonlySet<string> = new Set(),
+  foreign?: ForeignRoot,
 ): GeneratedInitBindingsArtifact => {
   const lines: string[] = [];
   // The component template's elements, by position
-  const top = componentScope(modelOf(componentTemplate, emit));
+  const top = componentScope(modelOf(componentTemplate, foreign));
   const staticTemplates: string[] = []; // Collect static templates for repeat optimizations
   const helpers = new Set<RuntimeHelperName>();
   /** A runtime helper's name, recorded as used where the call to it is emitted. */
@@ -1157,8 +1180,9 @@ export const generateInitBindingsFunction = (
       cond.id,
       cond.nestedEventBindings,
       cond.templateContent,
+      cond.foreign,
     );
-    const template = escapeTemplateLiteral(stripMarks(emit.html(cond.templateContent)));
+    const template = markupIn(cond.templateContent, cond.foreign);
     const range = `${scope.at(`${cond.id}(`, `_ws_${cond.id}`)}, ${scope.at(`${cond.id})`, `_we_${cond.id}`)}`;
     if (cond.signalNames.includes(TRACKED)) {
       return trackedWhen(cond.jsExpression, [`${use(BIND_FN.IF)}(${range}, _tv, \`${template}\`, ${initCode})`]);
@@ -1188,6 +1212,7 @@ export const generateInitBindingsFunction = (
       we.thenId,
       we.thenEventBindings ?? [],
       we.thenTemplate,
+      we.foreign,
     );
     const elseInit = generateNestedInitializer(
       we.elseBindings,
@@ -1197,13 +1222,14 @@ export const generateInitBindingsFunction = (
       we.elseId,
       we.elseEventBindings ?? [],
       we.elseTemplate,
+      we.foreign,
     );
     const signals = we.signalNames.join(', ');
     const [start, middle, end] = (['(', '|', ')'] as const).map((kind, i) =>
       scope.at(`${we.thenId}${kind}`, `_w${'sme'[i]}_${we.thenId}`),
     );
     const call = (range: string, condition: string, template: string, init: string, sources = signals) =>
-      `${use(BIND_FN.IF_EXPR)}(${range}, [${sources}], () => ${condition}, \`${escapeTemplateLiteral(stripMarks(emit.html(template)))}\`, ${init})`;
+      `${use(BIND_FN.IF_EXPR)}(${range}, [${sources}], () => ${condition}, \`${markupIn(template, we.foreign)}\`, ${init})`;
     if (we.signalNames.includes(TRACKED)) {
       return [
         trackedWhen(we.jsExpression, [
@@ -1240,10 +1266,9 @@ export const generateInitBindingsFunction = (
       lines.push(`    ${cleanups}.push(${use(BIND_FN.TRACK)}(() => { ${itemsVar}(${rep.itemsExpression}); }));`);
     } else lines.push(`    const ${itemsVar} = () => ${rep.itemsExpression};`);
     if (rep.emptyTemplate) {
-      const escapedEmptyTemplate = escapeTemplateLiteral(emit.html(rep.emptyTemplate));
       lines.push(`    let ${emptyVar};`);
       lines.push(
-        `    const ${syncVar} = (items) => { items.length ? ${emptyVar}?.remove() : ${containerVar}.insertBefore(${emptyVar} ??= ${use(BIND_FN.TEMPLATE)}(\`${escapedEmptyTemplate}\`).content.firstElementChild, ${anchorVar}); };`,
+        `    const ${syncVar} = (items) => { items.length ? ${emptyVar}?.remove() : ${containerVar}.insertBefore(${emptyVar} ??= ${templateCall(rep.emptyTemplate, rep.foreign, use)}.content.firstElementChild, ${anchorVar}); };`,
       );
     }
     lines.push(`    ${reconcilerVar}.reconcile(${itemsVar}());`);
@@ -1449,11 +1474,12 @@ export const generateInitBindingsFunction = (
         rep.itemBindings,
         rep.itemEvents,
         rep.signalBindings,
+        rep.foreign,
       );
       // The row's text nodes, directive and list anchors and child hosts, reached from `_el` by
       // path in the row template as emitted. Every one is declared (the scope's head)
       // before the row's first write.
-      const rowModel = modelOf(staticInfo.staticHtml, emit);
+      const rowModel = modelOf(staticInfo.staticHtml, rep.foreign);
       const rowScope = createScope(rowModel, '        ', [{ node: rowModel.roots[0]!, expr: '_el', cost: 2 }]);
 
       const hasCommentBindings = rep.itemBindings.some(
@@ -1476,9 +1502,7 @@ export const generateInitBindingsFunction = (
         const templateId = `__tpl_${rep.id}`;
 
         // Generate static template IIFE
-        staticTemplates.push(
-          `  const ${templateId} = ${use(BIND_FN.TEMPLATE)}(\`${escapeTemplateLiteral(stripMarks(emit.html(staticInfo.staticHtml)))}\`);`,
-        );
+        staticTemplates.push(`  const ${templateId} = ${templateCall(staticInfo.staticHtml, rep.foreign, use)};`);
 
         // Fully inlined repeat — inline navigation code, no runtime navigatePath
         // Generate inlined navigation code for each bound element
@@ -1514,6 +1538,14 @@ export const generateInitBindingsFunction = (
         const fillStatements: string[] = [];
         // The same writes for lean rows, which declare no text node variable: theirs is a field of the record
         const leanFillStatements: string[] = [];
+        // The writes of a `value` whose limits read signals: they come after those (see isLimit)
+        const lateFillStatements: string[] = [];
+        const lateUpdateStatements: string[] = [];
+        const limitedPaths = new Set(
+          [...(staticInfo.signalElementBindings ?? []), ...(staticInfo.mixedSignalItemBindings ?? [])]
+            .filter((b) => isLimit(b.property))
+            .map((b) => b.path.join()),
+        );
         const updateStatements: string[] = [];
         // Lean rows keep guard state on the managed record and share one update function;
         // these are the same updates written against the record, plus the record's fields.
@@ -1557,9 +1589,10 @@ export const generateInitBindingsFunction = (
               );
             }
             if (gw) {
-              fillStatements.push(gw.fill);
+              const late = binding.type === 'attr' && binding.property === 'value' && limitedPaths.has(eb.path.join());
+              (late ? lateFillStatements : fillStatements).push(gw.fill);
               leanFillStatements.push(leanFill ?? gw.fill);
-              updateStatements.push(gw.update);
+              (late ? lateUpdateStatements : updateStatements).push(gw.update);
             }
           }
         }
@@ -1731,7 +1764,12 @@ export const generateInitBindingsFunction = (
         const hasRepMounts = repMountInfo.cleanupExprs.length > 0;
         const hasSignalSubs = signalSubscriptions.length > 0;
 
-        const updateParts = [...updateStatements, ...commentUpdateStatements, ...mixedUpdateStatements];
+        const updateParts = [
+          ...updateStatements,
+          ...commentUpdateStatements,
+          ...mixedUpdateStatements,
+          ...lateUpdateStatements,
+        ];
         if (useDelegation) {
           updateParts.push(`_el.__d = ${itemName}`);
         }
@@ -1847,6 +1885,7 @@ export const generateInitBindingsFunction = (
         if (mixedFillStatements.length > 0) {
           lines.push(`        ${mixedFillStatements.join('; ')};`);
         }
+        if (lateFillStatements.length > 0) lines.push(`        ${lateFillStatements.join('; ')};`);
         if (eventAddStatements.length > 0) {
           lines.push(`        ${eventAddStatements.join('; ')};`);
         }
@@ -1948,9 +1987,7 @@ export const generateInitBindingsFunction = (
         // No-bindings path: template clone with no fill/update
 
         const templateId = `__tpl_${rep.id}`;
-        staticTemplates.push(
-          `  const ${templateId} = ${use(BIND_FN.TEMPLATE)}(\`${escapeTemplateLiteral(stripMarks(emit.html(staticInfo.staticHtml)))}\`);`,
-        );
+        staticTemplates.push(`  const ${templateId} = ${templateCall(staticInfo.staticHtml, rep.foreign, use)};`);
 
         const tplContentVar = `_tc_${rep.id}`;
         const anchorVar = `_a_${rep.id}`;
@@ -2039,14 +2076,18 @@ export const generateInitBindingsFunction = (
     // Simple bindings: the initial value, and one subscription per signal. In the component's own template,
     // a value the template holds, of a signal that still holds it, is there already: a branch is made later,
     // and a row for each item, so theirs are written.
-    const simpleBindings = parts.bindings.filter(isSimpleBinding);
-    for (const binding of simpleBindings) {
-      if (scope === top && held.has(binding.signalName) && isInTemplate(binding)) continue;
-      sink.statement(`${generateInitialValueCode(binding)};`);
-    }
-    for (const [signalName, signalBindings] of groupBindingsBySignal(simpleBindings)) {
-      sink.cleanup(generateConsolidatedSubscription(signalName, signalBindings));
-    }
+    // The `value` of an element whose limits are expressions is written after those (see isLimited).
+    const late = parts.bindings.filter((b) => isSimpleBinding(b) && isLimited(b, parts.bindings));
+    const writeSimple = (bindings: SimpleBinding[]): void => {
+      for (const binding of bindings) {
+        if (scope === top && held.has(binding.signalName) && isInTemplate(binding)) continue;
+        sink.statement(`${generateInitialValueCode(binding)};`);
+      }
+      for (const [signalName, signalBindings] of groupBindingsBySignal(bindings)) {
+        sink.cleanup(generateConsolidatedSubscription(signalName, signalBindings));
+      }
+    };
+    writeSimple(parts.bindings.filter((b): b is SimpleBinding => isSimpleBinding(b) && !late.includes(b)));
     // Expression bindings re-run whenever any of their signals change; the guard skips the DOM write when
     // the result is unchanged. They run once first: subscribe(…, true) skips the initial notification.
     parts.bindings.filter(isExpressionBinding).forEach((binding, idx) => {
@@ -2068,6 +2109,7 @@ export const generateInitBindingsFunction = (
       sink.statement(`${updFn}();`);
       for (const sig of binding.signalNames) sink.cleanup(`${sig}.subscribe(${updFn}, true)`);
     });
+    writeSimple(late.filter(isSimpleBinding));
 
     // A when() without an else-branch: its template is a full sub-template, with the initializer a branch has
     for (const cond of parts.conditionals) sink.cleanup(whenCall(cond, scope));
@@ -2093,7 +2135,10 @@ export const generateInitBindingsFunction = (
     directiveId: string | undefined,
     nestedEvents: EventBinding[],
     template: string,
+    foreign: ForeignRoot | undefined,
   ): string => {
+    const initializer = (code: string): string =>
+      foreign && hasElement(template) ? `${use(BIND_FN.FOREIGN_BRANCH)}(${code})` : code;
     const mounts = (directiveId && childMountsByDirective?.get(directiveId)) || [];
     if (
       bindings.length === 0 &&
@@ -2103,12 +2148,12 @@ export const generateInitBindingsFunction = (
       nestedEvents.length === 0 &&
       mounts.length === 0
     ) {
-      return '() => []';
+      return initializer('() => []');
     }
 
     // Every node the branch binds is reached from the branch's first node, before any of the branch's
     // code changes the DOM
-    const scope = branchScope(modelOf(template, emit), '      ');
+    const scope = branchScope(modelOf(template, foreign), '      ');
     const statements: string[] = [];
     const cleanups: string[] = [];
     emitBindings(
@@ -2135,7 +2180,9 @@ export const generateInitBindingsFunction = (
         },
       },
     );
-    return ['(_c) => {', ...scope.head, ...statements, '      return [', ...cleanups, '      ];', '    }'].join('\n');
+    return initializer(
+      ['(_c) => {', ...scope.head, ...statements, '      return [', ...cleanups, '      ];', '    }'].join('\n'),
+    );
   };
   // Cached prototype methods for repeat block hot paths (avoids prototype chain lookup per call).
   // Lists inside when()/whenElse() branches use them too, so any list at any depth counts.
@@ -2181,14 +2228,14 @@ export const generateInitBindingsFunction = (
   return { code, staticTemplates, helpers, elementList: top.used(), domPrototype: hasAnyRepeat };
 };
 
-/**
- * Generate the static template declaration `name` for pre-compiled HTML (the file imports the runtime's `__T`)
- */
-export const generateStaticTemplate = (content: string, emit: EmitOptions, name = '__tpl'): string => {
-  const escapedContent = escapeTemplateLiteral(stripMarks(emit.html(content)));
-  return `
-  const ${name} = ${BIND_FN.TEMPLATE}(\`${escapedContent}\`);`;
-};
+/** Generate the static template declaration `name` for pre-compiled HTML; `helpers` gets the runtime helper it calls */
+export const generateStaticTemplate = (
+  content: string,
+  name = '__tpl',
+  foreign?: ForeignRoot,
+  helpers?: Set<string>,
+): string => `
+  const ${name} = ${templateCall(content, foreign, (helper) => (helpers?.add(helper), helper))};`;
 
 /**
  * Generate updated import statements — splits user-facing imports (from 'thane')
@@ -2217,13 +2264,13 @@ export const generateUpdatedImport = (
 
   const lines: string[] = [];
   if (userImports.length > 0) {
-    lines.push(`import { ${userImports.join(', ')} } from ${q}${spec}${q}`);
+    lines.push(`import { ${userImports.join(', ')} } from ${q}${spec}${q};`);
   }
   if (internalImports.length > 0) {
-    lines.push(`import { ${internalImports.join(', ')} } from ${q}${internalSpec}${q}`);
+    lines.push(`import { ${internalImports.join(', ')} } from ${q}${internalSpec}${q};`);
   }
-  if (domPrototype) lines.push(`import { _cloneNode, _insertBefore } from ${q}${DOM_RUNTIME_SPECIFIER}${q}`);
+  if (domPrototype) lines.push(`import { _cloneNode, _insertBefore } from ${q}${DOM_RUNTIME_SPECIFIER}${q};`);
   // `thane dev`: the file's signals are kept through hot updates by a helper no built app imports
-  if (hotSignals) lines.push(`import { ${HOT_RUNTIME_HELPER.SIGNAL} } from ${q}${HOT_RUNTIME_SPECIFIER}${q}`);
+  if (hotSignals) lines.push(`import { ${HOT_RUNTIME_HELPER.SIGNAL} } from ${q}${HOT_RUNTIME_SPECIFIER}${q};`);
   return lines.join('\n');
 };

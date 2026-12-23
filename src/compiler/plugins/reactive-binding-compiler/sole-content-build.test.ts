@@ -27,9 +27,9 @@ describe('sole content through the build', () => {
     expect(rowTemplate(js)).toBe('<li><img src="x"><!----> <!----></li>');
   });
 
-  test('a comment before: comment marker', async () => {
+  test('a comment before: the page has none, and the binding is all the element holds', async () => {
     const js = await buildAndReadJs(app('<li><!-- c -->${item.name}</li>'));
-    expect(rowTemplate(js)).toBe('<li><!-- c --><!----> <!----></li>');
+    expect(rowTemplate(js)).toBe('<li></li>');
   });
 
   test('a < in an attribute value of the parent builds (it failed with THANE202 before the parse-tree rule)', async () => {

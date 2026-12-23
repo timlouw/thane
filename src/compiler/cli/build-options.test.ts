@@ -121,8 +121,13 @@ describe('--analyze', () => {
   });
 
   test('a watch context, as thane dev and thane serve use, writes it after every rebuild', async () => {
-    const outdir = join(project.outDir, '..', 'analyze-watch');
-    const ctx = createBundler({ entryPoints: [project.entryPath], outdir, plugins: [AnalyzePlugin(outdir)] });
+    const root = join(project.outDir, '..', 'analyze-watch');
+    const outdir = join(root, '.thane');
+    const ctx = createBundler({
+      entryPoints: [project.entryPath],
+      outdir: join(root, 'dist'),
+      plugins: [AnalyzePlugin(root)],
+    });
     try {
       await ctx.rebuild();
       expect(Object.keys((await metafileOf(outdir)).outputs).length).toBeGreaterThan(0);

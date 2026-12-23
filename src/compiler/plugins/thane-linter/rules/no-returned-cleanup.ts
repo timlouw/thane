@@ -20,6 +20,9 @@
  * (`effect(() => source.subscribe(update))`, `return stop`), and for a function given by name that returns one
  * (`effect(start)`).
  *
+ * `onMount` is the same: what the function a setup returns under that name returns is not used, and
+ * `onCleanup()` in it runs when the component is destroyed.
+ *
  * An arrow function's body that is an assignment or a write of a signal (`effect(() => (handler = pick(mode())))`,
  * `effect(() => handler(pick(mode())))`) is written for the write, and is not reported for the value it gives.
  */
@@ -29,7 +32,7 @@ import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
+import { createReporter, isDefineComponentExpr } from './lint-utils.js';
 import { bare, type FunctionWritten } from './async-utils.js';
 
 const isWritten = (node: ts.Node): node is FunctionWritten => ts.isArrowFunction(node) || ts.isFunctionExpression(node);
@@ -52,7 +55,8 @@ const givesWrittenFunction = (node: ts.Expression): boolean => {
 };
 
 /** What a function returns, as it is written: its body, or the value of each `return` of its own */
-const returnedBy = (fn: FunctionWritten): ts.Expression[] => {
+const returnedBy = (fn: FunctionWritten | ts.MethodDeclaration): ts.Expression[] => {
+  if (!fn.body) return [];
   if (!ts.isBlock(fn.body)) return [fn.body];
   const found: ts.Expression[] = [];
   const visit = (node: ts.Node): void => {
@@ -62,6 +66,23 @@ const returnedBy = (fn: FunctionWritten): ts.Expression[] => {
   };
   ts.forEachChild(fn.body, visit);
   return found;
+};
+
+/** The function a component's setup returns as its `onMount`, when `node` is that member of what it returns */
+const mountHook = (node: ts.Node): FunctionWritten | ts.MethodDeclaration | undefined => {
+  if (!ts.isPropertyAssignment(node) && !ts.isMethodDeclaration(node)) return undefined;
+  if (!ts.isIdentifier(node.name) || node.name.text !== 'onMount' || !ts.isObjectLiteralExpression(node.parent)) {
+    return undefined;
+  }
+  let setup: ts.Node = node.parent;
+  while (ts.isParenthesizedExpression(setup.parent) || ts.isReturnStatement(setup.parent) || ts.isBlock(setup.parent)) {
+    setup = setup.parent;
+  }
+  const call = setup.parent.parent;
+  if (!isWritten(setup.parent) || !call || !isDefineComponentExpr(call)) return undefined;
+  if (ts.isMethodDeclaration(node)) return node;
+  const given = bare(node.initializer);
+  return isWritten(given) ? given : undefined;
 };
 
 /** Whether the value is one `onCleanup()` takes as it stands: a function, a name, a member or a call */
@@ -87,29 +108,36 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     );
   };
 
+  /** Reports each function that `fn` returns, where nothing calls it: from an effect's function, or from `onMount` */
+  const checkReturns = (fn: FunctionWritten | ts.MethodDeclaration, from: string, where: string): void => {
+    const isBody = !!fn.body && !ts.isBlock(fn.body);
+    for (const returned of returnedBy(fn)) {
+      const value = bare(returned);
+      if (isBody && writes(value)) continue;
+      const written = givesWrittenFunction(value);
+      if (!written && !mayBeFunction(returned)) continue;
+      // A body that is a call may be written for the call: the fix says what to do then, in the same sentence
+      const forItself = isBody && !written;
+      const call = `\`onCleanup(${snippet(text(value), forItself ? 48 : 72)})\``;
+      report(
+        returned,
+        `\`${snippet(text(returned), 40)}\` is returned from ${from}.`,
+        !isOneValue(value)
+          ? `Register the cleanup ${where}, where it is made, with \`onCleanup(…)\`, and return nothing.`
+          : forItself
+            ? `Register it ${where} instead, ${call}, or give the function a body in braces if it is no cleanup.`
+            : `Register it ${where} instead: ${call}.`,
+      );
+    }
+  };
+
   const visit = (node: ts.Node): void => {
+    const hook = mountHook(node);
+    if (hook) checkReturns(hook, '`onMount`, and nothing calls what `onMount` returns', 'there');
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'effect') {
       const given = node.arguments[0] && bare(node.arguments[0]);
       if (given && isWritten(given)) {
-        const isBody = !ts.isBlock(given.body);
-        for (const returned of returnedBy(given)) {
-          const value = bare(returned);
-          if (isBody && writes(value)) continue;
-          const written = givesWrittenFunction(value);
-          if (!written && !mayBeFunction(returned)) continue;
-          // A body that is a call may be written for the call: the fix says what to do then, in the same sentence
-          const forItself = isBody && !written;
-          const call = `\`onCleanup(${snippet(text(value), forItself ? 48 : 72)})\``;
-          report(
-            returned,
-            `\`${snippet(text(returned), 40)}\` is returned from an effect's function, and nothing calls what an effect returns.`,
-            !isOneValue(value)
-              ? 'Register the cleanup in the run, where it is made, with `onCleanup(…)`, and return nothing.'
-              : forItself
-                ? `Register it in the run instead, ${call}, or give the function a body in braces if it is no cleanup.`
-                : `Register it in the run instead: ${call}.`,
-          );
-        }
+        checkReturns(given, "an effect's function, and nothing calls what an effect returns", 'in the run');
       } else if (given && mayBeFunction(given, true)) {
         const name = snippet(text(given), 40);
         report(

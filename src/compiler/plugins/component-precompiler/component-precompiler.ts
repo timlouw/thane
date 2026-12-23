@@ -406,20 +406,22 @@ export const ComponentPrecompilerPlugin = (
         return buildTransformedResult(written, args.path, { components, fragments }, sourceFile, asyncEdits, source);
       } catch (error) {
         // A template error says what to write instead; anything else is a fault of the compiler's own
-        const diagnostic =
+        const diagnostics =
           error instanceof TemplateError
-            ? error.toDiagnostic(args.path)
-            : createDiagnostic(
-                'error',
-                ErrorCode.PLUGIN_ERROR,
-                `The compiler failed on this file: ${snippet(error instanceof Error ? error.message : String(error), 110)}`,
-                REPORT_IT,
-                { file: args.path, line: 0, column: 0 },
-              );
-        logger.diagnostic(diagnostic);
+            ? error.all().map((one) => one.toDiagnostic(args.path))
+            : [
+                createDiagnostic(
+                  'error',
+                  ErrorCode.PLUGIN_ERROR,
+                  `The compiler failed on this file: ${snippet(error instanceof Error ? error.message : String(error), 110)}`,
+                  REPORT_IT,
+                  { file: args.path, line: 0, column: 0 },
+                ),
+              ];
+        logger.diagnostics(diagnostics);
         // A component the compiler cannot process must fail the build rather than ship uncompiled. A check
         // builds nothing, and reads the file as it is written for the files it imports
-        return ctx?.keepGoing ? undefined : { errors: [toBuildMessage(diagnostic)] };
+        return ctx?.keepGoing ? undefined : { errors: diagnostics.map(toBuildMessage) };
       }
     };
 

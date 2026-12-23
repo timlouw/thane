@@ -85,7 +85,7 @@
     "nextId": 3
   },
   "component: an event attribute without a name": {
-    "processedContent": "<button @=${f}>x</button><i><!--b0--> <!----></i>",
+    "processedContent": "<button @=\"\">x</button><i><!--b0--> <!----></i>",
     "bindings": [
       {
         "id": "b0",
@@ -262,7 +262,7 @@
         "signalNames": ["items"],
         "itemsExpression": "items()",
         "itemVar": "it",
-        "itemTemplate": "<li data-thane-ref=\"b5\">${it.name}</li>",
+        "itemTemplate": "<li data-thane-ref=\"b5\" >${it.name}</li>",
         "startIndex": 77,
         "endIndex": 155,
         "itemBindings": [
@@ -528,7 +528,7 @@
     "nextId": 3
   },
   "sub: an event attribute without a name": {
-    "processedContent": "<div><i data-thane-ref=\"b0\" @=${f}>x</i><!--b1--> <!----></div>",
+    "processedContent": "<div><i data-thane-ref=\"b0\" @=\"\">x</i><!--b1--> <!----></div>",
     "bindings": [
       {
         "id": "b1",

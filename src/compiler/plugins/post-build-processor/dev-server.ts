@@ -658,18 +658,10 @@ export class DevServer {
     return {
       port,
       hostname: this.serverHost,
-      // Production answers a failing request with a bare 500: Bun's development error page shows the
-      // stack, which a served production build must not do
-      ...(isProd
-        ? {
-            development: false,
-            error: () => new Response('Internal Server Error', { status: 500 }),
-          }
-        : {
-            development: {
-              hmr: true,
-            },
-          }),
+      // Bun's development mode serves pages of its own beside the app's, with the folder the server runs in and
+      // the stack of a failed request. What a page needs while developing, Thane's own update channel gives it
+      development: false,
+      error: () => new Response('Internal Server Error', { status: 500 }),
       fetch: async (req: Request, server) => {
         // Before the address is read: it is made of the Host header, and is no address when that is no host
         const host = req.headers.get('host');

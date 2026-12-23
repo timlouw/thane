@@ -286,7 +286,7 @@ describe('Finding 12: a write inside a computed', () => {
       '`other(n() + 1)` writes a signal inside the computed `dbl`, which only works out its value.',
     );
     expect(output).toContain(
-      'Make `other` a `computed` of its own, or write it in the handler or action that makes the change.',
+      'Make `other` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.',
     );
   }, 60000);
 

@@ -16,13 +16,14 @@ import {
   hotSignalEdits,
   applyEdits,
   type SourceEdit,
+  createSourceFile,
   sourceCache,
   replaceReferences,
   expressionReferencesIdentifier,
   BIND_FN,
   FN,
 } from '../../utils/index.js';
-import { getSetupFunction, unwrapParens } from '../../utils/component-ast.js';
+import { constantOf, getSetupFunction, unwrapParens, writtenValue } from '../../utils/component-ast.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { ASYNC_KEPT, ASYNC_LOADED } from '../../../contracts/index.js';
 import { checkBindingNames } from './binding-names.js';
@@ -37,7 +38,6 @@ import type {
   LiveProp,
   TemplateNames,
 } from './types.js';
-import { minifyHTML } from '../minification/template-minifier.js';
 import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate } from '../minification/css-transform.js';
 import type { SelectorMap } from '../minification/selector-minifier.js';
 import type { ListFeatures } from './list-features.js';
@@ -45,11 +45,19 @@ import { processHtmlTemplateWithConditionals } from './template-processing.js';
 import { anchorMark } from './template-utils.js';
 import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
-import { itemRowSignals, refInRow } from './repeat-analysis.js';
+import { ROW_OF_DIRECTIVE_FIX, itemRowSignals, refInRow } from './repeat-analysis.js';
 import { childProps } from './child-props.js';
-import { PROPS, initialValueMarkup, setTemplateScope } from '../../utils/html-parser/index.js';
-import { BIND_ATTRIBUTE, boundWrite } from '../../utils/template-markup.js';
-import { templateScopeOf, type KindAt } from './template-scope.js';
+import {
+  PROPS,
+  foreignByName,
+  foreignElement,
+  initialValueMarkup,
+  setTemplateScope,
+  type ForeignRoot,
+} from '../../utils/html-parser/index.js';
+import { BIND_ATTRIBUTE, MarkupReader, boundWrite, withoutComments } from '../../utils/template-markup.js';
+import { asWritten, plainTemplates } from './plain-code.js';
+import { templateScopeOf, type TypesOfFile } from './template-scope.js';
 import { signalsHeldAtBind } from './held-signals.js';
 import type { CalleeKinds } from '../../utils/callee-kinds.js';
 import { asyncWhen, controlFlowError, narrowing, substituteInTemplate, type BranchKinds } from './control-flow.js';
@@ -83,15 +91,14 @@ const propertyName = (prop: ts.ObjectLiteralElementLike): string | null =>
  */
 export const findReturnObjects = (setup: ts.ArrowFunction | ts.FunctionExpression): ts.ObjectLiteralExpression[] => {
   if (!ts.isBlock(setup.body)) {
-    const body = unwrapParens(setup.body);
+    const body = writtenValue(setup.body);
     return ts.isObjectLiteralExpression(body) ? [body] : [];
   }
   const objects: ts.ObjectLiteralExpression[] = [];
   const visit = (node: ts.Node) => {
     if (ts.isFunctionLike(node)) return;
-    if (ts.isReturnStatement(node) && node.expression && ts.isObjectLiteralExpression(node.expression)) {
-      objects.push(node.expression);
-    }
+    const value = ts.isReturnStatement(node) && node.expression ? writtenValue(node.expression) : undefined;
+    if (value && ts.isObjectLiteralExpression(value)) objects.push(value);
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(setup.body, visit);
@@ -105,17 +112,15 @@ export const findReturnObjects = (setup: ts.ArrowFunction | ts.FunctionExpressio
 export const findReturnedTemplate = (
   setup: ts.ArrowFunction | ts.FunctionExpression,
 ): ts.TaggedTemplateExpression | undefined => {
-  const isHtml = (node: ts.Expression | undefined): node is ts.TaggedTemplateExpression =>
-    !!node &&
-    ts.isTaggedTemplateExpression(unwrapParens(node)) &&
-    isHtmlTemplate(unwrapParens(node) as ts.TaggedTemplateExpression);
-  if (!ts.isBlock(setup.body))
-    return isHtml(setup.body) ? (unwrapParens(setup.body) as ts.TaggedTemplateExpression) : undefined;
+  const templateOf = (node: ts.Expression): ts.TaggedTemplateExpression | undefined => {
+    const value = writtenValue(node);
+    return ts.isTaggedTemplateExpression(value) && isHtmlTemplate(value) ? value : undefined;
+  };
+  if (!ts.isBlock(setup.body)) return templateOf(setup.body);
   let found: ts.TaggedTemplateExpression | undefined;
   const visit = (node: ts.Node): void => {
     if (ts.isFunctionLike(node)) return;
-    if (ts.isReturnStatement(node) && isHtml(node.expression))
-      found = unwrapParens(node.expression) as ts.TaggedTemplateExpression;
+    if (ts.isReturnStatement(node) && node.expression) found = templateOf(node.expression) ?? found;
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(setup.body, visit);
@@ -359,8 +364,6 @@ const followedRows = (props: string, rows: readonly RepeatBlock[], own?: RepeatB
  */
 interface InlineScope {
   sourceFile: ts.SourceFile;
-  /** The component's setup function; the module is looked in after it */
-  scopeRoot: ts.Node;
   /** Each fragment inlined, by its template, with the names that used it */
   inlined: Map<ts.TaggedTemplateExpression, Set<ts.Identifier>>;
   file: FileCompilation;
@@ -435,7 +438,7 @@ const withSlots = (props: ts.Expression, scope: InlineScope, slots: number[]): s
     let template: ts.TaggedTemplateExpression | null = null;
     if (value && ts.isTaggedTemplateExpression(value) && isHtmlTemplate(value)) template = value;
     else if (value && ts.isIdentifier(value)) {
-      template = resolveTemplateIdentifier(sourceFile, scope.scopeRoot, value);
+      template = resolveTemplateIdentifier(value);
       // Its template is compiled here: the const's own template is not needed for this use
       if (template) scope.inlined.set(template, (scope.inlined.get(template) ?? new Set()).add(value));
     }
@@ -490,6 +493,67 @@ const slotPropsOf = (call: ts.CallExpression, sourceFile: ts.SourceFile): Set<st
 };
 
 /**
+ * THANE403 for a value in content that is a template by its type and in no form the compiler reads: what a computed,
+ * a function, an object or a variable gives. A template is compiled where it is written, and is nothing to show when
+ * the code runs.
+ */
+const refuseTemplateValue = (expr: ts.Expression, { sourceFile, file }: InlineScope): void => {
+  const value = unwrapParens(expr);
+  if (
+    ts.isCallExpression(value) &&
+    ts.isIdentifier(value.expression) &&
+    /^(?:when|repeat)$/.test(value.expression.text)
+  ) {
+    return;
+  }
+  if (!file.options.types?.isTemplate(file.filePath, value.getStart(sourceFile), value.end)) return;
+  const written = snippet(value.getText(sourceFile), 40);
+  file.errors.push(
+    new TemplateError(
+      ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
+      `\`\${${written}}\` gives a template when the code runs, and a template is compiled where it is written: nothing would show.`,
+      ts.isIdentifier(value)
+        ? `Declare it as the template itself, \`const ${snippet(value.text, 24)} = html\`…\`\`, and choose between two in a template: \`\${when(open(), A, B)}\`.`
+        : 'Choose in the template, `${when(open(), A, B)}`; a function that makes markup is a component: `${Card({ name: name() })}`.',
+    ).at(value.getStart(sourceFile)),
+  );
+};
+
+/** Whether a name is a function the file declares */
+const isFunctionOfFile = (name: ts.Identifier): boolean => {
+  const held = constantOf(name);
+  return held
+    ? ts.isArrowFunction(held) || ts.isFunctionExpression(held)
+    : name.getSourceFile().statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === name.text);
+};
+
+/**
+ * THANE007 for a row of a `repeat()` that is a call of something other than a component: a `when()`, another
+ * `repeat()`, or a function of the file that gives a template. The list calls it as a component, which it is not.
+ */
+const refuseCalledRow = (call: ts.CallExpression, { sourceFile, file }: InlineScope): void => {
+  const row = call.arguments[1];
+  if (!row || !ts.isArrowFunction(row) || ts.isBlock(row.body)) return;
+  const body = unwrapParens(row.body);
+  if (!ts.isCallExpression(body) || !ts.isIdentifier(body.expression)) return;
+  const name = body.expression.text;
+  if (file.names.components.has(name)) return;
+  const directive = name === FN.WHEN || name === FN.REPEAT;
+  if (!directive && !isFunctionOfFile(body.expression)) return;
+  file.errors.push(
+    new TemplateError(
+      ErrorCode.REPEAT_ROW_ROOT,
+      directive
+        ? 'A `repeat()` row is only a directive, and a row is one element, which the list clones and keeps track of.'
+        : `The row \`${snippet(body.getText(sourceFile), 30)}\` is a call of a function, and a row is a template or a component.`,
+      directive
+        ? ROW_OF_DIRECTIVE_FIX
+        : `Write the template there, or make \`${snippet(name, 24)}\` a component: \`const ${snippet(name[0]!.toUpperCase() + name.slice(1), 24)} = defineComponent(…)\`.`,
+    ).at(body.getStart(sourceFile)),
+  );
+};
+
+/**
  * The text of an html template, with the fragments it uses inlined, at any depth: a `${name}` that names an
  * html`` const of the component or the module, an html template written as a whole `${}`, and, inside any
  * other `${}`, a fragment named where a directive takes a template (`when(open(), details, summary)`)
@@ -511,16 +575,14 @@ const extractAndInlineFragment = (
   const { sourceFile } = scope;
   const templateLiteral = tplNode.template;
 
-  if (ts.isNoSubstitutionTemplateLiteral(templateLiteral)) {
-    return templateLiteral.rawText!;
-  }
+  if (ts.isNoSubstitutionTemplateLiteral(templateLiteral)) return withoutComments(templateLiteral.rawText!);
 
   if (!ts.isTemplateExpression(templateLiteral)) return '';
 
   /** The text of the fragment `name` names, or null when it names none */
   const fragment = (name: ts.Identifier): string | null => {
     if (path.has(name.text)) return null;
-    const resolved = resolveTemplateIdentifier(sourceFile, scope.scopeRoot, name);
+    const resolved = resolveTemplateIdentifier(name);
     if (!resolved) return null;
     const uses = scope.inlined.get(resolved) ?? new Set();
     scope.inlined.set(resolved, uses.add(name));
@@ -529,37 +591,40 @@ const extractAndInlineFragment = (
   const template = (node: ts.TaggedTemplateExpression): string => extractAndInlineFragment(node, scope, path);
   const kinds: BranchKinds = {
     isFragment: (name) =>
-      (!path.has(name.text) && resolveTemplateIdentifier(sourceFile, scope.scopeRoot, name) !== null) ||
-      scope.file.names.fragments.has(name.text),
+      (!path.has(name.text) && resolveTemplateIdentifier(name) !== null) || scope.file.names.fragments.has(name.text),
     isComponent: (call) => ts.isIdentifier(call.expression) && scope.file.names.components.has(call.expression.text),
     isSlot: (node) => isSlotRead(node, scope),
   };
-  let content = templateLiteral.head.rawText!;
-  // The markup so far, each `${}` standing as one character: whether a span is in an element's tag
-  let markup = content;
+  const markup = new MarkupReader();
+  let content = markup.read(templateLiteral.head.rawText!);
   for (const span of templateLiteral.templateSpans) {
     const expr = span.expression;
-    const inTag = /<[A-Za-z][^<>]*$/.test(markup);
-    const tag = inTag ? /<([A-Za-z][\w-]*)[^<>]*$/.exec(markup)![1]!.toLowerCase() : '';
-    markup += '_' + span.literal.rawText!;
+    const { place, tag } = markup;
+    const inTag = place !== 'content';
+    // Commented-out markup is not in the page, and neither is what it holds
+    if (place === 'comment') {
+      markup.skip(`\${${expr.getText(sourceFile)}}`);
+      content += markup.read(span.literal.rawText!);
+      continue;
+    }
+    const literal = markup.read(span.literal.rawText!);
     // bind:value=${name} / bind:checked=${on}: the property's binding, and the listener that writes the signal
     const bound = inTag ? BIND_ATTRIBUTE.exec(content) : null;
     if (bound) {
       const [written, property, quote] = bound as unknown as [string, 'value' | 'checked', string];
       const signal = expr.getText(sourceFile);
       const event = property === 'checked' || tag === 'select' ? 'change' : 'input';
-      const rest = span.literal.rawText!;
       content =
         content.slice(0, content.length - written.length) +
         ` ${property}=\${${signal}()} @${event}=\${${boundWrite(signal, property)}}` +
-        (quote && rest.startsWith(quote) ? rest.slice(1) : rest);
+        (quote && literal.startsWith(quote) ? literal.slice(1) : literal);
       continue;
     }
     const flow = inTag ? null : controlFlowError(expr, sourceFile, kinds);
     if (flow) throw flow;
     const states = inTag ? null : asyncStates(expr, fragment, template, scope);
     if (states !== null) {
-      content += states + span.literal.rawText!;
+      content += states + literal;
       continue;
     }
     // In a tag nothing is markup: a template, a fragment or a component there stays the value it is written as,
@@ -571,10 +636,11 @@ const extractAndInlineFragment = (
         : ts.isTaggedTemplateExpression(expr) && isHtmlTemplate(expr)
           ? template(expr)
           : placeholderOf(expr, scope);
+    if (!inTag && inlined === null) refuseTemplateValue(expr, scope);
     content += inlined ?? '${' + inlineInExpression(expr, sourceFile, fragment, template, scope) + '}';
-    content += span.literal.rawText!;
+    content += literal;
   }
-  return content;
+  return content + markup.unclosed;
 };
 
 /**
@@ -619,16 +685,7 @@ const isAsyncComputed = (node: ts.Expression, scope: InlineScope): boolean | und
   }
   const name = unwrapParens(node);
   if (!ts.isIdentifier(name)) return undefined;
-  let declared: boolean | undefined;
-  const visit = (inner: ts.Node): void => {
-    if (declared !== undefined) return;
-    if (ts.isVariableDeclaration(inner) && ts.isIdentifier(inner.name) && inner.name.text === name.text) {
-      declared = isAsyncComputedCall(inner.initializer);
-    } else ts.forEachChild(inner, visit);
-  };
-  visit(scope.scopeRoot);
-  visit(sourceFile);
-  return declared || undefined;
+  return isAsyncComputedCall(constantOf(name)) || undefined;
 };
 
 /** Whether a node is a call of `when()` */
@@ -783,6 +840,7 @@ const inlineInExpression = (
       return;
     }
     if (ts.isCallExpression(node)) {
+      if (ts.isIdentifier(node.expression) && node.expression.text === FN.REPEAT) refuseCalledRow(node, scope);
       // when(value, (v) => html`…`, …): the branch reads the value again wherever it reads v
       const fn = node.arguments[1];
       if (
@@ -838,66 +896,32 @@ const referencesOf = (sourceFile: ts.SourceFile, name: ts.Identifier): ts.Identi
   return found;
 };
 
-const resolveTemplateIdentifier = (
-  sourceFile: ts.SourceFile,
-  scopeRoot: ts.Node,
-  identifier: ts.Identifier,
-): ts.TaggedTemplateExpression | null => {
-  let resolved: ts.TaggedTemplateExpression | null = null;
-
-  const visit = (node: ts.Node) => {
-    if (resolved) return;
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === identifier.text) {
-      if (node.initializer && ts.isTaggedTemplateExpression(node.initializer) && isHtmlTemplate(node.initializer)) {
-        resolved = node.initializer;
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-
-  visit(scopeRoot);
-  if (resolved) return resolved;
-
-  let moduleResolved: ts.TaggedTemplateExpression | null = null;
-  const visitModule = (node: ts.Node) => {
-    if (moduleResolved) return;
-    if (ts.isVariableStatement(node)) {
-      for (const decl of node.declarationList.declarations) {
-        if (!ts.isIdentifier(decl.name) || decl.name.text !== identifier.text) continue;
-        if (decl.initializer && ts.isTaggedTemplateExpression(decl.initializer) && isHtmlTemplate(decl.initializer)) {
-          moduleResolved = decl.initializer;
-          return;
-        }
-      }
-    }
-    ts.forEachChild(node, visitModule);
-  };
-  visitModule(sourceFile);
-  return moduleResolved;
+/** The html template of the const that `name` reads, or null when it reads anything else */
+const resolveTemplateIdentifier = (name: ts.Identifier): ts.TaggedTemplateExpression | null => {
+  const init = constantOf(name);
+  return init && ts.isTaggedTemplateExpression(init) && isHtmlTemplate(init) ? init : null;
 };
 
 /**
  * Find html`` templates in the setup's return objects only.
  * Fragment templates (const piece = html`...`) are intentionally skipped.
  */
-const findHtmlTemplates = (
-  sourceFile: ts.SourceFile,
-  setupArg: ts.ArrowFunction | ts.FunctionExpression,
-  returnObjects: ts.ObjectLiteralExpression[],
-): TemplateInfo[] => {
+const findHtmlTemplates = (sourceFile: ts.SourceFile, returnObjects: ts.ObjectLiteralExpression[]): TemplateInfo[] => {
   const templates: TemplateInfo[] = [];
   const seen = new Set<number>();
 
   const collectFromReturnObject = (obj: ts.ObjectLiteralExpression) => {
     for (const prop of obj.properties) {
-      if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name) || prop.name.text !== 'template') continue;
-
+      if (propertyName(prop) !== 'template') continue;
+      // `template: html\`…\``, `template: view` of a template const, or that const's name alone, `template`
+      const value = ts.isPropertyAssignment(prop)
+        ? writtenValue(prop.initializer)
+        : ts.isShorthandPropertyAssignment(prop)
+          ? prop.name
+          : undefined;
       let tplNode: ts.TaggedTemplateExpression | null = null;
-      if (ts.isTaggedTemplateExpression(prop.initializer) && isHtmlTemplate(prop.initializer)) {
-        tplNode = prop.initializer;
-      } else if (ts.isIdentifier(prop.initializer)) {
-        tplNode = resolveTemplateIdentifier(sourceFile, setupArg, prop.initializer);
-      }
+      if (value && ts.isTaggedTemplateExpression(value) && isHtmlTemplate(value)) tplNode = value;
+      else if (value && ts.isIdentifier(value)) tplNode = resolveTemplateIdentifier(value);
 
       if (!tplNode) continue;
       const start = tplNode.getStart(sourceFile);
@@ -943,9 +967,14 @@ export interface CompileOptions {
 }
 
 /** The type check's answers for one file, or undefined when the build has none, or its check did not read the file */
-const kindsOf = (options: CompileOptions, filePath: string): KindAt | undefined => {
+const typesOf = (options: CompileOptions, filePath: string): TypesOfFile | undefined => {
   const types = options.types;
-  return types?.has(filePath) ? (start, end, members) => types.kindAt(filePath, start, end, members) : undefined;
+  return types?.has(filePath)
+    ? {
+        kindAt: (start, end, members) => types.kindAt(filePath, start, end, members),
+        runsGetter: (start, end, members) => types.runsGetter(filePath, start, end, members),
+      }
+    : undefined;
 };
 
 /**
@@ -981,16 +1010,22 @@ export const transformDefineComponentSource = (
   options: CompileOptions = {},
   parsed?: ts.SourceFile,
 ): string | null => {
+  const file = parsed?.text === source ? parsed : sourceCache.parse(filePath, source);
+  const plain = plainTemplates(file);
   try {
-    return transformComponent(source, filePath, names, options, parsed);
+    const compiled = transformComponent(plain === source ? file : createSourceFile(filePath, plain), names, options);
+    return compiled === null ? null : asWritten(compiled);
   } catch (error) {
-    if (error instanceof TemplateError) {
-      // An error of the whole component (a name it reads) is located where that text is first written
-      if (error.position === undefined && error.near && source.includes(error.near))
-        error.at(source.indexOf(error.near));
-      error.locatedIn(filePath, parsed?.text === source ? parsed : sourceCache.parse(filePath, source));
-    }
-    throw error;
+    if (!(error instanceof TemplateError)) throw error;
+    throw TemplateError.together(
+      error.all().map((one) => {
+        // An error of the whole component (a name it reads) is located where that text is first written
+        if (one.position === undefined && one.near && plain.includes(one.near)) one.at(plain.indexOf(one.near));
+        const written = new TemplateError(one.code, asWritten(one.problem), asWritten(one.fix), one.near);
+        if (one.position !== undefined) written.at(one.position);
+        return written.locatedIn(filePath, file);
+      }),
+    );
   } finally {
     // A component's scope is its own alone
     setTemplateScope(undefined);
@@ -1014,6 +1049,8 @@ interface FileCompilation {
   moduleSignals: Map<string, string | number | boolean>;
   /** The next id. Ids are names inside the file: its components share one count. */
   nextId: number;
+  /** What is wrong with its templates: one mistake does not keep the others from being said */
+  errors: TemplateError[];
   /** The fragments the components' templates inlined, with the names that used them */
   inlined: Map<ts.TaggedTemplateExpression, Set<ts.Identifier>>;
 }
@@ -1037,13 +1074,11 @@ interface CompiledComponent {
  * applied in one pass.
  */
 const transformComponent = (
-  source: string,
-  filePath: string,
+  sourceFile: ts.SourceFile,
   names: TemplateNames | undefined,
   options: CompileOptions,
-  parsed: ts.SourceFile | undefined,
 ): string | null => {
-  const sourceFile = parsed?.text === source ? parsed : sourceCache.parse(filePath, source);
+  const { fileName: filePath, text: source } = sourceFile;
   const components = findComponentDeclarations(sourceFile);
   const fragments = findExportedFragments(sourceFile);
   if (components.length === 0 && fragments.length === 0) return null;
@@ -1053,9 +1088,8 @@ const transformComponent = (
     source,
     sourceFile,
     edits: [],
-    // A production build minifies templates and renames selectors
+    // A production build renames selectors
     emit: {
-      html: options.minify ? minifyHTML : (template) => template,
       selector: (name) => options.selectorMap?.get(name) ?? name,
       lists: options.lists,
     },
@@ -1066,9 +1100,10 @@ const transformComponent = (
     moduleSignals: findSignalInitializers(sourceFile.statements),
     // Ids count from 0 and do not depend on where the file is
     nextId: 0,
+    errors: [],
     inlined: new Map(),
   };
-  const { edits } = file;
+  const { edits, errors } = file;
 
   // Strip css tags. The text is known to be a stylesheet here, so this is where it is
   // minified and where class selectors that address a renamed component host are renamed.
@@ -1087,10 +1122,24 @@ const transformComponent = (
   visitCss(sourceFile);
 
   // Each component on its own (the first keeps the name `__tpl` for its template), then each exported fragment
+  const compileEach = <T>(declared: readonly T[], compile: (one: T, index: number) => CompiledComponent) =>
+    declared.flatMap((one, index) => {
+      try {
+        return [compile(one, index)];
+      } catch (error) {
+        if (error instanceof TemplateError) errors.push(...error.all());
+        // What a mistake that is said already leads to is no fault of the compiler's
+        else if (errors.length === 0) throw error;
+        return [];
+      }
+    });
   const compiled = [
-    ...components.map((component, index) => compileComponent(file, component, index === 0 ? '__tpl' : `__tpl${index}`)),
-    ...fragments.map((fragment, index) => compileFragment(file, fragment, `__frag${index}`)),
+    ...compileEach(components, (component, index) =>
+      compileComponent(file, component, index === 0 ? '__tpl' : `__tpl${index}`),
+    ),
+    ...compileEach(fragments, (fragment, index) => compileFragment(file, fragment, `__frag${index}`)),
   ];
+  if (errors.length > 0) throw TemplateError.together(errors);
 
   // A file with a list imports Node's cloneNode and insertBefore from thane/runtime/dom, which every such
   // file of the app shares. One that imports thane by a path of its own (a test) declares the pair, once,
@@ -1100,7 +1149,6 @@ const transformComponent = (
   const domPrototype = compiled.some((component) => component.domPrototype);
   const importsDomPrototype = domPrototype && (spec === 'thane' || spec.startsWith('thane/'));
   const hasStyles = compiled.some((component) => component.hasStyles);
-  const hasTemplates = compiled.some((component) => component.declarations);
   if (domPrototype && !importsDomPrototype) {
     const inOrder = [...compiled].sort((a, b) => a.statement.pos - b.statement.pos);
     const first = inOrder.find((component) => component.statement.parent === sourceFile) ?? inOrder[0]!;
@@ -1137,8 +1185,6 @@ const transformComponent = (
     // The registration functions, the styles switch, and exactly the helpers the binding code calls
     const used = new Set<string>(compiled.flatMap((component) => component.helpers));
     if (hasStyles) used.add(BIND_FN.ENABLE_STYLES);
-    // The components' and the lists' templates are built by the runtime's __T
-    if (hasTemplates) used.add(BIND_FN.TEMPLATE);
     const requiredFunctions = [...used].sort((a, b) => importRank(a) - importRank(b));
 
     const newImport = generateUpdatedImport(filteredImport, requiredFunctions, importsDomPrototype, keepsSignals);
@@ -1210,7 +1256,7 @@ interface CompiledTemplates {
 
 /**
  * Compile templates: inline their fragments, process them, place their children's hosts and generate the
- * binding code. `scopeRoot` is where fragments are looked for before the module. The template, when there
+ * binding code. The template, when there
  * is one, is declared as `templateName`. For an exported fragment (`fragment`), the binding code places the
  * copy it binds (see generateInitBindingsFunction). `held` names the signals whose first value the template
  * holds and needs no write of (see held-signals.ts): a component's own template has them.
@@ -1218,7 +1264,6 @@ interface CompiledTemplates {
 const compileTemplatesOf = (
   file: FileCompilation,
   templates: readonly ts.TaggedTemplateExpression[],
-  scopeRoot: ts.Node,
   signalInitializers: Map<string, string | number | boolean>,
   templateName: string,
   fragment = false,
@@ -1230,7 +1275,7 @@ const compileTemplatesOf = (
   const slots: CompiledTemplates[] = [];
   const compileSlot = (template: ts.TaggedTemplateExpression): string => {
     const name = `${templateName}_s${slots.length}`;
-    const slot = compileTemplates(file, [template], scopeRoot, signalInitializers, name, true, slotProps);
+    const slot = compileTemplates(file, [template], signalInitializers, name, true, slotProps);
     slots.push(slot);
     const params = slot.elementList ? '_ctx, _ns' : '_ctx';
     return slot.hasAnyBindings
@@ -1243,14 +1288,18 @@ const compileTemplatesOf = (
   let allRepeatBlocks: RepeatBlock[] = [];
   let allEventBindings: EventBinding[] = [];
   let lastProcessedTemplateContent = '';
+  let foreign: ForeignRoot | undefined;
   // The children and imported fragments, each given its placeholder as the text is read: a fragment used twice
   // brings its children twice, each a child of its own
-  const scope: InlineScope = { sourceFile, scopeRoot, inlined: file.inlined, file, mounts: [], slotProps, compileSlot };
+  const scope: InlineScope = { sourceFile, inlined: file.inlined, file, mounts: [], slotProps, compileSlot };
 
   for (const node of templates) {
     let templateContent = extractAndInlineFragment(node, scope);
 
-    const result = processHtmlTemplateWithConditionals(templateContent, signalInitializers, file.nextId);
+    // A fragment or a slot stands in a template of its own file, or of another: its first element says in what
+    foreign = fragment ? foreignByName(templateContent) : undefined;
+    const within = foreign && foreignElement(foreign);
+    const result = processHtmlTemplateWithConditionals(templateContent, signalInitializers, file.nextId, within);
     templateContent = result.processedContent;
     allBindings = [...allBindings, ...result.bindings];
     allConditionals = [...allConditionals, ...result.conditionals];
@@ -1353,6 +1402,7 @@ const compileTemplatesOf = (
     template,
     { conditionals: allConditionals, whenElse: allWhenElseBlocks, repeats: allRepeatBlocks },
     emit,
+    foreign,
   );
   lastProcessedTemplateContent = template.template;
   const {
@@ -1374,11 +1424,12 @@ const compileTemplatesOf = (
     childHosts,
     fragment,
     held,
+    foreign,
   );
 
   let staticTemplateCode = '';
   if (lastProcessedTemplateContent) {
-    staticTemplateCode = generateStaticTemplate(lastProcessedTemplateContent, emit, templateName);
+    staticTemplateCode = generateStaticTemplate(lastProcessedTemplateContent, templateName, foreign, helpers);
   }
 
   if (repeatStaticTemplates.length > 0) {
@@ -1414,10 +1465,17 @@ const compileTemplates = (...args: Parameters<typeof compileTemplatesOf>): Compi
     return compileTemplatesOf(...args);
   } catch (error) {
     const [{ sourceFile }, templates] = args;
-    if (error instanceof TemplateError && error.position === undefined && templates.length > 0) {
-      const last = templates[templates.length - 1]!;
-      const written = error.near ? last.getText(sourceFile).indexOf(error.near) : -1;
-      error.at(last.getStart(sourceFile) + Math.max(written, 0));
+    const last = templates[templates.length - 1];
+    if (error instanceof TemplateError && last) {
+      const text = last.getText(sourceFile);
+      // Errors about the same text are about each place it is written in, in their order
+      const from = new Map<string, number>();
+      for (const one of error.all()) {
+        if (one.position !== undefined) continue;
+        const written = one.near ? text.indexOf(one.near, from.get(one.near)) : -1;
+        if (one.near && written >= 0) from.set(one.near, written + one.near.length);
+        one.at(last.getStart(sourceFile) + Math.max(written, 0));
+      }
     }
     throw error;
   }
@@ -1450,7 +1508,7 @@ const compileComponent = (
       )
     : file.moduleSignals;
   // The signal detector resolves a template's calls in the component's scope
-  const scope = setupArg ? templateScopeOf(sourceFile, setupArg, kindsOf(options, file.filePath)) : undefined;
+  const scope = setupArg ? templateScopeOf(sourceFile, setupArg, typesOf(options, file.filePath)) : undefined;
   setTemplateScope(scope);
   // Every return object's template is compiled; the last object is the component's: it
   // decides the features, loses its dead properties and receives the binding function.
@@ -1467,7 +1525,7 @@ const compileComponent = (
         },
       ]
     : setupArg
-      ? findHtmlTemplates(sourceFile, setupArg, returnObjects)
+      ? findHtmlTemplates(sourceFile, returnObjects)
       : [];
 
   // The setup's signals that still hold their declared value when the bindings start, where the template holds
@@ -1485,7 +1543,6 @@ const compileComponent = (
   const compiled = compileTemplates(
     file,
     htmlTemplates.map((templateInfo) => templateInfo.node),
-    setupArg!,
     signalInitializers,
     templateName,
     false,
@@ -1579,11 +1636,14 @@ const compileComponent = (
   return {
     statement,
     declarations: compiled.staticTemplateCode,
-    helpers: [registerFnName, ...(injectBindings || injectReturnedBindings ? compiled.helpers : [])],
+    helpers: [registerFnName, ...compiled.helpers],
     hasStyles,
     domPrototype: compiled.domPrototype,
   };
 };
+
+/** Where a static template is declared: `__tpl_b0 = __T(` */
+const MADE_TEMPLATE = new RegExp(` = (${BIND_FN.TEMPLATE}|${BIND_FN.FOREIGN_TEMPLATE})\\(`, 'g');
 
 /**
  * Compile an exported fragment into the value another module's template mounts (see runtime/fragment.ts):
@@ -1597,9 +1657,9 @@ const compileFragment = (
 ): CompiledComponent => {
   const { sourceFile, edits } = file;
   // The signal detector resolves the template's calls in the module's scope
-  const scope = templateScopeOf(sourceFile, undefined, kindsOf(file.options, file.filePath));
+  const scope = templateScopeOf(sourceFile, undefined, typesOf(file.options, file.filePath));
   setTemplateScope(scope);
-  const compiled = compileTemplates(file, [fragment.template], sourceFile, file.moduleSignals, templateName, true);
+  const compiled = compileTemplates(file, [fragment.template], file.moduleSignals, templateName, true);
   if (scope.unsure.size)
     compiled.bindingsBody = unsureGuards(scope.unsure, fragment.name) + compiled.bindingsBody.trim();
   const params = compiled.elementList ? '_ctx, _ns' : '_ctx';
@@ -1612,10 +1672,8 @@ const compileFragment = (
   });
   return {
     statement: fragment.statement,
-    declarations: compiled.staticTemplateCode
-      .split(` = ${BIND_FN.TEMPLATE}(`)
-      .join(` = /* @__PURE__ */ ${BIND_FN.TEMPLATE}(`),
-    helpers: compiled.hasAnyBindings ? [...compiled.helpers] : [],
+    declarations: compiled.staticTemplateCode.replace(MADE_TEMPLATE, ' = /* @__PURE__ */ $1('),
+    helpers: [...compiled.helpers],
     hasStyles: false,
     domPrototype: compiled.domPrototype,
   };

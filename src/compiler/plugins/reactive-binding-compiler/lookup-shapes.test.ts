@@ -103,7 +103,7 @@ const shapes: { name: string; template: string; ids: Record<string, number> }[] 
     name: 'child hosts in a paragraph, a table row, svg and a row of their own',
     template:
       '<div><p>${ShapeKid({ label: "p" })}</p><table><tbody>${repeat(rows(), (r) => html`<tr><td>${r.g}</td>${ShapeKid({ label: r.g })}</tr>`, { key: "id" })}</tbody></table>' +
-      '<ul>${repeat(rows(), (r) => html`${ShapeKid({ label: r.g })}`, { key: "id" })}</ul><svg>${ShapeKid({ label: "svg" })}</svg></div>',
+      '<ul>${repeat(rows(), (r) => html`${ShapeKid({ label: r.g })}`, { key: "id" })}</ul><svg><foreignObject>${ShapeKid({ label: "svg" })}</foreignObject></svg></div>',
     ids: {},
   },
   {

@@ -71,7 +71,7 @@ describe('minifyHTML', () => {
 
   test('carries preformatted text through exactly as written', () => {
     expect(minifyHTML('<div>\n  <pre>line 1\n    line 2</pre>\n  <p>a   b</p>\n</div>')).toBe(
-      '<div> <pre>line 1\n    line 2</pre> <p>a b</p></div>',
+      '<div><pre>line 1\n    line 2</pre><p>a b</p></div>',
     );
     const form = '<textarea>\n  keep\n</textarea>';
     expect(minifyHTML(form)).toBe(form);
@@ -86,10 +86,10 @@ describe('minifyHTML', () => {
     expect(minified).toContain(style);
   });
 
-  test('keeps binding markers and drops ordinary comments', () => {
-    const minified = minifyHTML('<div>\n  <!--b12--> <!---->\n  <!-- dev note -->\n</div>');
-    expect(minified).toContain('<!--b12--> <!---->');
-    expect(minified).not.toContain('dev note');
+  test("drops comments, and keeps attribute values, no-break spaces and a page's own ${", () => {
+    expect(minifyHTML('<div>\n  <!-- a note > here -->\n  <p  title="a  >  b" >1\u00a0km > ${x}</p>\n</div>')).toBe(
+      '<div><p title="a  >  b">1\u00a0km > ${x}</p></div>',
+    );
   });
 });
 

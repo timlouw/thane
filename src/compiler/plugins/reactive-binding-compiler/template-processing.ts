@@ -14,6 +14,7 @@ import {
   parseHtmlTemplate,
   attributeDomProperty,
   initialValueMarkup,
+  type BindingDetectionOptions,
   type HtmlElement,
   type ParsedTemplate,
   type BindingInfo as ParsedBindingInfo,
@@ -27,13 +28,15 @@ import {
   buildSignalReplacementEdits,
   buildBoundMarkEdits,
   anchorMark,
-  stripPropertyBoundAttributes,
+  isPreformatted,
+  writtenAsProperties,
   applyTemplateEdits,
   toRepeatBlock,
   type IdState,
   type SubTemplateProcessor,
   type TemplateEdit,
 } from './template-utils.js';
+import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
 
 /** `domProperty` for an attribute binding when a cheaper DOM property write applies (see attributeDomProperty). */
 const domPropertyFor = (binding: ParsedBindingInfo): { domProperty?: string | undefined } => {
@@ -210,7 +213,7 @@ const processTemplate = (
   signalInitializers: Map<string, string | number | boolean>,
   startingId: number,
   parentId: string | null,
-  options: { detectNonSignalBindings?: boolean } | undefined,
+  options: BindingDetectionOptions | undefined,
   eventIdCounter: { value: number },
 ): ProcessedTemplate => {
   const parsed = parseHtmlTemplate(templateContent, options);
@@ -225,8 +228,15 @@ const processTemplate = (
   const scope =
     parentId === null ? { isInsideConditional: false } : { isInsideConditional: true, conditionalId: parentId };
 
-  const processSubTemplate: SubTemplateProcessor = (template, id) =>
-    processTemplate(template, signalInitializers, state.idCounter, id, options, state.eventIdCounter);
+  const processSubTemplate: SubTemplateProcessor = (template, id, element) =>
+    processTemplate(
+      template,
+      signalInitializers,
+      state.idCounter,
+      id,
+      { ...options, within: element },
+      state.eventIdCounter,
+    );
 
   // ── Directive ownership: a when() or repeat() nested inside a list's row or another when()'s
   //    branch belongs to that directive's recursive processing ──
@@ -260,6 +270,7 @@ const processTemplate = (
       binding.indexVar,
       signalInitializers,
       state.idCounter,
+      binding.element,
     );
     state.idCounter = itemTemplateProcessed.nextId;
     repeatBlocks.push(toRepeatBlock(binding, repeatId, itemTemplateProcessed, binding.itemsExpression, signalNames));
@@ -411,6 +422,8 @@ const processTemplate = (
       inlineExpressionReplacements,
     ),
     ...buildBoundMarkEdits(elementIdMap, allRanges),
+    // A branch stands in a line of the template around it
+    ...(isPreformatted(options?.within) ? [] : whitespaceEdits(templateContent, parentId === null ? 'trim' : 'layout')),
   ];
 
   // Strip @event attributes from processed HTML (they'll be bound via addEventListener at runtime)
@@ -419,7 +432,7 @@ const processTemplate = (
   }
 
   return {
-    processedContent: stripPropertyBoundAttributes(applyTemplateEdits(templateContent, edits), bindings),
+    processedContent: staticMarkup(applyTemplateEdits(templateContent, edits), writtenAsProperties(bindings)),
     bindings,
     conditionals,
     whenElseBlocks,
@@ -436,13 +449,14 @@ export const processHtmlTemplateWithConditionals = (
   templateContent: string,
   signalInitializers: Map<string, string | number | boolean>,
   startingId: number,
+  within?: HtmlElement,
 ): ProcessedTemplate =>
   processTemplate(
     templateContent,
     signalInitializers,
     startingId,
     null,
-    { detectNonSignalBindings: true },
+    { detectNonSignalBindings: true, within },
     { value: 0 },
   );
 
@@ -452,7 +466,7 @@ export const processSubTemplateWithNesting = (
   signalInitializers: Map<string, string | number | boolean>,
   startingId: number,
   parentId: string,
-  options?: { detectNonSignalBindings?: boolean },
+  options?: BindingDetectionOptions,
   eventIdCounter?: { value: number },
 ): ProcessedTemplate =>
   processTemplate(templateContent, signalInitializers, startingId, parentId, options, eventIdCounter ?? { value: 0 });

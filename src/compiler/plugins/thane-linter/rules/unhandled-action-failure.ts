@@ -24,6 +24,15 @@
  *     try { await api.save(form()); status('Saved'); } catch { status('Not saved'); }      // ✅
  *   });
  *
+ * A `catch` that only logs is no place a failure is shown: a production build has no `console`, and the user reads
+ * none.
+ *
+ * And a call of an action that is waited for as if it could reject is reported where it is called, as its `catch`
+ * never runs, and what stands after it runs when it failed too:
+ *
+ *   try { await save(); toast('Saved'); } catch { toast('Not saved'); }                    // ❌ always "Saved"
+ *   if (await save()) toast('Saved'); else toast('Not saved');                             // ✅
+ *
  * A call of another action of the file never rejects either, so waiting for one needs no `try`:
  *
  *   const save = action(async () => {
@@ -36,9 +45,9 @@ import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import { UNTYPED, isReadonlyKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter } from './lint-utils.js';
+import { constValue, createReporter } from './lint-utils.js';
 import { bare, declaredBy, isThanes, ownNodes, usesOf, waits, type FunctionWritten } from './async-utils.js';
 
 /** Whether a block has a `throw` of its own: not in a function written inside it */
@@ -53,7 +62,22 @@ const throwsIn = (block: ts.Block | undefined): boolean => {
   return found;
 };
 
-/** Whether `node` is in the `try` block of a `try` inside `fn` whose `catch` and `finally` throw nothing */
+/** Whether all a block does is write to the console, which a production build leaves out */
+const onlyLogs = (block: ts.Block): boolean =>
+  block.statements.length > 0 &&
+  block.statements.every(
+    (statement) =>
+      ts.isExpressionStatement(statement) &&
+      ts.isCallExpression(statement.expression) &&
+      ts.isPropertyAccessExpression(statement.expression.expression) &&
+      ts.isIdentifier(statement.expression.expression.expression) &&
+      statement.expression.expression.expression.text === 'console',
+  );
+
+/**
+ * Whether `node` is in the `try` block of a `try` inside `fn` whose `catch` and `finally` throw nothing, and whose
+ * `catch` does more than log
+ */
 const guarded = (node: ts.Node, fn: ts.Node): boolean => {
   for (let inner = node, outer = node.parent; outer && outer !== fn; inner = outer, outer = outer.parent) {
     if (
@@ -61,6 +85,7 @@ const guarded = (node: ts.Node, fn: ts.Node): boolean => {
       outer.tryBlock === inner &&
       outer.catchClause &&
       !throwsIn(outer.catchClause.block) &&
+      !onlyLogs(outer.catchClause.block) &&
       !throwsIn(outer.finallyBlock)
     ) {
       return true;
@@ -129,8 +154,81 @@ const catchesItsFailures = (call: ts.CallExpression, actions: ReadonlySet<string
   return waited && !open;
 };
 
+/** Whether a call may throw where it is written: any but `event.preventDefault()`, a read of a signal, and the like */
+const mayThrow = (node: ts.Node): boolean =>
+  ts.isNewExpression(node) || (ts.isCallExpression(node) && node.arguments.length > 0);
+
+/** Whether what `.catch()` is given does nothing: `() => {}` */
+const doesNothing = (given: ts.Expression | undefined): boolean =>
+  !!given && ts.isArrowFunction(given) && ts.isBlock(given.body) && given.body.statements.length === 0;
+
+/**
+ * The calls of an action that a `catch` with something to do waits for in vain: the one `.catch()` is called on, and the first waited for
+ * in a `try` whose every wait is for an action, and where nothing throws: no `throw`, and no other call with
+ * arguments before it (`JSON.parse(text)`).
+ */
+const caughtCalls = (sourceFile: ts.SourceFile, isAction: (callee: ts.Expression) => boolean): ts.CallExpression[] => {
+  const found: ts.CallExpression[] = [];
+  const actionCall = (node: ts.Expression): ts.CallExpression | undefined => {
+    const call = bare(node);
+    return ts.isCallExpression(call) && isAction(call.expression) ? call : undefined;
+  };
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'catch' &&
+      !doesNothing(node.arguments[0])
+    ) {
+      const call = actionCall(node.expression.expression);
+      if (call) found.push(call);
+    } else if (ts.isTryStatement(node) && node.catchClause && node.catchClause.block.statements.length > 0) {
+      const waited: ts.Node[] = [];
+      const throwing: ts.Node[] = [];
+      const within = (inner: ts.Node): void => {
+        if (ts.isFunctionLike(inner)) return;
+        if (waits(inner)) waited.push(inner);
+        if (mayThrow(inner)) throwing.push(inner);
+        ts.forEachChild(inner, within);
+      };
+      within(node.tryBlock);
+      const calls = waited.map((wait) => (ts.isAwaitExpression(wait) ? actionCall(wait.expression) : undefined));
+      const [first] = calls;
+      if (
+        first &&
+        calls.every(Boolean) &&
+        !throwsIn(node.tryBlock) &&
+        !throwing.some((other) => other !== first && other.pos < first.end)
+      ) {
+        found.push(first);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+};
+
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.UNHANDLED_ACTION_FAILURE, 'error');
+
+  /** Whether a callee is an action: by its type, which has `pending` and `error` to read, or as the file declares it */
+  const isAction = (callee: ts.Expression): boolean => {
+    const [start, end] = [callee.getStart(sourceFile), callee.end];
+    if (types.has(filePath)) {
+      return ['pending', 'error'].every((member) => isReadonlyKind(types.kindAt(filePath, start, end, [member])));
+    }
+    const value = ts.isIdentifier(callee) ? constValue(callee) : undefined;
+    return !!value && ts.isCallExpression(value) && value.expression.getText(sourceFile) === FN.ACTION;
+  };
+  for (const call of caughtCalls(sourceFile, isAction)) {
+    const name = snippet(call.expression.getText(sourceFile), 20);
+    report(
+      call,
+      `\`${snippet(call.getText(sourceFile), 32)}\` never rejects, so this \`catch\` never runs, and what is after the call runs when it failed too.`,
+      `Ask what it gives, \`true\` when it worked, \`if (await ${name}(…)) … else …\`, and show \`${name}.error()\`, which holds what it threw.`,
+    );
+  }
   if (!isThanes(sourceFile, FN.ACTION)) return diagnostics;
 
   const actions = declaredBy(

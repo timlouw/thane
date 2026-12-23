@@ -339,6 +339,12 @@ describe('createBuildConfig', () => {
     expect(createBuildConfig({ ...baseOptions, host: '0.0.0.0' }).host).toBe('0.0.0.0');
     expect(createBuildConfig({ ...baseOptions, host: true }).host).toBe('0.0.0.0');
     expect(createBuildConfig({ ...baseOptions, host: false }).host).toBe('localhost');
+    for (const host of ['my-laptop.local', '192.168.0.4', '::1', '[::1]']) {
+      expect(createBuildConfig({ ...baseOptions, host }).host).toBe(host);
+    }
+    for (const host of ['a&calc', 'a b', 'http://x', 'a"', 'x/y', '%PATH%']) {
+      expect(() => createBuildConfig({ ...baseOptions, host })).toThrow(`Invalid host '${host}'`);
+    }
   });
 
   test('base defaults to / and can be set', () => {

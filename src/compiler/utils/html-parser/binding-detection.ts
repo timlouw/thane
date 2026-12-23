@@ -14,7 +14,8 @@ import { closestName } from '../closest-name.js';
 import { EVENT_MODIFIERS } from '../event-modifiers.js';
 import { boundListenerKey } from '../template-markup.js';
 import { foreignName } from './foreign-names.js';
-import { handlerEvent } from './handler-attributes.js';
+import { readCharacterReferences } from './html-utils.js';
+import { boundHandlerEvent, domEventMeant } from './handler-attributes.js';
 
 /**
  * Shared argument parser for both when() and repeat() expressions.
@@ -143,6 +144,8 @@ export interface TemplateScope {
    * `{ ...props }`). Never in a scope without props (an exported fragment).
    */
   readsProp(node: ts.Node): boolean;
+  /** Whether `node` is a property whose read runs code that may read signals: a getter, `get total() { … }` */
+  readsGetter(node: ts.Node): boolean;
   /** Notes that a list of signals holds PROPS: the component's binding function then declares it */
   propsFollowed(): void;
   /** Whether the name is a ref the component declares (`const input = ref()`) */
@@ -220,6 +223,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
 
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && templateScope?.callsUnseen(node)) signals.push(TRACKED);
+    if (templateScope?.readsGetter(node)) signals.push(TRACKED);
     if (templateScope?.readsProp(node) && !signals.includes(PROPS)) signals.push(PROPS);
     // A function of the component is not a signal: the binding follows the signals it reads
     if (
@@ -683,6 +687,8 @@ export interface BindingDetectionOptions {
   /** When true, create bindings for non-signal expressions (e.g. product.image).
    *  Only appropriate for component-level templates (module scope). */
   detectNonSignalBindings?: boolean;
+  /** The element the template stands in: for a directive's template, the one of the template around it */
+  within?: HtmlElement | undefined;
 }
 
 export function findBindingsInText(
@@ -865,6 +871,31 @@ export const whenInTagError = (
   );
 };
 
+/** Whether an element is a field that text is typed into */
+const isTextField = (element: HtmlElement): boolean =>
+  element.tagName === 'textarea' ||
+  (element.tagName === 'input' &&
+    !/^(?:checkbox|radio|file|range|color)$/i.test(element.attributes.get('type')?.value ?? ''));
+
+/**
+ * THANE017 for a `class` with a `${…}` beside a `class:name`: each write of the attribute is the whole of it, so it
+ * takes away the class the other one added. The fix is the one attribute, written out.
+ */
+const checkOneClass = (element: HtmlElement, value: string): void => {
+  if (!value.includes('${')) return;
+  const toggles = [...element.attributes.values()].filter((attr) => attr.name.startsWith('class:'));
+  if (toggles.length === 0) return;
+  const each = toggles.map(
+    ({ name, value: condition }) => `\${${condition.trim().slice(2, -1).trim()} ? '${name.slice(6)}' : ''}`,
+  );
+  throw new TemplateError(
+    ErrorCode.DIRECTIVE_ATTRIBUTE,
+    `\`class\` and \`${snippet(toggles[0]!.name, 30)}\` are both bound on \`<${snippet(element.tagName, 20)}>\`, and each write of \`class\` removes the other's.`,
+    `Write one: \`${snippet(`class="${[value.trim(), ...each].join(' ')}"`, 110)}\`.`,
+    toggles[0]!.name,
+  );
+};
+
 /** What is written on each radio of a group */
 const RADIO_FIX =
   "Write `checked=${size() === 's'} @change=${size('s')}` on each radio, with one signal for the group.";
@@ -893,11 +924,44 @@ const checkBoundInput = (element: HtmlElement, name: string): void => {
   );
 };
 
+/**
+ * An attribute's value with static text and `${…}` as the template literal that writes it. A script writes the text
+ * as it is, where a browser reads `&amp;` in markup as `&`, so its character references are read here.
+ */
+export const valueLiteral = (value: string, expressions: readonly TemplateExpressionSpan[]): string => {
+  let written = '';
+  let from = 0;
+  for (const { full } of expressions) {
+    const at = value.indexOf(full, from);
+    written += readCharacterReferences(value.slice(from, at)) + full;
+    from = at + full.length;
+  }
+  return `\`${written}${readCharacterReferences(value.slice(from))}\``;
+};
+
+/**
+ * An element's attributes in the order their bindings write them. A two-way binding writes its signal before the
+ * element's own handler for the event runs, wherever in the tag each is written: the handler reads the value that
+ * was typed. `value` comes last: a range takes one within the `min` and `max` it has by then.
+ */
+export const attributesInOrder = (element: HtmlElement): Set<AttributeInfo> => {
+  const inOrder = new Set<AttributeInfo>();
+  for (const attr of element.attributes.values()) {
+    const bound = element.attributes.get(boundListenerKey(attr.name));
+    if (bound) inOrder.add(bound);
+    inOrder.add(attr);
+  }
+  const value = element.attributes.get('value');
+  if (value && inOrder.delete(value)) inOrder.add(value);
+  return inOrder;
+};
+
+/** Adds the bindings of an element's attributes to `bindings`, and gives what is wrong with each attribute that has none */
 export function findBindingsInAttributes(
   element: HtmlElement,
   bindings: BindingInfo[],
   options?: BindingDetectionOptions,
-): void {
+): TemplateError[] {
   /** A value that is one `${…}`: a bare `${sig()}` binds the signal by name, anything else as an expression. */
   const pushExpressionBinding = (
     type: 'attr' | 'style',
@@ -936,7 +1000,7 @@ export function findBindingsInAttributes(
       type,
       signalName: signals[0] ?? '',
       signalNames: signals,
-      jsExpression: '`' + valueText + '`',
+      jsExpression: valueLiteral(valueText, expressions),
       property,
       expressionStart: start,
       expressionEnd: start + valueText.length,
@@ -968,15 +1032,7 @@ export function findBindingsInAttributes(
     });
   }
 
-  // A two-way binding writes its signal before the element's own handler for the event runs, wherever in the
-  // tag each is written: the handler reads the value that was typed
-  const inOrder = new Set<AttributeInfo>();
-  for (const attr of element.attributes.values()) {
-    const bound = element.attributes.get(boundListenerKey(attr.name));
-    if (bound) inOrder.add(bound);
-    inOrder.add(attr);
-  }
-  for (const attr of inOrder) {
+  const bind = (attr: AttributeInfo): void => {
     const name = attr.name;
     if (name.startsWith('bind:')) {
       throw new TemplateError(
@@ -999,16 +1055,20 @@ export function findBindingsInAttributes(
         name,
       );
     }
+    if (name === 'class') checkOneClass(element, attr.value);
     const foreign = foreignName(name, element);
     if (foreign) throw foreign;
     // JSX's `onClick=${save}`, and HTML's own `onclick`: the browser runs the text of an attribute `on…` as a
     // script, so a value bound to one is code. A handler is bound with `@`.
-    const handled = attr.value.includes('${') ? handlerEvent(name) : undefined;
+    const handled = attr.value.includes('${') ? boundHandlerEvent(name, element.tagName) : undefined;
     if (handled) {
       throw new TemplateError(
         ErrorCode.FOREIGN_NAME,
         `\`${snippet(name)}=\${…}\` binds no handler: the browser runs the text of this attribute as a script.`,
-        `Write \`@${handled}=\${handler}\`.`,
+        // React's `onChange` of a text field runs at each key, where the browser's `change` waits for the field to be left
+        name === 'onChange' && isTextField(element)
+          ? 'Write `bind:value=${signal}`, or `@input=${handler}`: `@change` runs when the field is left.'
+          : `Write \`@${domEventMeant(handled) ?? handled}=\${handler}\`.`,
         name,
       );
     }
@@ -1017,6 +1077,15 @@ export function findBindingsInAttributes(
       const eventName = eventParts[0];
       const modifiers = eventParts.slice(1);
       checkModifiers(name, modifiers);
+      const meant = domEventMeant(eventName!);
+      if (meant && !element.tagName.includes('-')) {
+        throw new TemplateError(
+          ErrorCode.EVENT_MODIFIER,
+          `\`@${snippet(eventName!, 40)}\` names no event of the browser, so its handler is never called.`,
+          `Write \`@${[meant, ...modifiers].join('.')}\`.`,
+          name,
+        );
+      }
 
       const eventExprMatch = attr.value.match(/^\$\{(.+)\}$/s);
       if (eventExprMatch && eventExprMatch[1]) {
@@ -1042,17 +1111,22 @@ export function findBindingsInAttributes(
           name,
         );
       }
-      continue;
+      return;
     }
 
     // `style=${expr}` (the whole value is one expression) is an attribute binding written
-    // through cssText; `style="prop: ${expr}"` binds each property individually.
+    // through cssText; `style="prop: ${expr}"` binds each property individually, where each `${…}` is in a
+    // property's value. One that gives declarations of its own, and a value with `!important`, which a
+    // property of `style` does not take, are written through cssText as well.
     const wholeValueIsExpression =
       /^\s*\$\{[\s\S]*\}\s*$/.test(attr.value) && findTemplateExpressions(attr.value).length === 1;
-    if (name === 'style' && !wholeValueIsExpression) {
-      const styleExprs = findTemplateExpressions(attr.value);
-      for (const declaration of splitStyleDeclarations(attr.value, styleExprs)) {
-        if (declaration.expressions.length === 0) continue;
+    const styleExprs = name === 'style' && !wholeValueIsExpression ? findTemplateExpressions(attr.value) : [];
+    const declarations = splitStyleDeclarations(attr.value, styleExprs).filter((d) => d.expressions.length > 0);
+    const eachInItsProperty =
+      declarations.reduce((count, d) => count + d.expressions.length, 0) === styleExprs.length &&
+      !declarations.some((d) => /!\s*important\s*$/i.test(attr.value.slice(d.valueStart, d.valueEnd)));
+    if (styleExprs.length > 0 && eachInItsProperty) {
+      for (const declaration of declarations) {
         const expr = declaration.expressions[0]!;
         const valueIsOneExpression =
           declaration.expressions.length === 1 &&
@@ -1073,7 +1147,7 @@ export function findBindingsInAttributes(
           );
         }
       }
-      continue;
+      return;
     }
 
     const attrExprs = findTemplateExpressions(attr.value);
@@ -1082,10 +1156,20 @@ export function findBindingsInAttributes(
     const staticText = attrExprs.reduce((rest, e) => rest.replace(e.full, ''), attr.value);
     if (attrExprs.length > 1 || (attrExprs.length === 1 && staticText.trim() !== '')) {
       pushTemplateLiteralBinding('attr', name, attr.value, attr.valueStart, attrExprs);
-      continue;
+      return;
     }
     for (const expr of attrExprs) {
       pushExpressionBinding('attr', name, expr, attr.valueStart);
     }
+  };
+  const errors: TemplateError[] = [];
+  for (const attr of attributesInOrder(element)) {
+    try {
+      bind(attr);
+    } catch (error) {
+      if (!(error instanceof TemplateError)) throw error;
+      errors.push(error);
+    }
   }
+  return errors;
 }

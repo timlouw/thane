@@ -65,11 +65,13 @@ export const MinificationPlugin = (ctx: BuildContext, options: MinificationOptio
       // or a global stylesheet that names a selector keeps it working). Only the components the entry
       // points reach are planned, so a component elsewhere (another app, a test fixture) takes no
       // short name and shifts none.
-      const isTs = (file: string): boolean => file.endsWith('.ts') && !file.endsWith('.d.ts');
+      const isScript = (file: string): boolean => /\.[cm]?[jt]s$/.test(file) && !/\.d\.[cm]?ts$/.test(file);
       const isCss = (file: string): boolean => file.endsWith('.css');
-      const paths = (await collectFilesRecursively(projectRoot, (name) => isTs(name) || isCss(name))).filter(isSource);
+      const paths = (await collectFilesRecursively(projectRoot, (name) => isScript(name) || isCss(name))).filter(
+        isSource,
+      );
       const [tsFiles, cssFiles, html, modules] = await Promise.all([
-        readParsed(paths.filter(isTs)),
+        readParsed(paths.filter(isScript)),
         readAll(paths.filter(isCss)),
         fs.promises.readFile(options.htmlPath, 'utf8').catch(() => ''),
         collectModuleGraph(options.entryPoints, createModuleResolver(projectRoot)),

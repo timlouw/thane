@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { isInside, logger } from '../../utils/index.js';
+import { isInside, logger, realPathOf, refuseLinks } from '../../utils/index.js';
 
 type WatchCleanup = () => void;
 
@@ -46,6 +46,12 @@ export const recursivelyCopyAssetsIntoDist = async (
   const problems: string[] = [];
   await fs.promises.mkdir(path.resolve(dest), { recursive: true });
 
+  // The copied folder itself, when a link leads it out of the project. A folder that is written as one outside the
+  // project (`--public ../shared`) is what the user asked for
+  if (!relativeDir && isInside(within, src) && !isInside(realPathOf(within), realPathOf(src))) {
+    return [notCopied(src, new Error(`it is ${realPathOf(src)} through a link, which is outside ${within}`))];
+  }
+
   let entries: fs.Dirent[];
   try {
     entries = await fs.promises.readdir(src, { withFileTypes: true });
@@ -63,6 +69,7 @@ export const recursivelyCopyAssetsIntoDist = async (
 
     try {
       if (entry.isDirectory()) {
+        refuseLinks(dest, destPath);
         problems.push(...(await recursivelyCopyAssetsIntoDist(srcPath, destPath, skip, within, relativePath + '/')));
       } else if (entry.isSymbolicLink()) {
         await copyLink(srcPath, destPath, within);
@@ -114,6 +121,7 @@ export const watchAndRecursivelyCopyAssetsIntoDist = (
     const srcPath = path.join(src, filename);
     const destPath = path.join(dest, filename);
     try {
+      refuseLinks(dest, destPath);
       // A path that has gone is removed from the output, whichever event came last: the debounce
       // keeps one, and Windows can report a deleted folder's `change` after its `rename`
       const stat = await fs.promises.lstat(srcPath).catch(() => null);

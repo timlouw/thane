@@ -160,6 +160,36 @@ export const resolveProjectRoot = (entryFile: string): string => {
   }
 };
 
+/**
+ * Where a path really is, with every link on the way followed: the real path of the nearest folder above it that
+ * exists, and the rest of it as written.
+ */
+export const realPathOf = (target: string): string => {
+  const resolved = path.resolve(target);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    const parent = path.dirname(resolved);
+    return parent === resolved ? resolved : path.join(realPathOf(parent), path.basename(resolved));
+  }
+};
+
+/**
+ * Stops at a link on the way from `folder` to `file`, which Thane writes, and at one in its place: a link names a
+ * file or a folder somewhere else, and nothing is written or removed through one.
+ */
+export const refuseLinks = (folder: string, file: string): void => {
+  let at = folder;
+  for (const name of path.relative(folder, file).split(path.sep)) {
+    at = path.join(at, name);
+    if (fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new Error(
+        `${at} is a link, and Thane writes there: remove the link, and Thane makes a file or a folder of its own.`,
+      );
+    }
+  }
+};
+
 /** Whether `target` is `folder` itself or lies inside it, as the two paths are written (no link is followed) */
 export const isInside = (folder: string, target: string): boolean => {
   const relative = path.relative(path.resolve(folder), path.resolve(target));

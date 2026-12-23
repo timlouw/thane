@@ -3,10 +3,12 @@
  * browser's side of it, and the app's, are in e2e/tests/prerender.spec.ts.
  */
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   comparablePath,
   inlineStylesheets,
   INLINE_STYLESHEET_LIMIT,
+  PAGE_SCRIPT,
   pageScript,
   prerenderedPage,
   rebaseCss,
@@ -249,10 +251,15 @@ describe('the script of a prerendered page', () => {
     const listeners: Array<{ type: string; listener: (event: { preventDefault(): void }) => void; capture: unknown }> =
       [];
     let marked = true;
-    const document = { documentElement: { style }, querySelector: () => (marked ? {} : null) };
+    const path = /data-path="([^"]*)"/.exec(script)![1]!.replaceAll('&amp;', '&');
+    const document = {
+      documentElement: { style },
+      querySelector: () => (marked ? {} : null),
+      currentScript: { getAttribute: (name: string) => (name === 'data-path' ? path : null) },
+    };
     const addEventListener = (type: string, listener: (typeof listeners)[number]['listener'], capture: unknown) =>
       listeners.push({ type, listener, capture });
-    const code = script.replace(/^<script>/, '').replace(/<\/script>$/, '');
+    const code = script.replace(/^<script[^>]*>/, '').replace(/<\/script>$/, '');
     new Function('document', 'location', 'addEventListener', code)(document, { pathname }, addEventListener);
     const submit = (): boolean => {
       let prevented = false;
@@ -276,6 +283,15 @@ describe('the script of a prerendered page', () => {
     expect(run(pageScript('/about'), '/').style.visibility).toBe('hidden');
   });
 
+  test('is the same script on every page: a Content-Security-Policy allows it by one hash', () => {
+    const code = (path: string) => pageScript(path).replace(/^<script data-path="[^"]*">/, '<script>');
+    expect(code('/about')).toBe(`<script>${PAGE_SCRIPT}</script>`);
+    expect(code('/"><b>/&/über')).toBe(`<script>${PAGE_SCRIPT}</script>`);
+    // The hash in docs/cli.md is this script's
+    const hash = new Bun.CryptoHasher('sha256').update(PAGE_SCRIPT).digest('base64');
+    expect(readFileSync('docs/cli.md', 'utf8')).toContain(`'sha256-${hash}'`);
+  });
+
   test('stops a form from posting itself until the app has taken the page over', () => {
     const page = run(pageScript('/'), '/');
     expect(page.listeners.map(({ type, capture }) => [type, capture])).toEqual([['submit', true]]);
@@ -290,7 +306,7 @@ describe('the script of a prerendered page', () => {
     expect(run(pageScript('/über'), '/uber').style.visibility).toBe('hidden');
     // A path that does not decode is compared as it is
     expect(run(pageScript('/100%'), '/100%').style.visibility).toBeUndefined();
-    expect(pageScript('/über')).toContain('"/\\u00fcber"');
+    expect(pageScript('/über')).toContain('data-path="/%C3%BCber"');
   });
 
   test('a path cannot end the script element', () => {

@@ -128,10 +128,10 @@ describe('THANE417: a variable a setup read from a signal, shown in a template',
         ),
       ),
     ).toEqual([
+      '`n` was read once from `count()` in setup, so this `computed` will not run again when that changes. ' +
+        'Read `count()` here, in the place of `n`, or `untrack()` it in setup if once is meant.',
       '`shout()` reads `n`, which was read once in setup and will not update. ' +
         'Read `count()` inside `shout`, which runs each time the template needs it.',
-      '`big()` reads `n`, which was read once in setup and will not update. ' +
-        'Read `count()` inside `big`, which runs each time the template needs it.',
       '`plain()` reads `n`, which was read once in setup and will not update. ' +
         'Read `count()` inside `plain`, which runs each time the template needs it.',
     ]);

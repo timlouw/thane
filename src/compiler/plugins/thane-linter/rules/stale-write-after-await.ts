@@ -16,6 +16,12 @@
  *     count(count() + 1);           // ✅ read where it is written
  *   });
  *
+ * A choice that is made once, sent, and then shown is the value that was saved, and is not reported:
+ *
+ *     const next = !starred();
+ *     await api.star(next);
+ *     starred(next);                // ✅
+ *
  * Reported for a signal called with an argument that names a `const` the function read from that same signal,
  * with an `await` (or a `for await`) between the two. A value read from one signal and written to another is
  * what was meant to be sent, and is not reported; nor is what a function inside the function does.
@@ -127,6 +133,16 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return result;
   };
 
+  /** Whether the write gives its signal a `const` as it is, which what was waited for was given, alone or in a request */
+  const isWhatWasSent = (write: ts.CallExpression, name: string, waited: readonly ts.Node[]): boolean => {
+    const value = bare(write.arguments[0]!);
+    return (
+      ts.isIdentifier(value) &&
+      value.text === name &&
+      waited.some((wait) => ts.isAwaitExpression(wait) && namedIn(wait.expression, new Set([name])) !== undefined)
+    );
+  };
+
   const checkFunction = (fn: ts.FunctionLikeDeclaration): void => {
     const reads: Read[] = [];
     const waiting: ts.Node[] = [];
@@ -152,14 +168,21 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       for (const read of reads) {
         if (!read.signals.has(signal)) continue;
         const name = write.arguments.map((argument) => namedIn(argument, read.names)).find(Boolean);
-        if (!name || !waiting.some((wait) => between(read.declaration, wait, write, fn))) continue;
-        const again = readAgain(write, read.declaration, name);
+        if (!name) continue;
+        const waited = waiting.filter((wait) => between(read.declaration, wait, write, fn));
+        if (waited.length === 0 || isWhatWasSent(write, name, waited)) continue;
+        // `const before = items(); … items(before)`: an undo, which read again would write what is there
+        const copy = read.declaration.initializer && text(bare(read.declaration.initializer)) === `${signal}()`;
+        const undoes = copy && ts.isIdentifier(read.declaration.name) && ts.isIdentifier(bare(write.arguments[0]!));
+        const again = undoes ? undefined : readAgain(write, read.declaration, name);
         report(
           write,
           `\`${snippet(text(write), 32)}\` writes \`${snippet(signal, 16)}\` from \`${snippet(name, 16)}\`, which was read before the \`await\`: a change made while it waited is lost.`,
-          again
-            ? `Read the signal again after the \`await\`, in the write: \`${snippet(again, 64)}\`.`
-            : `Read \`${snippet(signal, 16)}()\` again after the \`await\`, in the place of \`${snippet(name, 16)}\`.`,
+          undoes
+            ? `Undo your own change alone, on what \`${snippet(signal, 16)}()\` holds by then, or show the change with \`optimistic()\`, which undoes itself.`
+            : again
+              ? `Read the signal again after the \`await\`, in the write: \`${snippet(again, 64)}\`.`
+              : `Read \`${snippet(signal, 16)}()\` again after the \`await\`, in the place of \`${snippet(name, 16)}\`.`,
         );
         break;
       }

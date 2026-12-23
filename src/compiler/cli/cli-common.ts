@@ -43,6 +43,13 @@ const parsePort = (value: string): number => {
   return Number(value);
 };
 
+/** A name or an address, and nothing a shell, a URL or a header reads as more than that */
+const checkHost = (host: string): string => {
+  if (!/^[\w.:-]+$|^\[[\da-fA-F:.]+\]$/.test(host))
+    throw new Error(`Invalid host '${host}': expected a host name or an IP address, e.g. --host 0.0.0.0.`);
+  return host;
+};
+
 const toggle = (key: keyof CLIOptions, name: string): OptionSpec => ({
   key,
   set: { [`--${name}`]: true, [`--no-${name}`]: false },
@@ -184,7 +191,7 @@ const LINT_CODES: readonly string[] = [
   ...new Set([...allRules.map((rule) => rule.meta.code), ErrorCode.NO_WRITE_TO_COMPUTED]),
 ].sort();
 
-/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE433` */
+/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE434` */
 const codeList = (codes: readonly string[]): string => {
   const runs: string[][] = [];
   for (const code of codes) {
@@ -468,7 +475,12 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     strictTypeCheck: options.strictTypeCheck ?? true,
     port: options.port ?? 4200,
     open: options.open ?? false,
-    host: typeof options.host === 'boolean' ? (options.host ? '0.0.0.0' : 'localhost') : (options.host ?? 'localhost'),
+    host:
+      typeof options.host === 'boolean'
+        ? options.host
+          ? '0.0.0.0'
+          : 'localhost'
+        : checkHost(options.host ?? 'localhost'),
     base,
     hashFileNames: options.hashFileNames ?? true,
     define: { ...envDefines, ...(options.define ?? {}) },

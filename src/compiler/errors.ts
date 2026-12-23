@@ -69,6 +69,7 @@ export enum ErrorCode {
   COMPUTED_READS_LATER_DECLARATION = 'THANE431',
   NO_SIGNAL_IN_COMPUTED = 'THANE432',
   VALUE_AS_TEXT = 'THANE433',
+  NO_CHANGE_IN_PLACE = 'THANE434',
 }
 
 /** What `lint` in thane.config.json sets a code to: left out, or reported as a warning or an error */
@@ -129,6 +130,20 @@ export function createDiagnostic(
 export class TemplateError extends Error {
   position?: number;
   location?: SourceLocation;
+  /** The errors found with this one, which one throw reports together */
+  private others: readonly TemplateError[] = [];
+
+  /** Several errors as the one that is thrown: the first, which holds the others */
+  static together(errors: readonly TemplateError[]): TemplateError {
+    const [first, ...others] = new Set(errors.flatMap((error) => error.all()));
+    first!.others = others;
+    return first!;
+  }
+
+  /** The error, and those it was thrown with */
+  all(): TemplateError[] {
+    return [this, ...this.others];
+  }
 
   constructor(
     readonly code: ErrorCode,

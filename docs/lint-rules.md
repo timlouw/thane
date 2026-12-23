@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 25 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE433; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 26 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE434; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -19,11 +19,12 @@ always an error: the [template errors](#template-errors), the
 
 The rules read the app's own files. A package in `node_modules` is not checked, as it is not compiled either.
 
-A rule runs on the files that hold what it is about. The rules about a `computed()`, an `effect()`, an `action()`, a
-`mount()` or a promise run on every file that has one, a store module included. The rules about a template (THANE403,
-404, 405, 433, and THANE414 for an event handler) run on every file that holds one, so a module of fragments, or of
-functions that return a template, is read as a component's file is; THANE413 runs on every file that imports
-`thane`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
+A rule runs on the files that hold what it is about. The two about a signal's value (THANE414 and THANE434) run on
+every file, as a file may read a store's signal and import nothing from `thane`. The rules about a `computed()`, an
+`effect()`, an `onMount`, an `action()`, a `mount()` or a promise run on every file that has one, a store module
+included. The rules about a template (THANE403, 404, 405, 433) run on every file that holds one, so a module of
+fragments, or of functions that return a template, is read as a component's file is; THANE413 runs on every file that
+imports `thane` or `thane/router`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
 one with `defineComponent()` or `definePage()`. The compiler and the type check read every file.
 
 ## How a Diagnostic Reads
@@ -42,6 +43,7 @@ What is wrong and what to write instead are one sentence each, of at most 160 ch
 about as the file writes it (`header`, `@click.prevnet`, `<div>`), and source text they quote is cut short with `…`.
 Every entry below is under an anchor of its code's name, in lower case: `#thane403`.
 
+Every mistake of a file is printed, and not the first alone: each component's, each attribute's and each `${…}`'s.
 A diagnostic is printed once, by `thane build`, `thane dev` and [`thane check`](cli.md#thane-check), which reports
 everything a build would without building. `thane check --json` gives each as one JSON object with the same parts:
 `code`, `severity`, `file`, `line`, `column`, `message`, `fix` and `docs`.
@@ -53,7 +55,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE400 | [no-default-export-component](#thane400)     | Error    |
 | THANE403 | [require-const-tagged-templates](#thane403)  | Error    |
 | THANE404 | [no-nested-html-tags](#thane404)             | Error    |
-| THANE405 | [no-conditional-template-init](#thane405)    | Warning  |
+| THANE405 | [no-conditional-template-init](#thane405)    | Error    |
 | THANE408 | [component-const-declaration](#thane408)     | Error    |
 | THANE409 | [no-aliased-component-export](#thane409)     | Error    |
 | THANE411 | [duplicate-mount-target](#thane411)          | Warning  |
@@ -76,6 +78,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE431 | [computed-reads-later-declaration](#thane431) | Error    |
 | THANE432 | [no-signal-in-computed](#thane432)           | Error    |
 | THANE433 | [value-as-text](#thane433)                   | Error    |
+| THANE434 | [no-change-in-place](#thane434)              | Error    |
 
 ---
 
@@ -169,6 +172,33 @@ export const Header = html`<h1>Orders</h1>`;
 html`${Header}<p>${Badge({ label: 'New' })}</p>`;
 ```
 
+The same is reported where a `${…}` of a template gives a template only when the code runs, which is known by its
+type: a computed or a function that gives one of two fragments, a `when()` or a component call; a component made in
+the setup; a fragment held by an object. The page would show an empty place there. Write the choice in the template,
+with [`when()`](directives/when.md), and make a component of what takes values.
+
+```typescript
+const List = html`<p>The list</p>`;
+const None = html`<p>Nothing here</p>`;
+
+// ❌ BAD — `body()` and `panel()` are templates when the code runs, and the compiler has left nothing of them
+export const Todos = defineComponent(() => {
+  const body = computed(() => (todos().length > 0 ? List : None));
+  const panel = () => when(open(), List);
+  return html`<main>${body()}</main><aside>${panel()}</aside>`;
+});
+```
+
+```typescript
+const List = html`<p>The list</p>`;
+const None = html`<p>Nothing here</p>`;
+
+// ✅ GOOD — the template chooses
+export const Todos = defineComponent(
+  () => html`<main>${when(todos().length > 0, List, None)}</main><aside>${when(open(), List)}</aside>`,
+);
+```
+
 A template inside another one is [THANE404](#thane404)'s to report, and a variable that is one of two templates
 [THANE405](#thane405)'s.
 
@@ -246,9 +276,10 @@ html`<p>${left() > 0 ? 'In stock' : ''}</p>`;
 
 ## THANE405 — no-conditional-template-init
 
-**Severity:** Warning
+**Severity:** Error
 
-Variables holding `html`/`css` templates must not use conditional or logical initializers. The compiler cannot determine which branch is taken at build time.
+Variables holding `html`/`css` templates must not use conditional or logical initializers. The compiler cannot
+determine which branch is taken at build time, so the page would show neither.
 
 <!-- fails: THANE405 -->
 ```typescript
@@ -439,6 +470,8 @@ compared.
 
 A component's setup function returns **once**: one object, or one template alone. The compiler builds one static template per component, from the last return, so an earlier `return` would render the same template and lose its own hooks and styles, or, for a template alone, render nothing. Returns inside nested functions (callbacks, helpers) are not counted.
 
+It reads the template where the `return` writes it, in the call's own setup. A setup that returns a name (`return view`), a call (`() => makeView()`) or a choice of templates (`ready() ? a : b`) gives it nothing to build, so that is the same error. `return { template }`, with `` const template = html`…` `` in the setup, is read.
+
 <!-- fails: THANE412 -->
 ```typescript
 // ❌ BAD — an early return with its own template
@@ -465,7 +498,7 @@ export const Card = defineComponent(() => {
 
 **Severity:** Error
 
-The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref`, `defineComponent` and `definePage` by their names. Import them from `thane` under those names: a renamed import, or one read through a namespace import, is never compiled.
+The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref`, `defineComponent` and `definePage` by their names, and so `defineRoutes` of `thane/router`. Import them under those names: a renamed import, or one read through a namespace import, is never compiled, and the routes of such a table get no types and no pages of their own.
 
 <!-- fails: THANE413 -->
 ```typescript
@@ -545,6 +578,41 @@ Not reported, because the template takes the signal itself there:
   any other: `${user}` and `repeat(user, …)` are reported.
 
 A `${…}` alone in a tag is the place of an element ref, and anything else there is [THANE016](#thane016).
+
+Three places outside a template take any value, so a signal without its call passes the type check there too, in a
+handler and in a store as well as in a component. Each is reported, for what is known to be a signal:
+
+- a condition: `if (open)`, `!open`, `open && …`, `open ? … : …`. A signal is always truthy. One that may be missing,
+  `if (props.label)`, is asked whether it is there, and is not reported;
+- a text: `` `/api?q=${query}` `` and `'Q: ' + query` hold the source code of the signal's function;
+- `JSON.stringify({ name })`, which leaves out a function, so the request is sent without the name.
+
+<!-- fails: THANE414 -->
+```typescript
+// ❌ BAD — it always closes, the address holds a function's source, and the body is {}
+const open = signal(false);
+const name = signal('Ada');
+
+export const toggle = () => {
+  if (open) open(false);
+  else open(true);
+};
+export const url = computed(() => `/api/users?name=${name}`);
+export const body = () => JSON.stringify({ name });
+```
+
+```typescript
+// ✅ GOOD
+const open = signal(false);
+const name = signal('Ada');
+
+export const toggle = () => {
+  if (open()) open(false);
+  else open(true);
+};
+export const url = computed(() => `/api/users?name=${name()}`);
+export const body = () => JSON.stringify({ name: name() });
+```
 
 ---
 
@@ -631,6 +699,31 @@ effect whose one statement copies a value read from a signal into a signal of th
 `effect(() => name(user()?.name ?? ''))`. The fix is `linked(() => form().email)`, which follows it and can still
 be written; `signal(untrack(() => form().email))` says that once is meant.
 
+A computed, a `linked` signal and an effect run again when a signal they read changes, and a variable that was filled
+once is none. One that works with such a variable never runs for it, and is reported at the variable. So is a `let` of
+the setup that a handler changes and the template shows: nothing tells the template that it changed.
+
+<!-- fails: THANE417 -->
+```typescript
+// ❌ BAD — `next` stays at what `first` was, and the page at 0 clicks
+export const Queue = defineComponent(() => {
+  const first = todos()[0]?.id ?? 0;
+  const next = computed(() => first + 1);
+  let clicks = 0;
+  return html`<button @click=${() => { clicks++; }}>${clicks} clicks, then ${next()}</button>`;
+});
+```
+
+```typescript
+// ✅ GOOD — the value that follows is a computed, and what changes is a signal
+export const Queue = defineComponent(() => {
+  const first = computed(() => todos()[0]?.id ?? 0);
+  const next = computed(() => first() + 1);
+  const clicks = signal(0);
+  return html`<button @click=${clicks(clicks() + 1)}>${clicks()} clicks, then ${next()}</button>`;
+});
+```
+
 Not reported:
 
 - a variable that is itself a signal, a computed, a function or a template (`const draft = signal(0)`);
@@ -638,6 +731,8 @@ Not reported:
   the setup makes;
 - an effect that reads the signal it writes (`n(n() + 1)`), does more than one thing, writes in a condition, or
   writes a signal the setup did not make;
+- a computed that reads the same signal again beside the variable, which measures against what it was:
+  `const start = todos().length` and `computed(() => todos().length - start)`;
 - a signal or a function that the variable holds, called in the template (`form.name()`);
 - what an event handler reads, and a function handed to a child (`onPick: () => pick(id)`), which run later;
 - a value read once on purpose, which is written with [`untrack()`](signals.md#untrack):
@@ -863,7 +958,8 @@ with it:
   so fails with it ([AS-6](reactivity-rules.md#as-6)), and is checked itself.
 
 The build looks at every file it reads: a store's async computed that a page shows is reported in the store, and a
-`failed` template on any page is enough for it.
+`failed` template on any page is enough for it. One that is shown through a computed or a function of the file it is
+declared in, `const rows = computed(() => user()?.rows ?? [])` and `${rows().length}`, is shown too.
 
 **One that is read again.** `user.reload()`, and the reload that follows an action's `user.optimistic()`, read
 what is on screen once more. When that fails, what loaded stays, and the `failed` template does not show: it is
@@ -984,7 +1080,9 @@ const save = action(async () => {
 ```
 
 A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
-the `catch` leave a failure that reaches `error()`, and the action is held to the rule. A function that the `catch`
+the `catch` leave a failure that reaches `error()`, and the action is held to the rule. So is one whose `catch` does
+nothing but write to the console, which nobody at the page reads. A `catch` with nothing in it says that the failure
+does not matter, and is left alone. A function that the `catch`
 calls, and code before the `try` that throws without waiting, are not looked into.
 
 A call of another action of the file never rejects, so an action may wait for one outside its `try`: what that
@@ -1009,6 +1107,53 @@ const save = action(async () => {
   await reload();
 });
 ```
+
+**A `catch` around the call.** As the call never rejects, a `try` around it catches nothing: the `catch` never runs, and
+what follows the call runs when it failed as well. The same goes for `save().catch(…)`. It is reported in every file,
+whoever shows the action's `error()`. The call gives `true` when it worked:
+
+<!-- fails: THANE421 -->
+```typescript
+// ❌ BAD — says "Saved" when the save failed
+const status = signal('');
+const save = action(async () => {
+  await api.rename(name());
+});
+
+const submit = async () => {
+  try {
+    await save();
+    location.hash = 'saved';
+  } catch {
+    location.hash = 'not-saved';
+  }
+};
+export const Profile = defineComponent(
+  () => html`<button @click=${submit}>Save</button> ${when(save.error(), html`<p>Not saved</p>`)}`,
+);
+```
+
+```typescript
+// ✅ GOOD
+const save = action(async () => {
+  await api.rename(name());
+});
+
+const submit = async () => {
+  location.hash = (await save()) ? 'saved' : 'not-saved';
+};
+export const Profile = defineComponent(
+  () => html`<button @click=${submit}>Save</button> ${when(save.error(), html`<p>Not saved</p>`)}`,
+);
+```
+
+```text
+src/pages/profile.ts:9:11 - error THANE421: `save()` never rejects, so this `catch` never runs, and what is after the call runs when it failed too.
+  fix: Ask what it gives, `true` when it worked, `if (await save(…)) … else …`, and show `save.error()`, which holds what it threw.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+```
+
+A `try` that holds something else that may throw before the call, a `JSON.parse()` or another `await`, is not reported.
 
 ---
 
@@ -1054,6 +1199,11 @@ The fix is the write as the file makes it, with the signal read in the place of 
 gives `text(text() + x)`. For a name taken out of the value (`const [first, ...rest] = items()`), and for a write
 that holds an `await` itself, it says which signal to read again in the place of which name.
 
+An undo has a fix of its own. `const before = items()`, and `items(before)` in the `catch` of a save, takes back every
+change that was made while the save waited, and not the action's own alone: undo that one, on what the signal holds by
+then (`items(items().filter((item) => item !== added))`), or show the change with
+[`optimistic()`](reactivity-rules.md#ac-2), which undoes itself.
+
 It reports a signal called with an argument that names a `const` of the same function, where that `const` was read
 from the same signal and an `await` (or a `for await`) comes between the two. It looks at every `async` function
 of the build, the function of an action included. The signal is one the file declares with `signal()`, a store's,
@@ -1064,6 +1214,7 @@ Not reported:
 
 - a value read from one signal and written to another (`const sent = draft(); await api.save(sent); saved(sent)`):
   what was sent is what was saved;
+- a value written back that is what was sent, `const next = name(); await api.save(next); name(next)`;
 - a read and a write with no `await` between them;
 - what a function written inside the `async` function does.
 
@@ -1142,7 +1293,9 @@ It reports a signal called with an argument, in every file of the build:
 
 - in a function given to `.then()`, `.catch()` or `.finally()`, and a signal given to one as that function
   (`.then(user)`);
-- in an `async` function, after an `await` or a `for await`.
+- in an `async` function, after an `await` or a `for await`;
+- in a function that is given to one of the same file which runs it then: `settle(api.user(id()), keep)`, where
+  `settle` gives its parameter to `.then()`, or calls it in one or after an `await`.
 
 The signal is one the file declares with `signal()`, a store's, or a signal prop
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
@@ -1167,8 +1320,8 @@ effect(() => {
 ```
 
 A function of the same file that is called there, a function declaration or what a `const` holds, is followed one
-call deep, as THANE418 does: `.then((found) => keep(found))`, or `finish()` after an `await`, is reported at the
-call when that function writes a signal as it runs.
+call deep, as THANE418 does: `.then((found) => keep(found))`, `.then(keep)`, or `finish()` after an `await`, is
+reported there when that function writes a signal as it runs.
 
 ```text
 `finish()` writes `loading` after an `await` outside an `action()`: nothing knows which call started last, or that one failed.
@@ -1274,7 +1427,9 @@ inside that one, in every file of the build. The async computed that is read is 
 
 An effect cleans up after a run with `onCleanup()`, called in the run ([SG-5](reactivity-rules.md#sg-5)). What its
 function returns is not used. A cleanup that is returned, as React's `useEffect` and Svelte's `$effect` have it, is
-never called: the timer keeps running, the listener stays, and each run of the effect adds another.
+never called: the timer keeps running, the listener stays, and each run of the effect adds another. A component's
+`onMount` is the same: what it returns is not used, and `onCleanup()` called in it runs when the component is
+destroyed.
 
 <!-- fails: THANE428 -->
 ```typescript
@@ -1299,7 +1454,7 @@ src/stores/clock.ts:8:10 - error THANE428: `() => clearInterval(id)` is returned
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
 ```
 
-It reports a function written where the function `effect()` is given returns: in a `return`, as the body of an
+It reports a function written where the function that `effect()` is given, or an `onMount`, returns: in a `return`, as the body of an
 arrow function (`effect(() => () => stop())`), or as a branch of a condition there, in every file of the build.
 With the build's type check it also reports what is a function by its type:
 
@@ -1400,6 +1555,11 @@ It reports an `optimistic()` of an async computed whose first argument calls tha
 from it, as above, or a function that reads it in place of the value it is given
 (`cart.optimistic((lines) => [...cart(), line])`), whose fix is to read `lines`. The async computed is one the file
 declares with `computed(async …)`, or a store's, which is known by its type.
+
+So is a value worked out from it under another name: a `const` of the action
+(`const next = [...cart(), line]; cart.optimistic(next)`), and a computed of the file that reads it
+(`cart.optimistic(rows().concat(line))`, where `rows` is `computed(() => cart() ?? [])`). The user's choice may be
+worked out before, and used in the function: `const done = !todo.done; todos.optimistic((rows) => …done…)`.
 
 Not reported: a value that reads other signals (`likes.optimistic(id() + 1)`), and the computed's `loading()` and
 `error()`. A value given with a key ([Actions](api-reference.md#actions)) is held to the same, and the fix keeps
@@ -1551,6 +1711,69 @@ their text as it is written or show none.
 
 ---
 
+<a id="thane434"></a>
+
+## THANE434 — no-change-in-place
+
+**Severity:** Error
+
+A signal tells what reads it when it is written with another value. An array that is sorted, an item that is given
+another title and a set that is added to are the values they were, so the template, the computeds and the effects that
+read them stay as they are. Writing the same array back is no write at all.
+
+```typescript
+// ❌ BAD — the page does not change
+const todos = signal<Todo[]>([]);
+
+export const byTitle = computed(() => todos().sort((a, b) => a.title.localeCompare(b.title)));
+export const add = (todo: Todo) => {
+  const next = todos();
+  next.push(todo);
+  todos(next);
+};
+export const finish = (id: number) => {
+  const found = todos().find((todo) => todo.id === id);
+  if (found) found.done = true;
+};
+```
+
+```typescript
+// ✅ GOOD — a new array, and a new object for the item that changed
+const todos = signal<Todo[]>([]);
+
+export const byTitle = computed(() => [...todos()].sort((a, b) => a.title.localeCompare(b.title)));
+export const add = (todo: Todo) => todos([...todos(), todo]);
+export const finish = (id: number) =>
+  todos(todos().map((todo) => (todo.id === id ? { ...todo, done: true } : todo)));
+```
+
+```text
+src/stores/todos.ts:9:3 - error THANE434: `next.push(todo)` changes in place what `todos` holds: it is the same value still, so nothing updates.
+  fix: Write a new array: `todos([...todos(), todo])`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane434
+```
+
+It reports a method that changes what it is called on (`push`, `pop`, `shift`, `unshift`, `splice`, `sort`, `reverse`,
+`fill`, `copyWithin`, and a `Map`'s or a `Set`'s `set`, `add`, `delete` and `clear`), an assignment to a member, `++` and
+`--`, and `delete`, on what a signal or a computed holds. It follows that value where the file hands it on:
+
+- read there, `todos().sort()`, or through a `const`;
+- an item of it: found with `find()`, `at()` or an index, in a `for … of`, or given to a callback
+  (`todos().forEach((todo) => { todo.done = true; })`). A copy of the array, `[...todos()]` or `todos().filter(…)`,
+  is a new array of the same items;
+- the item of a `repeat()` row and the value of a `when()`, and a parameter of a function of the file that is called
+  with one: `@click=${toggle(todo)}` with `const toggle = (row) => { row.done = !row.done; }`.
+
+Not reported:
+
+- a change of a copy: `[...todos()].sort()`, `const next = new Set(picked()); next.add(1); picked(next)`;
+- an array that is written as a copy after the change, `next.push(todo); todos([...next])`;
+- what is no plain data by its type: an instance of a class, an object with methods, an element of the page, a value
+  typed `any`;
+- a value handed to a function of another module, which the build does not follow there.
+
+---
+
 ## Template Errors
 
 These are reported by the compiler while it compiles a template, as build errors. They are located in the template:
@@ -1559,17 +1782,17 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
-| THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}`. Every other bound attribute that starts with `on` is one too, but on an element with a hyphen in its name |
+| THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, a directive or text beside the row's element, or a call of a function that gives a template                                                                                          |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
 | THANE013 | Two components of the build with one selector: two components of one name in different files, or two names that derive one selector (`UICard` and `UiCard`). They would share their host class, its styles and its hot updates. Rename one |
 | THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, a branch that is a template around one `when()` and nothing else, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
-| THANE015 | An event modifier the compiler does not know (`@click.prevnet`), or `.passive` with `.prevent` |
+| THANE015 | An event modifier the compiler does not know (`@click.prevnet`), `.passive` with `.prevent`, or an event of the DOM written in another case (`@keyDown`) |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
-| THANE017 | A `bind:` other than `bind:value` and `bind:checked`, one of the two on a radio button, `bind:value` on a checkbox, or a `class:name` without a condition |
+| THANE017 | A `bind:` other than `bind:value` and `bind:checked`, one of the two on a radio button, `bind:value` on a checkbox, a `class:name` without a condition, or one beside a `class` with a `${…}` |
 | THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
 
 <a id="thane006"></a>
@@ -1706,7 +1929,21 @@ html`<ul>${repeat(items(), (item) => html`<li>${item.name}</li>, `)}</ul>`;
 html`<ul>${repeat(items(), (item) => html`<li>${item.name}${when(item.isNew, html`<b>new</b>`)}</li>`)}</ul>`;
 ```
 
-A comment beside the element is fine, and so is a row that is a child component call, `(item) => Card({ item })`.
+A comment beside the element is fine, and so is a row that is a child component call, `(item) => Card({ item })`. A
+call of any other function is not: what a function gives is no template when the code runs.
+
+<!-- fails: THANE007, THANE403 -->
+```typescript
+// ❌ BAD — `row` is a function that returns a template
+const row = (item: Item) => html`<li>${item.name}</li>`;
+html`<ul>${repeat(items(), (item) => row(item))}</ul>`;
+```
+
+```typescript
+// ✅ GOOD — a component
+const Row = defineComponent<{ item: Item }>(({ props }) => html`<li>${props.item.name}</li>`);
+html`<ul>${repeat(items(), (item) => Row({ item }))}</ul>`;
+```
 
 THANE008, which reported a `when()` on a row's root element, is retired: the code is not reused.
 
@@ -1719,8 +1956,7 @@ parser moves or rebuilds has no place the compiler can rely on, so it is reporte
 text or an element directly in a `<table>`, `<tbody>` or `<tr>`, a formatting element (`<b>`, `<i>`) left open
 where the element around it ends when something follows it (the browser opens it again there), the end tag of a
 formatting element before the end tag of an element opened inside it (`<b><i>…</b></i>`), an `<a>` inside an
-`<a>`, and anything but `<option>`, `<optgroup>` and `<hr>` in a `<select>`. A comment written like one of the
-compiler's own markers (`<!--b0-->`) is reported too: change or remove it.
+`<a>`, and anything but `<option>`, `<optgroup>` and `<hr>` in a `<select>`.
 
 An element the parser drops is reported when something is bound to it (an attribute, an event, a ref): a table
 part (`<tr>`, `<td>`, `<tbody>`, …) that is not inside a table, `<html>`, `<head>` or `<body>` in a template, and
@@ -1745,9 +1981,10 @@ html`<p><b>${status()}</b></p><p>Next</p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
 
-A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>` or a `<script>` is reported too. That
-content is text to the browser: markup written there is characters, so a binding has no node to write to. A
-textarea's text is its value, and it is bound in the tag.
+A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>`, a `<script>` or a `<noscript>` is reported
+too. That content is text to the browser: markup written there is characters, so a binding has no node to write to. A
+textarea's text is its value, and it is bound in the tag. What a `<noscript>` says is written into the template, or
+into `index.html`: an app that runs has its scripts, and never shows it.
 
 <!-- fails: THANE009 -->
 ```typescript
@@ -1764,6 +2001,23 @@ html`<textarea bind:value=${note}></textarea>`;
 A document's title is set in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`
 ([Route Heads](routing.md#route-heads)), or `document.title` in an `effect()`. A component's rules go in its
 `styles`, and what changes is bound as a `class:name` or a `style` attribute.
+
+A component directly in an `<svg>` or a `<math>` is reported, and so is HTML in a branch or a row that stands in one.
+Both show their own elements alone, and a component's element is one of HTML. A `<foreignObject>` of an `<svg>` holds
+HTML, and an `<mtext>` of a `<math>` does.
+
+<!-- fails: THANE009 -->
+```typescript
+const Dot = defineComponent(() => html`<circle r="2" />`);
+// ❌ BAD — nothing would show
+export const Chart = defineComponent(() => html`<svg>${Dot()}</svg>`);
+```
+
+```typescript
+// ✅ GOOD — a shape is a fragment
+const dot = html`<circle r="2" />`;
+export const Chart = defineComponent(() => html`<svg>${dot}</svg>`);
+```
 
 A template that ends inside a tag, a quoted value or a comment is reported too. The browser drops a tag that is
 not finished, and reads a value without its closing quote, or a comment without its `-->`, to the end of the
@@ -2028,6 +2282,15 @@ html`<form @submit.prevent=${save}>…</form>`;
 The modifiers are listed in [Event Handling](event-handling.md#modifiers). An unknown one would otherwise be dropped
 without a word, and the handler run without the `preventDefault()` it asked for.
 
+The name of an event is written as the DOM has it, in lower case. A listener of `keyDown` is one of an event that
+never comes. An event of your own is called what you call it:
+
+<!-- fails: THANE015 -->
+```typescript
+// ❌ BAD — fix: Write `@keydown`.
+html`<input @keyDown=${move} />`;
+```
+
 <a id="thane016"></a>
 
 ### THANE016 — a value alone in a tag is an element ref
@@ -2079,6 +2342,21 @@ each the ones chosen before would stay `true` ([Two-Way Bindings](templates.md#t
 ```typescript
 // ❌ BAD — fix: Write `checked=${size() === 's'} @change=${size('s')}` on each radio, with one signal for the group.
 html`<input type="radio" name="size" bind:checked=${small} />`;
+```
+
+A `class` with a `${…}` is written whole each time a signal in it changes, and takes away what a `class:name` beside it
+had added. An element has one or the other ([Class Toggles](templates.md#class-toggles)):
+
+<!-- fails: THANE017 -->
+```typescript
+// ❌ BAD — fix: Write one: `class="box ${tone()} ${open() ? 'open' : ''}"`.
+html`<p class="box ${tone()}" class:open=${open()}>…</p>`;
+```
+
+```typescript
+// ✅ GOOD — toggles beside a class that is written out, or one `class`
+html`<p class="box" class:open=${open()} class:wide=${wide()}>…</p>`;
+html`<p class="box ${tone()} ${open() ? 'open' : ''}">…</p>`;
 ```
 
 <a id="thane018"></a>

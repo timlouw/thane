@@ -156,7 +156,7 @@ describe('syncProjectTypes', () => {
   });
 });
 
-describe('a generated folder that is a link', () => {
+describe('a generated file or folder that is a link', () => {
   /** A project with a route table, whose `linked` path (inside `.thane`) is a link to a folder elsewhere */
   const projectWithLink = (...linked: string[]): { project: string; elsewhere: string } => {
     const project = mkdtempSync(join(tmpdir(), 'thane-typegen-link-'));
@@ -177,12 +177,18 @@ describe('a generated folder that is a link', () => {
       .map((file) => String(file).replaceAll('\\', '/'))
       .sort();
 
-  for (const linked of [['.thane'], ['.thane', 'types'], ['.thane', 'types', 'router']]) {
+  // The last one is a file Thane writes: a link in its place, here to a folder, as Windows needs no privilege for one
+  for (const linked of [
+    ['.thane'],
+    ['.thane', 'types'],
+    ['.thane', 'types', 'router'],
+    ['.thane', 'types', 'client.d.ts'],
+  ]) {
     test(`${linked.join('/')} as a link stops the sync, and the folder it names is left as it was`, async () => {
       const { project, elsewhere } = projectWithLink(...linked);
       try {
         const before = filesOf(elsewhere);
-        await expect(syncProjectTypes(project)).rejects.toThrow(/is a link\. Thane writes its generated types there/);
+        await expect(syncProjectTypes(project)).rejects.toThrow(/is a link, and Thane writes there/);
         expect(filesOf(elsewhere)).toEqual(before);
       } finally {
         rmSync(join(project, ...linked), { recursive: false, force: true });

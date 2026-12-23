@@ -44,6 +44,7 @@ import { findTemplateExpressions } from '../../utils/html-parser/index.js';
 import { applyEdits, isHtmlTemplate, replaceReferences, type SourceEdit } from '../../utils/index.js';
 import { closestName } from '../../utils/closest-name.js';
 import { FN } from '../../utils/constants.js';
+import { MarkupReader } from '../../utils/template-markup.js';
 import { WHEN_STATES } from '../../../contracts/index.js';
 
 /** What tells a template from a value, which the template inliner knows */
@@ -112,13 +113,13 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
     const edits: SourceEdit[] = [];
     const inTemplate = (literal: ts.TemplateLiteral): void => {
       if (!ts.isTemplateExpression(literal)) return;
-      // The markup so far, each `${}` standing as one character: whether a span is in an element's tag
-      let markup = literal.head.rawText ?? '';
+      const markup = new MarkupReader();
+      markup.read(literal.head.rawText ?? '');
       for (const span of literal.templateSpans) {
-        const inTag = /<[A-Za-z][^<>]*$/.test(markup);
-        markup += '_' + (span.literal.rawText ?? '');
+        const { place } = markup;
+        markup.read(span.literal.rawText ?? '');
         const inner = unwrap(span.expression);
-        if (inTag || !formOf(inner)) visit(span.expression);
+        if (place !== 'content' || !formOf(inner)) visit(span.expression);
         else {
           edits.push({
             start: span.expression.getStart(sourceFile) - start,
@@ -292,6 +293,10 @@ const holdsOneWhen = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean => 
   );
 };
 
+/** Whether a function's body is a call, such as a component's: `(user) => Card({ user })` */
+const isCallBody = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean =>
+  !ts.isBlock(fn.body) && ts.isCallExpression(unwrap(fn.body));
+
 /**
  * The narrowing form's then-branch, `(value) => html\`…\``: the parameter's name, the text that reads the value
  * again (the condition, in parentheses unless it is a name, a call or a member of one), and the body template.
@@ -313,13 +318,15 @@ export const narrowing = (
       `The then-branch of \`${snippet(written)}\` is a function ${what}.`,
       // A function that takes nothing reads nothing of the value: the template is what was meant, or the
       // `when()` that is all the template holds
-      !param
-        ? holdsOneWhen(fn)
-          ? 'Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.'
-          : 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
-        : loaded
-          ? 'Write it `(value) => html`…``: it receives what the async computed has loaded.'
-          : "Write it `(value) => html`…``: it receives the condition's value while it is truthy.",
+      param && isCallBody(fn)
+        ? `Write what it calls in a template: \`(${snippet(param.getText(sourceFile), 16)}) => html\`\${${snippet(fn.body.getText(sourceFile), 40)}}\`\`.`
+        : !param
+          ? holdsOneWhen(fn)
+            ? 'Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.'
+            : 'Write the template itself, `html`…``: a function is for a branch that reads the value, `(value) => html`…``.'
+          : loaded
+            ? 'Write it `(value) => html`…``: it receives what the async computed has loaded.'
+            : "Write it `(value) => html`…``: it receives the condition's value while it is truthy.",
     ).at(call.getStart(sourceFile));
   };
   if (!param) return fail('that takes no parameter');

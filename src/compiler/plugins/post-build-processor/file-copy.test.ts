@@ -145,6 +145,23 @@ describe('recursivelyCopyAssetsIntoDist', () => {
     expect(byName[1]).toContain('n-broken-link was not copied');
   });
 
+  test('a copied folder that a link leads out of the project is not copied, and one the user names there is', async () => {
+    const project = join(root, 'public-link-project');
+    const elsewhere = join(root, 'public-elsewhere');
+    mkdirSync(project, { recursive: true });
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, 'private.txt'), 'not the project’s');
+    symlinkSync(elsewhere, join(project, 'public'), 'junction');
+
+    const problems = await copyQuietly(join(project, 'public'), join(root, 'public-link-dest'), project);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('through a link, which is outside');
+    expect(existsSync(join(root, 'public-link-dest', 'private.txt'))).toBe(false);
+
+    expect(await copyQuietly(elsewhere, join(root, 'public-named-dest'), project)).toEqual([]);
+    expect(read(join(root, 'public-named-dest', 'private.txt'))).toBe('not the project’s');
+  });
+
   test.skipIf(!canLinkFiles)('a link to a file outside the project is not copied; one inside it is', async () => {
     const project = join(root, 'link-project');
     const src = join(project, 'public');

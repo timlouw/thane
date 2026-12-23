@@ -20,6 +20,10 @@ import {
   parseHtmlTemplate,
   walkElements,
   attributeDomProperty,
+  attributesInOrder,
+  valueLiteral,
+  foreignElement,
+  type ForeignRoot,
   findTemplateExpressions,
   stripTemplateExpressions,
   extractSignalsFromExpression,
@@ -38,27 +42,18 @@ import {
   anchorMark,
   BOUND_MARK,
   applyTemplateEdits,
-  stripPropertyBoundAttributes,
-  quoteEmptiedValues,
+  writtenAsProperties,
+  isPreformatted,
   toRepeatBlock,
   componentRowOf,
   rewrittenSignals,
   type IdState,
+  type SubTemplateProcessor,
   type RewrittenExpression,
   type TemplateEdit,
 } from './template-utils.js';
 import type { Range } from '../../types.js';
-import { condenseBetweenTags, outsideVerbatim } from '../minification/template-minifier.js';
-import { VOID } from './dom-model.js';
-
-/**
- * Whitespace before a row text marker whose other side is not a sibling (an element's end, a void
- * element, an anchor or another marker): the parent's start tag, a boundary or a comment.
- */
-const SPACE_BEFORE_MARKER_AFTER_NON_SIBLING = new RegExp(
-  `(?<!<\\/[^<>]*|<(?:${[...VOID].join('|')})\\b[^<>]*|<!--[ib]\\d+[(|).]?--)>\\s+(?=<!--[ib]\\d+-->)`,
-  'gi',
-);
+import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
 
 /**
  * Inside a row, nested directives (when/whenElse/repeat) cannot close over the row factory's
@@ -160,13 +155,17 @@ export const refInRow = (name: string): TemplateError =>
     `\${${name}}`,
   );
 
+/** What to write for a row that is only a directive */
+export const ROW_OF_DIRECTIVE_FIX =
+  'Leave rows out in the list, `repeat(items().filter(…), row)`, or write the directive inside the one element of the row.';
+
 /** THANE007 for a row that is not one element: `onlyDirective` when all it holds is a directive */
 const rowRootError = (roots: number, onlyDirective: boolean, near?: string): TemplateError =>
   new TemplateError(
     ErrorCode.REPEAT_ROW_ROOT,
     (onlyDirective ? 'A `repeat()` row is only a directive' : `A \`repeat()\` row has ${roots} root elements`) +
       ', and a row is one element, which the list clones and keeps track of.',
-    onlyDirective ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
+    onlyDirective ? ROW_OF_DIRECTIVE_FIX : "Wrap the row's content in one element.",
     near,
   );
 
@@ -228,9 +227,10 @@ const checkRowRoot = (row: string, parsed: ParsedTemplate): void => {
   itemBindings: ItemBinding[],
   itemEvents?: ItemEventBinding[],
   signalBindings?: SimpleBinding[],
+  foreign?: ForeignRoot,
 ): StaticTemplateInfo => {
   // Parse the template to get element structure
-  const parsed = parseHtmlTemplate(itemTemplate);
+  const parsed = parseHtmlTemplate(itemTemplate, { within: foreign && foreignElement(foreign) });
 
   // Rows are cloned from one element and reconciled by that element. The row as written was checked
   // (checkRowRoot); this is the row as compiled, where what stood for an element may have turned out not to be
@@ -308,36 +308,13 @@ const checkRowRoot = (row: string, parsed: ParsedTemplate): void => {
   // extracted. The only ${...} expressions left are item-variable bindings,
   // which are handled at runtime via the element binding paths — so they must
   // all be removed from the static template.
-  staticHtml = quoteEmptiedValues(stripTemplateExpressions(staticHtml));
   // Property-bound attributes (checked, disabled, value, …) must not ship in the template, whether they read
   // the item or a signal of the component
-  staticHtml = stripPropertyBoundAttributes(staticHtml, [...itemBindings, ...(signalBindings ?? [])]);
+  staticHtml = staticMarkup(staticHtml, writtenAsProperties([...itemBindings, ...(signalBindings ?? [])]));
 
   // The marks stay: the row's code finds its text markers, anchors and child hosts by them in the
   // template as emitted, which is written without them
 
-  // Strip whitespace BEFORE inserting comment marker placeholders.
-  // - Between two tags, condense it: gone when it holds a line break, one space when it does not,
-  //   as in component templates
-  // - Collapse runs to single space
-  // - Next to a comment it goes, except next to a text marker, where it is text: one space stays
-  //   between a binding and a sibling (an element or anchor after it, an element's end, a void element
-  //   or an anchor before it, another binding), as in component templates. Between a binding and its
-  //   parent's own tags it goes.
-  // - Strip trailing whitespace before > in opening tags (<a > → <a>)
-  // Sole-content elements become empty (<td></td>) — the row creates their text node on fill.
-  // Verbatim elements (<pre>, <textarea>, …) keep their whitespace.
-  staticHtml = outsideVerbatim(staticHtml, (html) =>
-    condenseBetweenTags(html)
-      .replace(/\s+/g, ' ')
-      .replace(/(?<=--)(?<!<!--[ib]\d+--)>\s+<(?!!--[ib]\d+-->)|(?<!--)>\s+<(?=!--)(?!!--[ib]\d+-->)/g, '><')
-      .replace(/(<!--[ib]\d+-->)\s+(?=<(?![A-Za-z]|!--[ib]\d+[(|).]?-->))/g, '$1')
-      .replace(SPACE_BEFORE_MARKER_AFTER_NON_SIBLING, '>')
-      .replace(/\s+>/g, '>')
-      .trim(),
-  );
-
-  // Insert comment marker placeholders AFTER stripping (so they survive intact).
   // Mixed-content text bindings need: <!--iN--> + text node + <!----> boundary, so that the
   // binding's text node exists on its own for the row's path to reach it.
   staticHtml = staticHtml
@@ -578,7 +555,8 @@ const classifyParsedBindings = (
       // The parser records a bare read as its full ${…} text; strip the braces before deciding
       const written = fullExpr.replace(/^\s*\$\{([\s\S]*)\}\s*$/, '$1').trim();
       const exprText = tracked ? rewriteExpression(written).expression : written;
-      const bareRead = /^[A-Za-z_$][\w$]*\(\)$/.test(exprText);
+      // A bare read of the signal itself: `total()` of a helper is a call, which reads the signals in it
+      const bareRead = exprText === `${binding.signalName}()`;
       // A property with the attribute's meaning is written instead (`disabled`, `checked`, `value`), as at a
       // component's top level: setAttribute('disabled', false) would disable the element
       const domProperty =
@@ -694,12 +672,14 @@ const collectItemAttrBindings = (
     const insideRange = allRanges.some((r) => el.tagStart >= r.start && el.tagStart < r.end);
     if (insideRange) return;
 
-    for (const [attrName, attr] of el.attributes) {
+    for (const attr of attributesInOrder(el)) {
+      const attrName = attr.name;
       if (attrName.startsWith('@')) continue; // Skip event attrs
       // One binding per attribute. With static text around the expression, or several
       // expressions, the value is the whole attribute as a template literal
       // (`class="row ${item.kind}"` writes `row a`); otherwise it is the expression itself.
-      const exprs = findTemplateExpressions(attr.value).map((e) => e.expression);
+      const spans = findTemplateExpressions(attr.value);
+      const exprs = spans.map((e) => e.expression);
       const refsRow = (e: string) =>
         expressionReferencesIdentifier(e, itemVar) || (indexVar ? expressionReferencesIdentifier(e, indexVar) : false);
       // As for a text: an attribute that reads a signal and nothing of the row is a signal binding, and so is
@@ -709,7 +689,7 @@ const collectItemAttrBindings = (
       const staticText = stripTemplateExpressions(attr.value);
       const hasStatic = exprs.length > 1 || staticText.trim() !== '';
       {
-        const innerExpr = hasStatic ? '`' + attr.value + '`' : exprs[0]!;
+        const innerExpr = hasStatic ? valueLiteral(attr.value, spans) : exprs[0]!;
 
         // One id per element, shared by every item attribute on it and by any event handler
         // or sole-content text binding already assigned to it. Registering the element in
@@ -760,6 +740,8 @@ export const processItemTemplate = (
   indexVar: string | undefined,
   signalInitializers: Map<string, string | number | boolean>,
   startingId: number,
+  /** The element the list stands in */
+  within?: HtmlElement,
 ): {
   processedContent: string;
   bindings: ItemBinding[];
@@ -771,7 +753,7 @@ export const processItemTemplate = (
   rowSignalVars: string[];
   nextId: number;
 } => {
-  const parsed = parseHtmlTemplate(templateContent);
+  const parsed = parseHtmlTemplate(templateContent, { within });
   reportParseDiagnostics(parsed);
   checkRowRoot(templateContent, parsed);
 
@@ -785,13 +767,13 @@ export const processItemTemplate = (
 
   // ── Nested directives read the row's item and index through row-scoped signals ──
   const rowRefs = createRowRefRewriter(itemVar, indexVar);
-  const processRowSubTemplate = (template: string, id: string) =>
+  const processRowSubTemplate: SubTemplateProcessor = (template, id, element) =>
     processSubTemplateWithNesting(
       rowRefs.html(template),
       signalInitializers,
       state.idCounter,
       id,
-      undefined,
+      { detectNonSignalBindings: true, within: element },
       state.eventIdCounter,
     );
 
@@ -833,6 +815,7 @@ export const processItemTemplate = (
       binding.indexVar,
       signalInitializers,
       state.idCounter,
+      binding.element,
     );
     state.idCounter = nestedProcessed.nextId;
     repeatBlocks.push(
@@ -931,6 +914,12 @@ export const processItemTemplate = (
     });
   }
   edits.push(...buildBoundMarkEdits(elementIdMap, allRanges));
+  // An element whose sole content is a binding has had that content written whole
+  const written = itemTextMatches.flatMap(({ soleParent }) => soleParent ?? []);
+  for (const edit of isPreformatted(within) ? [] : whitespaceEdits(templateContent, 'trim')) {
+    if (!written.some((element) => element.openTagEnd <= edit.start && edit.end <= element.closeTagStart))
+      edits.push(edit);
+  }
   for (const binding of parsed.bindings) {
     if (binding.type === 'event') {
       const alreadyEdited = edits.some((e) => e.start <= binding.expressionStart && e.end >= binding.expressionEnd);

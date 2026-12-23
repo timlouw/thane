@@ -230,7 +230,7 @@ describe('THANE404 diagnostics', () => {
 // ============================================================================
 
 describe('THANE405 diagnostics', () => {
-  const warning = diag('warning', ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT);
+  const error = diag('error', ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT);
   const ternary = (name: string) =>
     [
       `\`${name}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
@@ -261,11 +261,11 @@ describe('THANE405 diagnostics', () => {
       'const j = (on ? html`<j/>` : null);',
     ];
     expect(run(noConditionalTemplateInit, src)).toStrictEqual([
-      warning(src, 1, 'a =', ternary('a')),
-      warning(src, 2, 'b =', stylesheet('b')),
-      warning(src, 4, 'd =', logical('d', '??')),
-      warning(src, 6, 'g =', logical('g', '&&')),
-      warning(src, 7, 'h =', ternary('h')),
+      error(src, 1, 'a =', ternary('a')),
+      error(src, 2, 'b =', stylesheet('b')),
+      error(src, 4, 'd =', logical('d', '??')),
+      error(src, 6, 'g =', logical('g', '&&')),
+      error(src, 7, 'h =', ternary('h')),
     ]);
   });
 });
@@ -588,6 +588,25 @@ describe('THANE413 diagnostics', () => {
       error(src, 2, 'thane.defineComponent', message('thane.defineComponent', 'defineComponent')),
       error(src, 3, 'thane.html', message('thane.html', 'html')),
       error(src, 3, 'thane.repeat', message('thane.repeat', 'repeat')),
+    ]);
+  });
+
+  test("reports defineRoutes of 'thane/router' under another name and through a namespace", () => {
+    const src = [
+      "import { defineRoutes as routes, navigate as go } from 'thane/router';",
+      "import * as router from 'thane/router';",
+      'export default router.defineRoutes({});',
+      'router.navigate("/");',
+    ];
+    expect(run(noAliasedThaneImport, src)).toStrictEqual([
+      error(src, 1, 'defineRoutes as routes', [
+        '`defineRoutes` is imported as `routes`, and the compiler finds it only under its own name.',
+        "Import it as `defineRoutes`: `import { defineRoutes } from 'thane/router'`.",
+      ]),
+      error(src, 3, 'router.defineRoutes', [
+        '`router.defineRoutes` reads `defineRoutes` through a namespace import, and the compiler finds it only under its own name.',
+        "Import it by name: `import { defineRoutes } from 'thane/router'`.",
+      ]),
     ]);
   });
 

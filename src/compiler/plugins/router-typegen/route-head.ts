@@ -603,12 +603,15 @@ export const routeTablesOf = async (
     if (!usesTransitions) usesTransitions = await importsFromRouter(file, 'viewTransition');
     if (!usesLinks) usesLinks = hasPlainLink((await sourceCache.get(file))?.source ?? '');
   }
+  // No table that could be read: the routes come from somewhere else (a package), and may use every part of the
+  // router. An app without routes has no router whose parts these would keep
+  const unread = tables.length === 0;
   return {
     tables,
-    usesHead: usesSetMeta || tables.some((table) => table.usesHead),
-    usesGuards: tables.some((table) => table.usesGuards),
+    usesHead: unread || usesSetMeta || tables.some((table) => table.usesHead),
+    usesGuards: unread || tables.some((table) => table.usesGuards),
     usesLinks,
-    usesSearch: tables.some((table) => table.usesSearch),
+    usesSearch: unread || tables.some((table) => table.usesSearch),
     usesTransitions,
   };
 };

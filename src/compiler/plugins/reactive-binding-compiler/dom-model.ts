@@ -21,6 +21,8 @@
  * followed, and kept in `dropped`: the caller reports one that something is bound to.
  */
 
+import { holdsHtml, type ForeignRoot } from '../../utils/html-parser/index.js';
+
 export interface DomNode {
   kind: 'element' | 'text' | 'comment';
   /** Lower-case tag name; '' for text and comments */
@@ -264,8 +266,11 @@ function* tokenize(html: string, rawContent: () => boolean): Generator<Token> {
 
 type Mode = 'body' | 'table' | 'tablebody' | 'row' | 'cell' | 'caption' | 'colgroup' | 'select';
 
-/** Build the tree the browser makes of `html` (already cooked, see cookTemplateText). */
-export const buildDomModel = (html: string): DomModel => {
+/**
+ * Build the tree the browser makes of `html` (already cooked, see cookTemplateText), read inside an `<svg>` or a
+ * `<math>` with `foreign`.
+ */
+export const buildDomModel = (html: string, foreign?: ForeignRoot): DomModel => {
   const roots: DomNode[] = [];
   const problems: MarkupProblem[] = [];
   const problem = (message: string, fix: string): void => {
@@ -305,6 +310,9 @@ export const buildDomModel = (html: string): DomModel => {
     parent: null,
     order: -1,
   });
+  /** The element the template is read in, which is no part of it */
+  const outer = foreign && make('element', foreign);
+  if (outer) stack.push({ node: outer, foreign: true });
   const insert = (n: DomNode): void => {
     const parent = current()?.node ?? null;
     const list = parent ? parent.children : roots;
@@ -400,7 +408,7 @@ export const buildDomModel = (html: string): DomModel => {
     const top = current();
     if (!top?.foreign) return false;
     // HTML integration points: their content is HTML again
-    return !/^(foreignobject|desc|title|mi|mo|mn|ms|mtext)$/.test(top.node.tag);
+    return !holdsHtml(top.node.tag);
   };
 
   const startTag = (tag: string, attrs: Map<string, string>, selfClosing: boolean): void => {
@@ -725,6 +733,15 @@ export const buildDomModel = (html: string): DomModel => {
     }
   }
 
+  if (outer) {
+    if (roots.length > 0)
+      problem(
+        `The browser ends the \`<${foreign}>\` around this template at an element of HTML in it.`,
+        `Put the HTML in a \`<${foreign === 'svg' ? 'foreignObject' : 'mtext'}>\`.`,
+      );
+    for (const node of outer.children) node.parent = null;
+    roots.splice(0, roots.length, ...outer.children);
+  }
   // Number the elements in document order
   const elements: DomNode[] = [];
   const number = (list: DomNode[]): void => {

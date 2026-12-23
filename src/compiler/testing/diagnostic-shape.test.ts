@@ -27,11 +27,17 @@ import {
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
-import { allRules, asyncComputedByName, noReturnedCleanup } from '../plugins/thane-linter/rules/index.js';
+import {
+  allRules,
+  asyncComputedByName,
+  noChangeInPlace,
+  unhandledActionFailure,
+  noReturnedCleanup,
+} from '../plugins/thane-linter/rules/index.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
-import type { CalleeKinds } from '../utils/callee-kinds.js';
+import { UNTYPED, type CalleeKinds } from '../utils/callee-kinds.js';
 import { logger } from '../utils/index.js';
 import { TEST_TSCONFIG, buildAndReadJs, createTempProject, removeTempProject, runTypeCheck } from './build-project.js';
 
@@ -113,6 +119,7 @@ const LINT: readonly Fixture[] = [
     ErrorCode.SINGLE_RETURN_OBJECT,
     'export const App = defineComponent(() => {\n  if (loading()) return html`<p>Loading</p>`;\n  return html`<p>Loaded</p>`;\n});',
   ],
+  [ErrorCode.SINGLE_RETURN_OBJECT, `export const App = defineComponent(() => ${LONG_CALL});`],
   [
     ErrorCode.NO_ALIASED_THANE_IMPORT,
     "import { html as h } from 'thane';\nimport * as thane from 'thane';\n" +
@@ -262,6 +269,18 @@ load().then((found) => ${'profile'.repeat(20)}(found));
 ${LONG_CALL}.then((found) => user(found));
 const refill = async () => keep(await ${LONG_CALL});`,
   ],
+  // The same through a function of the file that is given the callback, in each wording
+  [
+    ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+    `import { signal } from 'thane';
+const ${'profile'.repeat(20)} = signal(0);
+const ${'settle'.repeat(20)} = (load, done) => load.then(done);
+const ${'keep'.repeat(20)} = (found) => ${'profile'.repeat(20)}(found);
+${'settle'.repeat(20)}(load(), ${'keep'.repeat(20)});
+${'settle'.repeat(20)}(load(), ${'profile'.repeat(20)});
+${'settle'.repeat(20)}(load(), (found) => ${'profile'.repeat(20)}(${LONG_CALL}));
+load().then(${'keep'.repeat(20)});`,
+  ],
   // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
   [
     ErrorCode.FETCH_WITHOUT_SIGNAL,
@@ -311,6 +330,56 @@ const ${'profile'.repeat(20)} = computed(() => items().map((item) => signal(${LO
 const draft = linked(() => { effect(() => items()); return items(); });
 const list = [computed(() => signal(1))];`,
   ],
+  // A template in a directive that is made outside a template
+  [ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, 'const panel = when(open(), html`<p>on</p>`);'],
+  // A signal without its call outside a template, in each wording: a condition, a text and a request
+  [
+    ErrorCode.NO_UNCALLED_SIGNAL,
+    `import { signal } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+const none = () => !${'total'.repeat(20)};
+const url = () => \`/api?q=\${${'total'.repeat(20)}}\`;
+const body = () => JSON.stringify({ ${'total'.repeat(20)}, more: [${'total'.repeat(20)}] });`,
+  ],
+  // What a computed, a linked signal and an effect read once, in each wording, and a plain variable that changes
+  [
+    ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
+    `import { computed, defineComponent, effect, linked, signal, html } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+const ${'loaded'.repeat(20)} = ${'total'.repeat(20)}() + ${LONG_CALL};
+export const App = defineComponent(({ props: { label } }) => {
+  let ${'clicks'.repeat(20)} = 0;
+  const ${'first'.repeat(20)} = ${'total'.repeat(20)}() + ${LONG_CALL};
+  const next = computed(() => ${'first'.repeat(20)} + 1);
+  const draft = linked(() => label);
+  effect(() => log(${'loaded'.repeat(20)}));
+  const add = () => { ${'clicks'.repeat(20)}++; };
+  return html\`<p @click=\${add}>\${${'clicks'.repeat(20)}} \${next()} \${draft()}</p>\`;
+});`,
+  ],
+  // What was read before the `await`, written back as it was
+  [
+    ErrorCode.STALE_WRITE_AFTER_AWAIT,
+    `import { action, signal } from 'thane';
+const ${'items'.repeat(20)} = signal([0]);
+export const drop = action(async () => {
+  const ${'before'.repeat(20)} = ${'items'.repeat(20)}();
+  await send(1);
+  ${'items'.repeat(20)}(${'before'.repeat(20)});
+});`,
+  ],
+  // An optimistic value worked out from its computed through a name: a `const`, and a computed that is called
+  [
+    ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,
+    `import { action, computed } from 'thane';
+const ${'profile'.repeat(20)} = computed(async () => 1);
+const ${'shown'.repeat(20)} = computed(() => ${'profile'.repeat(20)}() + 1);
+export const save = action(async () => {
+  const ${'next'.repeat(20)} = ${'profile'.repeat(20)}() + ${LONG_CALL};
+  ${'profile'.repeat(20)}.optimistic(${'next'.repeat(20)});
+  ${'profile'.repeat(20)}.optimistic(${'shown'.repeat(20)}());
+});`,
+  ],
 ];
 
 /** Templates of `App`, with what its setup declares for them, that the compiler stops at */
@@ -354,7 +423,6 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<select><div>${open()}</div></select>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<a href="/one"><a href="/two">${open()}</a></a>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<b><i>${open()}</b>after'],
-  [ErrorCode.TEMPLATE_STRUCTURE, '<!--b0--><p>${open()}</p>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<button>Home</button><tr @click=${go}><td>x</td></tr>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
@@ -366,6 +434,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   // with `/>`, and a component written as an element
   [ErrorCode.TEMPLATE_STRUCTURE, `<div><${'section-'.repeat(8)}x>\${open()}</div></${'section-'.repeat(8)}x>`],
   [ErrorCode.TEMPLATE_STRUCTURE, '<><p>${open()}</p></>'],
+  // HTML in a branch that stands in an svg, and in one that stands in MathML
+  [ErrorCode.TEMPLATE_STRUCTURE, '<svg>${when(open(), html`<div>${open()}</div>`)}</svg>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<math>${when(open(), html`<div>${open()}</div>`)}</math>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p title="&${'zwnj'.repeat(20)};\${open()}">x</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<section><${'section-'.repeat(8)}x class="spacer" /><p>\${open()}</p></section>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<p><${'Badge'.repeat(12)} count=\${open()} /></p>`],
   // A template that ends inside a quoted value, a tag and a comment
@@ -436,6 +508,19 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TAG_VALUE, '<p ${when(open(), html`<b>x</b>`)}>Hello</p>'],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, `<input bind:${'text'.repeat(40)}=\${open} />`],
   [ErrorCode.DIRECTIVE_ATTRIBUTE, '<p class:on>x</p>'],
+  [
+    ErrorCode.DIRECTIVE_ATTRIBUTE,
+    `<${'section-'.repeat(8)}x class="wide \${label()}" class:${'on'.repeat(40)}=\${open()}>x</${'section-'.repeat(8)}x>`,
+  ],
+  [ErrorCode.FOREIGN_NAME, '<input onChange=${go} />'],
+  [ErrorCode.EVENT_MODIFIER, '<input @keyDown=${go} />'],
+  // A row and a branch that call something
+  [
+    ErrorCode.REPEAT_ROW_ROOT,
+    `<ul>\${repeat(items(), (item) => ${'row'.repeat(20)}(item))}</ul>`,
+    `const ${'row'.repeat(20)} = (item) => A;`,
+  ],
+  [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(open(), (on) => Card({ on, title: ${LONG_TEXT} }))}</div>`],
   [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found?.().title}</p>'],
   [ErrorCode.MAYBE_MISSING_SIGNAL, '<p>${found && found().title}</p>'],
   [ErrorCode.TEMPLATE_STRUCTURE, `<textarea>\${${LONG_CALL}}</textarea>`],
@@ -507,6 +592,35 @@ const BY_NAME = `import { computed } from 'thane';\nconst user = computed(loadUs
 /** Effects that return what only its type says is a function (THANE428): a call as the body, and a function by name */
 const BY_TYPE = `import { effect } from 'thane';\neffect(() => source.subscribe(${LONG_CALL}));\neffect(${LONG_CALL});`;
 
+/** An action whose failure a `catch` waits for (THANE421), known for one by its declaration */
+const CAUGHT = `import { action } from 'thane';
+const ${'rename'.repeat(20)} = action(async () => {});
+export const save = async () => {
+  try {
+    await ${'rename'.repeat(20)}(${LONG_TEXT});
+  } catch {
+    say('Not saved');
+  }
+};`;
+
+/** Values that are templates by their type alone (THANE403): a name, and a call */
+const TEMPLATE_VALUES = `<p>\${${'panel'.repeat(20)}}</p><p>\${${LONG_CALL}}</p>`;
+
+/**
+ * Changes of what a signal holds (THANE434), which only the type of each value says, in each wording: a method of
+ * each kind, an assignment to the value, to an item and further down, and a change of what a computed holds
+ */
+const IN_PLACE = `import { computed, signal } from 'thane';
+const ${'rows'.repeat(20)} = signal([{ done: false, by: { name: '' } }]);
+const ${'shown'.repeat(20)} = computed(() => ${'rows'.repeat(20)}());
+export const change = (key) => {
+${['sort', 'push', 'unshift', 'pop', 'shift', 'splice', 'set'].map((name) => `  ${'rows'.repeat(20)}().${name}(${LONG_CALL});`).join('\n')}
+  ${'rows'.repeat(20)}()[key] = 1;
+  ${'rows'.repeat(20)}().at(0).done = true;
+  ${'rows'.repeat(20)}().at(0).by.name = ${LONG_TEXT};
+  ${'shown'.repeat(20)}().push(1);
+};`;
+
 /** Every diagnostic the fixtures made the compiler report, and the ones that were located by the compiler */
 const reported: Diagnostic[] = [];
 const located: Diagnostic[] = [];
@@ -517,12 +631,8 @@ const FILE = join(process.cwd(), 'src', 'pages', 'home.ts');
 
 /** A type check that read the file and has no kind for anything in it: a rule then decides from syntax */
 const NO_KINDS: CalleeKinds = {
-  kindAt: () => 'unknown',
-  mayBeMissing: () => false,
+  ...UNTYPED,
   has: () => true,
-  reportedUncalled: () => false,
-  referencesOf: () => undefined,
-  mayBeFunction: () => false,
 };
 
 const lint = (source: string): Diagnostic[] => {
@@ -550,7 +660,7 @@ const compile = (source: string, types?: CalleeKinds): Promise<Diagnostic[]> =>
       return [];
     } catch (error) {
       if (!(error instanceof TemplateError)) throw error;
-      return [error.toDiagnostic(file)];
+      return error.all().map((one) => one.toDiagnostic(file));
     }
   });
 
@@ -600,6 +710,15 @@ const placedByTag = (): Promise<unknown> =>
       },
       config: { strictTypeCheck: false },
     },
+  );
+
+/** A build of a component that stands in an svg, or in MathML, whose name is too long for its message */
+const placedIn = (root: string): Promise<unknown> =>
+  buildAndReadJs(
+    "import { defineComponent, html, mount } from 'thane';\n" +
+      `const ${'Kid'.repeat(20)} = defineComponent(() => html\`<p>a</p>\`);\n` +
+      `const App = defineComponent(() => html\`<${root}>\${${'Kid'.repeat(20)}()}</${root}>\`);\nmount(App);\n`,
+    { config: { strictTypeCheck: false } },
   );
 
 /** A build of two components with one selector: the one derived from the name both have, in two files */
@@ -663,6 +782,26 @@ beforeAll(async () => {
   const asyncCalls: CalleeKinds = { ...NO_KINDS, kindAt: () => 'async-computed' };
   const byName = ts.createSourceFile(FILE, BY_NAME, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   take(ErrorCode.ASYNC_COMPUTED_BY_NAME, asyncComputedByName.check(byName, FILE, asyncCalls), [reported, located]);
+  // Without a type check: what the file declares as an action is one
+  const caught = ts.createSourceFile(FILE, CAUGHT, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  take(ErrorCode.UNHANDLED_ACTION_FAILURE, unhandledActionFailure.check(caught, FILE, UNTYPED), [reported, located]);
+  // The type check's word for a value of a template: a template
+  const templates: CalleeKinds = { ...NO_KINDS, isTemplate: () => true };
+  take(ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES, await compile(component(TEMPLATE_VALUES), templates), [
+    reported,
+    located,
+  ]);
+  // The type check's word for what is changed: plain data, which one name holds as a signal and one as a computed
+  const inPlace = ts.createSourceFile(FILE, IN_PLACE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const held: CalleeKinds = {
+    ...NO_KINDS,
+    isData: () => true,
+    kindAt: (_file, start, end) => {
+      const name = IN_PLACE.slice(start, end);
+      return /^(?:rows)+$/.test(name) ? 'signal' : /^(?:shown)+$/.test(name) ? 'readonly-signal' : 'unknown';
+    },
+  };
+  take(ErrorCode.NO_CHANGE_IN_PLACE, noChangeInPlace.check(inPlace, FILE, held), [reported, located]);
   // The type check's word for what each effect returns: a function
   const functions: CalleeKinds = { ...NO_KINDS, mayBeFunction: () => true };
   const byType = ts.createSourceFile(FILE, BY_TYPE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -671,6 +810,8 @@ beforeAll(async () => {
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedSelector, true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedPageSelector, true), [reported, located]);
   take(ErrorCode.TEMPLATE_STRUCTURE, await logged(placedByTag, true), [reported, located]);
+  for (const root of ['svg', 'math'])
+    take(ErrorCode.TEMPLATE_STRUCTURE, await logged(() => placedIn(root), true), [reported, located]);
 
   // The type check without a tsconfig.json, and with one that cannot be read: both stop the build
   scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));
@@ -752,6 +893,7 @@ describe('every diagnostic', () => {
         ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
+        ErrorCode.SINGLE_RETURN_OBJECT,
         ErrorCode.NO_UNCALLED_SIGNAL,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,
@@ -769,6 +911,9 @@ describe('every diagnostic', () => {
         ErrorCode.NO_RETURNED_CLEANUP,
         ErrorCode.COMPUTED_READS_LATER_DECLARATION,
         ErrorCode.NO_SIGNAL_IN_COMPUTED,
+        ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,
+        ErrorCode.NO_CHANGE_IN_PLACE,
+        ErrorCode.REPEAT_ROW_ROOT,
         ErrorCode.VALUE_AS_TEXT,
         ErrorCode.FOREIGN_NAME,
         ErrorCode.TEMPLATE_STRUCTURE,

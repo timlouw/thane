@@ -5,6 +5,7 @@ import type { Diagnostic, DiagnosticSeverity } from '../../../types.js';
 import { createDiagnostic } from '../../../errors.js';
 import { isAsyncComputedCall, isDefineComponentCall, isDefinePageCall } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
+import { MarkupReader, type MarkupPlace } from '../../../utils/template-markup.js';
 
 /** 1-based line and column of a node's first token (after comments and whitespace). */
 export const locate = (sourceFile: ts.SourceFile, node: ts.Node): { line: number; column: number } => {
@@ -125,11 +126,11 @@ export const declaredSignal = (id: ts.Identifier): DeclaredSignal | undefined =>
 export type DeclaredFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 /**
- * The function a call of `id` runs, when the file declares it in a scope around the call: `function name() {…}`,
- * or `const name = () => …` (or a function expression). A parameter, a `let`, an import and any other
- * declaration are not: what they hold is not known here.
+ * The declaration a read of a name refers to, when the file has it in a scope around the read: a function, or a
+ * variable of a statement. Undefined for a parameter, a loop's or a `catch`'s variable, an import and any other
+ * declaration: what they hold is not known here.
  */
-export const declaredFunction = (id: ts.Identifier): DeclaredFunction | undefined => {
+export const declarationOf = (id: ts.Identifier): ts.FunctionDeclaration | ts.VariableDeclaration | undefined => {
   const name = id.text;
   for (let node: ts.Node = id.parent; ; node = node.parent) {
     if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {
@@ -148,25 +149,51 @@ export const declaredFunction = (id: ts.Identifier): DeclaredFunction | undefine
     }
     if (ts.isBlock(node) || ts.isSourceFile(node) || ts.isModuleBlock(node)) {
       for (const statement of node.statements) {
-        if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) {
-          return statement.body ? statement : undefined;
-        }
+        if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement;
         if (ts.isVariableStatement(statement)) {
           const declaration = statement.declarationList.declarations.find((d) => bindsName(d.name, name));
-          if (!declaration) continue;
-          const init = unwrapInitializer(declaration.initializer);
-          const held =
-            declarationKeyword(statement.declarationList) === 'const' &&
-            ts.isIdentifier(declaration.name) &&
-            init &&
-            (ts.isArrowFunction(init) || ts.isFunctionExpression(init));
-          return held ? (init as ts.ArrowFunction | ts.FunctionExpression) : undefined;
+          if (declaration) return declaration;
+        } else if (declaredIn([statement], name)) {
+          return undefined;
         }
-        if (declaredIn([statement], name)) return undefined;
       }
     }
     if (ts.isSourceFile(node)) return undefined;
   }
+};
+
+/** What the `const` that a read of a name refers to is given, as the file declares it: `const name = …` */
+export const constValue = (id: ts.Identifier): ts.Expression | undefined => {
+  const declaration = declarationOf(id);
+  return declaration &&
+    ts.isVariableDeclaration(declaration) &&
+    ts.isIdentifier(declaration.name) &&
+    declarationKeyword(declaration.parent as ts.VariableDeclarationList) === 'const'
+    ? unwrapInitializer(declaration.initializer)
+    : undefined;
+};
+
+/**
+ * The function a call of `id` runs, when the file declares it in a scope around the call: `function name() {…}`,
+ * or `const name = () => …` (or a function expression).
+ */
+export const declaredFunction = (id: ts.Identifier): DeclaredFunction | undefined => {
+  const declaration = declarationOf(id);
+  if (declaration && ts.isFunctionDeclaration(declaration)) return declaration.body ? declaration : undefined;
+  const held = declaration && constValue(id);
+  return held && (ts.isArrowFunction(held) || ts.isFunctionExpression(held)) ? held : undefined;
+};
+
+/**
+ * The function that a call of `id` works its value out with, as the file declares it: a function's own, or the one
+ * a `computed()` is given.
+ */
+export const derivationOf = (id: ts.Identifier): DeclaredFunction | undefined => {
+  const held = constValue(id);
+  if (!held || !ts.isCallExpression(held)) return declaredFunction(id);
+  if (!ts.isIdentifier(held.expression) || held.expression.text !== 'computed') return undefined;
+  const given = unwrapInitializer(held.arguments[0]);
+  return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
 };
 
 /** Whether `id`, a read of a name, reads a signal or a computed the file declares (see declaredSignal) */
@@ -177,19 +204,20 @@ export interface TemplateSlot {
   expression: ts.Expression;
   /** The literal text just before the `${` */
   before: string;
-  /** The template's text up to the `${`, each earlier `${…}` standing as `_` (see utils/template-markup.ts) */
-  markup: string;
+  /** Where it stands: in content, alone in a tag, or in an attribute's value */
+  place: MarkupPlace;
 }
 
-/** The `${…}` slots of an html template */
+/** The `${…}` slots of an html template, without those of markup that is commented out */
 export const slotsOf = (template: ts.TaggedTemplateExpression): TemplateSlot[] => {
   const literal = template.template;
   if (!ts.isTemplateExpression(literal)) return [];
-  let markup = '';
-  return literal.templateSpans.map((span, i) => {
+  const reader = new MarkupReader();
+  return literal.templateSpans.flatMap((span, i) => {
     const before = i === 0 ? literal.head.text : literal.templateSpans[i - 1]!.literal.text;
-    markup += (i === 0 ? '' : '_') + before;
-    return { expression: span.expression, before, markup };
+    reader.read(before);
+    const { place } = reader;
+    return place === 'comment' ? [] : [{ expression: span.expression, before, place }];
   });
 };
 

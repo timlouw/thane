@@ -1,6 +1,6 @@
 /**
- * Thane Linter — runs on every .ts file that holds what a rule is about (a component, a `mount()` call, a
- * `computed()`, an `action()`, a promise that is waited for), reusing the compiler's AST.
+ * Thane Linter — runs each rule on the .ts files that hold what it is about (a component, a `mount()` call, a
+ * `computed()`, an `action()`, a promise that is waited for: see FILES), reusing the compiler's AST.
  * Rules are functions: (sourceFile, filePath, types) → Diagnostic[], where `types` says what a called name is
  * by its type (utils/callee-kinds.ts).
  */
@@ -17,50 +17,52 @@ import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.LINTER;
 
-/**
- * Rule codes about a template itself, which apply to every file that holds one: a module of fragments or of
- * helpers that return a template is such a file, and it has no component
- */
-const TEMPLATE_RULES = new Set(['THANE403', 'THANE404', 'THANE405', 'THANE414', 'THANE433']);
+/** What a file holds, by a quick look at its text: whether a rule has anything to read in it */
+type Holds = (source: string) => boolean;
 
-/** Quick string check for files that hold a tagged template of thane's */
-const hasTemplate = (source: string): boolean => source.includes('html`') || source.includes('css`');
+/** A component or a page */
+const component: Holds = extendsComponentQuick;
+/** A tagged template of thane's: a module of fragments, or of helpers that return one, has no component */
+const template: Holds = (source) => source.includes('html`') || source.includes('css`') || component(source);
+/** An import of thane or its router */
+const thaneImport: Holds = (source) => /['"]thane(\/router)?['"]/.test(source) || component(source);
+/** A `mount()` call: an entry point */
+const mountCall: Holds = (source) => source.includes('mount(');
+/** A `computed()` or a `linked()`, which a store's module may hold alone */
+const computedCall: Holds = (source) => source.includes('computed(') || source.includes('linked(');
+/** An `effect()` or an `onMount`, whose function may return a clean-up nothing calls */
+const effectOrMount: Holds = (source) => source.includes('effect(') || source.includes('onMount');
+/** An `action()` call */
+const actionCall: Holds = (source) => source.includes('action(');
+/** A promise that is waited for: an `await`, or a `.then()`, `.catch()` or `.finally()` */
+const waits: Holds = (source) => /\bawait\b|\.\s*(?:then|catch|finally)\s*\(/.test(source);
+/** Anything: a signal may come from another module, and be used in one that imports nothing of thane's */
+const anything: Holds = () => true;
 
-/** Rule codes about how thane is imported, which apply to every file that imports it */
-const IMPORT_RULES = new Set(['THANE413']);
-
-/** Quick string check for files that import thane */
-const importsThane = (source: string): boolean => source.includes("'thane'") || source.includes('"thane"');
-
-/** Rule codes that apply to entry-point files (mount() calls), not just component files */
-const ENTRY_POINT_RULES = new Set(['THANE411']);
-
-/** Quick string check for files that contain mount() calls */
-const hasMountCall = (source: string): boolean => source.includes('mount(');
-
-/** Rule codes about a computed itself, which apply to every file that creates one: a store module is such a file */
-const COMPUTED_RULES = new Set(['THANE418', 'THANE420', 'THANE424', 'THANE427', 'THANE429', 'THANE431', 'THANE432']);
-
-/** Quick string check for files that contain computed() calls */
-const hasComputedCall = (source: string): boolean => source.includes('computed(') || source.includes('linked(');
-
-/** Rule codes about an effect itself, which apply to every file that creates one */
-const EFFECT_RULES = new Set(['THANE428']);
-
-/** Quick string check for files that contain effect() calls */
-const hasEffectCall = (source: string): boolean => source.includes('effect(');
-
-/** Rule codes about an action itself, which apply to every file that creates one */
-const ACTION_RULES = new Set(['THANE421', 'THANE430']);
-
-/** Quick string check for files that contain action() calls */
-const hasActionCall = (source: string): boolean => source.includes('action(');
-
-/** Rule codes about what is written once a promise has settled, which apply to every file that waits for one */
-const SETTLED_RULES = new Set(['THANE422', 'THANE423']);
-
-/** Quick check for files that wait for a promise: an `await`, or a `.then()`, `.catch()` or `.finally()` */
-const waitsForPromise = (source: string): boolean => /\bawait\b|\.\s*(?:then|catch|finally)\s*\(/.test(source);
+/** The files each rule is about. A rule that is not here is about components. */
+const FILES: Readonly<Record<string, Holds>> = {
+  THANE403: template,
+  THANE404: template,
+  THANE405: template,
+  THANE433: template,
+  THANE413: thaneImport,
+  THANE411: mountCall,
+  THANE418: computedCall,
+  THANE420: computedCall,
+  THANE424: computedCall,
+  THANE427: computedCall,
+  THANE429: computedCall,
+  THANE431: computedCall,
+  THANE432: computedCall,
+  THANE428: effectOrMount,
+  // An action is declared in one file, and awaited in another
+  THANE421: (source) => actionCall(source) || waits(source),
+  THANE430: actionCall,
+  THANE422: waits,
+  THANE423: waits,
+  THANE414: anything,
+  THANE434: anything,
+};
 
 /**
  * The folder of the runtime's own sources. A build reads them as TypeScript only where an app of this repository
@@ -110,45 +112,11 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
         const source = await sourceCache.get(args.path);
         if (!source) return undefined;
 
-        const isComponent = extendsComponentQuick(source.source);
-        const isEntryPoint = hasMountCall(source.source);
-        const hasComputed = hasComputedCall(source.source);
-        const hasEffect = hasEffectCall(source.source);
-        const hasAction = hasActionCall(source.source);
-        const waits = waitsForPromise(source.source);
-        const templates = isComponent || hasTemplate(source.source);
-        const imports = isComponent || importsThane(source.source);
-
-        // Skip files that hold nothing a rule is about
-        if (!imports && !templates && !isEntryPoint && !hasComputed && !hasEffect && !hasAction && !waits) {
-          return undefined;
-        }
-
         const diagnostics: Diagnostic[] = [];
 
         for (const rule of rules) {
           if (severities[rule.meta.code] === 'off') continue;
-
-          // An entry-point rule runs on entry files, a rule about templates on files that hold one, a rule about
-          // computeds, effects or actions on files that create one, a rule about a settled promise on files that
-          // wait for one, and every other rule on component files
-          const code = rule.meta.code;
-          const applies = ENTRY_POINT_RULES.has(code)
-            ? isEntryPoint
-            : TEMPLATE_RULES.has(code)
-              ? templates
-              : IMPORT_RULES.has(code)
-                ? imports
-                : COMPUTED_RULES.has(code)
-                  ? hasComputed
-                  : EFFECT_RULES.has(code)
-                    ? hasEffect
-                    : ACTION_RULES.has(code)
-                      ? hasAction
-                      : SETTLED_RULES.has(code)
-                        ? waits
-                        : isComponent;
-          if (!applies) continue;
+          if (!(FILES[rule.meta.code] ?? component)(source.source)) continue;
 
           for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {
             const configured = withConfiguredSeverity(diagnostic, severities);

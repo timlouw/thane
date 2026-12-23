@@ -626,7 +626,58 @@ export async function load() {
     ]);
   });
 
+  test('given by its name to `.then()`', () => {
+    expect(
+      check(
+        '  const keep = (found: unknown) => user(found);\n  api.user().then(keep).finally(() => finish());\n  function finish() { loading(false); }',
+      ),
+    ).toEqual([
+      `7: ${CALLED('finish', 'loading', 'in `.finally()`', ACTION_FIX)}`,
+      `7: ${CALLED('keep', 'user', 'in `.then()`', LOADS('api.user()'))}`,
+    ]);
+  });
+
+  test('given to a function of the file that runs it when a promise has settled', () => {
+    const from = 'in a callback of `settle()`';
+    for (const settle of [
+      'const settle = <T>(load: Promise<T>, done: (value: T) => void, not: (error: unknown) => void) => { load.then(done, not); };\n',
+      'const settle = <T>(load: Promise<T>, done: (value: T) => void, not: (error: unknown) => void) =>\n  load.then((value) => done(value)).catch((error) => { not(error); });\n',
+      'async function settle<T>(load: Promise<T>, done: (value: T) => void, not: (error: unknown) => void) {\n  try { done(await load); } catch (error) { not(error); }\n}\n',
+    ]) {
+      expect(
+        check(
+          '  const keep = (found: unknown) => user(found);\n  settle(api.user(), keep, failed);\n  settle(api.user(), (found) => user(found), () => loading(false));',
+          settle,
+        ).map((line) => line.replace(/^\d+: /, '')),
+      ).toEqual([
+        CALLED('keep', 'user', from, ACTION_FIX),
+        `\`failed\` is given to a callback of \`settle()\`, which writes it ${WHY} ${ACTION_FIX}`,
+        WRITTEN('user(found)', from),
+        WRITTEN('loading(false)', from),
+      ]);
+    }
+  });
+
   describe('near misses, which build', () => {
+    test('given to a function that runs it now, or that gives something else to the promise', () => {
+      expect(
+        check(
+          '  const keep = (found: unknown) => user(found);\n  now(1, keep);\n  start(keep, () => api.log());',
+          'const now = (value: number, done: (value: number) => void) => done(value);\n' +
+            'const start = async (first: (value: number) => void, then: () => void) => { first(1); await api.user(); then(); };\n',
+        ),
+      ).toEqual([]);
+    });
+
+    test('in an action, where a helper writes for it', () => {
+      expect(
+        check(
+          '  const save = action(async () => { await settle(api.save(), () => loading(false)); });',
+          'const settle = (load: Promise<unknown>, done: () => void) => load.then(done);\n',
+        ),
+      ).toEqual([]);
+    });
+
     test('before the first `await`, and a function that only reads', () => {
       expect(
         check(

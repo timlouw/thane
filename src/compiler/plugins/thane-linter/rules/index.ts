@@ -38,6 +38,7 @@ import { optimisticReadsItsComputed } from './optimistic-reads-its-computed.js';
 import { computedReadsLaterDeclaration } from './computed-reads-later-declaration.js';
 import { noSignalInComputed } from './no-signal-in-computed.js';
 import { valueAsText } from './value-as-text.js';
+import { noChangeInPlace } from './no-change-in-place.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -65,6 +66,7 @@ export { optimisticReadsItsComputed } from './optimistic-reads-its-computed.js';
 export { computedReadsLaterDeclaration } from './computed-reads-later-declaration.js';
 export { noSignalInComputed } from './no-signal-in-computed.js';
 export { valueAsText } from './value-as-text.js';
+export { noChangeInPlace } from './no-change-in-place.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -96,4 +98,5 @@ export const allRules: readonly LintRuleDefinition[] = [
   computedReadsLaterDeclaration,
   noSignalInComputed,
   valueAsText,
+  noChangeInPlace,
 ];

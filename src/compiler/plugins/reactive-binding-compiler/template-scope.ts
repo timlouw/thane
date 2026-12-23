@@ -34,8 +34,12 @@ import { isSignalKind, type CalleeKind } from '../../utils/callee-kinds.js';
 import { FN } from '../../utils/constants.js';
 import { PROPS, TRACKED, type TemplateScope } from '../../utils/html-parser/index.js';
 
-/** What the build's type check says the expression from `start` to `end` of the file is, or that member of it */
-export type KindAt = (start: number, end: number, members?: readonly string[]) => CalleeKind;
+/** What the build's type check says of the expression from `start` to `end` of the file, or of that member of it */
+export interface TypesOfFile {
+  kindAt(start: number, end: number, members?: readonly string[]): CalleeKind;
+  /** See CalleeKinds.runsGetter */
+  runsGetter(start: number, end: number, members: readonly string[]): boolean;
+}
 
 /**
  * A component's template scope, the names it took for signals without the type check's word, and whether a
@@ -214,13 +218,14 @@ const localNames = (fn: ts.FunctionLikeDeclaration): Locals => {
 
 /**
  * The template scope of a component: the file's top-level declarations, then the setup function's. An
- * exported fragment's is the file's alone. `kindAt` is the build's type check, where there is one.
+ * exported fragment's is the file's alone. `types` is the build's type check, where there is one.
  */
 export const templateScopeOf = (
   sourceFile: ts.SourceFile,
   setup?: ts.FunctionLikeDeclaration,
-  kindAt?: KindAt,
+  types?: TypesOfFile,
 ): ComponentScope => {
+  const kindAt = types?.kindAt;
   const declared = new Map<string, Declared | null>();
   // thane/router's isActive(pattern) reads the current path: a binding that calls it follows the path through it
   for (const statement of sourceFile.statements) {
@@ -319,6 +324,38 @@ export const templateScopeOf = (
     return !(ts.isCallExpression(read.parent) && read.parent.expression === read);
   };
 
+  /**
+   * Whether `node` is a property that is a getter by its type, `cart.total`: what it reads is known when it runs.
+   * One that is called is a call's to judge. As for a callee, a name of the file is asked for where it is declared,
+   * and anything else where the file writes it.
+   */
+  let properties: Map<string, ts.PropertyAccessExpression[]> | undefined;
+  const readsGetter = (node: ts.Node, inside?: Locals): boolean => {
+    if (!types || !ts.isPropertyAccessExpression(node)) return false;
+    if (ts.isCallExpression(node.parent) && node.parent.expression === node) return false;
+    const runs = (read: ts.PropertyAccessExpression): boolean =>
+      types.runsGetter(read.expression.getStart(sourceFile), read.expression.end, [read.name.text]);
+    if (node.getSourceFile() === sourceFile) return runs(node);
+    const { root } = rootOf(node);
+    const site = root !== undefined && !inside?.all.has(root) ? sites!.get(root) : undefined;
+    const text = node.getText();
+    if (site && STABLE.test(text))
+      return types.runsGetter(site.getStart(sourceFile), site.end, text.split('.').slice(1));
+    if (!properties) {
+      const written = new Map<string, ts.PropertyAccessExpression[]>();
+      const visit = (inner: ts.Node): void => {
+        if (ts.isPropertyAccessExpression(inner)) {
+          const key = inner.getText(sourceFile);
+          written.set(key, [...(written.get(key) ?? []), inner]);
+        }
+        ts.forEachChild(inner, visit);
+      };
+      visit(sourceFile);
+      properties = written;
+    }
+    return (properties.get(text) ?? []).some(runs);
+  };
+
   /** What a call without arguments of a name reads (see readOf); `local` is the kind of a name of the helper's own */
   const readOfName = (name: string, local: () => CalleeKind, inside?: Locals): string | null | undefined => {
     if (own.has(name)) return undefined;
@@ -414,6 +451,7 @@ export const templateScopeOf = (
     const found = new Set<string>();
     const visit = (node: ts.Node): void => {
       if (readsProp(node, inside)) found.add(PROPS);
+      if (readsGetter(node, inside)) found.add(TRACKED);
       if (ts.isCallExpression(node)) {
         if (callsUnseen(node, inside)) found.add(TRACKED);
         const callee = node.expression;
@@ -439,6 +477,8 @@ export const templateScopeOf = (
       }
       ts.forEachChild(node, visit);
     };
+    // A parameter's default is read when the call leaves it out
+    for (const { initializer } of fn.parameters) if (initializer) visit(initializer);
     if (fn.body) visit(fn.body);
     visiting.delete(name);
     const list = [...found];
@@ -465,6 +505,7 @@ export const templateScopeOf = (
     },
     readsOf: (name) => readsOf(name, new Set()),
     readsProp: (node) => readsProp(node),
+    readsGetter: (node) => readsGetter(node),
     propsFollowed: () => void (followsProps = true),
     unsure,
     followsProps: () => followsProps,

@@ -10,12 +10,23 @@
  *   const name = computed(() => user().name);   // ✅ and so does `${name()}`
  *
  * Reported where a template reads such a variable as a value: in text, an attribute, the condition of `when()`,
- * the list of `repeat()`, a child's prop; and where it calls a function or a computed of the file whose body
- * reads one (`const shout = () => name.toUpperCase()`, then `${shout()}`). Such a variable is a `const` or `let`
+ * the list of `repeat()`, a child's prop; where it calls a function of the file whose body reads one
+ * (`const shout = () => name.toUpperCase()`, then `${shout()}`); and in the function of a `computed()`, a
+ * `linked()` or an `effect()`, which runs again for what it reads and never for this:
+ *
+ *   const { id } = props;
+ *   const user = computed(async (signal) => api.user(id, signal));         // ❌ no request for the next id
+ *   const user = computed(async (signal) => api.user(props.id, signal));   // ✅
+ *
+ * Such a variable is a `const` or `let`
  * of a setup or of the module whose initialiser reads a signal (`count()`, a store's `user()`, `props.count()`),
  * a prop (`props.label`, `const { label } = props`, `({ props: { label } })`), or another such variable.
  *
- * Not reported: a variable that is itself a signal, a computed, a function or a template; a read the
+ * A `let` of the setup or the module that a function inside it writes is no state of the page either, and is reported
+ * where a component's template reads it (`let count = 0`, then `${count}`): nothing tells the template of a write.
+ *
+ * Not reported: a snapshot in a function that reads the same thing as it is now (`count() - start`, against what it
+ * was at first); a variable that is itself a signal, a computed, a function or a template; a read the
  * initialiser makes inside a function (`untrack(() => count())` is how a value is read once on purpose); a
  * signal or a function the variable holds, called in the template (`form.name()`); and what an event handler,
  * or a function handed to a child, reads when it runs.
@@ -50,7 +61,7 @@ import {
   readsDeclaredSignal,
   slotsOf,
 } from './lint-utils.js';
-import { isThanes } from './async-utils.js';
+import { functionGivenTo, isThanes } from './async-utils.js';
 
 type Setup = ts.ArrowFunction | ts.FunctionExpression;
 
@@ -85,6 +96,18 @@ const bare = (node: ts.Expression): ts.Expression => {
     node = node.expression;
   }
   return node;
+};
+
+/** Whether an html template is written anywhere in `node`: a branch of a ternary, or an argument of `when()` */
+const holdsTemplate = (node: ts.Node): boolean =>
+  isTaggedWith(node, [FN.HTML]) || !!ts.forEachChild(node, (child) => holdsTemplate(child) || undefined);
+
+/** Whether `node` is written in as many html templates, one in another */
+const inTemplateOf = (node: ts.Node, depth: number): boolean => {
+  for (let outer = node.parent; outer; outer = outer.parent) {
+    if (isTaggedWith(outer, [FN.HTML]) && --depth === 0) return true;
+  }
+  return false;
 };
 
 /** The function when it is a component's setup: an argument of `defineComponent(…)` */
@@ -338,6 +361,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     if (!init || ts.isFunctionLike(init) || ts.isClassLike(init) || ts.isTaggedTemplateExpression(init)) return null;
     // A signal that starts from what another one holds is a signal: `signal(count())`
     if (thaneCall(init, FN.SIGNAL) || thaneCall(init, COMPUTED) || thaneCall(init, FN.LINKED)) return null;
+    // A template that is chosen or made as the setup runs is THANE405's and THANE403's
+    if (holdsTemplate(init)) return null;
     const names = propsNames(setup);
     const by = setup ? 'setup' : 'module';
     // `const { label } = props` reads the prop as it is then
@@ -371,7 +396,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return ts.isCallExpression(call) && call.expression === node && kindOf(node) !== 'builtin';
   };
 
-  /** The function a call of a name runs, when the file declares it: a function, or what `computed()` is given */
+  /** The function a call of a name runs, when the file declares it. What a `computed()` is given is read on its own. */
   const functionOf = (callee: ts.Identifier): ts.FunctionLikeDeclaration | undefined => {
     const found = resolve(callee);
     if (!found || 'parameter' in found) return undefined;
@@ -379,9 +404,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     const declaration = found.variable.declaration;
     const init = declaration?.initializer && bare(declaration.initializer);
     if (!init || !declaration || !ts.isIdentifier(declaration.name)) return undefined;
-    if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) return init;
-    const given = thaneCall(init, COMPUTED)?.arguments[0];
-    return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
+    return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? init : undefined;
   };
 
   /** The first snapshot a function reads when it runs, through the functions of the file it calls */
@@ -408,6 +431,62 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return fn.body ? visit(fn.body) : undefined;
   };
 
+  /** Whether `node` reads `from` where it stands or in a function inside it: `count()`, `props.id` */
+  const readsNow = (node: ts.Node, from: string): boolean =>
+    ((ts.isCallExpression(node) || ts.isPropertyAccessExpression(node)) && text(node) === from) ||
+    !!ts.forEachChild(node, (child) => readsNow(child, from) || undefined);
+
+  const reportedIn = new Set<ts.Identifier>();
+  /** A snapshot in the function of a `computed()`, a `linked()` or an `effect()`, which runs again for what it reads */
+  const visitReactive = (fn: ts.FunctionLikeDeclaration, name: string): void => {
+    const stale = staleIn(fn, new Set([fn]));
+    if (!stale || reportedIn.has(stale.variable) || readsNow(fn, stale.snapshot.from)) return;
+    reportedIn.add(stale.variable);
+    const { variable, snapshot } = stale;
+    const read = snippet(snapshot.live ?? snapshot.from, 40);
+    const inside = name === 'effect' ? 'this effect' : `this \`${name}\``;
+    report(
+      variable,
+      `\`${snippet(variable.text, 24)}\` was read once from \`${snippet(snapshot.from, 32)}\` ${where(snapshot)}, so ${inside} will not run again when that changes.`,
+      snapshot.by === 'parameter'
+        ? `Take \`props\` in the setup's parameter, and read \`${read}\` here.`
+        : `Read \`${read}\` here, in the place of \`${snippet(variable.text, 32)}\`, or \`untrack()\` it in setup if once is meant.`,
+    );
+  };
+
+  const writtenLater = new Map<ts.VariableDeclaration, boolean>();
+  /** Whether a name reads a `let` of a setup or the module that a function inside that writes */
+  const isPlainState = (id: ts.Identifier): boolean => {
+    const found = resolve(id);
+    if (!found || !('variable' in found) || found.keyword !== 'let') return false;
+    const { setup, declaration, name } = found.variable;
+    if (!declaration || (!setup && !ts.isSourceFile(found.scope)) || kindOf(name) !== 'unknown') return false;
+    let written = writtenLater.get(declaration);
+    if (written === undefined) {
+      const writes = (node: ts.Node, inner: boolean): boolean => {
+        const target = ts.isBinaryExpression(node)
+          ? node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+            node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+            ? node.left
+            : undefined
+          : ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)
+            ? node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken
+              ? node.operand
+              : undefined
+            : undefined;
+        if (inner && target && ts.isIdentifier(target) && target.text === name.text) {
+          const of = resolve(target);
+          if (of && 'variable' in of && of.variable.declaration === declaration) return true;
+        }
+        const deeper = inner || ts.isFunctionLike(node);
+        return !!ts.forEachChild(node, (child) => writes(child, deeper) || undefined);
+      };
+      written = writes(found.scope, false);
+      writtenLater.set(declaration, written);
+    }
+    return written;
+  };
+
   const where = (snapshot: Snapshot): string => (snapshot.by === 'module' ? 'as the module loaded' : 'in setup');
 
   /** A read in a template: what the template evaluates each time it is rendered or updated */
@@ -423,8 +502,18 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     }
     if (ts.isIdentifier(node)) {
       const snapshot = isNameOnly(node) ? undefined : snapshotAt(node);
-      if (!snapshot || callsThrough(node)) return;
       const name = snippet(node.text, 32);
+      // A branch or a row is made anew when it is shown, and reads the variable then
+      if (!snapshot && !inTemplateOf(node, 2) && !isNameOnly(node) && !callsThrough(node) && isPlainState(node)) {
+        const short = snippet(node.text, 24);
+        report(
+          node,
+          `\`${name}\` is a plain variable that changes after the template has read it, and only a signal tells a template.`,
+          `Make it a signal, \`const ${short} = signal(…)\`: \`${short}()\` reads it, and \`${short}(value)\` writes it.`,
+        );
+        return;
+      }
+      if (!snapshot || callsThrough(node)) return;
       report(
         node,
         `\`${name}\` was read once from \`${snippet(snapshot.from, 40)}\` ${where(snapshot)} and will not update.`,
@@ -559,6 +648,10 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   const visit = (node: ts.Node): void => {
     const setup = asSetup(node);
     if (setup) visitSetup(setup);
+    for (const name of [COMPUTED, FN.LINKED, 'effect']) {
+      const given = functionGivenTo(node, name);
+      if (given && isThanes(sourceFile, name)) visitReactive(given, name);
+    }
     if (isTaggedWith(node, [FN.HTML])) {
       for (const slot of slotsOf(node)) {
         // A handler reads what it reads when the event comes

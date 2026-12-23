@@ -40,7 +40,7 @@
 import ts from 'typescript';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
-import { BIND_ATTRIBUTE, inAttributeValue, inTag } from '../../utils/template-markup.js';
+import { BIND_ATTRIBUTE, MarkupReader } from '../../utils/template-markup.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
@@ -123,9 +123,6 @@ const FLAG_ATTRIBUTE =
 /** The text of a template literal part, as written. */
 const rawText = (part: ts.TemplateLiteralLikeNode): string => part.rawText ?? part.text;
 
-/** The name of the tag still open at the end of `markup` (the element an attribute belongs to), or '' */
-const openTagName = (markup: string): string => /<([a-zA-Z][\w-]*)[^<>]*$/.exec(markup)?.[1]?.toLowerCase() ?? '';
-
 /**
  * Whether a template is (inside) a list row: a function that is `repeat()`'s row argument holds it
  */
@@ -152,10 +149,8 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
     if (isHtmlTemplate(node)) {
       const { head, templateSpans } = node.template;
       const inRow = isInRow(node);
-      // The template's text so far, each substitution standing as one character: where the open tag is
-      let markup = rawText(head);
+      const markup = new MarkupReader();
       templateSpans.forEach((span, i) => {
-        if (i > 0) markup += '_' + rawText(templateSpans[i - 1]!.literal);
         const slot = { start: span.expression.getStart(sourceFile), end: span.expression.end };
         const wrap = (open: string, close: string): void => {
           insertions.push(
@@ -164,6 +159,10 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
           );
         };
         const before = rawText(i === 0 ? head : templateSpans[i - 1]!.literal);
+        markup.read(before);
+        const { place, tag } = markup;
+        // Commented-out markup binds nothing
+        if (place === 'comment') return;
         const match = EVENT_ATTRIBUTE.exec(before);
         // An event attribute's whole value: a closing quote, if any, then the tag goes on
         const after = rawText(span.literal);
@@ -178,17 +177,17 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
           // A row's handler is delegated to the list container, unless its event or a modifier gives it its
           // element's own listener
           const ownListener = !inRow || needsOwnListener(match[1]!, match[2]!.split('.').slice(1));
-          const tag = ownListener ? openTagName(markup) : '';
-          const type = tag ? `ThaneEventListener<'${match[1]!}', '${tag}'>` : `ThaneEventListener<'${match[1]!}'>`;
+          const type =
+            ownListener && tag ? `ThaneEventListener<'${match[1]!}', '${tag}'>` : `ThaneEventListener<'${match[1]!}'>`;
           return wrap('(', `) satisfies ${type}`);
         }
-        if (!inTag(markup)) return wrap('(', ') satisfies ThaneContent');
+        if (place === 'content') return wrap('(', ') satisfies ThaneContent');
         // bind:value=${name}: a signal the binding writes, of the property's type
         const bound = BIND_ATTRIBUTE.exec(before);
         if (bound) return wrap('(', `) satisfies ThaneBind<'${bound[1]!}'>`);
         // Any other bind: is the compiler's to report (THANE017), which names the two there are
         if (/\sbind:[\w-]*=["']?$/.test(before)) return;
-        if (inAttributeValue(markup)) {
+        if (place === 'value') {
           // The whole value of a true-or-false attribute. A custom element's property of that name takes what
           // its class says, and `hidden` has one word of its own
           const flag = FLAG_ATTRIBUTE.exec(before);
@@ -197,13 +196,13 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
             !!flag &&
             after.startsWith(flag[2]!) &&
             (/^[\s/>]/.test(ends) || (ends === '' && ts.isTemplateTail(span.literal)));
-          if (flag && alone && !openTagName(markup).includes('-')) {
+          if (flag && alone && !tag.includes('-')) {
             const word = flag[1]!.toLowerCase() === 'hidden' ? " | 'until-found'" : '';
             return wrap('(', `) satisfies ThaneTrueOrFalse${word}`);
           }
           return wrap('(', ') satisfies ThaneAttribute');
         }
-        wrap(`__thaneTag<'${openTagName(markup)}'>()(`, ')');
+        wrap(`__thaneTag<'${tag}'>()(`, ')');
       });
     }
     ts.forEachChild(node, (child) => visit(child, isHtmlTemplate(node) ? depth + 1 : depth));

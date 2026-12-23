@@ -89,10 +89,9 @@ const escapeRegExp = (value: string): string => value.replace(/[-/\\^$*+?.()|[\]
 /** Selectors shaped like a custom element name; single words are too easily ordinary strings. */
 export const isMinifiableSelector = (selector: string): boolean => /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(selector);
 
-/** How often `name` appears as a whole identifier-like token, in any context. */
+/** How often `name` appears as a whole identifier-like token, in any context and any case: `<My-Card>` is the same element. */
 export const countTokens = (text: string, name: string): number => {
-  if (!text.includes(name)) return 0;
-  const pattern = new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`, 'g');
+  const pattern = new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`, 'gi');
   let count = 0;
   while (pattern.exec(text) !== null) count++;
   return count;
@@ -124,7 +123,7 @@ export interface SelectorPlanInput {
   selectors: string[];
   /** Selectors of components outside the project: never renamed, never used as a new name */
   reserved?: string[];
-  /** Every TypeScript file in the project, with its parse when the build has one */
+  /** Every script file in the project, with its parse when the build has one */
   tsFiles: Array<{ path: string; text: string; sourceFile?: ts.SourceFile | undefined }>;
   /** Every stylesheet in the project, imported by a module or not */
   cssFiles: Array<{ path: string; text: string }>;

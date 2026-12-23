@@ -880,7 +880,7 @@ test.describe('lookups and branches', () => {
     ]);
     // a row that is only the child: the host is the row
     expect(await children('.hosts-list')).toEqual([[`${card}:row-g1`, `${card}:row-g2`]]);
-    // svg: the host is an HTML element, as createElement makes it
+    // in the HTML an svg holds, the host is an HTML element
     const svgHost = await page
       .locator('.hosts-svg')
       .evaluate((svg) => [...svg.children].map((c) => [c.localName, c.namespaceURI, c.textContent]));
@@ -3121,6 +3121,130 @@ test.describe("a signal's literal first value", () => {
     await expect(page.locator('.wc-note')).toHaveText('not refreshed: again');
     expect(await html('.wc-async')).toBe('<u>again</u>');
     expect(await html('.wc-kept')).toBe('<b>two 2</b>');
+    expect(probe.pageErrors).toEqual([]);
+  });
+});
+
+/** An element's markup as the DOM holds it, comments left out */
+const markup = (page: Page, selector: string): Promise<string> =>
+  page.locator(selector).evaluate((el) => el.innerHTML.replace(/<!--[\s\S]*?-->/g, ''));
+
+test.describe('compiled markup', () => {
+  test('rows, branches, fragments and slots in an svg or in MathML are elements of it', async ({ page }) => {
+    const probe = await mountProbe(page, 'foreignContent');
+    /** The elements of HTML in the svgs and the math, by selector and name */
+    const html = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('svg *, math *')]
+          .filter((el) => el.namespaceURI === 'http://www.w3.org/1999/xhtml')
+          .map((el) => `${el.parentElement!.localName} > ${el.localName}`),
+      );
+    const shown = async () => ({
+      rows: await markup(page, '.fc-rows'),
+      branch: await markup(page, '.fc-branch'),
+      text: await markup(page, '.fc-text'),
+      fragments: await markup(page, '.fc-fragments'),
+      slot: await markup(page, '.fc-slot'),
+      html: await markup(page, '.fc-html foreignObject'),
+      math: await markup(page, '.fc-math'),
+    });
+    const first = {
+      rows: '<g id="a"><rect width="1"></rect></g><g id="b"><rect width="1"></rect></g>',
+      branch: '<line x1="1"></line><path d="M0"></path>',
+      text: '<text>size <tspan>1</tspan></text>',
+      fragments: '<circle r="1"></circle><path d="M2" fill="red"></path>',
+      slot: '<path d="M1" stroke-width="1"></path>',
+      html: '<p class="s1">1</p>',
+      math: '<mi>a</mi><mi>b</mi><mn>1</mn>',
+    };
+    expect(await shown()).toEqual(first);
+    expect(await html()).toEqual(['foreignObject > p']);
+
+    await setProbe(page, 'foreignContent', 'open', false);
+    await setProbe(page, 'foreignContent', 'size', 2);
+    expect(await shown()).toEqual({
+      ...first,
+      rows: '<g id="a"></g><g id="b"></g>',
+      branch: '<ellipse rx="2"></ellipse>',
+      text: '<text></text>',
+      fragments: '<circle r="2"></circle><path d="M2" fill="red"></path>',
+      slot: '<path d="M1" stroke-width="2"></path>',
+      html: '',
+      math: '<mi>a</mi><mi>b</mi>',
+    });
+    await setProbe(page, 'foreignContent', 'open', true);
+    expect(await markup(page, '.fc-branch')).toBe('<line x1="2"></line><path d="M0"></path>');
+    expect(await markup(page, '.fc-rows')).toBe(
+      '<g id="a"><rect width="2"></rect></g><g id="b"><rect width="2"></rect></g>',
+    );
+    await setProbe(page, 'foreignContent', 'items', []);
+    expect(await markup(page, '.fc-rows')).toBe('<text>none</text>');
+    await setProbe(page, 'foreignContent', 'items', ['c']);
+    expect(await markup(page, '.fc-rows')).toBe('<g id="c"><rect width="2"></rect></g>');
+    expect(await html()).toEqual(['foreignObject > p']);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('comments, quotes, parentheses, constants, helpers and getters in the code of a template', async ({ page }) => {
+    const probe = await mountProbe(page, 'templateCode');
+    await expect(page.locator('.tc-comment')).toHaveText('1 items');
+    await expect(page.locator('.tc-regex')).toHaveText('fixed ab');
+    expect(await markup(page, '.tc-parens')).toBe('<i>1</i><u>x</u>');
+    expect(await markup(page, '.tc-row')).toBe('<li title="2"><a title="fixed">Ann 2 x</a></li>');
+    await expect(page.locator('.tc-getters')).toHaveText('5 2 11');
+    expect(await markup(page, '.tc-names')).toBe('<b>head</b><li>x</li>');
+    expect(await markup(page, '.tc-dropped')).toBe('1');
+
+    await page.locator('.tc-handler').click();
+    await expect(page.locator('.tc-handler')).toHaveText('2');
+    await expect(page.locator('.tc-comment')).toHaveText('2 items');
+    expect(await markup(page, '.tc-parens')).toBe('<i>2</i><u>x</u>');
+    expect(await markup(page, '.tc-row')).toBe('<li title="4" class="big"><a title="fixed">Ann 4 x</a></li>');
+    await setProbe(page, 'templateCode', 'cart', [4, 5]);
+    await expect(page.locator('.tc-getters')).toHaveText('9 3 12');
+    await expect(page.locator('.tc-getters')).toHaveClass(/many/);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('spaces, character references, styles and the value of a range are what the template writes', async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'markupText');
+    const text = (selector: string) => page.locator(selector).evaluate((el) => el.textContent);
+    const attribute = (selector: string, name: string) => page.locator(selector).getAttribute(name);
+    expect(await text('.mt-before')).toBe('3 items (selected)');
+    expect(await text('.mt-after')).toBe('Note: text');
+    expect(await text('.mt-words')).toBe('one 1 two three');
+    expect(await attribute('.mt-reference', 'href')).toBe('/s?a=1&b=1');
+    expect(await attribute('.mt-reference', 'title')).toBe('<1>');
+    expect(await text('.mt-reference')).toBe('<1>');
+    expect(await attribute('.mt-placeholder', 'placeholder')).toBe('Enter a value here');
+    await expect(page.locator('.mt-placeholder')).toHaveValue('1');
+    expect(await attribute('.mt-important', 'style')).toBe('color: blue !important;');
+    expect(await attribute('.mt-declarations', 'style')).toBe('width: 10px; height: 1px;');
+    await expect(page.locator('.mt-range')).toHaveValue('150');
+    await expect(page.locator('.mt-row-range')).toHaveValue('150');
+    expect(await text('.mt-pre')).toBe('a\n  b\n    c');
+
+    await setProbe(page, 'markupText', 'open', false);
+    await setProbe(page, 'markupText', 'count', 2);
+    await setProbe(page, 'markupText', 'volume', 180);
+    await setProbe(page, 'markupText', 'rows', [{ id: 1, at: 250, max: 300 }]);
+    expect(await text('.mt-before')).toBe('3 items');
+    expect(await text('.mt-after')).toBe('text');
+    expect(await attribute('.mt-reference', 'href')).toBe('/s?a=1&b=2');
+    expect(await attribute('.mt-important', 'style')).toBe('color: red !important;');
+    expect(await attribute('.mt-declarations', 'style')).toBe('width: 10px; height: 2px;');
+    await expect(page.locator('.mt-range')).toHaveValue('180');
+    await expect(page.locator('.mt-row-range')).toHaveValue('250');
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test('a setup may write what it returns with a shorthand, parentheses or satisfies', async ({ page }) => {
+    const probe = await mountProbe(page, 'returnedShapes');
+    await expect(page.locator('.returned i')).toHaveText(['1', '1', '1']);
+    await setProbe(page, 'returnedShapes', 'count', 2);
+    await expect(page.locator('.returned i')).toHaveText(['2', '2', '2']);
     expect(probe.pageErrors).toEqual([]);
   });
 });

@@ -20,15 +20,14 @@ import { generateInitBindingsFunction, generateStaticTemplate } from './codegen.
 import { placeChildHosts } from './child-hosts.js';
 import type { ConditionalBlock, EmitOptions, WhenElseBlock } from './types.js';
 import type { ChildMountInfo } from './types.js';
-import { minifyHTML } from '../minification/template-minifier.js';
 
 const GOLDEN = join(import.meta.dir, 'codegen-characterisation.golden.txt');
 const UPDATE = process.env['UPDATE_GOLDEN'] === '1';
 
 /** Development output: templates and selectors as written. */
-const DEV: EmitOptions = { html: (template) => template, selector: (name) => name };
+const DEV: EmitOptions = { selector: (name) => name };
 /** Production output: minified templates and short selectors. */
-const PROD: EmitOptions = { html: minifyHTML, selector: (name) => `m-${name.length}` };
+const PROD: EmitOptions = { selector: (name) => `m-${name.length}` };
 
 interface Mount {
   /** The id of the placeholder the precompiler writes into the template, `<!--b900.-->` */
@@ -201,7 +200,7 @@ const cases: Case[] = [
     // in svg it would not, so those keep a comment anchor that the host replaces
     name: 'mounts: child hosts in the template, and comment anchors where the parser keeps no element',
     template:
-      '<div><p><!--b900.--></p><table><tr><td>${t()}</td><!--b901.--></tr></table><svg><!--b902.--></svg></div>',
+      '<div><p><!--b900.--></p><table><tr><td>${t()}</td><!--b901.--></tr></table><svg><foreignObject><!--b902.--></foreignObject></svg></div>',
     mounts: [
       { anchorId: 'b900', componentName: 'Kid', propsExpression: '{ x: t() }', owner: topLevel },
       { anchorId: 'b901', componentName: 'Cell', propsExpression: '{}', owner: topLevel },
@@ -395,7 +394,7 @@ const render = (c: Case): string => {
     '--- binding function body',
     out.code,
     '--- static templates',
-    generateStaticTemplate(component.template, emit).replace(/^\n/, ''),
+    generateStaticTemplate(component.template).replace(/^\n/, ''),
     ...(out.staticTemplates ?? []),
   ].join('\n');
 };
