@@ -110,6 +110,9 @@ const within = (promise: Promise<unknown>, ms: number): Promise<void> => {
   ]).finally(() => clearTimeout(timer));
 };
 
+/** The exit codes of a build that is interrupted, as a shell has them */
+const INTERRUPTS = { SIGINT: 130, SIGTERM: 143 } as const;
+
 /** A started browser process, and the folder of its profile */
 interface Started {
   child: ChildProcess;
@@ -117,19 +120,38 @@ interface Started {
   /** Settles when the process has ended, or never started */
   ended: Promise<void>;
   running(): boolean;
+  /** Stops waiting for an interrupt of the build (endWithBuild) */
+  release(): void;
 }
 
 /**
  * Ends the browser, after `grace` for it to end by itself, and removes its profile folder: on every way out of a
  * build, so that no process and no folder stay behind.
  */
-const stop = async ({ child, profile, ended, running }: Started, grace: number): Promise<void> => {
+const stop = async ({ child, profile, ended, running, release }: Started, grace: number): Promise<void> => {
   if (running()) await within(ended, grace);
   if (running()) {
     child.kill();
     await within(ended, 3000);
   }
   removeProfile(profile);
+  release();
+};
+
+/**
+ * Ends the browser first when the build is interrupted (Ctrl+C), and then the build. A second interrupt ends the
+ * build at once.
+ */
+const endWithBuild = (started: Omit<Started, 'release'>): Started => {
+  const signals = Object.keys(INTERRUPTS) as (keyof typeof INTERRUPTS)[];
+  const release = (): void => signals.forEach((signal) => process.off(signal, interrupted));
+  const interrupted = (signal: keyof typeof INTERRUPTS): void => {
+    release();
+    void stop(whole, 0).finally(() => process.exit(INTERRUPTS[signal]));
+  };
+  const whole: Started = { ...started, release };
+  signals.forEach((signal) => process.on(signal, interrupted));
+  return whole;
 };
 
 /** The browser's DevTools address, which it writes into its profile folder once it listens */
@@ -187,7 +209,7 @@ const start = async (
   }).then(() => {
     running = false;
   });
-  const started: Started = { child, profile, ended, running: () => running };
+  const started = endWithBuild({ child, profile, ended, running: () => running });
   const address = await devToolsAddress(profile, () => !running);
   if (address) return { ...started, address };
   await stop(started, 0);
