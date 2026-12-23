@@ -1,5 +1,5 @@
 /**
- * Characterisation of the esbuild options runBuild derives from a BuildConfig.
+ * Characterisation of the bundler options runBuild derives from a BuildConfig.
  *
  * The output snapshot covers dev builds without drops and prod builds with both drops.
  * This file pins the other combinations: drops requested in a dev build (ignored), prod builds
@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { context } from 'esbuild';
+import { createBundler } from '../bundler.js';
 import { AnalyzePlugin, runBuild } from './build.js';
 import type { BuildConfig } from './types.js';
 import {
@@ -50,13 +50,13 @@ const build = async (overrides: Partial<BuildConfig>) => {
   const files = (await readdir(project.outDir)).filter((f) => f.endsWith('.js')).sort();
   return {
     js,
-    files: files.map((f) => f.replace(/-[A-Z0-9]{8}\.js$/, '-HASH.js')),
+    files: files.map((f) => f.replace(/-[a-z0-9]{8}\.js$/, '-HASH.js')),
     hasConsole: js.includes('kept-console'),
     hasDebugger: /\bdebugger\b/.test(js),
   };
 };
 
-describe('runBuild esbuild options', () => {
+describe('runBuild bundler options', () => {
   test('dev: drops are not applied even when requested, output is not minified', async () => {
     const out = await build({ dropConsole: true, dropDebugger: true });
     expect(out.hasConsole).toBe(true);
@@ -101,9 +101,11 @@ describe('runBuild esbuild options', () => {
     expect((await build(PROD_BUILD)).files).toEqual(['lazy-HASH.js', 'main-HASH.js']);
   });
 
-  test('entry and chunk names without hashes', async () => {
-    expect((await build({ hashFileNames: false })).files).toEqual(['lazy.js', 'main.js']);
-    expect((await build({ ...PROD_BUILD, hashFileNames: false })).files).toEqual(['lazy.js', 'main.js']);
+  // Two chunks of one build can have one name (the code two lazy pages share is named after the entry), and
+  // only their hashes tell them apart
+  test('an entry name without a hash; a chunk keeps its own', async () => {
+    expect((await build({ hashFileNames: false })).files).toEqual(['lazy-HASH.js', 'main.js']);
+    expect((await build({ ...PROD_BUILD, hashFileNames: false })).files).toEqual(['lazy-HASH.js', 'main.js']);
   });
 });
 
@@ -120,15 +122,7 @@ describe('--analyze', () => {
 
   test('a watch context, as thane dev and thane serve use, writes it after every rebuild', async () => {
     const outdir = join(project.outDir, '..', 'analyze-watch');
-    const ctx = await context({
-      entryPoints: [project.entryPath],
-      bundle: true,
-      outdir,
-      write: true,
-      metafile: true,
-      logLevel: 'silent',
-      plugins: [AnalyzePlugin(outdir)],
-    });
+    const ctx = createBundler({ entryPoints: [project.entryPath], outdir, plugins: [AnalyzePlugin(outdir)] });
     try {
       await ctx.rebuild();
       expect(Object.keys((await metafileOf(outdir)).outputs).length).toBeGreaterThan(0);

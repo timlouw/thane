@@ -150,7 +150,8 @@ rule inside a rule (the `&` selector):
 |  120+  |  117+   | 17.2+  | 120+ |
 
 Scoping itself does not need nesting: each selector is prefixed with the component's class. In an older browser the
-nested rules of a stylesheet do not apply. `--target` builds for other browsers ([CLI](cli.md#cli-options)).
+nested rules of a stylesheet do not apply. The build keeps the JavaScript an app is written in, and rewrites
+none of it for an older browser: there is no option that names other browsers.
 
 ### Modern Browsers Only
 
@@ -253,13 +254,9 @@ Source maps are **disabled** in production builds by default. Enable with `--sou
 
 ## Bun Required
 
-Every `thane` command requires the **Bun** runtime. Running one with Node.js produces an error:
-
-```
-Error: Thane CLI requires the Bun runtime.
-```
-
-Install Bun from [bun.sh](https://bun.sh).
+Every `thane` command requires the **Bun** runtime, and one that builds requires the version of Bun its Thane was
+released for: see [The Bun a Thane Builds With](cli.md#the-bun-a-thane-builds-with). Under Node.js, or on another
+Bun, it stops and says which one to install.
 
 ## Router Constraints
 

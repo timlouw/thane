@@ -10,7 +10,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { bunVersion, packageRoot, thaneVersion } from './own-package.js';
 
 /** `user-card` → `UserCard`, the name the component is exported under (its selector is derived from it) */
 const pascalCase = (name: string): string =>
@@ -21,18 +21,6 @@ const pascalCase = (name: string): string =>
 
 /** Lowercase words joined by hyphens: a component's file name, and the selector derived from its export */
 const COMPONENT_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
-
-/** The root of the installed package: this file is three folders below it, in `dist` as in `src` */
-const packageRoot = (): string => join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-
-/** The installed thane's version, for the new project's dependency */
-const thaneVersion = (): string => {
-  try {
-    return JSON.parse(readFileSync(join(packageRoot(), 'package.json'), 'utf8')).version as string;
-  } catch {
-    return '0.0.0';
-  }
-};
 
 /**
  * The guide for agents as the new project gets it: the package's AGENTS.md under a first line that names the
@@ -118,6 +106,8 @@ export const initProject = (dir: string): string[] => {
             check: 'thane check',
           },
           devDependencies: { thane: `^${thaneVersion()}` },
+          // What a build server installs: the Bun this Thane builds with
+          engines: { bun: bunVersion() },
         },
         null,
         2,

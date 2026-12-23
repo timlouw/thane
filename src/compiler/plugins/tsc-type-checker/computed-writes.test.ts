@@ -3,11 +3,11 @@
  *
  * The type check finds the call (`TS2554: Expected 0 arguments, but got 1`), and the build reports it as its
  * own in that diagnostic's place (computed-writes.ts). These tests run the type check's plugin on a project
- * as esbuild would, and read what it prints and what it gives esbuild. A whole build that fails on it is in
+ * as the bundler would, and read what it prints and what it gives the bundler. A whole build that fails on it is in
  * src/compiler/findings.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import type { OnStartResult } from 'esbuild';
+import type { OnStartResult } from '../../bundler.js';
 import type { LintSeverities } from '../../errors.js';
 import {
   createTempProject,
@@ -89,7 +89,7 @@ const printedBy = async (fn: () => Promise<unknown>): Promise<string[]> => {
   return printed;
 };
 
-/** The type check as a build runs it: what it prints, and what it gives esbuild */
+/** The type check as a build runs it: what it prints, and what it gives the bundler */
 const check = async (
   root: string,
   options: { strict?: boolean; severities?: LintSeverities } = {},
@@ -177,7 +177,7 @@ describe('THANE419: a read-only signal called with an argument', () => {
     expect(printed.some((line) => line.includes('Type check found issues'))).toBe(false);
   }, 60000);
 
-  test('it fails the build, strict or not: esbuild is given each as an error', async () => {
+  test('it fails the build, strict or not: the bundler is given each as an error', async () => {
     for (const strict of [false, true]) {
       const { errors, outcome } = await check(project.root, { strict });
       expect(outcome).toBe('resolved');

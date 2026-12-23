@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) >= 1.0.0 (the CLI, the unit tests and the Playwright E2E tests all run under it: Node.js is
-  not needed)
+- [Bun](https://bun.sh) 1.5.0, the version in `engines.bun` of `package.json` (the CLI, the unit tests and the
+  Playwright E2E tests all run under it: Node.js is not needed)
 - Git
 
 ## Clone & Install
@@ -21,6 +21,24 @@ bun run build
 ```
 
 This compiles the compiler and runtime into `dist/`, with the contracts they share, and bundles the editor plugin into `dist/ts-plugin/index.cjs`.
+
+## Moving to Another Bun
+
+Bun parses, bundles, splits and minifies what the compiler emits, so another Bun is another output. Each version of
+Thane is therefore made for one version of Bun: `engines.bun` in `package.json` names it exactly, a command that
+builds starts on no other ([The Bun a Thane Builds With](../cli.md#the-bun-a-thane-builds-with)), and a new Bun
+reaches users with a new version of Thane.
+
+1. Take the measurements to compare with, on the Bun you have: `bun run bench --label before --quick --only 01` and
+   `bun run size --json before.json`.
+2. Install the new Bun, write its version in `package.json` twice (`engines.bun` and `@types/bun`), and run
+   `bun install`. A unit test fails while the three differ.
+3. `bun run verify`. `bundler.test.ts` holds what Thane needs of Bun's bundler: the names of files, which errors
+   are listed, what a rebuild sees of a package that changed.
+4. `bun run bench --label after --quick --only 01`, then `bun run bench:same before after`: when it says the two are
+   the same code, there is nothing to measure. Otherwise compare them as [Testing](testing.md) says, and the sizes
+   with `bun run size --compare before.json`.
+5. Name the Bun in the changelog and in the prerequisites here and in [Getting Started](../getting-started.md).
 
 ## Example Apps
 

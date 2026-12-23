@@ -39,7 +39,6 @@ const CONFIG_TRUE = {
   open: true,
   host: 'cfg-host',
   base: '/cfg/',
-  target: ['es2021'],
   hashFileNames: true,
   define: { __CFG__: '"1"' },
   envPrefix: 'CFG_',
@@ -71,7 +70,6 @@ const CONFIG_FALSE_JSONC = `{
   "open": false,
   "host": "cfg2-host",
   "base": "/cfg2/",
-  "target": ["es2019", "firefox100"],
   "hashFileNames": false,
   "define": {},
   "envPrefix": "CFG2_",
@@ -96,7 +94,6 @@ const VALUE_FLAGS: Record<string, string> = {
   '--port': '3001',
   '--host': 'cli-host',
   '--base': '/cli/',
-  '--target': 'es2020, chrome100,,',
   '--env-prefix': 'CLI_',
   '--legal-comments': 'eof',
 };
@@ -154,7 +151,6 @@ const rows = (): string[][] => {
   all.push(
     ['--port', '1', '--port', '2'],
     ['--entry', './a.ts', '--entry', './b.ts'],
-    ['--target', 'es2020', '--target', 'es2022'],
     ['--config', './missing.json'],
     ['--port', 'abc'],
     ['--port', '0'],

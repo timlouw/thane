@@ -34,7 +34,7 @@ describe('Selection bindings are lifted to one subscription per list', () => {
     expect(js).toMatch(/\.el\.className = ""/);
     expect(js).toMatch(/\.el\.className = "danger"/);
     // Rows still compute the value on creation (guarded: an empty class skips the write)
-    expect(js).toMatch(/if \(\(_p\d+ = selected\(\) === row\.id \? "danger" : ""\) !== ""\) _m0\.className = _p\d+/);
+    expect(js).toMatch(/if \(\(_p\d+ = selected\(\) === row\.id \? "danger" : ""\) !== ""\)\s+_m0\.className = _p\d+/);
     // The row update path no longer recomputes it
     expect(js).not.toMatch(/row2\.id \? "danger"/);
   });
@@ -42,8 +42,8 @@ describe('Selection bindings are lifted to one subscription per list', () => {
   test('the swapped operand order and !== are recognised with the values exchanged', async () => {
     const js = await buildAndReadJs(app("row.id !== selected() ? '' : 'danger'", '(row) => row.id'));
     expect(count(js, /selected\.subscribe\(/g)).toBe(1);
-    expect(js).toMatch(/if \(_o\) _o\.el\.className = ""/);
-    expect(js).toMatch(/if \(_n\) _n\.el\.className = "danger"/);
+    expect(js).toMatch(/if \(_o\)\s+_o\.el\.className = ""/);
+    expect(js).toMatch(/if \(_n\)\s+_n\.el\.className = "danger"/);
   });
 
   test('a comparison against a property that is not the trackBy key keeps the per-row subscription', async () => {

@@ -31,7 +31,7 @@ mount(App);
 `;
     const js = await buildAndReadJs(source);
     // One walk up to the row, remembering the child the target came through
-    // (esbuild pretty-prints development output, so match across whitespace)
+    // (a development build is written on many lines, so match across whitespace)
     expect(js).toMatch(/let _row = _e\.target,\s*_cell = null;/);
     expect(js).toMatch(/\{\s*_cell = _row;\s*_row = _row\.parentNode;\s*\}/);
     // A handler on the cell itself needs no containment check

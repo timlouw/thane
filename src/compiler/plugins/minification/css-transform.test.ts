@@ -330,13 +330,12 @@ describe('statement at-rules never reach the runtime scoper', () => {
       warn.mockRestore();
     }
     const fromTemplate = /`(@layer base\{\}[^`]*)`/.exec(js)?.[1];
-    const fromFile = /"(\\n@layer base\{\}[^"]*)"/.exec(js)?.[1];
+    // The stylesheet of the file, which begins with the line its @charset was on
+    const fromFile = /`(\n@layer base\{\}[^`]*)`/.exec(js)?.[1];
     expect(fromTemplate).toBe('@layer base{}  .a { color: red; }');
-    expect(JSON.parse(`"${fromFile}"`)).toBe('\n@layer base{}@layer theme{}\n.b { color: blue; }\n');
+    expect(fromFile).toBe('\n@layer base{}@layer theme{}\n.b { color: blue; }\n');
     expect(scopeCssRules(fromTemplate!, '.lt')).toBe('@layer base{}.lt .a{ color: red; }');
-    expect(scopeCssRules(JSON.parse(`"${fromFile}"`), '.lf')).toBe(
-      '\n@layer base{}@layer theme{}.lf .b{ color: blue; }\n',
-    );
+    expect(scopeCssRules(fromFile!, '.lf')).toBe('\n@layer base{}@layer theme{}.lf .b{ color: blue; }\n');
     expect(warnings.filter((w) => w.includes('@import'))).toHaveLength(1);
     expect(warnings.find((w) => w.includes('@import'))).toMatch(/lt\.ts: @import url\(x\.css\); was removed/);
   });

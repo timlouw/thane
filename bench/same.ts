@@ -1,12 +1,12 @@
 /**
  * Whether two minified bundles are the same code under other identifier names. The performance gate uses it: a
- * benchmark bundle that differs from the one before only in esbuild's short names needs no measurement.
+ * benchmark bundle that differs from the one before only in the minifier's short names needs no measurement.
  *
  *   bun bench/same.ts <a> <b>      each a label of bench/.build, or the path of a bundle
  *
  * Each file's tokens are read in order. An identifier that names a binding of the file (a variable, a function,
  * a parameter, a class) is replaced by the number of that binding, counted in the order the bindings are first
- * met, so a name that esbuild uses again in another scope is not confused with the first. Everything else
+ * met, so a name that the minifier uses again in another scope is not confused with the first. Everything else
  * (keywords, punctuation, literals, property names, globals) must be equal as written. It prints IDENTICAL,
  * "SAME CODE, other names" or "DIFFERENT CODE" with the first place that differs. It exits 1 for the last, and 2
  * when an argument names no bundle.

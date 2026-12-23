@@ -960,7 +960,7 @@ describe('a diagnostic as it is printed', () => {
     );
   });
 
-  test('to esbuild it is the code and what is wrong, the fix and the docs as notes, and a column counted from 0', () => {
+  test('to the bundler it is the code and what is wrong, the fix and the docs as notes, and a column counted from 0', () => {
     expect(toBuildMessage(diagnostic)).toEqual({
       text: 'THANE403: What is wrong.',
       notes: [{ text: 'fix: What to write instead.' }, { text: `docs: ${DOCS}` }],

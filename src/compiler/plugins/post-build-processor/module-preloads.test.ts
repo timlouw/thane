@@ -1,11 +1,11 @@
 /**
  * The scripts a page names for the browser to fetch at once: what the entry imports, and what the route's
- * component is loaded from with what that file imports, read from esbuild's metafile. The build that writes them
+ * component is loaded from with what that file imports, read from the bundler's metafile. The build that writes them
  * into the pages is in route-pages.test.ts.
  */
 import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
-import type { Metafile } from 'esbuild';
+import type { Metafile } from '../../bundler.js';
 import { outputOf, preloadsOf, staticImports, withModulePreloads } from './module-preloads.js';
 
 type Imported = Metafile['outputs'][string]['imports'][number];
@@ -53,7 +53,7 @@ describe('the files a page preloads', () => {
     expect(staticImports(OUTPUTS, ['dist/missing.js'])).toEqual([]);
   });
 
-  test('the output of a source file is the one esbuild made its entry', () => {
+  test('the output of a source file is the one the bundler made its entry', () => {
     expect(outputOf(OUTPUTS, resolve('src/pages/home.ts'))).toBe('dist/home.js');
     expect(outputOf(OUTPUTS, 'src/pages/about.ts')).toBe('dist/about.js');
     expect(outputOf(OUTPUTS, 'src/pages/team.ts')).toBeUndefined();

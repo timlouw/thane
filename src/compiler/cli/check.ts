@@ -2,17 +2,17 @@
  * `thane check`: everything a build reports, without the build.
  *
  * The type check, the lint rules and the template compiler run as the plugins a build runs, over the files the
- * entry reaches, so a check finds what a build of the same sources would. esbuild writes nothing, no file is
+ * entry reaches, so a check finds what a build of the same sources would. The bundler writes nothing, no file is
  * copied and no page is made. What the plugins report is collected in place of printed, and returned once, in
  * the order of the files: `thane check` prints it as text, or with `--json` as one object on a line each.
  */
-import { build, type Message } from 'esbuild';
+import { bundle, type Message } from '../bundler.js';
 import path from 'node:path';
 import ts from 'typescript';
 import type { BuildConfig } from './types.js';
 import type { Diagnostic } from '../types.js';
 import { displayPath, reportedCount } from '../errors.js';
-import { BROWSER_TARGETS, logger } from '../utils/index.js';
+import { logger } from '../utils/index.js';
 import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { ComponentPrecompilerPlugin } from '../plugins/component-precompiler/component-precompiler.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
@@ -73,7 +73,7 @@ const ofBuildError = ({ text, location }: Message): CheckDiagnostic => {
     severity: 'error',
     file: file === null ? null : displayPath(file),
     line: located ? (lineAsWritten(file!, location.lineText) ?? location.line) : null,
-    column: located ? location.column + 1 : null, // esbuild's columns start at 0
+    column: located ? location.column + 1 : null, // a build message's columns start at 0
     message: text,
     fix: null,
     docs: null,
@@ -98,18 +98,10 @@ export async function runCheck(config: BuildConfig): Promise<CheckDiagnostic[]> 
     if (diagnostic.severity !== 'info') found.push(ofDiagnostic(diagnostic));
   });
   try {
-    await build({
-      absWorkingDir: process.cwd(),
+    await bundle({
       entryPoints: config.entryPoints,
-      bundle: true,
-      platform: 'browser',
-      target: config.target.length > 0 ? config.target : [...BROWSER_TARGETS],
-      outdir: config.outDir,
       splitting: config.splitting,
-      format: 'esm',
       define: buildDefines(config),
-      logLevel: 'silent',
-      write: false,
       plugins: [
         TSCTypeCheckerPlugin({
           projectRoot,

@@ -1507,7 +1507,7 @@ const compileComponent = (
 
   // Styles and non-empty lifecycle hooks, read once from the component's return object.
   // They decide the styles import and call, and the registration function: the lean variant when
-  // the component has no styles and no lifecycle hooks, so esbuild can tree-shake the styles
+  // the component has no styles and no lifecycle hooks, so the bundler can tree-shake the styles
   // subsystem entirely for style-free apps.
   // The full variant also when the setup may create what the component owns (createsOwned): it disposes them
   const { hasStyles, hasLifecycle, hasMount } = detectFeatures(returnObj);

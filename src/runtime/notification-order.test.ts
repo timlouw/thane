@@ -20,11 +20,11 @@
  * keep setting each other stop with an error in development builds and overflow the stack in production.
  */
 import { describe, expect, test } from 'bun:test';
-import { buildSync } from 'esbuild';
 import { rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { bundle } from '../compiler/bundler.js';
 import { batch, computed, effect, signal, untrack } from './signal.js';
 
 /** Run `fn` with queueMicrotask captured, and return the errors it would have re-thrown. */
@@ -203,11 +203,11 @@ describe('circular dependencies', () => {
 
   // The cycle tests run in a child process: a cycle unwinds through the runtime's module state, which
   // bun shares between test files.
-  const runCycle = (script: string, define?: Record<string, string>) => {
+  const runCycle = async (script: string, define?: Record<string, string>) => {
     const signalPath = join(dirname(import.meta.path), 'signal.ts');
     const source = define
-      ? // the runtime as a production build bundles it: esbuild, with the build's constants
-        buildSync({ entryPoints: [signalPath], bundle: true, format: 'esm', write: false, define }).outputFiles[0]!.text
+      ? // the runtime as a production build bundles it, with the build's constants
+        (await bundle({ entryPoints: [signalPath], define })).outputFiles[0]!.text
       : null;
     const file = source ? join(tmpdir(), `thane-signal-${process.pid}-${Date.now()}.mjs`) : signalPath;
     if (source) writeFileSync(file, source);
@@ -246,8 +246,8 @@ describe('circular dependencies', () => {
     const after = []; const c = signal(0); c.subscribe((v) => after.push('c:' + v), true); c(1);
   `;
 
-  test('a pair that never settles stops with an error that says what it is; writes notify afterwards', () => {
-    const { calls, errors, after } = runCycle(PAIR);
+  test('a pair that never settles stops with an error that says what it is; writes notify afterwards', async () => {
+    const { calls, errors, after } = await runCycle(PAIR);
     expect(calls).toBe(501);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toMatchObject({ name: 'Error', sync: true });
@@ -255,8 +255,8 @@ describe('circular dependencies', () => {
     expect(after).toEqual(['c:1']);
   });
 
-  test("a computed whose subscriber sets the computed's own source stops with the same error", () => {
-    const { errors, after } = runCycle(`
+  test("a computed whose subscriber sets the computed's own source stops with the same error", async () => {
+    const { errors, after } = await runCycle(`
       const s = signal(0);
       const c = computed(() => s());
       let calls = 0;
@@ -272,8 +272,8 @@ describe('circular dependencies', () => {
     expect(after).toEqual(['d:1']);
   });
 
-  test('an effect that writes what it reads, another value each time, stops with the same error', () => {
-    const { calls, errors, after } = runCycle(`
+  test('an effect that writes what it reads, another value each time, stops with the same error', async () => {
+    const { calls, errors, after } = await runCycle(`
       const s = signal(0);
       let calls = 0;
       const stop = effect(() => { calls++; s(s() + 1); });
@@ -289,15 +289,15 @@ describe('circular dependencies', () => {
     expect(after).toEqual(['d:1']);
   });
 
-  test('a production build has no check: the pair overflows the stack', () => {
-    const { calls, errors } = runCycle(PAIR, { __THANE_DEV__: 'false' });
+  test('a production build has no check: the pair overflows the stack', async () => {
+    const { calls, errors } = await runCycle(PAIR, { __THANE_DEV__: 'false' });
     expect(calls).toBeGreaterThan(1000);
     expect(errors.some((e) => e.name === 'RangeError')).toBe(true);
     expect(errors.some((e) => e.message.includes('keep setting each other'))).toBe(false);
   });
 
-  test('a long cascade that settles is no cycle', () => {
-    const { calls, errors } = runCycle(`
+  test('a long cascade that settles is no cycle', async () => {
+    const { calls, errors } = await runCycle(`
       const chain = Array.from({ length: 300 }, () => signal(0));
       let calls = 0;
       chain.forEach((sig, i) => sig.subscribe((v) => { calls++; if (chain[i + 1]) chain[i + 1](v); }, true));

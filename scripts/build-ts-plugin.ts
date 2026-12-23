@@ -5,20 +5,18 @@
  * TypeScript itself stays external: the plugin is handed the TypeScript that tsserver runs on, and the
  * rewrite parses with whichever one resolves.
  */
-import { build } from 'esbuild';
 import { resolve } from 'node:path';
+import { bundle } from '../src/compiler/bundler.ts';
 
 const root = resolve(import.meta.dir, '..');
 
-await build({
+await bundle({
   entryPoints: [resolve(root, 'src/ts-plugin/index.ts')],
-  outfile: resolve(root, 'dist/ts-plugin/index.cjs'),
-  bundle: true,
+  outdir: resolve(root, 'dist/ts-plugin'),
+  entryName: '[name].cjs',
   platform: 'node',
   format: 'cjs',
-  target: 'node18',
   external: ['typescript'],
-  logLevel: 'warning',
   // The default export is the module itself, as tsserver expects
-  footer: { js: 'module.exports = module.exports.default;' },
+  footer: 'module.exports = module.exports.default;',
 });

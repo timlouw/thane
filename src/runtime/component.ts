@@ -284,7 +284,7 @@ const _globalRegistered = new Set<string>();
 /**
  * Adds stylesheets that apply to the whole page. A text is added once, however often it is registered.
  *
- * Tree-shakable: if no module imports this, esbuild strips it.
+ * Tree-shakable: if no module imports this, the bundler strips it.
  */
 export function registerGlobalStyles(...styles: string[]): void {
   for (const cssText of styles) {
@@ -469,7 +469,7 @@ export function __registerComponent(
  *
  * The compiler emits this variant for a component that has no `styles` property and no lifecycle hooks,
  * and whose setup creates nothing the component would dispose. Because the lean function never references
- * `_onStyles` or the ownership code, esbuild can tree-shake the styles subsystem and the ownership code
+ * `_onStyles` or the ownership code, the bundler can tree-shake the styles subsystem and the ownership code
  * when no component in the app uses them.
  *
  * @internal — emitted by the compiler; not part of the public API.
@@ -514,7 +514,7 @@ export function __registerComponentLean(
  * parent's cleanup chain automatically tears down every child.
  *
  * Only imported when the component actually has child mounts — otherwise
- * esbuild tree-shakes it entirely.
+ * the bundler tree-shakes it entirely.
  *
  * @internal — emitted by the compiler; not part of the public API.
  */

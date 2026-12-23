@@ -166,7 +166,7 @@ describe('a row that is a component call with a template literal in its props', 
     );
     expect(js).toContain('__rc(H44Card, _el, { label: `x${item.label}` })');
     // The update's item is renamed by the bundler, as it shadows the factory's
-    expect(js).toMatch(/_cd\.u\(\{ label: `x\$\{item2?\.label\}` \}\)/);
+    expect(js).toMatch(/_cd\.u\(\{ label: `x\$\{item\.label\}` \}\)/);
     expect(js).not.toMatch(/item\$|<!--i\d+-->/);
   });
 });

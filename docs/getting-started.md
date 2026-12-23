@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) >= 1.0.0
+- [Bun](https://bun.sh) 1.5.0, the version this Thane builds with ([each Thane has its own](cli.md#the-bun-a-thane-builds-with))
 
 ## A New Project
 

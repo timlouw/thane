@@ -116,7 +116,7 @@ const readJs = async (dir: string): Promise<string> => {
       const p = join(d, e.name);
       if (e.isDirectory()) await walk(p);
       else if (e.name.endsWith('.js') || e.name.endsWith('.html'))
-        parts.push(`/* ${e.name.replace(/-[A-Z0-9]{8}(?=\.js$)/, '-HASH')} */\n` + (await readFile(p, 'utf8')));
+        parts.push(`/* ${e.name.replace(/-[a-z0-9]{8}(?=\.js$)/, '-HASH')} */\n` + (await readFile(p, 'utf8')));
     }
   };
   await walk(dir);

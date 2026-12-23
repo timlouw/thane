@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { OnLoadArgs, OnLoadResult, Plugin } from 'esbuild';
+import type { OnLoadArgs, OnLoadResult, Plugin } from '../../bundler.js';
 import ts from 'typescript';
 import type { BuildContext } from '../../types.js';
 import {

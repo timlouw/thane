@@ -534,14 +534,15 @@ round trip. A production build takes the steps out: every page it writes lists t
 it can draw, ahead of the entry's `<script>`, and the browser fetches them all at once:
 
 ```html
-<link rel="modulepreload" href="/chunk-AKYEJLR7.js">
-<link rel="modulepreload" href="/about-LXHS3HYR.js">
-<script type="module" src="/main-EJXFZZ3J.js"></script>
+<link rel="modulepreload" href="/about-75tj0c7h.js">
+<link rel="modulepreload" href="/main-wnf35gm1.js">
+<script type="module" src="/main-4mxt9xdw.js"></script>
 ```
 
 - **What is listed:** the files the entry imports, then the file of the route's `component: () => import('./x.js')`
-  and the files that one imports, each once. A file that the app loads with an `import()` of its own is not
-  listed: it is fetched when the code asks for it, as before.
+  and the files that one imports, each once (above, a chunk that the entry shares with its pages: it has the entry's name and
+  a hash of its own). A file that the app loads with an `import()` of its own is not listed: it is fetched when
+  the code asks for it, as before.
 - **Which pages:** each route's own page (`about/index.html`, see
   [How the head is written](#how-the-head-is-written)) lists its route's files, and the root `index.html` those
   of `/`. A host also serves the root page for an address that has no page of its own, a route with parameters

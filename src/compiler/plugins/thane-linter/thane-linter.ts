@@ -7,7 +7,7 @@
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { Plugin } from 'esbuild';
+import type { Plugin } from '../../bundler.js';
 import { sourceCache, logger, PLUGIN_NAME, extendsComponentQuick } from '../../utils/index.js';
 import { hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
 import { allRules } from './rules/index.js';

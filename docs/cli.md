@@ -13,7 +13,8 @@ thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-It writes `package.json` (with the `dev`, `build`, `serve` and `check` scripts), a `tsconfig.json` that extends
+It writes `package.json` (with the `dev`, `build`, `serve` and `check` scripts, and in `engines.bun` the
+[Bun this Thane builds with](#the-bun-a-thane-builds-with)), a `tsconfig.json` that extends
 `thane/tsconfig.json`, `.gitignore`, `index.html`, `src/main.ts`, the app component, `src/app/app.component.ts` with its
 `app.component.css`, the store that holds its state, `src/app/app.store.ts`, and `AGENTS.md`. It writes over nothing:
 when one of those files exists, it stops and writes none.
@@ -48,6 +49,13 @@ thane dev --host 0.0.0.0
 ```
 
 Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 24 lint rules are active. `console.*` calls are preserved.
+
+`thane dev` and `thane serve` build again when a file the last build read has other content: a source of the
+project, a stylesheet it imports, a file it imports from outside the project. A file saved as it was starts no
+build. After a build that failed, any source file of the project that changes or appears starts the next one.
+Packages are looked at once a second: `bun add`, `bun update` and an edit to a package's file that the app uses each
+start a build when they are done. (Another version of Thane or of TypeScript is what runs the command itself: start
+it again after that.)
 
 The server answers a request that names it as `localhost` (or a name under it, `app.localhost`), by an IP address, or
 by the name `--host` gives it; on every interface (`--host 0.0.0.0`) it answers to the machine's own name too, and
@@ -97,12 +105,16 @@ thane build --prod --prerender
 
 Production mode (`--prod`) enables:
 
-- JavaScript minification (esbuild), and template and selector minification
+- JavaScript minification (by Bun's bundler), and template and selector minification
 - `console.*` call stripping
 - `debugger` statement stripping
 - Source maps disabled (unless `--sourcemap` is set)
 
-Output file names carry content hashes in every build, unless `--no-hash-file-names` is set.
+Output file names carry content hashes in every build. With `--no-hash-file-names` an entry file is named for its source alone (`main.js`); a chunk split off it keeps its hash, which is what tells two chunks apart.
+
+A change gives a new name to the files it is in and to those that name them, and the others stay in a visitor's
+cache. In an app with lazy pages, what the entry and a page share is a chunk of its own, so a change to one page
+renames that page's file and the entry (which names it), and no other page.
 
 Every build runs the project's type check before it compiles, and **a type error fails the build**: the errors are
 printed, no bundle is written, and the exit status is 1. `--no-strict-type-check`, or `"strictTypeCheck": false` in
@@ -194,7 +206,7 @@ from 1,592 ms to 1,024 ms on the slow mobile link and processor Lighthouse measu
 
 ### `thane serve`
 
-Build the application and serve the output directory, rebuilding on changes. Unlike `dev`, it keeps `--prod`, so it serves a production build when asked to. A production build's files whose names carry the hash of their content (`main-K3JD92LS.js`) are sent to be cached for a year; every other file, `index.html` and the assets among them, is revalidated.
+Build the application and serve the output directory, rebuilding on changes. Unlike `dev`, it keeps `--prod`, so it serves a production build when asked to. A production build's files whose names carry the hash of their content (`main-k3jd92ls.js`) are sent to be cached for a year; every other file, `index.html` and the assets among them, is revalidated.
 
 ```bash
 thane serve
@@ -260,8 +272,9 @@ Every object has the same eight keys:
 | `fix`            | What to write instead. `null` for a type error and for a `BUILD` error                                             |
 | `docs`           | The link to the code's entry in [Lint Rules](lint-rules.md). `null` for a type error and for a `BUILD` error       |
 
-A `BUILD` error is one the bundler reports itself, such as an import of a stylesheet that is not there. A module
-that is not there is one error, the type check's (`TS2307`).
+A `BUILD` error is one the bundler reports itself, such as an import of a stylesheet that is not there. Every one
+in the app is listed, in the order of the files. A module that is not there is one error, the type check's
+(`TS2307`).
 
 ### `thane types`
 
@@ -270,6 +283,26 @@ Generate the hidden type files without building: `.thane/types/client.d.ts` (the
 ```bash
 thane types
 ```
+
+## The Bun a Thane Builds With
+
+Bun parses, bundles, splits and minifies what Thane's compiler emits, so another version of Bun can write another
+app. Each version of Thane is therefore released for one version of Bun, the one its tests and measurements ran on:
+
+```
+$ thane --version
+thane v0.2.0 (for Bun 1.5.0)
+```
+
+`thane check`, `build`, `dev` and `serve` stop on any other, older or newer, and say how to install the right one:
+
+```
+Thane 0.2.0 builds with Bun 1.5.0, and this is Bun 1.6.2.
+```
+
+A project made by `thane init` names that version as `engines.bun` in its `package.json`, where the `setup-bun`
+action of a CI workflow and several hosts look for it. When you move a project to a later Thane, write the version
+that `thane --version` prints there too.
 
 ## CLI Options
 
@@ -288,11 +321,10 @@ thane types
 | `--open` / `--no-open`                           | boolean         | `false`                       | Auto-open browser on dev start                                |
 | `--host <addr>`                                  | string          | `localhost`                   | Dev server host (`0.0.0.0` for LAN access)                    |
 | `--sourcemap` / `--no-sourcemap`                 | boolean         | `true` (dev) / `false` (prod) | Generate source maps                                          |
-| `--analyze` / `--no-analyze`                     | boolean         | `false`                       | Write esbuild's metafile to `.thane/metafile.json`            |
-| `--target <targets>`                             | comma-separated | Thane defaults                | Override esbuild browser/JS targets (e.g. `es2022,chrome120`) |
+| `--analyze` / `--no-analyze`                     | boolean         | `false`                       | Write the bundler's metafile to `.thane/metafile.json`        |
 | `--env-prefix <prefix>`                          | string          | `THANE_`                      | Env var prefix for automatic define injection                 |
 | `--splitting` / `--no-splitting`                 | boolean         | `true`                        | Enable code splitting                                         |
-| `--hash-file-names` / `--no-hash-file-names`     | boolean         | `true`                        | Content hashes in output filenames                            |
+| `--hash-file-names` / `--no-hash-file-names`     | boolean         | `true`                        | Content hashes in entry file names (a chunk always has one)   |
 | `--drop-console` / `--no-drop-console`           | boolean         | `true`                        | Strip `console.*` calls from a production build. A development build keeps them, with or without the flag |
 | `--drop-debugger` / `--no-drop-debugger`         | boolean         | `true`                        | Strip `debugger` statements from a production build. A development build keeps them, with or without the flag |
 | `--base <path>`                                  | string          | `/`                           | Public base path for deployed assets                          |
@@ -307,7 +339,7 @@ Compile-time constant replacements (`define`) can only be set in the config file
 
 `--base` is a path that starts with `/`, or an address that starts with `http://` or `https://`, without spaces, quotes or
 angle brackets: it is written into every page as the start of the scripts' addresses. Anything else stops the command.
-`--analyze` writes esbuild's metafile to `.thane/metafile.json` in the project, beside the generated types: it names every
+`--analyze` writes the bundler's metafile (in esbuild's format) to `.thane/metafile.json` in the project, beside the generated types: it names every
 source file of the project, and the output folder is what gets deployed.
 
 ### The Output Folder
@@ -340,10 +372,10 @@ is not being served then fails, with the count and the names of what is missing 
 
 ### Flags That Take a Value
 
-A value flag (`--entry`, `--out`, `--assets`, `--public`, `--html`, `--config`, `--port`, `--host`, `--base`, `--target`, `--env-prefix`, `--legal-comments`) takes the next argument as its value. The rules are the same with or without a config file:
+A value flag (`--entry`, `--out`, `--assets`, `--public`, `--html`, `--config`, `--port`, `--host`, `--base`, `--env-prefix`, `--legal-comments`) takes the next argument as its value. The rules are the same with or without a config file:
 
 - When the next argument is missing or starts with `-`, the flag is bare and takes no value: `thane dev --host --open` sets `open` and a bare `--host`.
-- A bare flag stands for its fallback, which overrides the config file: `--host` means `0.0.0.0`, `--port` `4200`, `--base` `/`, `--env-prefix` `THANE_`, `--legal-comments` `none`, and `--target` the default targets. A bare `--entry`, `--out`, `--assets`, `--public`, `--html` or `--config` is ignored.
+- A bare flag stands for its fallback, which overrides the config file: `--host` means `0.0.0.0`, `--port` `4200`, `--base` `/`, `--env-prefix` `THANE_` and `--legal-comments` `none`. A bare `--entry`, `--out`, `--assets`, `--public`, `--html` or `--config` is ignored.
 - `--port` accepts digits only. Anything else (`--port abc`, `--port 3000x`) stops with an error.
 
 An unknown flag, or an argument that is neither a command nor a flag's value (`thane biuld`), prints a warning; the command then runs as if it were not there, so `thane biuld` runs `build`. `--help` and `--version` print and exit, whether or not a config file is present.
@@ -381,7 +413,7 @@ A key that is not in the table below prints a warning and is ignored, with the k
 | `publicDir`                                                                                                    | `--public`                                                         |
 | `html`                                                                                                         | `--html`                                                           |
 | `hashFileNames`, `dropConsole`, `dropDebugger`, `strictTypeCheck`, `emptyOutDir`, `legalComments`, `envPrefix` | Same name in kebab-case (`--hash-file-names`, `--drop-console`, …) |
-| `prod`, `gzip`, `prerender`, `port`, `open`, `host`, `base`, `sourcemap`, `analyze`, `splitting`, `target`     | Same name                                                          |
+| `prod`, `gzip`, `prerender`, `port`, `open`, `host`, `base`, `sourcemap`, `analyze`, `splitting`               | Same name                                                          |
 | `define`, `lint`                                                                                               | _(config only)_                                                    |
 
 ### Lint Severities
@@ -450,7 +482,7 @@ THANE_API_URL=https://api.example.com thane build
 In your code:
 
 ```typescript
-// Available at compile time via esbuild define
+// Replaced with its value when the app is built
 const apiUrl = import.meta.env.THANE_API_URL;
 ```
 

@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { context } from 'esbuild';
+import { createBundler } from '../../bundler.js';
 import { createBuildContext } from '../../utils/file-utils.js';
 import { ComponentPrecompilerPlugin } from './component-precompiler.js';
 
@@ -31,25 +31,21 @@ test('a rebuild compiles a call to a component whose file was added after the fi
   process.chdir(root);
   try {
     const buildContext = await createBuildContext(root);
-    const ctx = await context({
+    const ctx = createBundler({
       entryPoints: [join(root, 'src', 'main.ts')],
-      bundle: true,
-      write: false,
-      format: 'esm',
       external: ['thane', 'thane/*'],
-      logLevel: 'silent',
       plugins: [ComponentPrecompilerPlugin(buildContext)],
     });
     try {
       const first = await ctx.rebuild();
-      expect(first.outputFiles![0]!.text).toContain('no card yet');
+      expect(first.outputFiles[0]!.text).toContain('no card yet');
 
       writeFileSync(
         join(root, 'src', 'card.ts'),
         "import { defineComponent, html } from 'thane';\nexport const XCard = defineComponent(() => ({ template: html`<p>card</p>` }));\n",
       );
       writeFileSync(join(root, 'src', 'main.ts'), app('${XCard({})}', "import { XCard } from './card.js';"));
-      const second = (await ctx.rebuild()).outputFiles![0]!.text;
+      const second = (await ctx.rebuild()).outputFiles[0]!.text;
 
       expect(second).toContain('<x-card></x-card>');
       expect(second).toContain('XCard.__f(');

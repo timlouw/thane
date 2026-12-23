@@ -106,7 +106,7 @@ import { App } from './app';
 const ready = signal(true);
 if (ready()) mount(App);
 `);
-    expect(js).toContain('if (ready()) mountComponent(App);');
+    expect(js).toMatch(/if \(ready\(\)\)\s+mountComponent\(App\);/);
     expect(js).toContain('function mountComponent(');
     expect(hasMountWrapper(js)).toBe(false);
   });

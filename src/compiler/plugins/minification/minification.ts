@@ -3,7 +3,7 @@
  * and component selectors.
  *
  * All of it happens at compile time, on text the compiler extracted itself and therefore knows
- * the language of. JavaScript is minified by esbuild and by nothing else: the emitted files
+ * the language of. JavaScript is minified by the bundler and by nothing else: the emitted files
  * are never read back, searched or edited, so no library in the bundle can be affected by
  * this plugin, whatever it contains and however the bundle is split.
  *
@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { Plugin } from 'esbuild';
+import type { Plugin } from '../../bundler.js';
 import ts from 'typescript';
 import { SelectorMap, normalisePath, planSelectorRenames, renameSelectorsInHtml } from './selector-minifier.js';
 import { collectFilesRecursively, extractComponentDefinitions, logger, sourceCache } from '../../utils/index.js';

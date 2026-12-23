@@ -54,6 +54,6 @@ export { sourceCache } from './cache.js';
 
 export { createLoaderResult, extendsComponentQuick } from './plugin-helper.js';
 
-export { PLUGIN_NAME, BIND_FN, BROWSER_TARGETS, FN } from './constants.js';
+export { PLUGIN_NAME, BIND_FN, FN } from './constants.js';
 
 export * from './html-parser/index.js';

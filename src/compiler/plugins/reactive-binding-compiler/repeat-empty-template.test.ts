@@ -32,7 +32,7 @@ const emptyTemplateOf = (js: string): string | undefined => /_empty_b\d+ \?\?= _
 
 /** How the list keys its rows: by index, or by the property a key function reads. */
 const keyOf = (js: string): string | undefined =>
-  /\n\s*\(_, i\) => i,?\n/.test(js) ? 'index' : /\n\s*"(\w+)",?\n/.exec(js.slice(js.indexOf('_ct_b0,')))?.[1];
+  /\}, \(_, i\) => i[,)]/.test(js) ? 'index' : /\}, "(\w+)"[,)]/.exec(js.slice(js.indexOf('_ct_b0,')))?.[1];
 
 const TIMEOUT = 60_000;
 

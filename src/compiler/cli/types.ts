@@ -45,11 +45,9 @@ export interface CLIOptions {
   host?: string | boolean | undefined;
   /** Public base path for deployed assets (default: '/') */
   base?: string | undefined;
-  /** Override browser/JS targets for esbuild (default: Thane defaults) */
-  target?: string[] | undefined;
-  /** Include content hashes in output filenames (default: true) */
+  /** Name each entry file by the hash of its content (default: true). A chunk always is. */
   hashFileNames?: boolean | undefined;
-  /** Compile-time global constant replacements (esbuild define) */
+  /** Compile-time global constant replacements */
   define?: Record<string, string> | undefined;
   /** Only env vars with this prefix are injected as defines (default: 'THANE_') */
   envPrefix?: string | undefined;
@@ -61,7 +59,7 @@ export interface CLIOptions {
   splitting?: boolean | undefined;
   /** How to handle legal/license comments: 'none' | 'eof' | 'linked' | 'external' (default: 'none') */
   legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
-  /** Write esbuild's metafile to .thane/metafile.json for bundle analysis (default: false) */
+  /** Write the bundler's metafile to .thane/metafile.json for bundle analysis (default: false) */
   analyze?: boolean | undefined;
   /** The severity of each lint rule and of THANE419, by code (config file only) */
   lint?: import('../errors.js').LintSeverities | undefined;
@@ -107,11 +105,9 @@ export interface ThaneBuildOptions {
   host?: string | boolean | undefined;
   /** Public base path for deployed assets (default: '/') */
   base?: string | undefined;
-  /** Override browser/JS targets for esbuild */
-  target?: string[] | undefined;
-  /** Include content hashes in output filenames (default: true) */
+  /** Name each entry file by the hash of its content (default: true). A chunk always is. */
   hashFileNames?: boolean | undefined;
-  /** Compile-time global constant replacements (esbuild define) */
+  /** Compile-time global constant replacements */
   define?: Record<string, string> | undefined;
   /** Only env vars with this prefix are injected as defines (default: 'THANE_') */
   envPrefix?: string | undefined;
@@ -121,7 +117,7 @@ export interface ThaneBuildOptions {
   splitting?: boolean | undefined;
   /** How to handle legal/license comments: 'none' | 'eof' | 'linked' | 'external' (default: 'none') */
   legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
-  /** Write esbuild's metafile to .thane/metafile.json for bundle analysis (default: false) */
+  /** Write the bundler's metafile to .thane/metafile.json for bundle analysis (default: false) */
   analyze?: boolean | undefined;
   /**
    * The severity of the lint rules and of THANE419, by code: `"off"`, `"warning"` or `"error"`,
@@ -195,9 +191,7 @@ export interface BuildConfig {
   host: string;
   /** Public base path for deployed assets */
   base: string;
-  /** esbuild browser/JS targets */
-  target: string[];
-  /** Include content hashes in output filenames */
+  /** Name each entry file by the hash of its content. A chunk always is. */
   hashFileNames: boolean;
   /** Compile-time global constant replacements */
   define: Record<string, string>;
@@ -211,7 +205,7 @@ export interface BuildConfig {
   splitting: boolean;
   /** Legal/license comment handling */
   legalComments: 'none' | 'eof' | 'linked' | 'external';
-  /** Write esbuild's metafile to .thane/metafile.json for bundle analysis */
+  /** Write the bundler's metafile to .thane/metafile.json for bundle analysis */
   analyze: boolean;
   /** The severity of lint rules and compiler warnings, by code */
   lint: import('../errors.js').LintSeverities;

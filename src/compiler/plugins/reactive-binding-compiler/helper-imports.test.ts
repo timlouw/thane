@@ -1,7 +1,7 @@
 /**
  * A compiled component imports exactly the runtime helpers its code calls: every
  * helper used in transformDefineComponentSource's output is imported from 'thane/runtime',
- * and nothing else is. Checked before esbuild, which would drop an unused import and hide a
+ * and nothing else is. Checked before the bundler, which would drop an unused import and hide a
  * missing one until the code runs (a when() that showed child-component rows failed with
  * `__dc is not defined`).
  */

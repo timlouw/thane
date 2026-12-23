@@ -1,6 +1,6 @@
 /**
  * What an app's lists ask of the keyed reconciler (`createKeyedReconciler`), read from the `repeat()` calls of
- * the modules its entry points reach, before the build starts: esbuild's constants are fixed then. A production
+ * the modules its entry points reach, before the build starts: the bundler's constants are fixed then. A production
  * build defines `__THANE_ROW_INDEX__`, `__THANE_KEY_FUNCTIONS__` and `__THANE_ROW_MOUNTS__` from them, and the
  * runtime's code for what no list asks is left out of the bundle.
  *

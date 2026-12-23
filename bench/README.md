@@ -216,7 +216,7 @@ swap               baseline 0.0059 | guard 0.0060 1.008x [0.996, 1.016] same
 
 ## The same code under other names
 
-esbuild names a bundle's bindings in the order it meets them, so a change that adds one import
+The minifier names a bundle's bindings in the order it meets them, so a change that adds one import
 renames most of what follows: two bundles differ in hundreds of places and run the same code.
 `bun run bench:same <a> <b>` says whether names are all that two bundles differ in. Each argument
 is a label, or the path of a bundle:

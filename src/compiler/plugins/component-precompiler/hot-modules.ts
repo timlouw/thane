@@ -22,7 +22,7 @@
  */
 import path from 'node:path';
 import ts from 'typescript';
-import type { Plugin } from 'esbuild';
+import type { Plugin } from '../../bundler.js';
 import { applyEdits, constSignalDeclarations, findComponentDeclarations, hotSignalEdits } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import {
@@ -424,7 +424,7 @@ export const hotRegistration = (
 };
 
 /**
- * The esbuild plugin of a hot update: the module and its stylesheets are bundled, and every other
+ * The build plugin of a hot update: the module and its stylesheets are bundled, and every other
  * import is left to the page: a project module by its key, a package by its specifier. A file the
  * resolver does not know as a module (a JSON file) is bundled too.
  */
@@ -433,7 +433,7 @@ export const HotExternalsPlugin = (projectRoot: string): Plugin => ({
   setup(build) {
     const resolveImport = createModuleResolver(projectRoot);
     build.onResolve({ filter: /.*/ }, (args) => {
-      if (args.kind === 'entry-point' || args.path.endsWith('.css')) return undefined;
+      if (args.kind === 'entry-point-build' || args.path.endsWith('.css')) return undefined;
       if (/^[./]/.test(args.path) || path.isAbsolute(args.path)) {
         const target = resolveImport(args.path, args.importer);
         return target ? { path: HOT_MODULE_PREFIX + hotModuleKey(target, projectRoot), external: true } : undefined;

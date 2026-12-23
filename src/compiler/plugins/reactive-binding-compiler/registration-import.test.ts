@@ -1,7 +1,7 @@
 /**
  * The compiled component imports exactly what its registration uses: the
  * registration function it calls (lean or full), and `__enableComponentStyles` exactly when it
- * calls it. Checked on transformDefineComponentSource's output, before esbuild could drop an
+ * calls it. Checked on transformDefineComponentSource's output, before the bundler could drop an
  * unused import.
  */
 import { describe, expect, test } from 'bun:test';

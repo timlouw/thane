@@ -405,8 +405,8 @@ mount(App);
   test('a function passed by name and a function that returns a promise become async computeds as they are', async () => {
     const js = await buildAndReadJs(MAIN, { extraFiles: { 'src/store.ts': STORE }, config: { strictTypeCheck: true } });
     expect(js).toContain('byName = __ac(() => loadUser)');
-    expect(js).toContain('promised = __ac(() => (signal2) => fetch("/api/users/" + id(), { signal: signal2 }))');
-    expect(js).toContain('inline = __ac((_r) => async (signal2) => {');
+    expect(js).toContain('promised = __ac(() => (signal) => fetch("/api/users/" + id(), { signal }))');
+    expect(js).toContain('inline = __ac((_r) => async (signal) => {');
     // What is no promise stays a computed: a value, and one typed `any`
     expect(js).toContain('total = computed(() => id() * 2)');
     expect(js).toContain('parsed = computed(() => JSON.parse(String(id())))');

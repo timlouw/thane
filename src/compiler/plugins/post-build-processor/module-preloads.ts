@@ -3,12 +3,12 @@
  *
  * A page names its entry script alone, and the browser learns of every other file by running or parsing the one
  * before it: the entry imports its chunks, the router then imports the route's component, and that file imports
- * chunks of its own. Each step is a round trip. The build knows all of them: esbuild's metafile has what every
+ * chunks of its own. Each step is a round trip. The build knows all of them: the bundler's metafile has what every
  * output file imports, and which file each `import()` of a source became. A page that lists them has them
  * fetched together, beside the entry.
  */
 import path from 'node:path';
-import type { Metafile } from 'esbuild';
+import type { Metafile } from '../../bundler.js';
 
 type Outputs = Metafile['outputs'];
 
