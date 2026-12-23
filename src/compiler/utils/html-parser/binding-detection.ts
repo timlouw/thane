@@ -9,9 +9,11 @@ import ts from 'typescript';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
 import { parseArrowFunction } from '../ast-utils.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
+import { BIND_PROPERTIES } from '../../../contracts/index.js';
 import { closestName } from '../closest-name.js';
 import { EVENT_MODIFIERS } from '../event-modifiers.js';
 import { boundListenerKey } from '../template-markup.js';
+import { foreignName } from './foreign-names.js';
 import { handlerEvent } from './handler-attributes.js';
 
 /**
@@ -863,6 +865,34 @@ export const whenInTagError = (
   );
 };
 
+/** What is written on each radio of a group */
+const RADIO_FIX =
+  "Write `checked=${size() === 's'} @change=${size('s')}` on each radio, with one signal for the group.";
+
+/**
+ * THANE017 for a two-way binding of an `<input>` that is not the one of its type. Of a group of radios the browser
+ * tells the one that is chosen, and not the one that no longer is, so a signal for each would stay `true`; and the
+ * `value` of a radio or a checkbox is what it stands for, not what the user does.
+ */
+const checkBoundInput = (element: HtmlElement, name: string): void => {
+  const type = element.attributes.get('type')?.value.toLowerCase();
+  const property = (BIND_PROPERTIES as readonly string[]).includes(name) ? name : undefined;
+  if (!property || (type !== 'radio' && type !== 'checkbox') || element.tagName.toLowerCase() !== 'input') return;
+  if (type === 'checkbox' && property === 'checked') return;
+  const bound = [...element.attributes].some(
+    ([key, { value }]) => key.endsWith(' bind') && value.includes(`.${property})`),
+  );
+  if (!bound) return;
+  throw new TemplateError(
+    ErrorCode.DIRECTIVE_ATTRIBUTE,
+    type === 'radio'
+      ? `\`bind:${property}\` on a radio button: a browser says which one of a group is chosen, and not which one no longer is.`
+      : `\`bind:value\` on a checkbox binds what the box stands for, and not whether it is checked.`,
+    type === 'radio' ? RADIO_FIX : 'Write `bind:checked=${signal}`.',
+    `bind:${property}`,
+  );
+};
+
 export function findBindingsInAttributes(
   element: HtmlElement,
   bindings: BindingInfo[],
@@ -952,10 +982,15 @@ export function findBindingsInAttributes(
       throw new TemplateError(
         ErrorCode.DIRECTIVE_ATTRIBUTE,
         `\`${snippet(name)}\` on \`<${element.tagName}>\` is not a two-way binding.`,
-        'Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.',
+        name === 'bind:group'
+          ? RADIO_FIX
+          : name === 'bind:this'
+            ? 'Declare `const box = ref()` in the component, and write it alone in the tag: `<div ${box}>`.'
+            : 'Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.',
         name,
       );
     }
+    checkBoundInput(element, name);
     if (name.startsWith('class:') && !/^\$\{[\s\S]+\}$/.test(attr.value.trim())) {
       throw new TemplateError(
         ErrorCode.DIRECTIVE_ATTRIBUTE,
@@ -964,33 +999,16 @@ export function findBindingsInAttributes(
         name,
       );
     }
-    // The two attributes JSX has another name for: HTML reads `className` as an attribute `classname` of its own
-    const inHtml = name === 'className' ? 'class' : name === 'htmlFor' ? 'for' : undefined;
-    if (inHtml) {
-      throw new TemplateError(
-        ErrorCode.PREFIXED_ATTRIBUTE,
-        `\`${name}\` on \`<${snippet(element.tagName, 30)}>\` is the name JSX has for \`${inHtml}\`: HTML reads it as an attribute of its own, \`${name.toLowerCase()}\`.`,
-        `Write \`${inHtml}=…\`.`,
-        name,
-      );
-    }
+    const foreign = foreignName(name, element);
+    if (foreign) throw foreign;
     // JSX's `onClick=${save}`, and HTML's own `onclick`: the browser runs the text of an attribute `on…` as a
     // script, so a value bound to one is code. A handler is bound with `@`.
     const handled = attr.value.includes('${') ? handlerEvent(name) : undefined;
     if (handled) {
       throw new TemplateError(
-        ErrorCode.PREFIXED_ATTRIBUTE,
+        ErrorCode.FOREIGN_NAME,
         `\`${snippet(name)}=\${…}\` binds no handler: the browser runs the text of this attribute as a script.`,
         `Write \`@${handled}=\${handler}\`.`,
-        name,
-      );
-    }
-    // The prefixes other frameworks bind with: Vue's `:src`, Lit's `.value` and `?disabled`
-    if (/^[:.?]/.test(name)) {
-      throw new TemplateError(
-        ErrorCode.PREFIXED_ATTRIBUTE,
-        `\`${snippet(name)}\` is not a binding: the \`${name[0]}\` prefix means nothing in a template.`,
-        `Write \`${snippet(name.slice(1))}=\${…}\`.`,
         name,
       );
     }
@@ -1014,6 +1032,15 @@ export function findBindingsInAttributes(
           expressionEnd: attr.end,
           fullExpression: `@${name.slice(1)}="${attr.value}"`,
         });
+      } else {
+        // Vue's `@click="save"`, and its `@submit.prevent` alone
+        const written = /^\s*([A-Za-z_$][\w$.]*(?:\([^()]*\))?)\s*$/.exec(attr.value)?.[1];
+        throw new TemplateError(
+          ErrorCode.FOREIGN_NAME,
+          `\`${snippet(name)}\` on \`<${snippet(element.tagName, 30)}>\` is given ${attr.value ? 'text' : 'nothing'}, and binds no handler.`,
+          `Write \`${snippet(name)}=\${${snippet(written ?? 'handler', 40)}}\`.`,
+          name,
+        );
       }
       continue;
     }

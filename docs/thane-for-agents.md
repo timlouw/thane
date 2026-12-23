@@ -104,7 +104,9 @@ by a rule or by its types, so the first `thane check` turns the draft around:
 
 | The React habit                                      | In Thane                                                                |
 | :--------------------------------------------------- | :---------------------------------------------------------------------- |
-| JSX, `className`, `onClick`                          | An `html` template, `class` and `@click` (THANE006)                    |
+| JSX, `className`, `onClick`, `defaultValue`          | An `html` template, `class`, `@click` and `value` (THANE006)           |
+| `Hello {name}`                                       | `Hello ${name()}` (THANE433)                                           |
+| `key={item.id}`, `ref={input}`                       | `{ key: 'id' }` of the `repeat()`, and `<input ${input}>` (THANE006)   |
 | `<Badge count={n} />`                                | `${Badge({ count: n() })}`: a component is a call (THANE009)            |
 | `<div />`, `<>…</>`                                  | `<div></div>`, and elements side by side (THANE009)                     |
 | `cond && 'text'`                                     | `cond ? 'text' : ''`: a text binding shows `false` (THANE404)           |

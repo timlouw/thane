@@ -1,14 +1,13 @@
 # Thane
 
-Thane is a TypeScript UI framework compiled at build time: signals for state, and `html` templates that the compiler
-turns into DOM updates. Nothing re-renders: a component's setup runs once. Write what this page shows, and run
+Thane is a TypeScript UI framework: signals for state, and `html` templates compiled into DOM updates. Nothing re-renders: a component's setup runs once. Write what this page shows, and run
 `thane check` after every change.
 
-The examples are one app, in every form the compiler accepts: another form is likely a build error.
+The examples are one app; another form is likely a build error.
 
 ```ts
 // app/todos.store.ts
-// A store: a module that exports signals
+// A store: a module of signals
 import { action, computed, effect, signal, untrack } from 'thane';
 
 export type Todo = { id: number; title: string; done: boolean };
@@ -231,12 +230,11 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 
 ## `thane check`
 
-`thane check` (`bun run check` after `thane init`) prints what a build would, type errors included, and builds
-nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says:
+`thane check` (`bun run check` after `thane init`) prints what a build would, with type errors. Work is done when it ends with `Check passed.` Do what a code's `fix:` line says:
 
-- THANE006 `:src=${…}`, `.value=${…}`, `?disabled=${…}`, `className`, `onClick=${…}`: `src=${…}`; `class`; `@click=${…}`.
+- THANE006 another framework's name (`className`, `onClick`, `key`, `ref`, `:src`, `v-if`): `class`, `@click`, `{ key: 'id' }`, `${input}`, `src`, `when()`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
-- THANE009 an attribute written twice, `<div />`, `<Badge />`, or markup the browser's parser moves or drops (a `<div>` in a `<table>`, `<textarea>${…}</textarea>`): valid HTML; `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
+- THANE009 an attribute written twice, `<div />`, `<Badge />`, or markup the browser moves or drops (a `<div>` in a `<p>`, `<textarea>${…}</textarea>`): valid HTML; `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options not written in the call: write both there.
 - THANE011 `empty` with a `${…}` or two roots: one static element.
 - THANE012 a variable named like the compiler's own (`_subs`): rename.
@@ -244,15 +242,15 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE014 a `when()` branch that is missing, no template or `` () => html`…` ``, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 an unknown event modifier, or `.passive` with `.prevent`: the modifiers above.
 - THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; in a row, `e.target`.
-- THANE017 `bind:text`, or `class:name` without a condition: `bind:value`, `bind:checked`, `class:name=${…}`.
+- THANE017 `bind:text`, `bind:checked` on a radio, or a bare `class:name`: `bind:value`; `checked=${size() === 's'} @change=${size('s')}`; `class:name=${…}`.
 - THANE018 `found?.()` or `found && found()` in a binding: `` when(found, (s) => html`${s()}`) ``.
 - THANE200 no `tsconfig.json`: one that extends `thane/tsconfig.json`.
 - THANE202 a bug in the compiler: report it.
-- THANE203 a source `tsconfig.json` leaves out: add its folder to `include`.
+- THANE203 a source `tsconfig.json` leaves out: add it to `include`.
 - THANE400 `export default defineComponent(…)`: `export const Name = defineComponent(…)`.
 - THANE403 a template in a `let`, or a helper function's: `const`; a component.
 - THANE404 `` c ? html`…` : html`…` ``, `` c && html`…` `` or `` items.map(() => html`…`) ``: `when(c, A, B)`, `when(c, A)`, `repeat(items, (item) => A)`.
-- THANE405 `` const t = c ? html`…` : html`…` ``: one template with `when()`.
+- THANE405 `` const t = c ? html`…` : html`…` ``: `when()` in one template.
 - THANE408 a component in a `let`, property or call: `const`.
 - THANE409 `export { Local as Name }`, `export default Name`: export where declared.
 - THANE411 two `mount()` calls on one target: a `target` each.
@@ -276,10 +274,10 @@ nothing. Work is done when it ends with `Check passed.` Do what a code's `fix:` 
 - THANE430 `todos.optimistic([...todos(), todo])`: `todos.optimistic((rows) => [...rows, todo])`.
 - THANE431 a `computed()` that reads a `const` declared after it: declare that first.
 - THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: in the setup.
+- THANE433 `{name}`, `{{ name }}` or markup in a string: `${name()}`, `` html`…` ``.
 
-A `TS1360` naming a `Thane…` type is a `${…}` holding what its position does not take: an object, a promise, a
-function, a handler for another event.
+A `TS1360` naming a `Thane…` type: a `${…}` holding an object, a promise, a function or another event's handler.
 
 ## Not React, Solid or Lit
 
-No JSX, hooks, classes, decorators or shadow DOM. `@click`, not `onClick`. A signal is one function, not a pair.
+No JSX, hooks, classes, decorators, shadow DOM. A signal is one function, not a pair.

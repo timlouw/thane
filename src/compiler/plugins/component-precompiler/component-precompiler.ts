@@ -53,6 +53,9 @@ import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/i
 
 const NAME = PLUGIN_NAME.COMPONENT;
 
+/** The start of an element with a `-` in its name, as a component's selector of two words has it */
+const TAG_WITH_HYPHEN = /<([a-z][a-z0-9]*-[a-z0-9-]*)(?=[\s>/])/g;
+
 /** A module that exports a fragment, `export const Name = html\`…\``, is compiled even without a component */
 const EXPORTED_FRAGMENT = /\bexport\s+const\s+[\w$]+\s*=\s*html`/;
 
@@ -102,6 +105,36 @@ export const ComponentPrecompilerPlugin = (
       }
     };
 
+    // A component placed by its selector, as Angular and web components have it: `<todo-item></todo-item>` is an
+    // element of that name and nothing in it (THANE009)
+    let placed = new Map<string, string>();
+    const checkPlacedByTag = (sourceFile: ts.SourceFile, file: string): void => {
+      const visit = (node: ts.Node): void => {
+        if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === FN.HTML) {
+          const { template } = node;
+          const texts = ts.isTemplateExpression(template)
+            ? [template.head, ...template.templateSpans.map((span) => span.literal)]
+            : [template];
+          for (const text of texts) {
+            const start = text.getStart(sourceFile);
+            for (const match of sourceFile.text.slice(start, text.end).matchAll(TAG_WITH_HYPHEN)) {
+              const name = placed.get(match[1]!);
+              if (!name) continue;
+              throw new TemplateError(
+                ErrorCode.TEMPLATE_STRUCTURE,
+                `\`<${snippet(match[1]!, 30)}>\` is the element of the component \`${snippet(name, 30)}\`, and written as a tag it stays empty: no component is mounted.`,
+                `Place the component with a call in the content: \`\${${snippet(name, 30)}({ … })}\`, with its props in the object.`,
+              )
+                .at(start + match.index)
+                .locatedIn(file, sourceFile);
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sourceFile);
+    };
+
     // `thane dev`: each build resolves the modules' imports afresh, so that a file added meanwhile is found
     let resolveImport: ModuleResolver | undefined;
     build.onStart(async () => {
@@ -113,6 +146,7 @@ export const ComponentPrecompilerPlugin = (
       scanned = true;
       const buildContext = ctx ?? (await createBuildContext());
       resolver = createComponentResolver(buildContext.projectRoot, buildContext.components);
+      placed = new Map(buildContext.components.map(({ selector, name }) => [selector, name]));
       if (buildContext.components.length > 0 && !mode.hotUpdate) {
         logger.info(NAME, `Found ${buildContext.components.length} component(s)`);
       }
@@ -366,6 +400,7 @@ export const ComponentPrecompilerPlugin = (
         // mounts each where a template calls or uses it
         const sourceFile = parseWritten();
         checkSharedSelectors(sourceFile, args.path);
+        checkPlacedByTag(sourceFile, args.path);
         const components = resolver ? await resolver.componentsInScope(sourceFile) : new Map();
         const fragments = resolver ? await resolver.fragmentsInScope(sourceFile) : new Map();
         return buildTransformedResult(written, args.path, { components, fragments }, sourceFile, asyncEdits, source);

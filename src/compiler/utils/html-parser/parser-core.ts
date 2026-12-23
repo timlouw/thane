@@ -13,6 +13,7 @@ import {
   whenInTagError,
   type BindingDetectionOptions,
 } from './binding-detection.js';
+import { foreignName } from './foreign-names.js';
 import { BIND_PROPERTIES, PARSER_STATE } from '../../../contracts/index.js';
 import { boundListenerKey, isBoundWrite } from '../template-markup.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
@@ -230,6 +231,15 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         firstLine(html.slice(pushed.tagStart)),
       );
     }
+    // Web components, Vue and Svelte put what a parent passes in a `<slot>`: here it is a prop
+    if (tag === 'slot') {
+      throw new TemplateError(
+        ErrorCode.TEMPLATE_STRUCTURE,
+        '`<slot>` places nothing: a component has no shadow DOM, and the markup a parent passes is a prop.',
+        'Declare a prop of the type `Fragment`, write `${props.body}` there, and pass it: `${Card({ body: html`<p>…</p>` })}`.',
+        '<slot',
+      );
+    }
     // `/>` ends an element of HTML only where it has no content at all (`<br />`): on any other it is read as `>`
     if (selfClosing && !pushed.isVoid && !isForeign(pushed)) {
       throw new TemplateError(
@@ -337,6 +347,10 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
             (currentElement!.tagValues ??= []).push({ text: html.substring(pos, valueEnd), start: pos, end: valueEnd });
             pos = valueEnd - 1;
           }
+        } else if (/[([*#{]/.test(char) && html[pos - 1] !== '$') {
+          // No attribute of HTML starts with one of these: Angular's `(click)`, `[src]`, `*ngIf` and `#box`, JSX's `{...props}`
+          const name = /^[^\s=>]+/.exec(html.slice(pos))![0];
+          throw foreignName(name, currentElement as HtmlElement)!;
         } else if (/[a-zA-Z_:@.?]/.test(char)) {
           // `.` and `?` start no attribute of HTML: a name that begins with one is reported (THANE006)
           state = PARSER_STATE.ATTR_NAME;
