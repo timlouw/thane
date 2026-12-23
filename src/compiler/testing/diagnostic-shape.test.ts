@@ -269,6 +269,18 @@ load().then((found) => ${'profile'.repeat(20)}(found));
 ${LONG_CALL}.then((found) => user(found));
 const refill = async () => keep(await ${LONG_CALL});`,
   ],
+  // The same through a function of the file that is given the callback, in each wording
+  [
+    ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+    `import { signal } from 'thane';
+const ${'profile'.repeat(20)} = signal(0);
+const ${'settle'.repeat(20)} = (load, done) => load.then(done);
+const ${'keep'.repeat(20)} = (found) => ${'profile'.repeat(20)}(found);
+${'settle'.repeat(20)}(load(), ${'keep'.repeat(20)});
+${'settle'.repeat(20)}(load(), ${'profile'.repeat(20)});
+${'settle'.repeat(20)}(load(), (found) => ${'profile'.repeat(20)}(${LONG_CALL}));
+load().then(${'keep'.repeat(20)});`,
+  ],
   // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
   [
     ErrorCode.FETCH_WITHOUT_SIGNAL,

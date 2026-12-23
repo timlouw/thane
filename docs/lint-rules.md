@@ -1293,7 +1293,9 @@ It reports a signal called with an argument, in every file of the build:
 
 - in a function given to `.then()`, `.catch()` or `.finally()`, and a signal given to one as that function
   (`.then(user)`);
-- in an `async` function, after an `await` or a `for await`.
+- in an `async` function, after an `await` or a `for await`;
+- in a function that is given to one of the same file which runs it then: `settle(api.user(id()), keep)`, where
+  `settle` gives its parameter to `.then()`, or calls it in one or after an `await`.
 
 The signal is one the file declares with `signal()`, a store's, or a signal prop
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
@@ -1318,8 +1320,8 @@ effect(() => {
 ```
 
 A function of the same file that is called there, a function declaration or what a `const` holds, is followed one
-call deep, as THANE418 does: `.then((found) => keep(found))`, or `finish()` after an `await`, is reported at the
-call when that function writes a signal as it runs.
+call deep, as THANE418 does: `.then((found) => keep(found))`, `.then(keep)`, or `finish()` after an `await`, is
+reported there when that function writes a signal as it runs.
 
 ```text
 `finish()` writes `loading` after an `await` outside an `action()`: nothing knows which call started last, or that one failed.

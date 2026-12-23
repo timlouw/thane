@@ -29,8 +29,10 @@
  * no signal is written after an `await` anywhere, and writes its saves as async computeds.
  *
  * Reported for a signal called with an argument:
- * - in a function given to `.then()`, `.catch()` or `.finally()`, and for a signal given to one as its callback,
- *   `.then(user)`;
+ * - in a function given to `.then()`, `.catch()` or `.finally()`, written there or by its name, `.then(apply)`, and
+ *   for a signal given to one as its callback, `.then(user)`;
+ * - in a function given to one of the file's own that runs it when a promise has settled: `settle(load(), apply)`,
+ *   where `settle` gives its parameter to `.then()`, or calls it in one or after an `await`;
  * - in an `async` function, where an `await` (or a `for await`) comes before it.
  *
  * Not in the function of an action, nor in a function written inside one: an action may write after an `await`.
@@ -50,8 +52,19 @@ import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter, declaredFunction } from './lint-utils.js';
-import { bare, callAround, isAsync, isThanes, ownNodes, reaches, signalWrites, waits, writeIn } from './async-utils.js';
+import { createReporter, declaredFunction, type DeclaredFunction } from './lint-utils.js';
+import {
+  bare,
+  callAround,
+  functionAround,
+  isAsync,
+  isThanes,
+  ownNodes,
+  reaches,
+  signalWrites,
+  waits,
+  writeIn,
+} from './async-utils.js';
 
 /** The methods of a promise that are given what runs when it has settled */
 const SETTLED = new Set(['then', 'catch', 'finally']);
@@ -106,6 +119,44 @@ const awaitIn = (node: ts.Node): ts.AwaitExpression | undefined => {
   return found;
 };
 
+/** The call of a promise's method that `node` is: `load().then(…)` */
+const settledCall = (node: ts.Node): string | undefined =>
+  ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && SETTLED.has(node.expression.name.text)
+    ? node.expression.name.text
+    : undefined;
+
+/**
+ * The places of the parameters of `fn` that run when a promise has settled: one it gives to `.then()`, and one it
+ * calls in a function given to `.then()` or after an `await`.
+ */
+const settledParameters = (fn: DeclaredFunction): Set<number> => {
+  const places = new Map<string, number>();
+  fn.parameters.forEach(({ name }, index) => ts.isIdentifier(name) && places.set(name.text, index));
+  const found = new Set<number>();
+  if (places.size === 0 || !fn.body) return found;
+  const waiting: ts.Node[] = [];
+  if (isAsync(fn)) ownNodes(fn, (inner) => void (waits(inner) && waiting.push(inner)));
+  const take = (node: ts.Expression): void => {
+    const given = bare(node);
+    const place = ts.isIdentifier(given) ? places.get(given.text) : undefined;
+    if (place !== undefined) found.add(place);
+  };
+  const visit = (node: ts.Node): void => {
+    if (settledCall(node)) (node as ts.CallExpression).arguments.forEach(take);
+    else if (ts.isCallExpression(node)) {
+      const around = functionAround(node);
+      const later =
+        around === fn
+          ? waiting.some((wait) => reaches(wait, node, fn))
+          : !!around && ts.isCallExpression(around.parent) && !!settledCall(around.parent);
+      if (later) take(node.expression);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(fn.body);
+  return found;
+};
+
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION, 'error');
   const isSignal = signalWrites(sourceFile, filePath, types);
@@ -123,10 +174,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   const isWrite = (node: ts.Node): node is ts.CallExpression =>
     ts.isCallExpression(node) && node.arguments.length > 0 && isSignal(node.expression);
 
+  /** The longest an expression is quoted at in a sentence that says `where` */
+  const room = (where: string, most: number, left = 59): number => Math.min(most, left - where.length);
+
   const write = (node: ts.CallExpression, where: string, load?: Load): void => {
     if (reported.has(node)) return;
     reported.add(node);
-    report(node, `\`${snippet(text(node), 40)}\` writes a signal ${where} ${WHY}`, fixOf(load));
+    report(node, `\`${snippet(text(node), room(where, 40))}\` writes a signal ${where} ${WHY}`, fixOf(load));
   };
 
   /** The load of a write or a call that is given `value`: its promise, and for a write the signal's name */
@@ -142,55 +196,89 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return called && writeIn(called, isSignal);
   };
 
-  const call = (node: ts.CallExpression, written: ts.CallExpression, where: string, load?: Load): void => {
-    if (reported.has(node)) return;
-    reported.add(node);
-    const fn = snippet(text(node.expression), 20);
-    report(node, `\`${fn}()\` writes \`${snippet(text(written.expression), 20)}\` ${where} ${WHY}`, fixOf(load));
+  /** `fn` is a call of a function of the file, `finish()`, or its name where it is given as a callback */
+  const call = (fn: ts.Expression, written: ts.CallExpression, where: string, load?: Load): void => {
+    if (reported.has(fn)) return;
+    reported.add(fn);
+    const most = where.length > 20 ? 12 : 20;
+    const named = `${snippet(text(ts.isCallExpression(fn) ? fn.expression : fn), most)}()`;
+    report(fn, `\`${named}\` writes \`${snippet(text(written.expression), most)}\` ${where} ${WHY}`, fixOf(load));
+  };
+
+  /**
+   * What `given` writes as the callback of a promise that has settled, `promise` when it is given what that one gave:
+   * a function written there, one of the file by its name, or a signal itself
+   */
+  const callback = (given: ts.Expression, where: string, promise?: ts.Expression): void => {
+    if (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) {
+      const found: [ts.CallExpression, ts.CallExpression | undefined][] = [];
+      ownNodes(given, (inner) => {
+        if (isWrite(inner)) found.push([inner, undefined]);
+        else {
+          const written = writeOfCall(inner);
+          if (written) found.push([inner as ts.CallExpression, written]);
+        }
+      });
+      const value = new Set(
+        given.parameters
+          .map((p) => p.name)
+          .filter(ts.isIdentifier)
+          .map((p) => p.text),
+      );
+      const taking = promise && found.find(([made]) => made.arguments.some((passed) => names(passed, value)));
+      const load = taking && loadOf(taking[0], promise, !taking[1]);
+      for (const [made, written] of found) {
+        if (written) call(made, written, where, load);
+        else write(made, where, load);
+      }
+    } else if (ts.isIdentifier(given)) {
+      const load: Load | undefined = promise && { from: quoted(promise) };
+      if (isSignal(given)) {
+        const which = snippet(text(given), room(where, 32, 49));
+        const to = where.replace(/^in /, 'to ');
+        report(
+          given,
+          `\`${which}\` is given ${to}, which writes it ${WHY}`,
+          fixOf(load && { ...load, name: given.text }),
+        );
+      } else {
+        const called = declaredFunction(given);
+        const written = called && writeIn(called, isSignal);
+        if (written) call(given, written, where, load);
+      }
+    } else if (isSignal(given)) {
+      const to = where.replace(/^in /, 'to ');
+      report(
+        given,
+        `\`${snippet(text(given), room(where, 32, 49))}\` is given ${to}, which writes it ${WHY}`,
+        fixOf(undefined),
+      );
+    }
   };
 
   const visit = (node: ts.Node): void => {
-    if (
+    const method = settledCall(node);
+    if (method && looksAt(node)) {
+      const { expression, arguments: given } = node as ts.CallExpression;
+      // What `.then()` hangs on is the load, when its first callback writes what it is given
+      const promise = method === 'then' ? (expression as ts.PropertyAccessExpression).expression : undefined;
+      given.forEach((argument, index) =>
+        callback(bare(argument), `in \`.${method}()\``, index === 0 ? promise : undefined),
+      );
+    } else if (
       ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      SETTLED.has(node.expression.name.text) &&
+      ts.isIdentifier(node.expression) &&
+      node.arguments.length > 0 &&
       looksAt(node)
     ) {
-      const method = `\`.${node.expression.name.text}()\``;
-      // What `.then()` hangs on is the load, when its first callback writes what it is given
-      const promise = node.expression.expression;
-      const loads = node.expression.name.text === 'then';
-      node.arguments.forEach((argument, index) => {
-        const given = bare(argument);
-        if (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) {
-          const found: [ts.CallExpression, ts.CallExpression | undefined][] = [];
-          ownNodes(given, (inner) => {
-            if (isWrite(inner)) found.push([inner, undefined]);
-            else {
-              const written = writeOfCall(inner);
-              if (written) found.push([inner as ts.CallExpression, written]);
-            }
-          });
-          const value = new Set(
-            loads && index === 0
-              ? given.parameters
-                  .map((p) => p.name)
-                  .filter(ts.isIdentifier)
-                  .map((p) => p.text)
-              : [],
-          );
-          const taking = found.find(([made]) => made.arguments.some((passed) => names(passed, value)));
-          const load = taking && loadOf(taking[0], promise, !taking[1]);
-          for (const [made, written] of found) {
-            if (written) call(made, written, `in ${method}`, load);
-            else write(made, `in ${method}`, load);
-          }
-        } else if (isSignal(given)) {
-          const load: Load | undefined =
-            loads && index === 0 && ts.isIdentifier(given) ? { from: quoted(promise), name: given.text } : undefined;
-          report(given, `\`${snippet(text(given), 32)}\` is given to ${method}, which writes it ${WHY}`, fixOf(load));
-        }
-      });
+      const helper = declaredFunction(node.expression);
+      const later = helper && settledParameters(helper);
+      if (later?.size) {
+        const where = `in a callback of \`${snippet(node.expression.text, 12)}()\``;
+        node.arguments.forEach((argument, index) => {
+          if (later.has(index)) callback(bare(argument), where);
+        });
+      }
     }
 
     if (isAsync(node) && looksAt(node)) {
