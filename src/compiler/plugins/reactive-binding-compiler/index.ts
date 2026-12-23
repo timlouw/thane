@@ -23,7 +23,7 @@ import {
   FN,
 } from '../../utils/index.js';
 import { getSetupFunction, unwrapParens } from '../../utils/component-ast.js';
-import { ErrorCode, REPORT_IT, TemplateError, snippet } from '../../errors.js';
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { ASYNC_KEPT, ASYNC_LOADED } from '../../../contracts/index.js';
 import { checkBindingNames } from './binding-names.js';
 import type {
@@ -1510,16 +1510,7 @@ const compileComponent = (
   // the component has no styles and no lifecycle hooks, so the bundler can tree-shake the styles
   // subsystem entirely for style-free apps.
   // The full variant also when the setup may create what the component owns (createsOwned): it disposes them
-  const { hasStyles, hasLifecycle, hasMount } = detectFeatures(returnObj);
-  // A production build leaves out what lets a list row's onMount wait for the document when its read of the app
-  // found no onMount (list-features.ts): one that the read did not find stops the build
-  if (hasMount && options.lists && !options.lists.mounts) {
-    throw new TemplateError(
-      ErrorCode.PLUGIN_ERROR,
-      "Internal compiler error: the build's read of the app did not find this component's `onMount`.",
-      REPORT_IT,
-    );
-  }
+  const { hasStyles, hasLifecycle } = detectFeatures(returnObj);
   const owns = !!setupArg && createsOwned(setupArg);
   const registerFnName =
     hasStyles || hasLifecycle || owns ? BIND_FN.REGISTER_COMPONENT : BIND_FN.REGISTER_COMPONENT_LEAN;

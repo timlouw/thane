@@ -80,9 +80,9 @@ components must be rebuilt with the matching version.
   `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
   `mountComponent(component, target?, props?)`. The two style calls stand before the module's own statements, so
   a `mount()` in the same file finds the styles on.
-- A component's `onMount` runs when its factory has bound the copy. In a row that a list creates outside the
-  document (a list that was empty), it waits until the rows are in the document, and runs in the rows' order. A
-  production build of an app without a list or without an `onMount` holds none of that (`__THANE_ROW_MOUNTS__`).
+- A component's `onMount` runs when its factory has bound the copy. A row goes into the document before the
+  components in it are mounted, and a list's container stays there while its rows are created, so an `onMount` finds
+  its element in the document.
 - `__track(fn) → dispose`: the update of a binding that is followed as it runs: one whose expression calls a
   function the compiler cannot read (one of another module, a function prop, a value the setup was given), or
   reads a signal through a value that changes. It is an `effect` that no setup and no running effect owns: `fn`
