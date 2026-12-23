@@ -61,6 +61,24 @@ describe('Form attributes are written as DOM properties and left out of the stat
     expect(rowTemplate(js)).toBe('<li><input type="checkbox" /><button></button></li>');
   });
 
+  test('the value of a select goes through its helper where a binding makes the options, and only there', async () => {
+    const options = '${repeat(["a"], (o) => html`<option value=${o}>${o}</option>`)}';
+    for (const select of [
+      `<select value=\${name()}>${options}</select>`,
+      `<select bind:value=\${name}><optgroup label="g">${options}</optgroup></select>`,
+      '<select value=${name()}><option value=${name()}>x</option></select>',
+    ]) {
+      const js = await buildAndReadJs(componentApp(select));
+      expect(js).toMatch(/__sv\(_b\d+, name\(\)\)/);
+      expect(js).toMatch(/__sv\(_b\d+, v\)/);
+      expect(componentTemplate(js)).toStartWith('<div><select>');
+    }
+    // The options are all in the template: a plain write, and the helper is not in the app
+    const js = await buildAndReadJs(componentApp('<select value=${name()}><option>alice</option></select>'));
+    expect(js).toMatch(/\.value = name\(\)/);
+    expect(js).not.toContain('MutationObserver');
+  });
+
   test('class keeps className and its empty-static optimisation; svg keeps the attribute write', async () => {
     const js = await buildAndReadJs(componentApp('<p class=${name()}>x</p><svg><a disabled=${on()}></a></svg>'));
     // The template holds both first values, so each write is the subscription's

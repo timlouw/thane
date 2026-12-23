@@ -182,6 +182,20 @@ there, since `''` is false to a property, so `disabled=${busy() ? '' : null}`, t
 on, would never disable anything: it is a type error (`TS1360`, naming `ThaneTrueOrFalse`), and so is a number.
 `hidden` also takes `'until-found'`, and a custom element's property takes what its class says.
 
+A `<select>` shows the option its value names, whenever its options come. A browser takes a select to its first option
+when the named one is not there yet, or goes; so where a binding makes the options, as a `repeat()` over a list that
+is loaded does, the value is written again each time they change, before the page is painted:
+
+```typescript
+html`
+  <select bind:value=${country}>
+    ${repeat(countries(), (item) => html`<option value=${item.code}>${item.name}</option>`, { key: 'code' })}
+  </select>
+`;
+```
+
+While no option has the value, the select shows none.
+
 A binding writes its element when its signal changes, and at no other time, so what the user does to a field
 stays on screen until then. After a tick on `<input type="checkbox" checked=${done()} />`, the box is ticked
 while `done()` is still `false`; a handler that declines the change and leaves `done` as it was (or writes
@@ -227,6 +241,20 @@ Each is the property's binding (`value=${email()}`) and the listener that writes
 textarea, `change` for a select and a checkbox. The type check takes a writable signal of a string for `bind:value` and
 of a boolean for `bind:checked`: a `computed()` or a `Signal<number>` there is a type error. Any other `bind:` is a
 build error (THANE017).
+
+Radio buttons are one choice, so a group has one signal, which each radio compares and writes:
+
+```typescript
+const size = signal('s');
+
+html`
+  <label><input type="radio" name="size" checked=${size() === 's'} @change=${size('s')} /> Small</label>
+  <label><input type="radio" name="size" checked=${size() === 'l'} @change=${size('l')} /> Large</label>
+`;
+```
+
+A browser tells a page which radio is chosen, and not which one no longer is, so `bind:checked` on each would leave
+its signal `true`: it is a build error (THANE017).
 
 A handler for the same event may be written beside a binding. It runs after the binding has written the signal,
 wherever in the tag it stands: in `<input bind:value=${email} @input=${check} />`, `check` reads what was typed
@@ -506,7 +534,7 @@ const tpl = html`<div>...</div>`;
 
 ### Markup the Browser Rebuilds
 
-The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, anything but options in a `<select>`, a template that ends inside a tag, a quoted value or a comment, an end tag that ends no element, and an element that is not void closed with `/>` (`<div />` is read as `<div>`, so write `<div></div>`; `<input />` and the elements of an `<svg>` end with `/>`).
+The compiler finds each bound node by its place in the template, as the browser's parser builds it. Markup the parser moves or rebuilds is a build error ([THANE009](lint-rules.md#thane009)): text or an element directly in a `<table>` or a `<tr>`, an `<a>` inside an `<a>`, a `<div>` or another block inside a `<p>`, anything but options in a `<select>`, a template that ends inside a tag, a quoted value or a comment, an end tag that ends no element, and an element that is not void closed with `/>` (`<div />` is read as `<div>`, so write `<div></div>`; `<input />` and the elements of an `<svg>` end with `/>`).
 
 ### Names That Start With `_`
 

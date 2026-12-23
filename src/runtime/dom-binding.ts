@@ -201,6 +201,23 @@ export const __batchRows = <T>(
 export const __at = (el: Element, name: string, value: unknown): void =>
   value == null ? el.removeAttribute(name) : el.setAttribute(name, value as string);
 
+/**
+ * @internal — Writes the value of a `<select>` whose options come from a binding. A select can only show an option
+ * it has, and takes its first one when the chosen one is not there or goes: so the value is written again when
+ * the options have changed, before the page is painted.
+ */
+export const __sv = (select: HTMLSelectElement & { __v?: string }, value: unknown): void => {
+  if (select.__v === undefined) {
+    new MutationObserver(() => (select.value = select.__v!)).observe(select, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributeFilter: ['value'],
+    });
+  }
+  select.value = select.__v = `${value ?? ''}`;
+};
+
 /** @internal — The cleanups of every row that has none (the rows of lists passed __batchRows): one shared empty array. */
 export const __nc: (() => void)[] = [];
 

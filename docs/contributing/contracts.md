@@ -66,6 +66,8 @@ components must be rebuilt with the matching version.
   template). `__nc`: the one empty cleanups array shared by rows that have no cleanups.
 - `__at(el, name, value)`: writes the attribute a binding gives. `null` and `undefined` remove it; anything else
   is written as text, `true` and `false` as those words.
+- `__sv(select, value)`: writes the value of a `<select>` whose options a binding makes, and writes it again when they
+  change, which it learns from a `MutationObserver`. A select with all its options in the template has a plain write.
 - An exported fragment (`` export const Badge = html`…` ``) compiles to `{ t, b? }`: `t` its template, `b(ctx,
   elements) → cleanup` its binding function, which reaches its nodes in the copy (`ctx.root`, `elements` as for
   `__b`), calls `ctx.place()` to insert the copy, then binds. `__mf(anchor, fragment) → cleanup` mounts a copy

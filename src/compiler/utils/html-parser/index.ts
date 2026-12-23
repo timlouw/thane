@@ -23,4 +23,10 @@ export {
 } from './binding-detection.js';
 
 // Utilities
-export { walkElements, attributeDomProperty, escapeTemplateLiteral, initialValueMarkup } from './html-utils.js';
+export {
+  SELECT_VALUE,
+  walkElements,
+  attributeDomProperty,
+  escapeTemplateLiteral,
+  initialValueMarkup,
+} from './html-utils.js';

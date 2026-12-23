@@ -30,7 +30,7 @@ import {
   expressionIsNeverNullish,
   expressionReferencesIdentifier,
 } from '../../utils/index.js';
-import { TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
+import { SELECT_VALUE, TRACKED, escapeTemplateLiteral } from '../../utils/html-parser/index.js';
 import { buildDomModel, cookTemplateText, hasTextContent, type DomModel, type DomNode } from './dom-model.js';
 import { BOUND_MARK, stripMarks } from './template-utils.js';
 import { hostTag } from './child-hosts.js';
@@ -402,12 +402,14 @@ const attributeWrite = (
 ): string =>
   binding.property?.startsWith('class:')
     ? `${target}.classList.toggle('${binding.property.slice(6)}', !!(${value}))`
-    : binding.domProperty
-      ? TEXT_PROPERTIES.has(binding.domProperty) &&
-        !(binding.expression !== undefined && expressionIsNeverNullish(binding.expression))
-        ? `${target}.${binding.domProperty} = (${value}) ?? ''`
-        : `${target}.${binding.domProperty} = ${value}`
-      : `${BIND_FN.ATTRIBUTE}(${target}, '${binding.property}', ${value})`;
+    : binding.domProperty === SELECT_VALUE
+      ? `${BIND_FN.SELECT_VALUE}(${target}, ${value})`
+      : binding.domProperty
+        ? TEXT_PROPERTIES.has(binding.domProperty) &&
+          !(binding.expression !== undefined && expressionIsNeverNullish(binding.expression))
+          ? `${target}.${binding.domProperty} = (${value}) ?? ''`
+          : `${target}.${binding.domProperty} = ${value}`
+        : `${BIND_FN.ATTRIBUTE}(${target}, '${binding.property}', ${value})`;
 
 // ============================================================================
 // Redundancy-guarded writes
@@ -2175,7 +2177,7 @@ export const generateInitBindingsFunction = (
 
   const code = lines.join('\n');
   // attributeWrite's calls of the attribute helper
-  if (code.includes(`${BIND_FN.ATTRIBUTE}(`)) helpers.add(BIND_FN.ATTRIBUTE);
+  for (const helper of [BIND_FN.ATTRIBUTE, BIND_FN.SELECT_VALUE]) if (code.includes(`${helper}(`)) helpers.add(helper);
   return { code, staticTemplates, helpers, elementList: top.used(), domPrototype: hasAnyRepeat };
 };
 
