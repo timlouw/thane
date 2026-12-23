@@ -31,7 +31,7 @@ export const App = defineComponent(() => {
 describe('bind:value and bind:checked', () => {
   test("an input's value: the property follows the signal, and input events write it", () => {
     const out = compile('<input bind:value=${name} />');
-    expect(out).toContain('const __tpl = __T(`<input />`);');
+    expect(out).toContain('const __tpl = __T(`<input>`);');
     expect(out).toContain("_b0.value = (name()) ?? '';");
     expect(out).toContain("addEventListener('input', (_e) => name(_e.target.value));");
   });
@@ -42,7 +42,7 @@ describe('bind:value and bind:checked', () => {
     );
     expect(out).toContain("addEventListener('change', (_e) => agree(_e.target.checked));");
     expect(out).toContain("addEventListener('change', (_e) => name(_e.target.value));");
-    expect(out).toContain('`<input type="checkbox" /><select><option>a</option></select>`');
+    expect(out).toContain('`<input type="checkbox"><select><option>a</option></select>`');
   });
 
   test('a textarea, and a signal of a row (the Signal<Signal<T>[]> pattern)', () => {
@@ -64,7 +64,7 @@ describe('bind:value and bind:checked', () => {
     const WRITE = "addEventListener('input', (_e) => name(_e.target.value));";
     for (const tag of ['<input bind:value=${name} @input=${go} />', '<input @input=${go} bind:value=${name} />']) {
       const out = compile(tag);
-      expect(out).toContain('const __tpl = __T(`<input />`);');
+      expect(out).toContain('const __tpl = __T(`<input>`);');
       expect(out).toContain(WRITE);
       expect(out).toContain("addEventListener('input', go);");
       expect(out.indexOf(WRITE)).toBeLessThan(out.indexOf("addEventListener('input', go);"));

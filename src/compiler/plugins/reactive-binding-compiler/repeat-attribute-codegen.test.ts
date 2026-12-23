@@ -1,6 +1,6 @@
 import { expect, test, describe } from 'bun:test';
 import { buildAndReadJs } from '../../testing/build-project.js';
-import { quoteEmptiedValues } from './template-utils.js';
+import { staticMarkup } from '../../utils/template-text.js';
 
 // Development builds keep identifiers, so the emitted row factory can be asserted directly.
 
@@ -122,7 +122,7 @@ mount(App);
       signalRows('<label><input type="checkbox" disabled=${off()} /><input value="${note()}" />${label}</label>'),
     );
     // A disabled= left in the template, with or without a value, would disable every row's input
-    expect(rowTemplate(js)).toMatch(/^<label><input type="checkbox" \/><input \/>/);
+    expect(rowTemplate(js)).toMatch(/^<label><input type="checkbox"><input>/);
     expect(js).toMatch(/_s\d+\.disabled = off\(\);/);
     expect(js).toMatch(/_s\d+\.value = note\(\) \?\? "";/);
     expect(js).not.toMatch(/__at\(\w+, "(disabled|value)"/);
@@ -132,20 +132,34 @@ mount(App);
     const js = await buildAndReadJs(
       signalRows('<label><input class=${tone()} type="checkbox" title="a= b" /><a href=/about>${label}</a></label>'),
     );
-    expect(rowTemplate(js)).toMatch(/^<label><input class="" type="checkbox" title="a= b" \/><a href=\/about>/);
+    expect(rowTemplate(js)).toMatch(/^<label><input class="" type="checkbox" title="a= b"><a href=\/about>/);
     expect(js).toMatch(/_s\d+\.className = tone\(\) \?\? "";/);
   });
 });
 
-describe('quoteEmptiedValues', () => {
-  test('an empty unquoted value before another attribute, the end of the tag or a self-close', () => {
-    expect(quoteEmptiedValues('<input class= type="checkbox"><b title=>x</b><i id= />')).toBe(
-      '<input class="" type="checkbox"><b title="">x</b><i id="" />',
+describe('staticMarkup', () => {
+  test('an unquoted value that a ${…} alone gave is empty, before another attribute, the end of the tag or a self-close', () => {
+    expect(staticMarkup('<input class=${a} type="checkbox"><b title=${b}>x</b><i id=${c} ${ref} />')).toBe(
+      '<input class="" type="checkbox"><b title="">x</b><i id=""/>',
     );
   });
 
   test("a developer's unquoted value, quoted values, text and comments are left as they are", () => {
-    const html = '<a href=/about title="a= b" data-x=\'c= d\'>x = y</a><!-- a= b --><p>=</p>';
-    expect(quoteEmptiedValues(html)).toBe(html);
+    const html =
+      '<a href=/about title="a= b" data-x=\'c= d\'>x = y</a><!-- a= b --><p>=</p><svg><use href=/a.svg /></svg>';
+    expect(staticMarkup(html)).toBe(html);
+  });
+
+  test('tags are as short as they can be, and a ${…} is left out of a value and the text', () => {
+    expect(staticMarkup('<p\n  class=" a\n   b "  title = "x  y${z}" >1 ${n > 2 ? "a" : \'b\'} &gt; 2</p >')).toBe(
+      '<p class="a b" title="x  y">1  &gt; 2</p>',
+    );
+  });
+
+  test('leaves out the attributes it is told to, and nothing that only reads like one', () => {
+    const html = '<input placeholder="Enter a value here" value="1" data-value="2" disabled>';
+    expect(staticMarkup(html, () => new Set(['value', 'disabled']))).toBe(
+      '<input placeholder="Enter a value here" data-value="2">',
+    );
   });
 });

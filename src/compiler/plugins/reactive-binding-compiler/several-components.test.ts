@@ -180,8 +180,8 @@ describe('several components compiled by transformDefineComponentSource', () => 
     const out = transformDefineComponentSource(TWO_LISTS, '/virtual/two-lists-imports.ts')!;
     const imports = out.split('\n').filter((line) => line.startsWith('import '));
     expect(imports).toEqual([
-      "import { signal } from '../runtime/index.js'",
-      "import { __registerComponentLean, createKeyedReconciler, __T, __nc, __batchRows } from '../runtime/index.js'",
+      "import { signal } from '../runtime/index.js';",
+      "import { __registerComponentLean, createKeyedReconciler, __T, __nc, __batchRows } from '../runtime/index.js';",
     ]);
   });
 

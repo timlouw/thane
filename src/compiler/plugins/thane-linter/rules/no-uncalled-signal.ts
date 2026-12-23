@@ -30,7 +30,6 @@ import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
 import { UNTYPED, isSignalKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { aloneInTag } from '../../../utils/template-markup.js';
 import {
   createReporter,
   declaredSignal,
@@ -110,7 +109,7 @@ export const uncalledSignals = (
         // A two-way binding takes the signal itself: bind:value=${name}, and a bind: there is not is the
         // compiler's to report (THANE017). A `${…}` alone in a tag is the place of an element ref, and the
         // compiler and the type check say so of anything else there
-        const taken = /\sbind:[\w-]*=["']?$/.test(slot.before) || aloneInTag(slot.markup);
+        const taken = /\sbind:[\w-]*=["']?$/.test(slot.before) || slot.place === 'tag';
         const signal = taken ? undefined : signalItself(slot.expression);
         const event = eventOfSlot(slot);
         if (signal) {

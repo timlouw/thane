@@ -449,6 +449,7 @@ describe('the updates of a change', () => {
       reportedUncalled: () => false,
       referencesOf: () => undefined,
       mayBeFunction: () => false,
+      runsGetter: () => false,
       kindAt: (file, start, end) =>
         file.endsWith('typed.ts') && source.slice(start, end) === 'clicksLabel' ? 'function' : 'unknown',
     };

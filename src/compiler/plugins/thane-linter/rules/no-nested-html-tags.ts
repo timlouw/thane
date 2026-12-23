@@ -25,6 +25,7 @@ import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
+import { MarkupReader } from '../../../utils/template-markup.js';
 import { createReporter, isTaggedWith } from './lint-utils.js';
 
 /** Directive calls whose arguments may legitimately contain html`` */
@@ -95,11 +96,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       }
       const template = node.template;
       if (ts.isTemplateExpression(template)) {
-        // The markup so far, each `${}` standing as one character: whether a span is in an element's tag
-        let markup = template.head.rawText ?? template.head.text;
+        const markup = new MarkupReader();
+        markup.read(template.head.text);
         for (const span of template.templateSpans) {
-          const inTag = /<[A-Za-z][^<>]*$/.test(markup);
-          markup += '_' + (span.literal.rawText ?? span.literal.text);
+          const { place } = markup;
+          markup.read(span.literal.text);
+          if (place === 'comment') continue;
+          const inTag = place !== 'content';
           const flow = inTag ? null : branchesOf(span.expression);
           if (flow) {
             for (const branch of flow.branches) visit(branch, !isTaggedWith(unwrap(branch), [FN.HTML]));

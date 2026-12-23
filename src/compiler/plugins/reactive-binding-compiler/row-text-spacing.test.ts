@@ -12,8 +12,8 @@
  *
  * The shapes with a `lostSpace` used to lose a space: between two bindings ("JohnDoe"), or between a
  * binding and an element or directive next to it ("Name:John", "Ax"). Every other shape is pinned as it
- * is, including whitespace between two elements and at the edges of the binding's parent, which the
- * fix leaves alone.
+ * is: on one line a space is one space, at the edges of the binding's parent too, and whitespace with a line
+ * break goes at those edges and between two elements.
  */
 import { describe, expect, test } from 'bun:test';
 import { buildAndReadJs, PROD_BUILD } from '../../testing/build-project.js';
@@ -142,12 +142,11 @@ const ROW_SHAPES: Record<string, Shape> = {
     text: 'x y John',
     lostSpace: 'next to an element',
   },
-  // At the start of the binding's parent the whitespace goes; after its last element one space stays
   edges: {
     source: ' ${it.a} <b>x</b> ',
-    template: '<!----> <!----> <b>x</b> ',
+    template: ' <!----> <!----> <b>x</b> ',
     values: ['John'],
-    text: 'John x ',
+    text: ' John x ',
     lostSpace: 'next to an element',
   },
   // Whitespace that holds a line break goes between tags: it is the template's own formatting
@@ -179,7 +178,7 @@ const COMPONENT_SHAPES: Record<string, Shape> = {
   space: { source: '${a()} ${b()}', template: '<!---->A<!----> <!---->B<!---->', text: 'A B' },
   twoSpaces: { source: '${a()}  ${b()}', template: '<!---->A<!----> <!---->B<!---->', text: 'A B' },
   newline: { source: '${a()}\n    ${b()}', template: '<!---->A<!----> <!---->B<!---->', text: 'A B' },
-  padded: { source: '\n    ${a()} ${b()}\n  ', template: ' <!---->A<!----> <!---->B<!---->', text: ' A B' },
+  padded: { source: '\n    ${a()} ${b()}\n  ', template: '<!---->A<!----> <!---->B<!---->', text: 'A B' },
   expressions: { source: '${a() + 1} ${b() + 1}', template: TWO, values: ['A1', 'B1'], text: 'A1 B1' },
   dash: { source: '${a()}-${b()}', template: '<!---->A<!---->-<!---->B<!---->', text: 'A-B' },
   adjacent: { source: '${a()}${b()}', template: '<!---->A<!----><!---->B<!---->', text: 'AB' },
@@ -238,7 +237,7 @@ const ROW_WHEN_SHAPES: Record<string, Shape> = {
   space: { source: '${it.a} ${it.b}', template: TWO, values: ['John', 'Doe'], text: 'John Doe' },
   twoSpaces: { source: '${it.a}  ${it.b}', template: TWO, values: ['John', 'Doe'], text: 'John Doe' },
   newline: { source: '${it.a}\n    ${it.b}', template: TWO, values: ['John', 'Doe'], text: 'John Doe' },
-  padded: { source: '\n    ${it.a} ${it.b}\n  ', template: ` ${TWO}`, values: ['John', 'Doe'], text: ' John Doe' },
+  padded: { source: '\n    ${it.a} ${it.b}\n  ', template: TWO, values: ['John', 'Doe'], text: 'John Doe' },
   three: {
     source: '${it.a} ${it.b} ${it.c}',
     template: `${TWO} <!----> <!---->`,

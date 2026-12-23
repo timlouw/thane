@@ -18,14 +18,21 @@ export {
   PROPS,
   findTemplateExpressions,
   extractSignalsFromExpression,
+  attributesInOrder,
+  valueLiteral,
   setTemplateScope,
   stripTemplateExpressions,
 } from './binding-detection.js';
 
 // Utilities
+export type { ForeignRoot } from './html-utils.js';
 export {
   SELECT_VALUE,
   walkElements,
+  foreignContent,
+  holdsHtml,
+  foreignByName,
+  foreignElement,
   attributeDomProperty,
   escapeTemplateLiteral,
   initialValueMarkup,

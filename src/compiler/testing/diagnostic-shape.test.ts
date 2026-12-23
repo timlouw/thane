@@ -113,6 +113,7 @@ const LINT: readonly Fixture[] = [
     ErrorCode.SINGLE_RETURN_OBJECT,
     'export const App = defineComponent(() => {\n  if (loading()) return html`<p>Loading</p>`;\n  return html`<p>Loaded</p>`;\n});',
   ],
+  [ErrorCode.SINGLE_RETURN_OBJECT, `export const App = defineComponent(() => ${LONG_CALL});`],
   [
     ErrorCode.NO_ALIASED_THANE_IMPORT,
     "import { html as h } from 'thane';\nimport * as thane from 'thane';\n" +
@@ -354,7 +355,6 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.TEMPLATE_STRUCTURE, '<select><div>${open()}</div></select>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<a href="/one"><a href="/two">${open()}</a></a>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<b><i>${open()}</b>after'],
-  [ErrorCode.TEMPLATE_STRUCTURE, '<!--b0--><p>${open()}</p>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<button>Home</button><tr @click=${go}><td>x</td></tr>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<body title=${open()}><p>x</p></body>'],
   [ErrorCode.TEMPLATE_STRUCTURE, '<form><form @submit=${go}><input /></form></form>'],
@@ -366,6 +366,10 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   // with `/>`, and a component written as an element
   [ErrorCode.TEMPLATE_STRUCTURE, `<div><${'section-'.repeat(8)}x>\${open()}</div></${'section-'.repeat(8)}x>`],
   [ErrorCode.TEMPLATE_STRUCTURE, '<><p>${open()}</p></>'],
+  // HTML in a branch that stands in an svg, and in one that stands in MathML
+  [ErrorCode.TEMPLATE_STRUCTURE, '<svg>${when(open(), html`<div>${open()}</div>`)}</svg>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<math>${when(open(), html`<div>${open()}</div>`)}</math>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, `<p title="&${'zwnj'.repeat(20)};\${open()}">x</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<section><${'section-'.repeat(8)}x class="spacer" /><p>\${open()}</p></section>`],
   [ErrorCode.TEMPLATE_STRUCTURE, `<p><${'Badge'.repeat(12)} count=\${open()} /></p>`],
   // A template that ends inside a quoted value, a tag and a comment
@@ -523,6 +527,7 @@ const NO_KINDS: CalleeKinds = {
   reportedUncalled: () => false,
   referencesOf: () => undefined,
   mayBeFunction: () => false,
+  runsGetter: () => false,
 };
 
 const lint = (source: string): Diagnostic[] => {
@@ -602,6 +607,15 @@ const placedByTag = (): Promise<unknown> =>
     },
   );
 
+/** A build of a component that stands in an svg, or in MathML, whose name is too long for its message */
+const placedIn = (root: string): Promise<unknown> =>
+  buildAndReadJs(
+    "import { defineComponent, html, mount } from 'thane';\n" +
+      `const ${'Kid'.repeat(20)} = defineComponent(() => html\`<p>a</p>\`);\n` +
+      `const App = defineComponent(() => html\`<${root}>\${${'Kid'.repeat(20)}()}</${root}>\`);\nmount(App);\n`,
+    { config: { strictTypeCheck: false } },
+  );
+
 /** A build of two components with one selector: the one derived from the name both have, in two files */
 const sharedSelector = (): Promise<unknown> => {
   const card = (name: string): string =>
@@ -671,6 +685,8 @@ beforeAll(async () => {
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedSelector, true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedPageSelector, true), [reported, located]);
   take(ErrorCode.TEMPLATE_STRUCTURE, await logged(placedByTag, true), [reported, located]);
+  for (const root of ['svg', 'math'])
+    take(ErrorCode.TEMPLATE_STRUCTURE, await logged(() => placedIn(root), true), [reported, located]);
 
   // The type check without a tsconfig.json, and with one that cannot be read: both stop the build
   scratch = mkdtempSync(join(tmpdir(), 'thane-shape-'));
@@ -752,6 +768,7 @@ describe('every diagnostic', () => {
         ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
         ErrorCode.NO_NESTED_HTML_TAGS,
         ErrorCode.DUPLICATE_MOUNT_TARGET,
+        ErrorCode.SINGLE_RETURN_OBJECT,
         ErrorCode.NO_UNCALLED_SIGNAL,
         ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
         ErrorCode.NO_SNAPSHOT_IN_TEMPLATE,

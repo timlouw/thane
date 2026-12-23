@@ -48,7 +48,7 @@ describe('Developer ids are kept on bound elements and not used to find them', (
   test('a form control keeps its id so a label can target it', async () => {
     const js = await buildAndReadJs(app('<label for="name">N</label><input id="name" value=${kind()} />'));
     // `value` is written as a property, so the static template ships no attribute for it
-    expect(componentTemplate(js)).toMatch(/<input id="name" \/?>/);
+    expect(componentTemplate(js)).toMatch(/<input id="name">/);
     expect(js).toMatch(/const (_b\d+) = _ns\[2\];\s+\1\.value = /);
   });
 
@@ -80,11 +80,10 @@ describe('Developer ids are kept on bound elements and not used to find them', (
     expect(js).toMatch(/__at\(\w+, "title", /);
   });
 
-  test("a comment written in the form of the compiler's markers is reported, not taken for one", async () => {
+  test("a comment written in the form of the compiler's markers is a comment like any other: the page has none", async () => {
     // Ids count from 0 in every file, so the first text binding's marker is <!--b0--> too
-    await expect(buildAndReadJs(app('<!--b0--><p>${kind()}</p>'))).rejects.toThrow(
-      "THANE009: A comment in this template, `<!--b0-->`, has the form of the compiler's own markers, so the node it marks cannot be told apart.",
-    );
+    const js = await buildAndReadJs(app('<!--b0--><p>${kind()}</p>'));
+    expect(componentTemplate(js)).toMatch(/^<div><p><!---->on<!----><\/p>/);
   });
 
   test('a when() inside a row keeps branch-root ids in its branch templates', async () => {

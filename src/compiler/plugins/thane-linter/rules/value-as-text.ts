@@ -23,6 +23,7 @@ import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, createDiagnostic, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
+import { MarkupReader } from '../../../utils/template-markup.js';
 import { bare } from './async-utils.js';
 import { isTaggedWith } from './lint-utils.js';
 
@@ -131,7 +132,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       : [template];
     /** How deep the text stands in elements that show their text as written */
     let depth = 0;
-    let markup = '';
+    const markup = new MarkupReader();
     chunks.forEach((chunk, index) => {
       const start = chunk.getStart(sourceFile) + 1;
       const last = index === chunks.length - 1;
@@ -143,11 +144,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         0,
         turns.reduce((sum, turn) => sum + turn.by, before),
       );
-      markup += text;
+      markup.read(text);
       const value = ts.isTemplateExpression(template) ? template.templateSpans[index]?.expression : undefined;
-      const inTag = /<[A-Za-z][^<>]*$/.test(markup);
-      markup += '_';
-      if (!value || inTag || depth > 0) return;
+      if (!value || markup.place !== 'content' || depth > 0) return;
       for (const written of stringsOf(value)) {
         const source = sourceFile.text.slice(written.getStart(sourceFile) + 1, written.end - 1);
         if (!MARKUP.test(source)) continue;

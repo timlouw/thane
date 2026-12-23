@@ -5,7 +5,7 @@ import { transformDefineComponentSource } from './index.js';
 import type { EmitOptions } from './types.js';
 
 type Init = [string, string | number | boolean];
-const DEV: EmitOptions = { html: (template) => template, selector: (name) => name };
+const DEV: EmitOptions = { selector: (name) => name };
 const inits = (entries: Init[] = []) => new Map<string, string | number | boolean>(entries);
 const processTemplate = (template: string, initializers = inits()) =>
   processHtmlTemplateWithConditionals(template, initializers, 0);

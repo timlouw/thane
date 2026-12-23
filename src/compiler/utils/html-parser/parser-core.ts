@@ -14,23 +14,19 @@ import {
   type BindingDetectionOptions,
 } from './binding-detection.js';
 import { foreignName } from './foreign-names.js';
+import { foreignContent, holdsHtml } from './html-utils.js';
 import { BIND_PROPERTIES, PARSER_STATE } from '../../../contracts/index.js';
 import { boundListenerKey, isBoundWrite } from '../template-markup.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 
 /**
  * Whether an element is read as SVG or MathML, where `/>` ends an element: an `<svg>` or a `<math>`, what is
- * inside one and not in the HTML a `<foreignObject>` holds, and an element of neither HTML nor a component
- * (`<circle />` in a row of its own template, whose `<svg>` is in the template around it).
+ * inside one and not in the HTML a `<foreignObject>` holds, and an element of neither HTML nor a component.
  */
 const isForeign = (element: HtmlElement): boolean => {
   const own = element.tagName.toLowerCase();
-  if (own === 'svg' || own === 'math') return true;
-  for (let up = element.parent; up; up = up.parent) {
-    const tag = up.tagName.toLowerCase();
-    if (tag === 'foreignobject') return false;
-    if (tag === 'svg' || tag === 'math') return true;
-  }
+  if (own === 'svg' || own === 'math' || foreignContent(element.parent)) return true;
+  for (let up = element.parent; up; up = up.parent) if (holdsHtml(up.tagName)) return false;
   return !HTML_ELEMENTS.has(own) && !own.includes('-');
 };
 
@@ -124,7 +120,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
           closeTagEnd: 0,
           attributes: new Map(),
           children: [],
-          parent: null,
+          parent: options?.within ?? null,
           isSelfClosing: false,
           isVoid: false,
           textContent: [],
@@ -143,6 +139,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       element.parent = parent;
     } else {
       roots.push(element);
+      element.parent = options?.within ?? null;
     }
     if (!element.isSelfClosing && !element.isVoid) {
       elementStack.push(element);

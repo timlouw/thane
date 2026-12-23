@@ -1071,24 +1071,21 @@
   const __tpl = __T(`<!----><!---->`);
 === mounts: child hosts in the template, and comment anchors where the parser keeps no element ===
 --- template
-<div><p><x-kid data-thane-ref="b900"></x-kid></p><table><tr><td><!--b0--> <!----></td><!--b901.--></tr></table><svg><!--b902.--></svg></div>
+<div><p><x-kid data-thane-ref="b900"></x-kid></p><table><tr><td><!--b0--> <!----></td><!--b901.--></tr></table><svg><foreignObject><x-icon data-thane-ref="b902"></x-icon></foreignObject></svg></div>
 --- binding function body
     const _subs = [];
     const _b0 = _ns[6].firstChild.nextSibling;
     const _cma1 = _ns[5].lastChild;
-    const _cma2 = _ns[7].lastChild;
     _b0.data = t() ?? '';
     _subs.push(t.subscribe(v => { _b0.data = v ?? ''; }, true));
     _subs.push(__dc(Kid.__f(_ns[2], { x: t() })));
     const _cm1 = document.createElement('x-cell');
     _cma1.replaceWith(_cm1);
     _subs.push(__dc(Cell.__f(_cm1, {})));
-    const _cm2 = document.createElement('x-icon');
-    _cma2.replaceWith(_cm2);
-    _subs.push(__dc(Icon.__f(_cm2, {})));
+    _subs.push(__dc(Icon.__f(_ns[9], {})));
     return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
 --- static templates
-  const __tpl = __T(`<div><p><x-kid></x-kid></p><table><tr><td><!----> <!----></td><!----></tr></table><svg><!----></svg></div>`);
+  const __tpl = __T(`<div><p><x-kid></x-kid></p><table><tr><td><!----> <!----></td><!----></tr></table><svg><foreignObject><x-icon></x-icon></foreignObject></svg></div>`);
 === mounts: child mount inside a whenElse branch ===
 --- template
 <!--b0(--><!--b0|--><!--b0)-->
@@ -2110,9 +2107,9 @@
         const _el = _cloneNode.call(_tc_b0, true);
         const g$ = __sig(g);
         const _cm0 = _el.lastElementChild;
-        const _ws_b1 = _el.firstChild;
+        const _ws_b1 = _el.firstChild.nextSibling;
         const _we_b1 = _ws_b1.nextSibling;
-        const _a_b3 = _we_b1.nextSibling.lastChild;
+        const _a_b3 = _cm0.previousSibling.lastChild;
         ;
         _insertBefore.call(_ct_b0, _el, _ref);
         const _cd0 = __rc(Kid, _cm0, { g });
@@ -2146,5 +2143,5 @@
     return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
 --- static templates
   const __tpl = __T(`<ul><!----></ul>`);
-  const __tpl_b0 = __T(`<li class="row"><!----><!----><ol><!----></ol><m-5></m-5></li>`);
+  const __tpl_b0 = __T(`<li class="row"> <!----><!----> <ol><!----></ol><m-5></m-5></li>`);
   const __tpl_b3 = __T(`<li></li>`);

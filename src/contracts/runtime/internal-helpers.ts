@@ -11,6 +11,10 @@ export const RUNTIME_HELPER = {
   KEYED_RECONCILER: 'createKeyedReconciler',
   BATCH_ROWS: '__batchRows',
   TEMPLATE: '__T',
+  /** `__T` for the markup of a row, a fragment or an empty list that stands in an `<svg>` or a `<math>` (runtime/foreign.ts) */
+  FOREIGN_TEMPLATE: '__tf',
+  /** The initializer of a `when()` branch that stands in one (runtime/foreign.ts) */
+  FOREIGN_BRANCH: '__bf',
   NO_CLEANUPS: '__nc',
   ENABLE_STYLES: '__enableComponentStyles',
   ENABLE_KEYFRAMES: '__enableKeyframeScoping',

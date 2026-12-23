@@ -174,12 +174,12 @@ A production build minifies three kinds of text, each by the tool that knows its
 | What                                          | Minified by  | Where                                   |
 | --------------------------------------------- | ------------ | --------------------------------------- |
 | JavaScript, yours and every library's         | Bun          | while bundling                          |
-| HTML templates                                | the compiler | where it emits a compiled template      |
+| `index.html`                                  | the compiler | where it writes the page                |
 | Stylesheets (`css` templates, `.css` imports) | the compiler | where it reads the template or the file |
 
-**Thane never edits emitted JavaScript.** The output files are not read back, searched or patched, so nothing Thane does can change a library, whatever the library contains and however the bundle is split. A template or stylesheet is minified at the one point where the compiler holds it as HTML or CSS, not recognised afterwards by what a string looks like.
+**Thane never edits emitted JavaScript.** The output files are not read back, searched or patched, so nothing Thane does can change a library, whatever the library contains and however the bundle is split. A stylesheet is minified at the one point where the compiler holds it as CSS, not recognised afterwards by what a string looks like. A component's template is not minified on its own: development and production builds emit the same one, without the layout and the comments of your file, and with its tags as short as they can be written.
 
-In a `css` template the substitutions are located by the TypeScript parser and carried over untouched, and the literal text keeps its escape sequences exactly as written (`content: "\\201C"`). In a template, `<pre>`, `<textarea>`, `<script>` and `<style>` content is carried through as written, in development and production builds; the same holds for inline `<script>`, `<style>`, `<pre>` and `<textarea>` in `index.html`. Whitespace elsewhere in a template is collapsed the same way in both builds (see [Templates](templates.md#whitespace)).
+In a `css` template the substitutions are located by the TypeScript parser and carried over untouched, and the literal text keeps its escape sequences exactly as written (`content: "\\201C"`). In a template and in `index.html`, `<pre>`, `<textarea>`, `<script>` and `<style>` content is carried through as written, and whitespace elsewhere follows one rule (see [Templates](templates.md#whitespace)).
 
 ### Selector minification
 

@@ -161,7 +161,7 @@ describe('JavaScript control flow of templates is THANE404, with the directive t
 
   test('text written after && in content is THANE404: it shows `false` while the condition is false', () => {
     const error = refused('<p>${open() && "shown"}</p>');
-    expect(error.code).toBe('THANE404');
+    expect(error.code).toBe(ErrorCode.NO_NESTED_HTML_TAGS);
     expect(error.problem).toBe(
       '`${open() && "shown"}` shows the left side of its `&&` while that is not truthy: the text `false`, or `0`.',
     );

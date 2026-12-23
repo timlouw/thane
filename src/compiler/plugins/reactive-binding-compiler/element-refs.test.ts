@@ -28,7 +28,7 @@ export const App = defineComponent(() => {
 describe('a ref in a tag is assigned its element', () => {
   test('at component level: from the path to the element, and the ref is not in the static template', () => {
     const out = compile('<p>a</p><input ${input} class="x" />');
-    expect(out).toContain('const __tpl = __T(`<p>a</p><input class="x" />`);');
+    expect(out).toContain('const __tpl = __T(`<p>a</p><input class="x">`);');
     expect(out).toMatch(/input\.el = _ns\[\d+\];/);
     expect(out).not.toContain('querySelector');
   });
@@ -48,7 +48,7 @@ describe('a ref in a tag is assigned its element', () => {
 
   test('on the root element of a when() branch', () => {
     const out = compile('${when(show(), html`<input ${input} />`)}');
-    expect(out).toMatch(/__bindIf\(.*`<input \/>`, \(_c\) => \{\s*const (_b\d+) = _c;\s*input\.el = \1;/s);
+    expect(out).toMatch(/__bindIf\(.*`<input>`, \(_c\) => \{\s*const (_b\d+) = _c;\s*input\.el = \1;/s);
   });
 
   test('the component keeps the lean factory: ref() owns nothing', () => {

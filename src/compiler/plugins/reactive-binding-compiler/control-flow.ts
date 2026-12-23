@@ -44,6 +44,7 @@ import { findTemplateExpressions } from '../../utils/html-parser/index.js';
 import { applyEdits, isHtmlTemplate, replaceReferences, type SourceEdit } from '../../utils/index.js';
 import { closestName } from '../../utils/closest-name.js';
 import { FN } from '../../utils/constants.js';
+import { MarkupReader } from '../../utils/template-markup.js';
 import { WHEN_STATES } from '../../../contracts/index.js';
 
 /** What tells a template from a value, which the template inliner knows */
@@ -112,13 +113,13 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
     const edits: SourceEdit[] = [];
     const inTemplate = (literal: ts.TemplateLiteral): void => {
       if (!ts.isTemplateExpression(literal)) return;
-      // The markup so far, each `${}` standing as one character: whether a span is in an element's tag
-      let markup = literal.head.rawText ?? '';
+      const markup = new MarkupReader();
+      markup.read(literal.head.rawText ?? '');
       for (const span of literal.templateSpans) {
-        const inTag = /<[A-Za-z][^<>]*$/.test(markup);
-        markup += '_' + (span.literal.rawText ?? '');
+        const { place } = markup;
+        markup.read(span.literal.rawText ?? '');
         const inner = unwrap(span.expression);
-        if (inTag || !formOf(inner)) visit(span.expression);
+        if (place !== 'content' || !formOf(inner)) visit(span.expression);
         else {
           edits.push({
             start: span.expression.getStart(sourceFile) - start,

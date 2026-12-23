@@ -71,6 +71,12 @@ export interface CalleeKinds {
    * may be. False without a program that read the file, and for a type the program cannot say (`any`).
    */
   mayBeFunction(fileName: string, start: number, end: number, returned?: boolean): boolean;
+  /**
+   * Whether reading `members`, one from another, from the expression that spans `start` to `end` in the file as
+   * written runs a getter of the app's or a package's own (`get total() { … }`), whose code may read signals.
+   * False without a program that read the file, and where the type does not say (an interface's member).
+   */
+  runsGetter(fileName: string, start: number, end: number, members: readonly string[]): boolean;
 }
 
 /** The program of a type check, and the way from a position in a source as written to the text it checked */
@@ -105,6 +111,7 @@ export const UNTYPED: CalleeKinds = {
   reportedUncalled: () => false,
   referencesOf: () => undefined,
   mayBeFunction: () => false,
+  runsGetter: () => false,
 };
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
@@ -246,6 +253,25 @@ export const createTypeSource = (): TypeSource => {
       }
       const kinds = new Set((type.isUnion() ? type.types : [type]).map(kindOf));
       return kinds.size === 1 ? [...kinds][0]! : 'unknown';
+    },
+    runsGetter(fileName, start, end, members) {
+      const node = located(fileName, start, end);
+      if (!node || !checker) return false;
+      const { program } = checked!;
+      let type = checker.getNonNullableType(checker.getTypeAtLocation(node));
+      for (const member of members) {
+        const property = checker.getPropertyOfType(checker.getApparentType(type), member);
+        if (!property) return false;
+        const { flags, declarations = [] } = property;
+        if (
+          flags & ts.SymbolFlags.GetAccessor &&
+          declarations.some((declaration) => !program.isSourceFileDefaultLibrary(declaration.getSourceFile()))
+        ) {
+          return true;
+        }
+        type = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, node));
+      }
+      return false;
     },
     mayBeMissing(fileName, start, end) {
       const node = located(fileName, start, end);

@@ -268,9 +268,8 @@ describe('a literal < in template text', () => {
 });
 
 describe('whitespace between a tag and an anchor comment', () => {
-  // Anchors stand where <template> placeholders stood: the whitespace between a tag and an anchor goes
-  // as it does between two tags, so a list's container holds only its rows and its anchor (the
-  // reconciler then clears it at once). Whitespace before a text marker is text and stays.
+  // A list's container holds only its rows and its anchor (the reconciler then clears it at once): the
+  // whitespace around the list goes. On one line, the space between an element and a when() is the author's.
   const body =
     "  const on = signal(true);\n  const t = signal('t');\n  const items = signal(['a']);\n" +
     '  return { template: html`<div>\n  <table><tbody>\n    ${repeat(items(), (it) => html`<tr><td>${it}</td></tr>`)}\n  </tbody></table>\n' +
@@ -280,7 +279,7 @@ describe('whitespace between a tag and an anchor comment', () => {
       const js = await buildAndReadJs(app(body), { ...DEV, config: { ...DEV.config, isProd: mode === 'prod' } });
       // the component template, as emitted (no quote or backslash in it, so the same in both modes)
       expect(js).toContain(
-        '<div><table><tbody><!----></tbody></table><span>a</span><!----><i>w</i><!----><b>b</b><!----><u>y</u><!----><!----> text <!---->t<!----></div>',
+        '<div><table><tbody><!----></tbody></table><span>a</span> <!----><i>w</i><!----> <b>b</b> <!----><u>y</u><!----><!----> text <!---->t<!----></div>',
       );
     });
   }

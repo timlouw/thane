@@ -2,6 +2,7 @@
  * HTML Parser — Utility functions for working with parsed HTML
  */
 
+import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import type { HtmlElement } from './types.js';
 
 export function walkElements(roots: HtmlElement[], callback: (element: HtmlElement, depth: number) => void): void {
@@ -14,13 +15,56 @@ export function walkElements(roots: HtmlElement[], callback: (element: HtmlEleme
   walk(roots, 0);
 }
 
-/** Whether the element sits inside an `<svg>` subtree (including the `<svg>` element itself). */
-export function isInsideSvg(element: HtmlElement | null): boolean {
+/** The two languages a browser reads inside HTML, by the element that opens each */
+export type ForeignRoot = 'svg' | 'math';
+
+/** The elements of SVG and MathML that hold HTML, by their lower-case names */
+const HOLDS_HTML = new Set(['foreignobject', 'desc', 'title', 'mi', 'mo', 'mn', 'ms', 'mtext']);
+
+/** Whether an element inside an `<svg>` or a `<math>` holds HTML: a `<foreignObject>` does, and MathML's text does */
+export const holdsHtml = (tag: string): boolean => HOLDS_HTML.has(tag.toLowerCase());
+
+/** The language of what `element` holds: SVG or MathML in one of their elements, and HTML (undefined) elsewhere */
+export function foreignContent(element: HtmlElement | null | undefined): ForeignRoot | undefined {
   for (let el = element; el; el = el.parent) {
-    if (el.tagName.toLowerCase() === 'svg') return true;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'svg' || tag === 'math') return tag;
+    if (holdsHtml(tag)) return undefined;
   }
-  return false;
+  return undefined;
 }
+
+/** Whether the element is one of SVG's: an `<svg>`, or in one and not in the HTML of a `<foreignObject>`. */
+export function isInsideSvg(element: HtmlElement | null): boolean {
+  return element?.tagName.toLowerCase() === 'svg' || foreignContent(element?.parent) === 'svg';
+}
+
+const SVG_ELEMENT =
+  /^(?:animate(?:Motion|Transform)?|circle|clipPath|defs|desc|ellipse|fe[A-Z]\w+|filter|foreignObject|g|image|line|linearGradient|marker|mask|metadata|mpath|path|pattern|poly(?:gon|line)|radialGradient|rect|set|stop|switch|symbol|text|textPath|tspan|use|view)$/i;
+const MATH_ELEMENT =
+  /^(?:annotation|m(?:error|frac|i|multiscripts|n|o|over|padded|phantom|root|row|s|space|sqrt|style|sub|subsup|sup|table|td|text|tr|under|underover)|semantics)$/;
+
+/** The language of a fragment by its first element, for one that stands in no template: `<path …>` is SVG's */
+export const foreignByName = (markup: string): ForeignRoot | undefined => {
+  const name = /<([A-Za-z][\w-]*)/.exec(markup)?.[1];
+  return !name ? undefined : SVG_ELEMENT.test(name) ? 'svg' : MATH_ELEMENT.test(name) ? 'math' : undefined;
+};
+
+/** An element that stands for the `<svg>` or the `<math>` around a template: what its roots are inside */
+export const foreignElement = (root: ForeignRoot): HtmlElement => ({
+  tagName: root,
+  tagStart: 0,
+  tagNameEnd: 0,
+  openTagEnd: 0,
+  closeTagStart: 0,
+  closeTagEnd: 0,
+  attributes: new Map(),
+  children: [],
+  parent: null,
+  isSelfClosing: false,
+  isVoid: false,
+  textContent: [],
+});
 
 /**
  * Attributes that a dynamic binding writes as a DOM property on HTML elements. For the boolean
@@ -67,6 +111,37 @@ export function attributeDomProperty(attrName: string, element: HtmlElement | nu
     ? SELECT_VALUE
     : property;
 }
+
+/** The character references people write by name; any other has its character to write, or its number */
+// prettier-ignore
+const CHARACTERS: Record<string, string> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', shy: '\u00ad', copy: '©', reg: '®', trade: '™',
+  hellip: '…', middot: '·', bull: '•', ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
+  laquo: '«', raquo: '»', times: '×', deg: '°', euro: '€', pound: '£', larr: '←', rarr: '→', uarr: '↑', darr: '↓',
+};
+
+/**
+ * The text a browser reads in the static part of an attribute, for a value that script writes: `&amp;` is the
+ * character `&`, by its name or its number, escaped for the template literal it goes into.
+ */
+export const readCharacterReferences = (text: string): string =>
+  text.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));/g, (written, decimal, hex, name) => {
+    const code = decimal ? Number(decimal) : hex ? parseInt(hex, 16) : undefined;
+    const character =
+      code === undefined
+        ? CHARACTERS[name as string]
+        : code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : undefined;
+    if (character === undefined)
+      throw new TemplateError(
+        ErrorCode.TEMPLATE_STRUCTURE,
+        `\`${snippet(written)}\` stands beside a \`\${…}\` in an attribute, where the compiler does not know this name.`,
+        'Write the character itself, or its number: `&#8364;`.',
+        written,
+      );
+    return character === '\r' ? '\\r' : /[\\`$]/.test(character) ? `\\${character}` : character;
+  });
 
 /**
  * An escape sequence that is valid in an untagged template literal, or a lone backslash: a tagged

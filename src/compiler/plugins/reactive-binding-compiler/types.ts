@@ -3,6 +3,7 @@
  */
 
 import type { ReactiveBindingKind, TextBindingMode } from '../../../contracts/index.js';
+import type { ForeignRoot } from '../../utils/html-parser/index.js';
 import type { ListFeatures } from './list-features.js';
 
 /**
@@ -46,12 +47,6 @@ export interface TemplateNames {
 
 /** What the code generator emits differently in a production build. */
 export interface EmitOptions {
-  /**
-   * Prepare a compiled template's HTML for emission. Identity in development; the HTML
-   * minifier in production. Every template the generated code carries goes through it, so
-   * templates are minified here, as HTML, and never later as part of a JavaScript file.
-   */
-  html: (template: string) => string;
   /** The name a component selector is emitted under: itself, or its production short name */
   selector: (name: string) => string;
   /**
@@ -68,6 +63,8 @@ export interface ConditionalBlock {
   jsExpression: string; // The full JS expression e.g. "!_loading()" or "_a() && _b()"
   initialValue: boolean | undefined; // undefined = not resolvable at compile time; runtime decides at mount
   templateContent: string; // HTML to insert when true
+  /** The template stands in an `<svg>` or a `<math>` */
+  foreign: ForeignRoot | undefined;
   startIndex: number; // Position in HTML where the element/block starts
   endIndex: number; // Position where it ends
   nestedBindings: BindingInfo[]; // Signal bindings directly inside this conditional (not inside nested directives)
@@ -86,6 +83,8 @@ export interface WhenElseBlock {
   initialValue: boolean | undefined; // undefined = not resolvable at compile time; runtime decides at mount
   thenTemplate: string; // HTML to insert when true
   elseTemplate: string; // HTML to insert when false
+  /** Its templates stand in an `<svg>` or a `<math>` */
+  foreign: ForeignRoot | undefined;
   startIndex: number; // Position in HTML where ${whenElse starts
   endIndex: number; // Position after }
   thenBindings: BindingInfo[]; // Bindings inside then template
@@ -107,6 +106,8 @@ export interface RepeatBlock {
   itemVar: string; // e.g., "country"
   indexVar?: string | undefined; // e.g., "index" (optional)
   itemTemplate: string; // HTML template for each item (processed)
+  /** The list stands in an `<svg>` or a `<math>` */
+  foreign: ForeignRoot | undefined;
   /**
    * A row that is a component call: the component and its props (see ChildMountInfo), and the signals of the
    * rows around this list that its props read (see RowChildMount)

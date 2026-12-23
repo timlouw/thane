@@ -153,7 +153,7 @@ describe('The build constants', () => {
 
   test('what takes a prerendered page over is in a production build that prerenders, and in no other', () => {
     const constant = (config: Partial<BuildConfig>) =>
-      buildDefines({ define: {}, ...config } as BuildConfig).__THANE_PRERENDER__;
+      buildDefines({ define: {}, ...config } as BuildConfig)['__THANE_PRERENDER__'];
     expect(constant({ isProd: true, prerender: true })).toBe('true');
     expect(constant({ isProd: true, prerender: false })).toBe('false');
     // A development build reads a name nothing sets, which is off: the build can fold nothing away

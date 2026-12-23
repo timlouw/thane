@@ -3,6 +3,7 @@
 import ts from 'typescript';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
 import { FN } from './constants.js';
+import { withoutComments } from './template-markup.js';
 import { HOT_RUNTIME_HELPER } from '../../contracts/index.js';
 
 // ============================================================================
@@ -310,7 +311,9 @@ export const extractFragmentDefinitions = (sourceFile: ts.SourceFile, filePath: 
     name,
     filePath,
     exported: true,
-    staticText: ts.isNoSubstitutionTemplateLiteral(template.template) ? template.template.rawText! : null,
+    staticText: ts.isNoSubstitutionTemplateLiteral(template.template)
+      ? withoutComments(template.template.rawText!)
+      : null,
   }));
 
 // ============================================================================

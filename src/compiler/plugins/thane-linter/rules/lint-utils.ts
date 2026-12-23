@@ -5,6 +5,7 @@ import type { Diagnostic, DiagnosticSeverity } from '../../../types.js';
 import { createDiagnostic } from '../../../errors.js';
 import { isAsyncComputedCall, isDefineComponentCall, isDefinePageCall } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
+import { MarkupReader, type MarkupPlace } from '../../../utils/template-markup.js';
 
 /** 1-based line and column of a node's first token (after comments and whitespace). */
 export const locate = (sourceFile: ts.SourceFile, node: ts.Node): { line: number; column: number } => {
@@ -177,19 +178,20 @@ export interface TemplateSlot {
   expression: ts.Expression;
   /** The literal text just before the `${` */
   before: string;
-  /** The template's text up to the `${`, each earlier `${…}` standing as `_` (see utils/template-markup.ts) */
-  markup: string;
+  /** Where it stands: in content, alone in a tag, or in an attribute's value */
+  place: MarkupPlace;
 }
 
-/** The `${…}` slots of an html template */
+/** The `${…}` slots of an html template, without those of markup that is commented out */
 export const slotsOf = (template: ts.TaggedTemplateExpression): TemplateSlot[] => {
   const literal = template.template;
   if (!ts.isTemplateExpression(literal)) return [];
-  let markup = '';
-  return literal.templateSpans.map((span, i) => {
+  const reader = new MarkupReader();
+  return literal.templateSpans.flatMap((span, i) => {
     const before = i === 0 ? literal.head.text : literal.templateSpans[i - 1]!.literal.text;
-    markup += (i === 0 ? '' : '_') + before;
-    return { expression: span.expression, before, markup };
+    reader.read(before);
+    const { place } = reader;
+    return place === 'comment' ? [] : [{ expression: span.expression, before, place }];
   });
 };
 

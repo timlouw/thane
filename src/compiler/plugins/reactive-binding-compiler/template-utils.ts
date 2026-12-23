@@ -9,13 +9,15 @@ import type { Range } from '../../types.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import type { ConditionalBlock, WhenElseBlock, RepeatBlock, BindingInfo, EventBinding } from './types.js';
 import {
+  foreignContent,
   initialValueMarkup,
   parseHtmlTemplate,
   type HtmlElement,
   type ParsedTemplate,
   type BindingInfo as ParsedBindingInfo,
 } from '../../utils/html-parser/index.js';
-import { condenseBetweenTags, outsideVerbatim } from '../minification/template-minifier.js';
+import { applyEdits } from '../../utils/source-editor.js';
+import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
 import { safeEvaluateCondition } from './template-processing.js';
 import type { processItemTemplate } from './repeat-analysis.js';
 
@@ -71,8 +73,8 @@ export interface SubTemplateResult {
   nextId: number;
 }
 
-/** Processes a directive sub-template; `parentId` is the directive's (or branch's) id */
-export type SubTemplateProcessor = (template: string, parentId: string) => SubTemplateResult;
+/** Processes a directive's template, which stands in the content of `element`; `parentId` is the directive's (or branch's) id */
+export type SubTemplateProcessor = (template: string, parentId: string, element: HtmlElement) => SubTemplateResult;
 
 // ============================================================================
 // Directive nesting helpers
@@ -160,7 +162,7 @@ export const collectWhenElseBlocks = (
     // Without an else-branch: a conditional of the then-branch alone
     if (binding.elseTemplate.trim() === '') {
       const id = `b${state.idCounter++}`;
-      const processed = processSubTemplate(binding.thenTemplate, id);
+      const processed = processSubTemplate(binding.thenTemplate, id, binding.element);
       state.idCounter = processed.nextId;
       conditionals.push({
         id,
@@ -169,6 +171,7 @@ export const collectWhenElseBlocks = (
         jsExpression,
         initialValue: safeEvaluateCondition(jsExpression, signalNames, signalInitializers),
         templateContent: processed.processedContent,
+        foreign: foreignContent(binding.element),
         startIndex: binding.expressionStart,
         endIndex: binding.expressionEnd,
         nestedBindings: processed.bindings,
@@ -184,9 +187,9 @@ export const collectWhenElseBlocks = (
     const elseId = `b${state.idCounter++}`;
     const initialValue = safeEvaluateCondition(jsExpression, signalNames, signalInitializers);
 
-    const thenProcessed = processSubTemplate(binding.thenTemplate, thenId);
+    const thenProcessed = processSubTemplate(binding.thenTemplate, thenId, binding.element);
     state.idCounter = thenProcessed.nextId;
-    const elseProcessed = processSubTemplate(binding.elseTemplate, elseId);
+    const elseProcessed = processSubTemplate(binding.elseTemplate, elseId, binding.element);
     state.idCounter = elseProcessed.nextId;
 
     whenElseBlocks.push({
@@ -198,6 +201,7 @@ export const collectWhenElseBlocks = (
       initialValue,
       thenTemplate: thenProcessed.processedContent,
       elseTemplate: elseProcessed.processedContent,
+      foreign: foreignContent(binding.element),
       startIndex: binding.expressionStart,
       endIndex: binding.expressionEnd,
       thenBindings: thenProcessed.bindings,
@@ -220,9 +224,11 @@ export const collectWhenElseBlocks = (
 // toRepeatBlock
 // ============================================================================
 
-/** A repeat()'s empty template with its whitespace collapsed (outside verbatim elements). */
-export const collapseEmptyTemplate = (template: string): string =>
-  outsideVerbatim(template, (t) => condenseBetweenTags(t).replace(/\s+/g, ' ').replace(/\s+>/g, '>').trim());
+/** Whether an element's text is shown as it is laid out in the file: it is a `<pre>`, or in one */
+export const isPreformatted = (element: HtmlElement | null | undefined): boolean => {
+  for (let at = element; at; at = at.parent) if (at.tagName.toLowerCase() === 'pre') return true;
+  return false;
+};
 
 const _componentRowRe = /^\s*([A-Za-z_$][\w$]*)\((.*)\)\s*$/s;
 
@@ -244,7 +250,8 @@ export const componentRowOf = (rowTemplate: string): RepeatBlock['componentRow']
  */
 const emptyTemplateOf = (binding: ParsedBindingInfo): string | undefined => {
   if (!binding.emptyTemplate) return undefined;
-  const template = collapseEmptyTemplate(binding.emptyTemplate);
+  const written = binding.emptyTemplate;
+  const template = isPreformatted(binding.element) ? written : applyEdits(written, whitespaceEdits(written, 'trim'));
   if (/(^|[^\\])\$\{/.test(template)) {
     throw new TemplateError(
       ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
@@ -252,7 +259,7 @@ const emptyTemplateOf = (binding: ParsedBindingInfo): string | undefined => {
       'Compute the text outside the template, or put a `when()` next to the list.',
     );
   }
-  const { roots } = parseHtmlTemplate(template);
+  const { roots } = parseHtmlTemplate(template, { within: binding.element });
   const root = roots[0];
   const end = root ? (root.isSelfClosing || root.closeTagEnd === 0 ? root.openTagEnd : root.closeTagEnd) : 0;
   if (roots.length !== 1 || template.slice(0, root!.tagStart).trim() || template.slice(end).trim()) {
@@ -262,7 +269,7 @@ const emptyTemplateOf = (binding: ParsedBindingInfo): string | undefined => {
       'Wrap its content in one element: `empty: html`<li class="empty">No items</li>``.',
     );
   }
-  return template;
+  return staticMarkup(template);
 };
 
 /**
@@ -284,6 +291,7 @@ export const toRepeatBlock = (
   itemVar: binding.itemVar!,
   indexVar: binding.indexVar,
   itemTemplate: processed.processedContent,
+  foreign: foreignContent(binding.element),
   componentRow: componentRowOf(binding.itemTemplate!),
   emptyTemplate: emptyTemplateOf(binding),
   trackByFn: binding.trackByFn,
@@ -330,20 +338,7 @@ export const applyTemplateEdits = (source: string, edits: TemplateEdit[]): strin
   for (const edit of edits) {
     result = result.substring(0, edit.start) + edit.replacement + result.substring(edit.end);
   }
-  // Whitespace collapses everywhere except inside <pre>, <textarea>, <script> and <style>. Between two
-  // tags it is condensed: gone when it holds a line break, one space when it does not. Next to an
-  // anchor comment it goes: a list's container must hold only its rows and its anchor for a clear to
-  // empty it at once. A text marker keeps the whitespace before it, which is text, and so does a
-  // binding's boundary (`<!---->`) before an element or an anchor; before its parent's end tag it goes.
-  return outsideVerbatim(result, (html) =>
-    condenseBetweenTags(html)
-      .replace(/\s+/g, ' ')
-      .replace(/(?<=--)(?<!<!----)>\s+<(?![!-])|(?<=--)>\s+<(?=\/)/g, '><')
-      .replace(/(?<!<!----)>\s+(?=<!--[ib]\d+[(|).]-->)/g, '>')
-      .replace(/(<!--[ib]\d+-->)(<!---->)/g, '$1 $2')
-      .replace(/\s+>/g, '>')
-      .trim(),
-  );
+  return result;
 };
 
 /**
@@ -380,71 +375,27 @@ export const buildWhenElseEdits = (whenElseBlocks: WhenElseBlock[]): TemplateEdi
 };
 
 /**
- * Remove attributes that a binding writes as a DOM property (checked, disabled, value, …) from
- * the static markup of their element. The property is set when the element is bound; an
- * attribute left in the template would mean "present" for a boolean, or a stale default for
- * `value`. `class` stays: an empty class attribute is harmless and lets the first write be
- * skipped when the value is empty. A `class:name` toggle is not an attribute at all, and goes too.
+ * The attributes of each element that its bindings write as a DOM property (checked, disabled, value, …), for
+ * `staticMarkup` to leave out: the property is set when the element is bound. `class` stays: an empty class
+ * attribute is harmless and lets the first write be skipped when the value is empty. A `class:name` toggle is not
+ * an attribute at all, and goes too.
  */
-export const stripPropertyBoundAttributes = (
-  html: string,
-  bindings: Array<{ id?: string; elementId?: string; property?: string | undefined; domProperty?: string | undefined }>,
-): string => {
-  let out = html;
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  for (const b of bindings) {
-    const toggle = !!b.property?.startsWith('class:');
-    if (!b.property || (!toggle && (!b.domProperty || b.domProperty === 'className'))) continue;
-    const id = b.id ?? b.elementId;
-    if (!id) continue;
-    const attr = `\\s${esc(b.property)}(?:="[^"]*"|='[^']*'|(?=[\\s/>]))`;
-    const mark = `\\b${BOUND_MARK}="${esc(id)}"`;
-    out = out.replace(new RegExp(`(<[^>]*${mark}[^>]*?)${attr}`), '$1');
-    out = out.replace(new RegExp(`(<[^>]*?)${attr}([^>]*${mark})`), '$1$2');
+export const writtenAsProperties = (
+  bindings: readonly {
+    id?: string;
+    elementId?: string;
+    property?: string | undefined;
+    domProperty?: string | undefined;
+  }[],
+): ((attributes: ReadonlyMap<string, string>) => ReadonlySet<string> | undefined) => {
+  const byMark = new Map<string, Set<string>>();
+  for (const { id, elementId, property, domProperty } of bindings) {
+    const toggle = !!property?.startsWith('class:');
+    if (!property || (!toggle && (!domProperty || domProperty === 'className'))) continue;
+    const mark = `"${id ?? elementId}"`;
+    byMark.set(mark, (byMark.get(mark) ?? new Set()).add(property));
   }
-  return out;
-};
-
-/**
- * Markup whose unquoted attribute values that a removed `${…}` left empty (`<input class= type="checkbox">`) are
- * written as `""`: the browser would read the next attribute as the value. Only the tags are read, outside
- * their quoted values and outside comments.
- */
-export const quoteEmptiedValues = (html: string): string => {
-  let out = '';
-  let i = 0;
-  while (i < html.length) {
-    if (html.startsWith('<!--', i)) {
-      const end = html.indexOf('-->', i + 4);
-      const stop = end === -1 ? html.length : end + 3;
-      out += html.slice(i, stop);
-      i = stop;
-      continue;
-    }
-    if (html[i] !== '<' || !/[A-Za-z]/.test(html[i + 1] ?? '')) {
-      out += html[i++];
-      continue;
-    }
-    // A start tag: copied up to its `>`, quoted values as they are
-    for (; i < html.length; i++) {
-      const ch = html[i]!;
-      if (ch === '"' || ch === "'") {
-        const close = html.indexOf(ch, i + 1);
-        const stop = close === -1 ? html.length : close + 1;
-        out += html.slice(i, stop);
-        i = stop - 1;
-        continue;
-      }
-      out += ch;
-      if (ch === '>') {
-        i++;
-        break;
-      }
-      // An unquoted value that is not empty (`href=/about`) is the developer's, and stays
-      if (ch === '=' && (/[\s>]/.test(html[i + 1] ?? '') || html.startsWith('/>', i + 1))) out += '""';
-    }
-  }
-  return out;
+  return (attributes) => byMark.get(attributes.get(BOUND_MARK) ?? '');
 };
 
 /** Build edits that mark each bound element outside the directive ranges with its binding id (BOUND_MARK). */

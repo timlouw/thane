@@ -36,6 +36,7 @@ export const App = defineComponent<{ label: string; rows: { id: number; user: ty
     reportedUncalled: () => false,
     referencesOf: () => undefined,
     mayBeFunction: () => false,
+    runsGetter: () => false,
     kindAt: (_file, start, end, members = []) =>
       typed[[source.slice(start, end), ...members].join('.')]?.kind ?? 'unknown',
     mayBeMissing: (_file, start, end) => typed[source.slice(start, end)]?.missing ?? false,

@@ -46,7 +46,7 @@ describe('Form attributes are written as DOM properties and left out of the stat
     expect(js).not.toMatch(/__at\(\w+, "(checked|disabled|value|readonly)"/);
     const tpl = componentTemplate(js);
     expect(tpl).not.toMatch(/checked=|disabled=|value=|readonly=/);
-    expect(tpl).toMatch(/<input type="checkbox" \/>/);
+    expect(tpl).toMatch(/<input type="checkbox">/);
   });
 
   test('inside rows the first write is not skipped and the row template carries no attribute', async () => {
@@ -58,7 +58,7 @@ describe('Form attributes are written as DOM properties and left out of the stat
     expect(js).toMatch(/_e\d+\.checked = _p\d+ = item\.on;/);
     expect(js).toMatch(/_e\d+\.disabled = _p\d+ = !item\.on;/);
     expect(js).not.toMatch(/!== ""\) _e\d+\.(checked|disabled)/);
-    expect(rowTemplate(js)).toBe('<li><input type="checkbox" /><button></button></li>');
+    expect(rowTemplate(js)).toBe('<li><input type="checkbox"><button></button></li>');
   });
 
   test('the value of a select goes through its helper where a binding makes the options, and only there', async () => {

@@ -439,6 +439,8 @@ compared.
 
 A component's setup function returns **once**: one object, or one template alone. The compiler builds one static template per component, from the last return, so an earlier `return` would render the same template and lose its own hooks and styles, or, for a template alone, render nothing. Returns inside nested functions (callbacks, helpers) are not counted.
 
+It reads the template where the `return` writes it, in the call's own setup. A setup that returns a name (`return view`), a call (`() => makeView()`) or a choice of templates (`ready() ? a : b`) gives it nothing to build, so that is the same error. `return { template }`, with `` const template = html`…` `` in the setup, is read.
+
 <!-- fails: THANE412 -->
 ```typescript
 // ❌ BAD — an early return with its own template
@@ -1561,7 +1563,7 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a comment written like one of the compiler's own markers (`<!--b0-->`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
@@ -1719,8 +1721,7 @@ parser moves or rebuilds has no place the compiler can rely on, so it is reporte
 text or an element directly in a `<table>`, `<tbody>` or `<tr>`, a formatting element (`<b>`, `<i>`) left open
 where the element around it ends when something follows it (the browser opens it again there), the end tag of a
 formatting element before the end tag of an element opened inside it (`<b><i>…</b></i>`), an `<a>` inside an
-`<a>`, and anything but `<option>`, `<optgroup>` and `<hr>` in a `<select>`. A comment written like one of the
-compiler's own markers (`<!--b0-->`) is reported too: change or remove it.
+`<a>`, and anything but `<option>`, `<optgroup>` and `<hr>` in a `<select>`.
 
 An element the parser drops is reported when something is bound to it (an attribute, an event, a ref): a table
 part (`<tr>`, `<td>`, `<tbody>`, …) that is not inside a table, `<html>`, `<head>` or `<body>` in a template, and
@@ -1764,6 +1765,23 @@ html`<textarea bind:value=${note}></textarea>`;
 A document's title is set in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`
 ([Route Heads](routing.md#route-heads)), or `document.title` in an `effect()`. A component's rules go in its
 `styles`, and what changes is bound as a `class:name` or a `style` attribute.
+
+A component directly in an `<svg>` or a `<math>` is reported, and so is HTML in a branch or a row that stands in one.
+Both show their own elements alone, and a component's element is one of HTML. A `<foreignObject>` of an `<svg>` holds
+HTML, and an `<mtext>` of a `<math>` does.
+
+<!-- fails: THANE009 -->
+```typescript
+const Dot = defineComponent(() => html`<circle r="2" />`);
+// ❌ BAD — nothing would show
+export const Chart = defineComponent(() => html`<svg>${Dot()}</svg>`);
+```
+
+```typescript
+// ✅ GOOD — a shape is a fragment
+const dot = html`<circle r="2" />`;
+export const Chart = defineComponent(() => html`<svg>${dot}</svg>`);
+```
 
 A template that ends inside a tag, a quoted value or a comment is reported too. The browser drops a tag that is
 not finished, and reads a value without its closing quote, or a comment without its `-->`, to the end of the

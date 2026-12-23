@@ -24,6 +24,10 @@ import { HardeningDestroyRows } from './probes/destroy-rows.js';
 import { HardeningDuplicateIds } from './probes/duplicate-ids.js';
 import { HardeningEmptyIdEvent } from './probes/empty-id-event.js';
 import { HardeningFirstValues } from './probes/first-values.js';
+import { HardeningForeignContent } from './probes/foreign-content.js';
+import { HardeningMarkupText } from './probes/markup-text.js';
+import { HardeningReturnedShapes } from './probes/returned-shapes.js';
+import { HardeningTemplateCode } from './probes/template-code.js';
 import { HardeningWhenChain } from './probes/when-chain.js';
 import { HardeningFragments } from './probes/fragments.js';
 import { HardeningHeldFirstValues } from './probes/held-first-values.js';
@@ -103,6 +107,10 @@ const probes: Record<string, Component<any>> = {
   emptyIdEvent: HardeningEmptyIdEvent,
   firstValues: HardeningFirstValues,
   attributeLeftOut: HardeningAttributeLeftOut,
+  foreignContent: HardeningForeignContent,
+  markupText: HardeningMarkupText,
+  returnedShapes: HardeningReturnedShapes,
+  templateCode: HardeningTemplateCode,
   whenChain: HardeningWhenChain,
   fragments: HardeningFragments,
   heldFirstValues: HardeningHeldFirstValues,
