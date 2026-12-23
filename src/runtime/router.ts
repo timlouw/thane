@@ -562,7 +562,7 @@ let _scrollHandler: (() => void) | null = null;
 let _previousHistoryScrollRestoration: History['scrollRestoration'] | null = null;
 let _pendingScrollAction: 'init' | 'navigate' | 'pop' = 'init';
 let _pendingPopScrollPosition: { left: number; top: number } | null = null;
-let _scrollPersistScheduled = false;
+let _scrollPersistTimer: ReturnType<typeof setTimeout> | undefined;
 let _scrollPositions = new Map<string, { left: number; top: number }>();
 let _scrollRestorationTimers: ReturnType<typeof setTimeout>[] = [];
 
@@ -714,14 +714,14 @@ const persistCurrentScrollPosition = (): void => {
   );
 };
 
+/**
+ * The position is kept once the scrolling has paused, not while it goes on: a browser counts what is written to the
+ * history, and past its limit (200 writes in ten seconds, 100 in Safari) it ignores a `pushState()` as well, so that
+ * links would do nothing. A navigation keeps the position itself, before it leaves.
+ */
 const schedulePersistCurrentScrollPosition = (): void => {
-  if (_scrollPersistScheduled) return;
-
-  _scrollPersistScheduled = true;
-  requestAnimationFrame(() => {
-    _scrollPersistScheduled = false;
-    persistCurrentScrollPosition();
-  });
+  clearTimeout(_scrollPersistTimer);
+  _scrollPersistTimer = setTimeout(persistCurrentScrollPosition, 150);
 };
 
 const applyScrollPosition = (
@@ -750,7 +750,10 @@ const applyScrollPosition = (
   // The first write is synchronous: the new page is already in the DOM, so it is painted at its
   // final position instead of at the previous page's offset for one frame. A restored position
   // is applied again once content that arrives late (images, data) has had a chance to grow the page.
-  apply();
+  // A link to a section of another page, `/docs#install`, ends at the section, as a full page load does
+  const section = action === 'navigate' && document.getElementById(decodeParam(window.location.hash.slice(1)));
+  if (section) section.scrollIntoView();
+  else apply();
   if (action === 'pop') {
     requestAnimationFrame(apply);
     _scrollRestorationTimers = [setTimeout(apply, 100)];
@@ -889,6 +892,9 @@ const loadRoute = async (): Promise<void> => {
   // mounts the route again, so `route.searchParams` is current.
   if (url === _loadedUrl && _currentHandle) {
     _routePending = false;
+    _redirects = 0;
+    // Back from a section of this page to where the reader was
+    if (popScrollPosition) applyScrollPosition(pathname, 'pop', popScrollPosition);
     return;
   }
 
@@ -907,43 +913,44 @@ const loadRoute = async (): Promise<void> => {
     if (match) {
       const route = match.route;
       _routePending = true;
-      // A redirect, or the route's guard, decides before the page is fetched. A redirect is a guard
-      // whose answer is always a path. The build leaves this out when no route has either.
-      if (typeof __THANE_GUARDS__ === 'undefined' || __THANE_GUARDS__) {
-        const decide = route.redirectTo ?? route.canEnter;
-        if (decide) {
-          const verdict = typeof decide === 'function' ? await decide(routeContextFor(match)) : decide;
-          if (navigationId !== _navigationId || _target !== target) return;
-          if (verdict === false) {
-            _routePending = false;
-            if (_currentHandle) {
-              // The page on screen stays, and the address bar shows its URL again
-              window.history.replaceState(window.history.state, '', _loadedUrl);
-              _currentPath(window.location.pathname);
-              return;
-            }
-            // Nothing is on screen yet (the first load): the notFound route
-            if (route === _config.notFound) return;
-            match = { pattern: 'notFound', route: _config.notFound, params: {} };
-            continue;
-          }
-          if (typeof verdict === 'string') {
-            // The redirected path leaves no history entry; the load keeps how it was triggered. A loop
-            // of redirects stops at the limit.
-            if (++_redirects > MAX_REDIRECTS) {
-              _redirects = 0;
-              return console.error('[thane-router] Redirect loop at', verdict);
-            }
-            window.history.replaceState(null, '', verdict);
-            _pendingScrollAction = scrollAction;
-            _pendingPopScrollPosition = popScrollPosition;
-            return loadRoute();
-          }
-        }
-        _redirects = 0;
-      }
-
       try {
+        // A redirect, or the route's guard, decides before the page is fetched. A redirect is a guard
+        // whose answer is always a path. The build leaves this out when no route has either. A guard that throws,
+        // or whose promise rejects, has let no one in: the error route shows, as for a page that fails to load
+        if (typeof __THANE_GUARDS__ === 'undefined' || __THANE_GUARDS__) {
+          const decide = route.redirectTo ?? route.canEnter;
+          if (decide) {
+            const verdict = typeof decide === 'function' ? await decide(routeContextFor(match)) : decide;
+            if (navigationId !== _navigationId || _target !== target) return;
+            if (verdict === false) {
+              _routePending = false;
+              if (_currentHandle) {
+                // The page on screen stays, and the address bar shows its URL again
+                window.history.replaceState(window.history.state, '', _loadedUrl);
+                _currentPath(window.location.pathname);
+                return;
+              }
+              // Nothing is on screen yet (the first load): the notFound route
+              if (route === _config.notFound) return;
+              match = { pattern: 'notFound', route: _config.notFound, params: {} };
+              continue;
+            }
+            if (typeof verdict === 'string') {
+              // The redirected path leaves no history entry; the load keeps how it was triggered. A loop
+              // of redirects stops at the limit.
+              if (++_redirects > MAX_REDIRECTS) {
+                _redirects = 0;
+                return console.error('[thane-router] Redirect loop at', verdict);
+              }
+              window.history.replaceState(null, '', verdict);
+              _pendingScrollAction = scrollAction;
+              _pendingPopScrollPosition = popScrollPosition;
+              return loadRoute();
+            }
+          }
+          _redirects = 0;
+        }
+
         component = await resolveRouteComponent(route as PageRoute);
         // A loader that picks nothing from its module (plain JavaScript, a cast) has failed as one that throws has
         if (!component) {
@@ -994,31 +1001,34 @@ const loadRoute = async (): Promise<void> => {
 
     _currentRoutePattern = match.pattern;
     _routeParams = match.params;
-    if (typeof __THANE_SEARCH__ === 'undefined' || __THANE_SEARCH__) _routeSearch = parseSearch(match.route);
 
-    // The route's head goes on before the page mounts, so the page reads its title and may add to it
-    if (typeof __THANE_HEAD__ === 'undefined' || __THANE_HEAD__) {
-      const meta = match.route.meta;
-      _routeMeta = (typeof meta === 'function' ? meta(createCurrentRouteContext()) : meta) ?? {};
-      _metaOverrides = {};
-      applyRouteMeta();
-    } else {
-      // Without head support (the build found no field but titles), a route's head is its title
-      const title = (match.route.meta as RouteMeta | undefined)?.title;
-      if (title) document.title = title;
-      _currentRouteTitle = document.title;
-    }
+    const className = target.className;
+    try {
+      if (typeof __THANE_SEARCH__ === 'undefined' || __THANE_SEARCH__) _routeSearch = parseSearch(match.route);
+      // The route's head goes on before the page mounts, so the page reads its title and may add to it
+      if (typeof __THANE_HEAD__ === 'undefined' || __THANE_HEAD__) {
+        const meta = match.route.meta;
+        _routeMeta = (typeof meta === 'function' ? meta(createCurrentRouteContext()) : meta) ?? {};
+        _metaOverrides = {};
+        applyRouteMeta();
+      } else {
+        // Without head support (the build found no field but titles), a route's head is its title
+        const title = (match.route.meta as RouteMeta | undefined)?.title;
+        if (title) document.title = title;
+        _currentRouteTitle = document.title;
+      }
 
-    if (component) {
-      try {
+      if (component) {
         _currentHandle = mountComponent(component, target, undefined, createCurrentRouteContext());
         if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {
           document.documentElement.setAttribute('data-thane-route', match.pattern);
         }
-      } catch (error) {
-        failure = error;
-        failed = true;
       }
+    } catch (error) {
+      // The class of the page that did not mount goes from the outlet
+      target.className = className;
+      failure ??= error;
+      failed = true;
     }
 
     if (failed) {
@@ -1165,7 +1175,9 @@ const followLink = (event: MouseEvent): void => {
   if (target && target !== '_self') return;
   // An SVG link has no href property, so the attribute is read, resolved against the page
   const url = new URL(link.getAttribute('href')!, window.location.href);
-  if (url.origin !== window.location.origin || (url.hash && url.pathname + url.search === locationUrl())) return;
+  // A hash on this page is the browser's to follow, an empty one (`href="#"`, the top of the page) too
+  if (url.origin !== window.location.origin || (url.href.includes('#') && url.pathname + url.search === locationUrl()))
+    return;
   if (!_config || !matchRoute(url.pathname, _config.routes)) return;
   event.preventDefault();
   navigate((url.pathname + url.search + url.hash) as RoutePaths);
@@ -1277,7 +1289,7 @@ export function stopRouter(): void {
   _scrollPositions = new Map<string, { left: number; top: number }>();
   _scrollConfig = normalizeScrollRestoration();
   _pendingScrollAction = 'init';
-  _scrollPersistScheduled = false;
+  clearTimeout(_scrollPersistTimer);
 
   if (_previousHistoryScrollRestoration !== null && 'scrollRestoration' in window.history) {
     window.history.scrollRestoration = _previousHistoryScrollRestoration;
