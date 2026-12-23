@@ -1,6 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { basename, dirname, isAbsolute, resolve } from 'node:path';
 import ts from 'typescript';
 import type { CLIOptions, BuildConfig, ThaneBuildOptions, ThaneConfigFile } from './types.js';
 import { runBuild } from './build.js';
@@ -10,6 +9,7 @@ import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { syncProjectTypes } from '../plugins/router-typegen/router-typegen.js';
 import { logger } from '../utils/index.js';
 import { closestName } from '../utils/closest-name.js';
+import { bunProblem, bunVersion, thaneVersion } from './own-package.js';
 import { generateComponent, initProject } from './scaffold.js';
 
 /** The commands that build or check, which thane.config.json's `commands` can set options for */
@@ -400,14 +400,7 @@ Examples:
 }
 
 export function printVersion(): void {
-  try {
-    const __dirname = dirname(fileURLToPath(import.meta.url));
-    const packagePath = join(__dirname, '..', '..', '..', 'package.json');
-    const pkg = JSON.parse(readFileSync(packagePath, 'utf-8'));
-    console.log(`thane v${pkg.version}`);
-  } catch {
-    console.log('thane v0.0.0');
-  }
+  console.log(`thane v${thaneVersion()} (for Bun ${bunVersion()})`);
 }
 
 /** A base path: `/`, `/app/` or an http(s) address, with no character that would end the attribute it is written into */
@@ -543,6 +536,10 @@ export async function cliMain(): Promise<void> {
     }
     return;
   }
+
+  // What follows builds, and with the one Bun this Thane is released for
+  const wrongBun = bunProblem(Bun.version);
+  if (wrongBun) throw new Error(wrongBun);
 
   if (cliOptions.command === 'check') {
     // With --json the output is the diagnostics and nothing else

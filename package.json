@@ -24,7 +24,7 @@
     "url": "https://github.com/timlouw/thane/issues"
   },
   "engines": {
-    "bun": ">=1.5.0"
+    "bun": "1.5.0"
   },
   "main": "dist/runtime/index.js",
   "types": "dist/runtime/index.d.ts",
@@ -106,7 +106,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
-    "@types/bun": "^1.5.0",
+    "@types/bun": "1.5.0",
     "@types/node": "^26.5.0",
     "prettier": "^3.9.6"
   }

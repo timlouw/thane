@@ -254,13 +254,9 @@ Source maps are **disabled** in production builds by default. Enable with `--sou
 
 ## Bun Required
 
-Every `thane` command requires the **Bun** runtime. Running one with Node.js produces an error:
-
-```
-Error: Thane CLI requires the Bun runtime.
-```
-
-Install Bun from [bun.sh](https://bun.sh).
+Every `thane` command requires the **Bun** runtime, and one that builds requires the version of Bun its Thane was
+released for: see [The Bun a Thane Builds With](cli.md#the-bun-a-thane-builds-with). Under Node.js, or on another
+Bun, it stops and says which one to install.
 
 ## Router Constraints
 

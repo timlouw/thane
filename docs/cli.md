@@ -13,7 +13,8 @@ thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-It writes `package.json` (with the `dev`, `build`, `serve` and `check` scripts), a `tsconfig.json` that extends
+It writes `package.json` (with the `dev`, `build`, `serve` and `check` scripts, and in `engines.bun` the
+[Bun this Thane builds with](#the-bun-a-thane-builds-with)), a `tsconfig.json` that extends
 `thane/tsconfig.json`, `.gitignore`, `index.html`, `src/main.ts`, the app component, `src/app/app.component.ts` with its
 `app.component.css`, the store that holds its state, `src/app/app.store.ts`, and `AGENTS.md`. It writes over nothing:
 when one of those files exists, it stops and writes none.
@@ -51,8 +52,10 @@ Default port: `4200`. Always a development build (`--prod` is ignored). Source m
 
 `thane dev` and `thane serve` build again when a file the last build read has other content: a source of the
 project, a stylesheet it imports, a file it imports from outside the project. A file saved as it was starts no
-build, and neither does a change inside `node_modules`: start the command again after changing a package. After
-a build that failed, any source file of the project that changes or appears starts the next one.
+build. After a build that failed, any source file of the project that changes or appears starts the next one.
+Packages are looked at once a second: `bun add`, `bun update` and an edit to a package's file that the app uses each
+start a build when they are done. (Another version of Thane or of TypeScript is what runs the command itself: start
+it again after that.)
 
 The server answers a request that names it as `localhost` (or a name under it, `app.localhost`), by an IP address, or
 by the name `--host` gives it; on every interface (`--host 0.0.0.0`) it answers to the machine's own name too, and
@@ -108,6 +111,10 @@ Production mode (`--prod`) enables:
 - Source maps disabled (unless `--sourcemap` is set)
 
 Output file names carry content hashes in every build. With `--no-hash-file-names` an entry file is named for its source alone (`main.js`); a chunk split off it keeps its hash, which is what tells two chunks apart.
+
+A change gives a new name to the files it is in and to those that name them, and the others stay in a visitor's
+cache. In an app with lazy pages, what the entry and a page share is a chunk of its own, so a change to one page
+renames that page's file and the entry (which names it), and no other page.
 
 Every build runs the project's type check before it compiles, and **a type error fails the build**: the errors are
 printed, no bundle is written, and the exit status is 1. `--no-strict-type-check`, or `"strictTypeCheck": false` in
@@ -265,8 +272,9 @@ Every object has the same eight keys:
 | `fix`            | What to write instead. `null` for a type error and for a `BUILD` error                                             |
 | `docs`           | The link to the code's entry in [Lint Rules](lint-rules.md). `null` for a type error and for a `BUILD` error       |
 
-A `BUILD` error is one the bundler reports itself, such as an import of a stylesheet that is not there. A module
-that is not there is one error, the type check's (`TS2307`).
+A `BUILD` error is one the bundler reports itself, such as an import of a stylesheet that is not there. Every one
+in the app is listed, in the order of the files. A module that is not there is one error, the type check's
+(`TS2307`).
 
 ### `thane types`
 
@@ -275,6 +283,26 @@ Generate the hidden type files without building: `.thane/types/client.d.ts` (the
 ```bash
 thane types
 ```
+
+## The Bun a Thane Builds With
+
+Bun parses, bundles, splits and minifies what Thane's compiler emits, so another version of Bun can write another
+app. Each version of Thane is therefore released for one version of Bun, the one its tests and measurements ran on:
+
+```
+$ thane --version
+thane v0.2.0 (for Bun 1.5.0)
+```
+
+`thane check`, `build`, `dev` and `serve` stop on any other, older or newer, and say how to install the right one:
+
+```
+Thane 0.2.0 builds with Bun 1.5.0, and this is Bun 1.6.2.
+```
+
+A project made by `thane init` names that version as `engines.bun` in its `package.json`, where the `setup-bun`
+action of a CI workflow and several hosts look for it. When you move a project to a later Thane, write the version
+that `thane --version` prints there too.
 
 ## CLI Options
 
