@@ -643,6 +643,16 @@ export const createBundler = (options: BundleOptions): Bundler => {
           }
         }
         builtOn = `${installed}|${await stateOf(packageFiles)}`;
+        // After `builtOn`: what is written later than this look, the next one at the packages sees
+        const times = await Promise.all(
+          packageFiles.map((file) =>
+            fs.promises.stat(file).then(
+              ({ mtimeMs }) => mtimeMs,
+              () => 0,
+            ),
+          ),
+        );
+        written ||= times.some((time) => Math.floor(time) > started);
         // A file written while the build ran may have been read as it was before: one more build, and no
         // third for a file that is written by every build
         if (written && !late) again = true;
