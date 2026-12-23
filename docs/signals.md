@@ -320,7 +320,7 @@ Linked signals:
   build.
 - **Errors.** A function that throws when the signal is created throws from `linked()`. One that throws when a
   source changes leaves the signal with the value it held, and the error is reported once the notification is over
-  (asynchronously, via `queueMicrotask`).
+  (asynchronously, via `queueMicrotask`). It follows what the function had read by then, and runs again when that changes.
 
 A linked signal created in a component's setup stops following its sources when the component is destroyed
 ([Ownership](#ownership)). Anywhere else, `name.dispose()` stops it: it is a plain signal from then on, with the
@@ -379,7 +379,8 @@ last('Lovelace'); // two writes without a batch: logs "Ada Smith", then "Ada Lov
 - An effect runs again only when a signal was written since its last run started. A second signal of the same
   batch that notifies it, or a computed over a signal it also reads, asks for a run that has nothing new to read,
   and that run is left out.
-- A write the effect makes is notified when its run has ended, like a write inside a subscriber.
+- A write the effect makes is notified when its run has ended, like a write inside a subscriber. An effect that writes
+  a signal it reads runs again, the first run included, until a run writes no other value.
 - Effects that read the same signals run in the order they were created. The order of two effects is not otherwise
   something to build on: a signal notifies its effects in the order they last subscribed to it, and an effect
   subscribes again each time it runs, so one that has run alone since then comes after the others. An effect that
@@ -404,7 +405,7 @@ effect(() => {
 ```
 
 `onCleanup()` is called where the thing to clean up is made, as often as there are things, and by a function the
-run calls as well as by the run itself. The functions of one run are run in the order they were registered.
+run calls as well as by the run itself. The functions of one run are run in the order they were registered. One that throws is reported, and the others run.
 
 What the effect's function returns is not used, so a cleanup that is returned, as React's `useEffect` and Svelte's
 `$effect` have it, would never be called. It fails the build ([THANE428](lint-rules.md#thane428)):

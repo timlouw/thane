@@ -212,6 +212,11 @@ the save is in flight. A value worked out from a read of the computed, `likes.op
 the one that was on screen as the action started, and it would cover a newer one that loads meanwhile: the build
 refuses it, and its fix is the function written out ([THANE430](lint-rules.md#thane430)).
 
+So the function may be given a value the action did not start from. A list is mapped by its item's id, as above. When
+the computed can load another thing altogether, the user of another route, the function leaves that alone:
+`user.optimistic((current) => (current.id === id ? { ...current, name } : current))`. One that throws for a value it
+is given later is reported and left out, and the page shows what is under it.
+
 `optimistic()` is written in the function given to `action()`: anywhere else nothing would take the value away
 again, and the build refuses it ([THANE425](lint-rules.md#thane425)). Several values over one computed, and two
 actions in flight on one list, are described under [Actions](api-reference.md#actions).
