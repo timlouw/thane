@@ -144,17 +144,18 @@ describe('route pages in a production build', () => {
         await named('about/index.html'),
         await named('old/index.html'),
       ];
-      // A redirect has no component, and the code the entry shares with the pages is in the entry: no file to name
-      expect(old).toEqual([]);
-      // A page names the file of its route's own component, and no other route's
-      expect(index).toEqual([expect.stringMatching(/^home-[a-z0-9]+\.js$/)]);
-      expect(about).toEqual([expect.stringMatching(/^about-[a-z0-9]+\.js$/)]);
+      // A redirect has no component: its page names the code the entry shares with the pages, and nothing else
+      expect(old).toEqual([expect.stringMatching(/^main-[a-z0-9]+\.js$/)]);
+      // A page names that code and the file of its route's own component, and no other route's
+      expect(index).toEqual([old[0]!, expect.stringMatching(/^home-[a-z0-9]+\.js$/)]);
+      expect(about).toEqual([old[0]!, expect.stringMatching(/^about-[a-z0-9]+\.js$/)]);
       // Every file named is one the build wrote, named once, and none is the entry
+      const entry = /<script type="module" src="\/([^"]+)">/.exec(await read('index.html'))![1]!;
       for (const files of [index, about]) {
         expect(new Set(files).size).toBe(files.length);
         for (const file of files) {
           expect(existsSync(join(project.outDir, file))).toBe(true);
-          expect(file).not.toMatch(/^main-/);
+          expect(file).not.toBe(entry);
         }
       }
       // The links stand together, before the entry script

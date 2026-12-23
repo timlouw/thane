@@ -224,16 +224,24 @@ const setUp = (plugins: readonly Plugin[]): Hooks => {
 /** The key by which an error a plugin gave is found again among the build's messages */
 const errorKey = (text: string, file: string | undefined): string => `${file ? path.resolve(file) : ''}\n${text}`;
 
+/** What the plugins gave for one build, which Bun may be asked to run twice */
+interface Given {
+  /** Their errors, by `errorKey` */
+  errors: Map<string, Message[]>;
+  /** What each `onLoad` gave, by its place and the file: a second run compiles and reports nothing again */
+  loads: Map<string, import('bun').OnLoadResult | undefined>;
+}
+
 /**
  * The hooks as one plugin of Bun's. An error a callback returns or throws goes to Bun without what Bun does not
  * carry, and is kept in `given` under its text and file.
  */
-const asBunPlugin = (hooks: Hooks, given: Map<string, Message[]>): import('bun').BunPlugin => ({
+const asBunPlugin = (hooks: Hooks, given: Given): import('bun').BunPlugin => ({
   name: 'thane',
   setup(build) {
     const give = (message: Message): import('bun').PluginMessage => {
       const key = errorKey(message.text, message.location?.file);
-      given.set(key, [...(given.get(key) ?? []), message]);
+      given.errors.set(key, [...(given.errors.get(key) ?? []), message]);
       const at = message.location;
       return {
         text: message.text,
@@ -243,10 +251,10 @@ const asBunPlugin = (hooks: Hooks, given: Map<string, Message[]>): import('bun')
         },
       };
     };
-    for (const { plugin, filter, run } of hooks.loads) {
-      build.onLoad({ filter }, async (args) => {
+    hooks.loads.forEach(({ plugin, filter, run }, place) => {
+      const load = async (args: OnLoadArgs): Promise<import('bun').OnLoadResult | undefined> => {
         try {
-          const result = await run({ path: args.path, namespace: args.namespace });
+          const result = await run(args);
           if (!result) return undefined;
           if (result.errors?.length) {
             // A file with an error has no contents: Bun reads none, and the build fails
@@ -257,8 +265,13 @@ const asBunPlugin = (hooks: Hooks, given: Map<string, Message[]>): import('bun')
         } catch (error) {
           return { contents: '', errors: [give(thrownMessage(error, plugin, args.path))] };
         }
+      };
+      build.onLoad({ filter }, async ({ path: file, namespace }) => {
+        const key = `${place}\n${namespace}\n${file}`;
+        if (!given.loads.has(key)) given.loads.set(key, await load({ path: file, namespace }));
+        return given.loads.get(key);
       });
-    }
+    });
     build.onLoad({ filter: NO_LOADER }, (args) => ({
       contents: '',
       errors: [
@@ -271,17 +284,72 @@ const asBunPlugin = (hooks: Hooks, given: Map<string, Message[]>): import('bun')
     for (const { filter, run } of hooks.resolves) {
       build.onResolve({ filter }, async (args) => (await run(args)) ?? undefined);
     }
+    // It answers nothing, and each import is resolved as without it. But Bun, once it has asked a plugin, goes on
+    // past an import that does not resolve; without one it reads nothing that the file with that import imports,
+    // and a build names the missing files of one source at a time ("names every import that does not resolve")
+    build.onResolve({ filter: /.*/ }, () => undefined);
   },
 });
 
 const fromWorkingDir = (file: string): string => path.relative(process.cwd(), file).replaceAll('\\', '/');
 
+/** The files of a build that are its entries */
+const entriesOf = (output: import('bun').BuildOutput) => output.outputs.filter((file) => file.kind === 'entry-point');
+
+/** Whether a file of the build loads an entry: a page with an `import()` of the app's own entry file */
+const loadsAnEntry = (output: import('bun').BuildOutput, outdir: string | undefined): boolean => {
+  const entries = new Set(entriesOf(output).map((file) => path.resolve(outdir ?? '', file.path)));
+  return Object.values(output.metafile!.outputs).some(({ imports }) =>
+    imports.some((imported) => entries.has(path.resolve(outdir ?? '', imported.path))),
+  );
+};
+
+/**
+ * Gives each entry's file the hash of its content in its name, as Bun gives every chunk, and returns the new
+ * names by the old ones.
+ *
+ * Bun would do it (`[hash]` in the entry's name), and then it folds the code that the entry shares with its lazy
+ * pages into the entry: each page names the entry and the entry each page, so a change to one page is a new name
+ * for all of them, and a visitor fetches every page again. An entry named without a hash (`main-.js`, which is no
+ * file of the project's) leaves that code in a chunk of its own. No other file of the build names the entry then,
+ * only index.html, so it can be named last.
+ */
+const nameEntries = async (output: import('bun').BuildOutput, written: boolean): Promise<Map<string, string>> => {
+  const names = new Map<string, string>();
+  for (const file of entriesOf(output)) {
+    const text = await file.text();
+    const extension = path.extname(file.path);
+    const hash = Bun.hash(text).toString(36).padStart(8, '0').slice(-8);
+    const named = file.path.slice(0, -extension.length) + hash + extension;
+    names.set(file.path, named);
+    if (file.sourcemap) names.set(file.sourcemap.path, `${named}.map`);
+    if (!written) continue;
+    if (file.sourcemap) {
+      // The last line links the map by its name
+      const link = `${path.basename(file.sourcemap.path)}`;
+      const at = text.lastIndexOf(link);
+      fs.writeFileSync(file.path, `${text.slice(0, at)}${path.basename(named)}.map${text.slice(at + link.length)}`);
+      fs.renameSync(file.sourcemap.path, `${named}.map`);
+    }
+    fs.renameSync(file.path, named);
+  }
+  return names;
+};
+
 /**
  * Bun's metafile names an output from the output folder (`./main-1x2y3z4w.js`): here, from the working
  * directory. It leaves the source maps out, which are files of the build like the others.
  */
-const toMetafile = ({ metafile, outputs }: import('bun').BuildOutput, outdir: string | undefined): Metafile => {
-  const output = (file: string): string => (outdir ? fromWorkingDir(path.resolve(outdir, file)) : file);
+const toMetafile = (
+  { metafile, outputs }: import('bun').BuildOutput,
+  outdir: string | undefined,
+  names: ReadonlyMap<string, string>,
+): Metafile => {
+  const output = (file: string): string => {
+    const at = outdir ? path.resolve(outdir, file) : file;
+    const named = names.get(at) ?? at;
+    return outdir ? fromWorkingDir(named) : named;
+  };
   const maps = outputs.filter((file) => file.kind === 'sourcemap');
   return {
     inputs: metafile!.inputs,
@@ -317,6 +385,35 @@ const ofLog = (log: {
   };
 };
 
+/** `folder` and every folder above it */
+const upwards = (folder: string): string[] => {
+  const above = path.dirname(folder);
+  return above === folder ? [folder] : [folder, ...upwards(above)];
+};
+
+/**
+ * Whether a package that Bun did not find is there after all. For as long as the process runs, Bun's bundler
+ * remembers that a package is missing, and where the files of one were: a package that was installed or updated
+ * under `thane dev` stays missing. The lookup Bun's runtime has reads the disk again, for the bundler too. It is
+ * asked only for a package whose folder is there: one that is not it might install.
+ */
+const installedSince = (logs: import('bun').BuildOutput['logs']): boolean => {
+  let found = false;
+  for (const log of logs) {
+    if (log.name !== 'ResolveMessage' || !log.position) continue;
+    const name = /^(?:@[^/]+\/)?[^./\\][^/]*/.exec(log.specifier)?.[0];
+    const from = path.dirname(log.position.file);
+    if (!name || !upwards(from).some((folder) => fs.existsSync(path.join(folder, 'node_modules', name)))) continue;
+    try {
+      Bun.resolveSync(log.specifier, from);
+      found = true;
+    } catch {
+      /* the package is there and has no such file: the build's error stands */
+    }
+  }
+  return found;
+};
+
 const SOURCE = /\.(?:[cm]?[jt]sx?|css|json)$/;
 /**
  * A file that is no JavaScript, TypeScript, JSON, stylesheet or text. Bun would copy it beside the bundle and give
@@ -325,14 +422,25 @@ const SOURCE = /\.(?:[cm]?[jt]sx?|css|json)$/;
 const NO_LOADER = /\.(?!(?:[cm]?[jt]sx?|css|json|txt)$)[^./\\]*$/;
 /** After a change, the wait for the changes that come with it: an editor writes a file in steps */
 const REBUILD_DELAY_MS = 50;
+/**
+ * How often the files of packages are looked at. They are not watched: Windows does not let a folder that is
+ * watched be moved, which is how an install replaces a package.
+ */
+const PACKAGES_MS = 1000;
 
 export const createBundler = (options: BundleOptions): Bundler => {
   const hooks = setUp(options.plugins ?? []);
   /** The files the last build wrote */
   let written = new Set<string>();
 
-  const run = async (write: boolean, given: Map<string, Message[]>): Promise<import('bun').BuildOutput> => {
-    const entry = options.entryName ?? `[name]${options.hashEntryNames === false ? '' : '-[hash]'}.[ext]`;
+  // An entry gets its hash here (nameEntries), but for two entries of one name, which Bun tells apart by it
+  const names = options.entryPoints.map((entryPoint) => path.parse(entryPoint).name);
+  const hashed = options.entryName === undefined && options.hashEntryNames !== false;
+  /** Whether Bun writes the hash into the names of the entries */
+  let hashedByBun = hashed && new Set(names).size < names.length;
+
+  const run = async (write: boolean, given: Given): Promise<import('bun').BuildOutput> => {
+    const entry = options.entryName ?? `[name]${hashed ? '-' : ''}${hashedByBun ? '[hash]' : ''}.[ext]`;
     return Bun.build({
       entrypoints: options.entryPoints.map((entryPoint) => path.resolve(entryPoint)),
       ...(options.files && { files: options.files }),
@@ -374,25 +482,53 @@ export const createBundler = (options: BundleOptions): Bundler => {
 
     // A build that has failed already still reads every file, for what the plugins say of each, and writes none
     const write = errors.length === 0 && options.outdir !== undefined;
-    const given = new Map<string, Message[]>();
-    const output = await run(write, given);
+    const given: Given = { errors: new Map(), loads: new Map() };
+    let output = await run(write, given);
+    if (!output.success && installedSince(output.logs)) output = await run(write, given);
+    // The name of an entry that a page loads is in the page: Bun writes both, for this build and the ones after it
+    if (output.success && hashed && !hashedByBun && loadsAnEntry(output, options.outdir)) {
+      hashedByBun = true;
+      if (write) for (const file of output.outputs) written.add(path.resolve(file.path));
+      output = await run(write, given);
+    }
+
+    const bundlers: Message[] = [];
     for (const log of output.logs) {
       if (log.level !== 'error') continue;
-      const own = given.get(errorKey(log.message, log.position?.file));
-      errors.push(own?.shift() ?? ofLog(log));
+      const own = given.errors.get(errorKey(log.message, log.position?.file))?.shift();
+      if (own) errors.push(own);
+      else bundlers.push(ofLog(log));
     }
-    for (const left of given.values()) errors.push(...left);
+    for (const left of given.errors.values()) errors.push(...left);
+    // Bun reads the files side by side, and gives its errors as it meets them. What it says of a file twice is one
+    // error, where the file has it first: a development build imports a component file's modules once more
+    const place = ({ location }: Message): string => location?.file ?? '';
+    const told = new Set<string>();
+    for (const message of bundlers.sort(
+      (a, b) =>
+        (place(a) < place(b) ? -1 : place(a) > place(b) ? 1 : 0) ||
+        (a.location?.line ?? 0) - (b.location?.line ?? 0) ||
+        (a.location?.column ?? 0) - (b.location?.column ?? 0),
+    )) {
+      const key = errorKey(message.text, message.location?.file);
+      if (!message.location || !told.has(key)) errors.push(message);
+      told.add(key);
+    }
 
     const result: BuildResult = { errors, outputFiles: [] };
     if (output.success && errors.length === 0) {
-      if (output.metafile) result.metafile = toMetafile(output, options.outdir);
+      const renamed = hashed && !hashedByBun ? await nameEntries(output, write) : new Map<string, string>();
+      const nameOf = (file: string): string => renamed.get(file) ?? file;
+      if (output.metafile) result.metafile = toMetafile(output, options.outdir, renamed);
       if (write) {
         // What the build before wrote and this one did not: a chunk whose content, and so its name, changed
-        const now = new Set(output.outputs.map((file) => path.resolve(file.path)));
+        const now = new Set(output.outputs.map((file) => path.resolve(nameOf(file.path))));
         for (const file of written) if (!now.has(file)) fs.rmSync(file, { force: true });
         written = now;
       } else {
-        for (const file of output.outputs) result.outputFiles.push({ path: file.path, text: await file.text() });
+        for (const file of output.outputs) {
+          result.outputFiles.push({ path: nameOf(file.path), text: await file.text() });
+        }
       }
     }
 
@@ -414,6 +550,10 @@ export const createBundler = (options: BundleOptions): Bundler => {
    * is none of them. A change builds again when it is to a file the last build read and the file's content is
    * another: an editor that saves a file as it was, or tells of one save twice, starts nothing. After a build that
    * failed, which says nothing of what it read, any source that changes builds again.
+   *
+   * What an install changes is looked at every second (PACKAGES_MS): the lockfile, the folder of packages, and the
+   * files of packages that the last build read. It builds again when two looks in a row agree, which is when the
+   * install has ended.
    */
   const watch = async ({ root, ignored = [] }: WatchOptions): Promise<void> => {
     const skipped = ignored.map((folder) => path.resolve(folder));
@@ -438,10 +578,42 @@ export const createBundler = (options: BundleOptions): Bundler => {
     let inputs = new Map<string, string | null>();
     let inputFolders = new Set<string>();
     let failed = false;
+    const installs = upwards(root).flatMap((folder) => [
+      path.join(folder, 'bun.lock'),
+      path.join(folder, 'node_modules'),
+    ]);
+    let packageFiles: string[] = [];
+    /** The state of `installs` and `packageFiles` that the last build stands on, and at the last look */
+    let builtOn = '';
+    let seen = '';
+    let packagesTimer: ReturnType<typeof setTimeout> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let building = false;
     let again = false;
     let stopped = false;
+
+    const stateOf = async (files: readonly string[]): Promise<string> =>
+      (
+        await Promise.all(
+          files.map((file) =>
+            fs.promises.stat(file).then(
+              ({ mtimeMs, size }) => `${mtimeMs}/${size}`,
+              () => '',
+            ),
+          ),
+        )
+      ).join();
+    const lookAtPackages = async (): Promise<void> => {
+      if (!building) {
+        const now = `${await stateOf(installs)}|${await stateOf(packageFiles)}`;
+        if (now === seen && now !== builtOn && !building) {
+          builtOn = now;
+          schedule();
+        }
+        seen = now;
+      }
+      if (!stopped) packagesTimer = setTimeout(lookAtPackages, PACKAGES_MS);
+    };
 
     const build = async (): Promise<void> => {
       building = true;
@@ -449,21 +621,28 @@ export const createBundler = (options: BundleOptions): Bundler => {
       do {
         again = false;
         const started = Date.now();
+        // Before the build: what an install writes while it runs is not what it stands on
+        const installed = await stateOf(installs);
         const result = await rebuild();
         failed = result.errors.length > 0;
         let written = false;
         if (result.metafile) {
           inputs = new Map();
           inputFolders = new Set();
+          packageFiles = [];
           for (const input of Object.keys(result.metafile.inputs)) {
             const file = path.resolve(input);
-            if (file.split(path.sep).includes('node_modules')) continue;
+            if (file.split(path.sep).includes('node_modules')) {
+              packageFiles.push(file);
+              continue;
+            }
             inputs.set(keyOf(file), contentOf(file));
             inputFolders.add(path.dirname(file));
             // In whole milliseconds, as `started` is: a file written just before the build began is not one
             written ||= Math.floor(fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) > started;
           }
         }
+        builtOn = `${installed}|${await stateOf(packageFiles)}`;
         // A file written while the build ran may have been read as it was before: one more build, and no
         // third for a file that is written by every build
         if (written && !late) again = true;
@@ -542,11 +721,13 @@ export const createBundler = (options: BundleOptions): Bundler => {
     stopWatching = () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(packagesTimer);
       for (const watcher of watchers.values()) watcher.close();
       watchers.clear();
     };
     running = build();
     await running;
+    void lookAtPackages();
   };
 
   return {

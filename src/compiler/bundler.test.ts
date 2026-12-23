@@ -125,6 +125,146 @@ describe('a build', () => {
   });
 });
 
+describe('the names of an app with lazy pages', () => {
+  const PAGES = {
+    'shared.ts': "export const say = (text: string) => document.body.append(text + '!');\n",
+    'pair.ts': "export const pair = (n: number) => (document.title = 'pair' + n);\n",
+    'main.ts':
+      "import { say } from './shared.ts';\nsay('main');\nconst pages = [() => import('./about.ts'), () => import('./team.ts'), () => import('./news.ts')];\naddEventListener('hashchange', () => pages[Number(location.hash.slice(1))]?.().then((page) => page.show()));\n",
+    'about.ts': "import { say } from './shared.ts';\nexport const show = () => say('about');\n",
+    'team.ts':
+      "import { say } from './shared.ts';\nimport { pair } from './pair.ts';\nexport const show = () => say('team' + pair(1));\n",
+    'news.ts':
+      "import { say } from './shared.ts';\nimport { pair } from './pair.ts';\nexport const show = () => say('news' + pair(2));\n",
+  };
+  /** The files of a build, each as the sources in it: what a name stands for, whatever its hash */
+  const built = async (root: string, options: { minify?: boolean } = {}): Promise<Map<string, string>> => {
+    const outdir = join(root, 'dist');
+    const { metafile } = await bundle({ entryPoints: [join(root, 'main.ts')], outdir, splitting: true, ...options });
+    return new Map(
+      Object.entries(metafile!.outputs).map(([file, { inputs }]) => [
+        Object.keys(inputs)
+          .map((input) => input.slice(input.lastIndexOf('/') + 1))
+          .join('+'),
+        file.slice(file.lastIndexOf('/') + 1),
+      ]),
+    );
+  };
+  const renamed = async (change: keyof typeof PAGES): Promise<string[]> => {
+    const root = project(PAGES);
+    const before = await built(root, { minify: true });
+    // The entry, a chunk for what it shares with its pages, one for what two pages share, and the pages
+    expect([...before.keys()].sort()).toEqual(['about.ts', 'main.ts', 'news.ts', 'pair.ts', 'shared.ts', 'team.ts']);
+    writeFileSync(join(root, change), `${PAGES[change]}console.log('changed');\n`);
+    const after = await built(root, { minify: true });
+    return [...after].filter(([sources, name]) => before.get(sources) !== name).map(([sources]) => sources);
+  };
+
+  test('a change to one page is a new name for it and for the entry, which loads it', async () => {
+    expect((await renamed('about.ts')).sort()).toEqual(['about.ts', 'main.ts']);
+  });
+
+  test('a change to the entry is a new name for the entry alone', async () => {
+    expect(await renamed('main.ts')).toEqual(['main.ts']);
+  });
+
+  test('a change to what two pages share leaves the third its name', async () => {
+    expect((await renamed('pair.ts')).sort()).toEqual(['main.ts', 'news.ts', 'pair.ts', 'team.ts']);
+  });
+
+  test('the same sources are the same names, and every name in a file is a file', async () => {
+    const root = project(PAGES);
+    const names = await built(root);
+    expect(await built(root)).toEqual(names);
+    const outdir = join(root, 'dist');
+    const files = readdirSync(outdir);
+    expect(files.sort()).toEqual([...names.values()].sort());
+    for (const file of files) {
+      for (const [, named] of readFileSync(join(outdir, file), 'utf8').matchAll(/"\.\/([^"]+\.js)"/g)) {
+        expect(files).toContain(named!);
+      }
+    }
+  });
+
+  test('an entry that a page loads itself is named in the page as it is on disk', async () => {
+    const root = project({
+      ...PAGES,
+      'main.ts': `${PAGES['main.ts']}export const started = 1;\n`,
+      'about.ts': "export const show = () => import('./main.ts').then((app) => console.log(app.started));\n",
+    });
+    const names = await built(root);
+    const outdir = join(root, 'dist');
+    expect(readdirSync(outdir).sort()).toEqual([...names.values()].sort());
+    const entry = [...names].find(([sources]) => sources.includes('main.ts'))![1];
+    expect(entry).toMatch(/^main-[a-z0-9]{8}\.js$/);
+    expect(readFileSync(join(outdir, names.get('about.ts')!), 'utf8')).toContain(`import("./${entry}")`);
+  });
+
+  test('two entries of one name are two files', async () => {
+    const root = project({ 'a/main.ts': "console.log('a');\n", 'b/main.ts': "console.log('b');\n" });
+    const outdir = join(root, 'dist');
+    await bundle({ entryPoints: [join(root, 'a/main.ts'), join(root, 'b/main.ts')], outdir });
+    expect(readdirSync(outdir)).toHaveLength(2);
+  });
+
+  test("the entry's last line links its source map by the name it has", async () => {
+    const root = project(PAGES);
+    const outdir = join(root, 'dist');
+    await bundle({ entryPoints: [join(root, 'main.ts')], outdir, splitting: true, sourcemap: true });
+    for (const file of readdirSync(outdir).filter((name) => name.endsWith('.js'))) {
+      const link = /\/\/# sourceMappingURL=(.+)\s*$/.exec(readFileSync(join(outdir, file), 'utf8'))?.[1];
+      expect(link).toBe(`${file}.map`);
+      expect(existsSync(join(outdir, link!))).toBe(true);
+    }
+  });
+});
+
+describe('the errors of the bundler itself', () => {
+  test('a build names every import that does not resolve, whatever file it is in', async () => {
+    const root = project({
+      'main.ts': "import './gone.css';\nimport { a } from './a.ts';\nconsole.log(a, () => import('./page-gone.ts'));\n",
+      'a.ts': "import 'thane-no-such-package';\nexport { b as a } from './b.ts';\n",
+      // Imported twice, and said once
+      'b.ts':
+        "import './deep-gone.ts';\nimport './b.css';\nexport { gone } from './deep-gone.ts';\nexport const b = 1;\n",
+      'b.css': ".b {\n  background: url('./image-gone.png');\n}\n",
+    });
+    const outdir = join(root, 'dist');
+    const { errors } = await failure(bundle({ entryPoints: [join(root, 'main.ts')], outdir, splitting: true }));
+    const shown = errors.map(({ text, location }) => {
+      const file = location!.file.replaceAll('\\', '/');
+      return `${file.slice(file.lastIndexOf('/') + 1)}:${location!.line} ${/"([^"]+)"/.exec(text)![1]}`;
+    });
+    expect(shown).toEqual([
+      'a.ts:1 thane-no-such-package',
+      'b.css:2 ./image-gone.png',
+      'b.ts:1 ./deep-gone.ts',
+      'main.ts:1 ./gone.css',
+      'main.ts:3 ./page-gone.ts',
+    ]);
+    expect(existsSync(outdir)).toBe(false);
+  });
+
+  test('a build names every file with a syntax error', async () => {
+    const root = project({
+      'main.js': "import './a.js';\nimport './b.js';\n",
+      'a.js': 'const a = ;\n',
+      'b.js': "import './c.js';\n",
+      'c.js': 'const c = ;\n',
+    });
+    const { errors } = await failure(bundle({ entryPoints: [join(root, 'main.js')] }));
+    expect(errors.map(({ location }) => location!.file.slice(-4))).toEqual(['a.js', 'c.js']);
+  });
+
+  test('an import that may be missing is no error', async () => {
+    const root = project({
+      'main.js':
+        "let extra;\ntry {\n  extra = require('thane-no-such-package');\n} catch {}\nimport('thane-no-such-package').catch(() => {});\nconsole.log(extra);\n",
+    });
+    expect((await bundle({ entryPoints: [join(root, 'main.js')] })).outputFiles).toHaveLength(1);
+  });
+});
+
 describe('the plugins of a build', () => {
   const loads = (name: string, filter: RegExp, contents: string | undefined, seen: string[]): Plugin => ({
     name,
@@ -330,6 +470,42 @@ describe('a watched build', () => {
     await until(() => builds() > before, 'a build after a change in the new folder');
     expect(failed()).toBe(false);
   });
+
+  /** Puts a package in place as an install does: the folder is replaced, and the lockfile written last */
+  const install = (root: string, file: string, text: string): void => {
+    const folder = join(root, 'node_modules/thane-probe-package');
+    rmSync(folder, { recursive: true, force: true });
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'package.json'), JSON.stringify({ name: 'thane-probe-package', exports: `./${file}` }));
+    writeFileSync(join(folder, file), `export const text = '${text}';\n`);
+    writeFileSync(join(root, 'bun.lock'), text);
+  };
+  const output = (root: string): string => {
+    const [file] = readdirSync(join(root, 'dist'));
+    return file ? readFileSync(join(root, 'dist', file), 'utf8') : '';
+  };
+
+  test('builds again when a package is installed, updated and edited, and not without a change', async () => {
+    const root = project({ 'src/main.ts': "import { text } from 'thane-probe-package';\nconsole.log(text);\n" });
+    const { builds, failed } = await watched(root);
+    expect(failed()).toBe(true);
+
+    install(root, 'index.js', 'first');
+    await until(() => !failed(), 'the build after the package was installed');
+    expect(output(root)).toContain('first');
+
+    // Another version, whose file is another
+    install(root, 'main.js', 'second');
+    await until(() => output(root).includes('second'), 'the build after the package was updated');
+    expect(failed()).toBe(false);
+
+    writeFileSync(join(root, 'node_modules/thane-probe-package/main.js'), "export const text = 'by hand';\n");
+    await until(() => output(root).includes('by hand'), "the build after a package's file was edited");
+
+    const before = builds();
+    await Bun.sleep(2500);
+    expect(builds()).toBe(before);
+  }, 30_000);
 
   test('stops when the bundler is disposed', async () => {
     const root = project(SOURCES);
