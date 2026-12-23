@@ -246,6 +246,12 @@ Production builds (`thane build --prod`) strip all `console.*` calls by default.
 
 Production builds strip `debugger` statements by default. Override with `--no-drop-debugger`.
 
+### Trusted Types
+
+A template's markup is a constant of the bundle, which the runtime hands to `innerHTML` as a string. Under a
+Content-Security-Policy with `require-trusted-types-for 'script'` a browser refuses strings there: define a
+`default` policy before the app's script runs, or leave the directive out.
+
 ### Source Maps
 
 Source maps are **disabled** in production builds by default. Enable with `--sourcemap`.

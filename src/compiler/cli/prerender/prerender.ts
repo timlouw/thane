@@ -320,7 +320,7 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
   const server = await serveFolder(distDir, options.base);
   let snapshots: Array<Snapshot | undefined>;
   try {
-    const browser = await launchBrowser(executable);
+    const browser = await launchBrowser(executable, server.origin);
     try {
       const isFile = (pathname: string): boolean => fileAt(distDir, options.base, pathname) !== undefined;
       // A page that fails the build ends the browser, and with it the reads of the others

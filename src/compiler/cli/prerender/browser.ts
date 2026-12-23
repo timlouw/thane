@@ -6,7 +6,8 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
+import { isInside, realPathOf } from '../../utils/index.js';
 
 /** The variable that names the browser to use, for a machine whose browser is in no usual place */
 export const BROWSER_VARIABLE = 'THANE_BROWSER';
@@ -36,14 +37,25 @@ const usualPlaces = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string[
 /**
  * The browser a prerender uses: the one `THANE_BROWSER` names, else the first of Chrome, Edge and Chromium that
  * is installed where it usually is. Undefined when the machine has none.
+ *
+ * The variable is the machine's word, and Bun also reads one from the project's `.env`. So it names a program of
+ * this machine by its whole path, and none in the project or on another machine (`\\\\server\\share`).
  */
 export const findBrowser = (
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   exists: (file: string) => boolean = existsSync,
+  projectRoot: string = process.cwd(),
 ): string | undefined => {
   const named = env[BROWSER_VARIABLE];
-  if (named) return named;
+  if (named) {
+    if (!isAbsolute(named) || /^[\\/]{2}/.test(named) || isInside(realPathOf(projectRoot), realPathOf(named))) {
+      throw new Error(
+        `${BROWSER_VARIABLE} is '${named}': give it the whole path of a browser installed on this machine, outside the project.`,
+      );
+    }
+    return named;
+  }
   return usualPlaces(env, platform).find(exists);
 };
 
@@ -134,7 +146,11 @@ const devToolsAddress = async (profile: string, gone: () => boolean): Promise<st
   return null;
 };
 
-const start = async (executable: string, sandbox: boolean): Promise<(Started & { address: string }) | null> => {
+const start = async (
+  executable: string,
+  origin: string,
+  sandbox: boolean,
+): Promise<(Started & { address: string }) | null> => {
   const profile = mkdtempSync(join(tmpdir(), 'thane-prerender-'));
   const child = spawn(
     executable,
@@ -150,8 +166,14 @@ const start = async (executable: string, sandbox: boolean): Promise<(Started & {
       '--disable-default-apps',
       '--mute-audio',
       '--window-size=1280,800',
-      // The pages are the app's own files from this machine: no other host has an address
+      // The pages are the app's own files from the build's server: no other host has an address, and everything
+      // else, a server on another port of this machine among it, is asked of a proxy that is not there
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
+      '--proxy-server=http://127.0.0.1:9',
+      `--proxy-bypass-list=<-loopback>;${new URL(origin).host}`,
+      // WebRTC goes past a proxy unless it is told not to
+      '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
       ...(sandbox ? [] : ['--no-sandbox']),
       'about:blank',
     ],
@@ -203,13 +225,15 @@ const removeProfile = (profile: string): void => {
 };
 
 /**
- * Starts the browser, headless, with a profile of its own that is removed with it. On Linux a browser that does
+ * Starts the browser, headless, with a profile of its own that is removed with it, for the pages of `origin`, the
+ * build's own server, and no other address. On Linux a browser that does
  * not start in its sandbox (a container, a kernel without user namespaces) is started again without one: the only
  * pages it opens are the app's own, from this machine.
  */
-export const launchBrowser = async (executable: string): Promise<Browser> => {
+export const launchBrowser = async (executable: string, origin: string): Promise<Browser> => {
   const started =
-    (await start(executable, true)) ?? (process.platform === 'linux' ? await start(executable, false) : null);
+    (await start(executable, origin, true)) ??
+    (process.platform === 'linux' ? await start(executable, origin, false) : null);
   if (!started) throw new Error(`--prerender could not start the browser at ${executable}.`);
   let socket: WebSocket;
   try {

@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Metafile, Plugin } from '../../bundler.js';
-import { PLUGIN_NAME, consoleColors, isInside, logger } from '../../utils/index.js';
-import { emptyFolder, ownsOutDir } from '../../cli/out-dir.js';
+import { PLUGIN_NAME, consoleColors, isInside, logger, refuseLinks } from '../../utils/index.js';
+import { emptyFolder, fileLinkOutOf, ownsOutDir } from '../../cli/out-dir.js';
 import type { BuildContext } from '../../types.js';
 
 import {
@@ -77,6 +77,8 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
           createHash('sha1').update(path.resolve(config.distDir)).digest('hex').slice(0, 12),
         )
       : undefined;
+
+  if (keptDir) refuseLinks(config.buildContext!.projectRoot, keptDir);
 
   const devServer = new DevServer({
     distDir: config.distDir,
@@ -169,6 +171,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
           const file = path.join(config.distDir, page.file);
           // routePages leaves out a route whose name is no folder's: nothing is written outside the output folder
           if (!isInside(config.distDir, file)) continue;
+          refuseLinks(config.distDir, file);
           await fs.promises.mkdir(path.dirname(path.resolve(file)), { recursive: true });
           await fs.promises.writeFile(file, pageHtml, 'utf8');
           written++;
@@ -294,15 +297,25 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
         // A development build empties the folder once: its later builds leave the assets and the public files
         const keepFolder = config.hotUpdates !== undefined && emptiedOnce;
         emptiedOnce = true;
-        if (config.emptyOutDir !== false && fs.existsSync(distDir) && !keepFolder) {
+        if (fs.existsSync(distDir) && !keepFolder) {
           const projectRoot = config.buildContext?.projectRoot ?? process.cwd();
-          if (config.emptyOutside || ownsOutDir(distDir, projectRoot)) await emptyFolder(distDir);
-          else if ((await fs.promises.readdir(distDir)).length > 0) {
-            logger.warn(
-              NAME,
-              `The output folder ${distDir} is outside the project, or is a link, and was not emptied: ` +
-                'what earlier builds wrote stays in it. --empty-out-dir on the command line empties it.',
-            );
+          const empties = config.emptyOutDir !== false;
+          if (empties && (config.emptyOutside || ownsOutDir(distDir, projectRoot))) {
+            await emptyFolder(distDir);
+          } else {
+            const link = await fileLinkOutOf(distDir);
+            if (link) {
+              throw new Error(
+                `${link} is a link to a file outside the output folder, which a build writes into: remove it.`,
+              );
+            }
+            if (empties && (await fs.promises.readdir(distDir)).length > 0) {
+              logger.warn(
+                NAME,
+                `The output folder ${distDir} is outside the project, or is a link, and was not emptied: ` +
+                  'what earlier builds wrote stays in it. --empty-out-dir on the command line empties it.',
+              );
+            }
           }
         }
         // Resolved: on Windows, Bun fails to make a folder that is there already when its path starts with `..`
@@ -316,6 +329,7 @@ export const PostBuildPlugin = (options: PostBuildOptions): Plugin => {
         // A link in a copied folder is followed inside the project only (file-copy.ts)
         const within = config.buildContext?.projectRoot;
         const notCopied: string[] = [];
+        if (assetsOutputDir) refuseLinks(distDir, assetsOutputDir);
         // The public folder first: a file the build writes (index.html, a bundle, a route's page) wins
         if (publicInputDir && fs.existsSync(publicInputDir)) {
           if (!publicIndexWarned && fs.existsSync(path.join(publicInputDir, 'index.html'))) {

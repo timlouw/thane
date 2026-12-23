@@ -29,6 +29,23 @@ describe('the browser a prerender uses', () => {
     expect(findBrowser({ [BROWSER_VARIABLE]: '/opt/own/chrome' }, 'linux', () => true)).toBe('/opt/own/chrome');
   });
 
+  test('THANE_BROWSER is the whole path of a program of this machine: no name, none in the project, no other machine’s', () => {
+    const named = (browser: string) => () =>
+      findBrowser({ [BROWSER_VARIABLE]: browser }, 'linux', () => true, tmpdir());
+    const message = 'give it the whole path of a browser installed on this machine, outside the project.';
+    for (const browser of [
+      'chrome',
+      './tools/chrome',
+      '../chrome',
+      join(tmpdir(), 'tools', 'chrome'),
+      '//server/share/chrome.exe',
+      '\\\\server\\share\\chrome.exe',
+    ]) {
+      expect(named(browser)).toThrow(message);
+    }
+    expect(named(join(tmpdir(), '..', 'chrome'))()).toBe(join(tmpdir(), '..', 'chrome'));
+  });
+
   test('on Windows: Chrome, then Edge, then Chromium, in the program folders', () => {
     const env = {
       'PROGRAMFILES': 'C:\\Program Files',

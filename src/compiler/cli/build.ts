@@ -5,7 +5,7 @@
 import { bundle, createBundler, formatMessages, type BundleOptions, type Message, type Plugin } from '../bundler.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { BuildConfig } from './types.js';
 import type { BuildContext } from '../types.js';
 import { ReportedFailure, displayPath, reportedCount } from '../errors.js';
@@ -17,6 +17,7 @@ import {
   projectRootWarning,
   resolveProjectRoot,
   supportsColor,
+  refuseLinks,
 } from '../utils/index.js';
 
 import { clearAllDebounceTimers } from '../plugins/post-build-processor/file-copy.js';
@@ -34,16 +35,17 @@ import { outDirProblem } from './out-dir.js';
 import { buildHotUpdates } from './hot-updates.js';
 
 /**
- * `--analyze`: the bundler's metafile, written after every build and rebuild into `folder`, the project's `.thane`.
+ * `--analyze`: the bundler's metafile, written after every build and rebuild into the project's `.thane`.
  * It names every source file of the project, so it is not written into the folder that is deployed.
  */
-export const AnalyzePlugin = (folder: string): Plugin => ({
+export const AnalyzePlugin = (projectRoot: string): Plugin => ({
   name: 'analyze',
   setup(build) {
     build.onEnd(async (result) => {
       if (!result.metafile) return;
-      const metafilePath = join(folder, 'metafile.json');
-      await mkdir(folder, { recursive: true });
+      const metafilePath = join(projectRoot, '.thane', 'metafile.json');
+      refuseLinks(projectRoot, metafilePath);
+      await mkdir(dirname(metafilePath), { recursive: true });
       await writeFile(metafilePath, JSON.stringify(result.metafile, null, 2), 'utf8');
       console.info(consoleColors.blue, `📊 Metafile written to ${metafilePath}`);
     });
@@ -237,7 +239,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       base: config.base,
       hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define }) : undefined,
     }),
-    ...(config.analyze ? [AnalyzePlugin(join(projectRoot, '.thane'))] : []),
+    ...(config.analyze ? [AnalyzePlugin(projectRoot)] : []),
     ReportPlugin(),
     TypesEndPlugin(types),
   ];

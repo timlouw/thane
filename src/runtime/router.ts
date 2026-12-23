@@ -1058,11 +1058,12 @@ const loadRoute = async (): Promise<void> => {
 const fillParams = (pattern: string, params: Record<string, string | number | boolean>): string => {
   let path = pattern.replace(/\/:([^/]+)/g, (_, name: string) => {
     const value = encodeURIComponent(params[name]!);
-    // A browser reads `.` and `..` as steps in a path, encoded or not: the address would be another route's
-    if (value === '.' || value === '..') {
+    // A browser reads `.` and `..` as steps in a path, encoded or not, and an empty part is none: the address
+    // would be another route's
+    if (/^\.{0,2}$/.test(value)) {
       throw new Error(
         typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__
-          ? `[thane-router] The parameter "${name}" of the route "${pattern}" is "${value}", which a browser reads as a step in the path and not as a value. Check the value before it is given to navigate() or href().`
+          ? `[thane-router] The parameter "${name}" of the route "${pattern}" is "${value}", which gives the address of another route: "." and ".." are steps in a path, and "" is no part of one. Check the value before it is given to navigate() or href().`
           : `The parameter "${name}" cannot be "${value}".`,
       );
     }

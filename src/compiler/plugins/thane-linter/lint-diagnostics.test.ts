@@ -591,6 +591,25 @@ describe('THANE413 diagnostics', () => {
     ]);
   });
 
+  test("reports defineRoutes of 'thane/router' under another name and through a namespace", () => {
+    const src = [
+      "import { defineRoutes as routes, navigate as go } from 'thane/router';",
+      "import * as router from 'thane/router';",
+      'export default router.defineRoutes({});',
+      'router.navigate("/");',
+    ];
+    expect(run(noAliasedThaneImport, src)).toStrictEqual([
+      error(src, 1, 'defineRoutes as routes', [
+        '`defineRoutes` is imported as `routes`, and the compiler finds it only under its own name.',
+        "Import it as `defineRoutes`: `import { defineRoutes } from 'thane/router'`.",
+      ]),
+      error(src, 3, 'router.defineRoutes', [
+        '`router.defineRoutes` reads `defineRoutes` through a namespace import, and the compiler finds it only under its own name.',
+        "Import it by name: `import { defineRoutes } from 'thane/router'`.",
+      ]),
+    ]);
+  });
+
   test('accepts the markers under their own names, other aliases, type imports and other modules', () => {
     const src = [
       "import { defineComponent, html, css, when, repeat, signal as s } from 'thane';",

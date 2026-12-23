@@ -149,4 +149,64 @@ describe('a build and its output folder', () => {
       rmSync(link, { recursive: false, force: true });
     }
   });
+
+  test('a folder that a link on its way leads out of the project is not emptied either', async () => {
+    const target = join(outside, 'linked-parent');
+    mkdirSync(join(target, 'site'), { recursive: true });
+    writeFileSync(join(target, 'site', 'keep.txt'), 'elsewhere');
+    const link = join(project.root, 'linked-build');
+    symlinkSync(target, link, 'junction');
+    try {
+      expect(ownsOutDir(join(link, 'site'), project.root)).toBe(false);
+      expect(ownsOutDir(join(link, 'not-made-yet'), project.root)).toBe(false);
+      await build(join(link, 'site'));
+      expect(readdirSync(join(target, 'site'))).toContain('keep.txt');
+    } finally {
+      rmSync(link, { recursive: false, force: true });
+    }
+  });
+
+  test('a project reached through a link owns its output folder, and a link to the project is refused as one', () => {
+    const link = join(outside, 'project-link');
+    symlinkSync(project.root, link, 'junction');
+    try {
+      expect(ownsOutDir(join(link, 'dist'), link, link)).toBe(true);
+      expect(ownsOutDir(join(project.root, 'dist'), link, project.root)).toBe(true);
+      const config = { outDir: link, entryPoints: [project.entryPath], inputHTMLFilePath: project.htmlPath };
+      expect(outDirProblem(config, project.root, outside)).toContain('holds the project');
+    } finally {
+      rmSync(link, { recursive: false, force: true });
+    }
+  });
+
+  test('a build writes through no link in a folder it did not empty, and leaves the user’s own links', async () => {
+    const elsewhere = join(outside, 'elsewhere');
+    mkdirSync(elsewhere, { recursive: true });
+    const outDir = join(outside, 'kept');
+    const link = async (name: string, run: () => Promise<void>): Promise<void> => {
+      rmSync(outDir, { recursive: true, force: true });
+      mkdirSync(outDir, { recursive: true });
+      symlinkSync(elsewhere, join(outDir, name), 'junction');
+      try {
+        await run();
+        expect(readdirSync(elsewhere)).toEqual([]);
+      } finally {
+        rmSync(join(outDir, name), { recursive: false, force: true });
+      }
+    };
+    mkdirSync(join(project.root, 'public', 'docs'), { recursive: true });
+    writeFileSync(join(project.root, 'public', 'docs', 'a.txt'), 'a');
+    const kept = {
+      emptyOutDir: false,
+      assetsInputDir: join(project.root, 'public'),
+      assetsOutputDir: join(outDir, 'assets'),
+    };
+    await link('uploads', () => build(outDir, kept));
+    await link('assets', () => expect(build(outDir, kept)).rejects.toThrow(/assets is a link, and Thane writes there/));
+    // A folder of the public folder: said as a file that was not copied, and the build goes on
+    await link('docs', () => build(outDir, kept));
+    // A link to nothing: a file written there would be made where the link leads
+    symlinkSync(join(outside, 'never-made'), join(outDir, 'robots.txt.gz'), 'junction');
+    await expect(build(outDir, kept)).rejects.toThrow(/robots\.txt\.gz is a link to a file outside the output folder/);
+  });
 });

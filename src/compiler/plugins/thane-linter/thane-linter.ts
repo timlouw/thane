@@ -29,8 +29,8 @@ const hasTemplate = (source: string): boolean => source.includes('html`') || sou
 /** Rule codes about how thane is imported, which apply to every file that imports it */
 const IMPORT_RULES = new Set(['THANE413']);
 
-/** Quick string check for files that import thane */
-const importsThane = (source: string): boolean => source.includes("'thane'") || source.includes('"thane"');
+/** Quick check for files that import thane or its router */
+const importsThane = (source: string): boolean => /['"]thane(\/router)?['"]/.test(source);
 
 /** Rule codes that apply to entry-point files (mount() calls), not just component files */
 const ENTRY_POINT_RULES = new Set(['THANE411']);

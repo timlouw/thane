@@ -253,13 +253,20 @@ export const inlineStylesheets = (
  * stays hidden until the app has put the right page there, as a page without content would be empty until then.
  * And a form does not post itself to the server while the app, whose handler would have taken the submit, is
  * still on its way: the style element marks that time, and the app removes it.
+ *
+ * The path stands in an attribute, so the script is the same on every page and in every build, and a
+ * Content-Security-Policy allows it by one hash (docs/cli.md).
  */
-export const pageScript = (path: string): string =>
-  `<script>(function(d,p){var l=location.pathname;try{l=decodeURI(l)}catch(e){}` +
-  `if((l.replace(/\\/+$/,"")||"/")!==p)d.documentElement.style.visibility="hidden";` +
+export const PAGE_SCRIPT =
+  `(function(d){var l=location.pathname;try{l=decodeURI(l)}catch(e){}` +
+  `if((l.replace(/\\/+$/,"")||"/")!==decodeURI(d.currentScript.getAttribute("data-path")))` +
+  `d.documentElement.style.visibility="hidden";` +
   `addEventListener("submit",function(e){d.querySelector("style[data-thane-prerender]")&&e.preventDefault()},!0)})` +
-  // The path in ASCII: a `<` cannot end the element, and a page read in another encoding than UTF-8 has it right
-  `(document,${JSON.stringify(comparablePath(path)).replace(/[<\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))})</script>`;
+  `(document)`;
+
+/** The page's script, with the path the page was written for, encoded: a page read in another encoding has it right */
+export const pageScript = (path: string): string =>
+  `<script data-path="${escapeAttribute(encodeURI(comparablePath(path)))}">${PAGE_SCRIPT}</script>`;
 
 /** The scripts of a page's own `<body>` that the app's content no longer holds, which the page still needs */
 const lostScripts = (ownBody: string, content: string): string => {

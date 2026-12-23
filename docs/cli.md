@@ -160,14 +160,15 @@ an error, because only a production build writes a page for each route. `thane d
   and stays hidden at any other path until the app has put the right page there.
 - **How.** When the build is done, it opens each page in a browser of the machine, headless, waits until the
   page has come to rest, and reads what it shows. It uses Chrome, Edge or Chromium where each is usually
-  installed, or the browser `THANE_BROWSER` names, and fails when it finds none. Thane installs no browser.
+  installed, or the browser `THANE_BROWSER` names by its whole path (one installed on the machine, and not a file of
+  the project), and fails when it finds none. Thane installs no browser.
   A page gets up to 20 seconds to come to rest; one that is still busy then is read as it is, and the log names
   what it was still loading. A dialog it opens
   (`alert()`, `confirm()`, `prompt()`) is closed at once, as Cancel would, and the log names it. A page that
   stops answering (a script that never ends) keeps the page the build wrote, the log says why, and the other
   pages are written.
 - **A build asks no server.** The pages are served from the output folder on this machine, and the browser
-  reaches nothing else. What the app asks a server for with `fetch()` gets no answer, so a page is written as the
+  reaches nothing else, another server on this machine among it. What the app asks a server for with `fetch()` gets no answer, so a page is written as the
   app shows it while its data loads (the `loading` template of a `when()`), and the app loads the data in the
   user's browser as it does today. The build's log names each page that waited, and what for. A `fetch()` of a
   file of the output folder (a JSON file in `assets`) is answered, and what the app shows from it is in the
@@ -194,7 +195,8 @@ an error, because only a production build writes a page for each route. `thane d
   user's browser knows (who is signed in, what `localStorage` holds) is not known to the build: each page is
   opened in a browser context of its own, with no storage or cookie another page left, so it shows the app as a
   first visit sees it, and the app shows the rest when it starts. A site with a Content-Security-Policy has to allow the page's
-  inline script and styles.
+  inline styles, and its one inline script. The script is the same on every page of every build: allow it in
+  `script-src` with `'sha256-afJzGhWAfhS8tRgXtMZt5NasInRBgriYf61BF9dmYTs='`.
 - **What it costs.** An app built without the option holds none of this: its bundle is the same code as before
   the option existed. With it, the app's script grows by about 1.2 KB gzipped with routes and about 1 KB without,
   a build of a site of 14 pages takes 2 to 3 seconds longer, and each page grows by its content.

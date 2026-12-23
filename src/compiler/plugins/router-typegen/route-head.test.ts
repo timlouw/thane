@@ -278,6 +278,21 @@ describe('whether an app needs the guard and redirect step', () => {
   });
 });
 
+describe('a table that is not one of the project’s', () => {
+  test('routes from a package may use every part of the router', async () => {
+    const { dir } = project({
+      'src/main.ts': "import { mount } from 'thane';\nimport { AppRoutes } from 'some-package';\nmount(AppRoutes);\n",
+    });
+    const { tables, usesHead, usesGuards, usesSearch } = await routeTablesOf([join(dir, 'src', 'main.ts')], dir);
+    expect({ tables, usesHead, usesGuards, usesSearch }).toEqual({
+      tables: [],
+      usesHead: true,
+      usesGuards: true,
+      usesSearch: true,
+    });
+  });
+});
+
 describe('whether an app needs typed search values', () => {
   const search = async (routes: string) => {
     const { dir } = project({

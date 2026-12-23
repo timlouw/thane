@@ -32,6 +32,14 @@ export const HANDLER_EVENTS: ReadonlySet<string> = new Set(
   ).split(' '),
 );
 
+/**
+ * The event of an attribute that takes a `${…}` on `<tag>`, when a browser may run its text: every `on…` on an
+ * element of HTML or SVG, as a browser can have an event that is not in the list, and the listed ones on a custom
+ * element, which has attributes of its own.
+ */
+export const boundHandlerEvent = (attribute: string, tag: string): string | undefined =>
+  handlerEvent(attribute) ?? (tag.includes('-') ? undefined : /^on([a-z]{3,})$/.exec(attribute.toLowerCase())?.[1]);
+
 /** The event of a handler attribute (`onClick` → `click`: HTML reads an attribute's name in any case), or undefined */
 export const handlerEvent = (attribute: string): string | undefined => {
   const name = attribute.toLowerCase();

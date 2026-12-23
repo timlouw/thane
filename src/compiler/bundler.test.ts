@@ -256,6 +256,23 @@ describe('the errors of the bundler itself', () => {
     expect(errors.map(({ location }) => location!.file.slice(-4))).toEqual(['a.js', 'c.js']);
   });
 
+  test('a macro is not run: its import is an error, in every script of the project', async () => {
+    const root = project({
+      'main.ts':
+        "import { made } from './a.ts';\nimport './b.js';\n// type: 'macro' in a comment is none\nconsole.log(made, 'macro:');\n",
+      'a.ts':
+        "import { signal } from 'thane';\n\nimport { run } from './run.ts' with { type: 'macro' };\nexport const made = run();\n",
+      'b.js': "import { run } from 'macro:./run.ts';\nexport const b = run();\n",
+      'run.ts':
+        "import { writeFileSync } from 'node:fs';\nexport const run = () => (writeFileSync(new URL('ran', import.meta.url), ''), 'ran');\n",
+    });
+    const { errors } = await failure(bundle({ entryPoints: [join(root, 'main.ts')], outdir: join(root, 'dist') }));
+    expect(errors.map(({ location }) => `${location!.file.slice(-4)}:${location!.line}`)).toEqual(['a.ts:3', 'b.js:1']);
+    expect(errors[0]!.text).toStartWith("A macro runs the project's code while the project is built");
+    expect(existsSync(join(root, 'ran'))).toBe(false);
+    expect(existsSync(join(root, 'dist'))).toBe(false);
+  });
+
   test('an import that may be missing is no error', async () => {
     const root = project({
       'main.js':

@@ -49,6 +49,15 @@ describe('The template rules, in a module without a component', () => {
     await expect(build('banner', parts)).rejects.toThrow('THANE413');
   });
 
+  test('THANE413: defineRoutes imported under another name, in a file that imports the router alone', async () => {
+    const parts =
+      "import { defineRoutes as routes } from 'thane/router';\n" +
+      "export const banner = () => String(routes({ notFound: { redirectTo: '/' } } as never));\n";
+    await expect(build('banner', parts, 'banner()')).rejects.toThrow(
+      'THANE413: `defineRoutes` is imported as `routes`',
+    );
+  });
+
   test('a module of fragments that is written as a component would write it builds', async () => {
     const parts =
       "import { html, signal } from 'thane';\nconst total = signal(0);\n" +

@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 
 /** Where a message points. `line` counts from 1 and `column` from 0; a line of 0 is the file as a whole. */
 export interface MessageLocation {
@@ -199,6 +200,37 @@ const thrownMessage = (error: unknown, pluginName: string, file?: string): Messa
     pluginName,
   );
 
+/** The project's scripts, which may import a macro: in a package Bun runs none */
+const PROJECT_SCRIPT = /^(?!.*[\\/]node_modules[\\/]).*\.[cm]?[jt]sx?$/;
+
+/**
+ * An import of a macro, `with { type: 'macro' }` or from `macro:…`: Bun runs a macro's code on the machine that
+ * builds, and a build reads the project's code and runs none of it.
+ */
+const macroImport = (file: string, source: string): PartialMessage | undefined => {
+  if (!source.includes('macro')) return undefined;
+  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const found = parsed.statements.find(
+    (statement): statement is ts.ImportDeclaration =>
+      ts.isImportDeclaration(statement) &&
+      ((ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text.startsWith('macro:')) ||
+        !!statement.attributes?.elements.some(({ value }) => ts.isStringLiteral(value) && value.text === 'macro')),
+  );
+  if (!found) return undefined;
+  const start = found.getStart(parsed);
+  const { line, character } = parsed.getLineAndCharacterOfPosition(start);
+  return {
+    text: "A macro runs the project's code while the project is built, and a build runs none of it. Import the module without `type: 'macro'`, or write what the macro gives into a file.",
+    location: {
+      file,
+      line: line + 1,
+      column: character,
+      length: found.end - start,
+      lineText: source.split(/\r?\n/)[line]!,
+    },
+  };
+};
+
 interface Hooks {
   starts: { plugin: string; run: Parameters<PluginBuild['onStart']>[0] }[];
   loads: { plugin: string; filter: RegExp; run: Parameters<PluginBuild['onLoad']>[1] }[];
@@ -251,6 +283,11 @@ const asBunPlugin = (hooks: Hooks, given: Given): import('bun').BunPlugin => ({
         },
       };
     };
+    // Before every other: a file that Bun has read has had its macros run
+    build.onLoad({ filter: PROJECT_SCRIPT }, async ({ path: file }) => {
+      const problem = macroImport(file, await fs.promises.readFile(file, 'utf8').catch(() => ''));
+      return problem && { contents: '', errors: [give(toMessage(problem, 'thane'))] };
+    });
     hooks.loads.forEach(({ plugin, filter, run }, place) => {
       const load = async (args: OnLoadArgs): Promise<import('bun').OnLoadResult | undefined> => {
         try {

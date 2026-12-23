@@ -27,6 +27,55 @@ const leftIn = async (run: () => Promise<void>): Promise<string[]> => {
 };
 
 describe.skipIf(!findBrowser())('the browser of a prerender', () => {
+  test('reaches the server of its build, and no other one on this machine', async () => {
+    const asked: string[] = [];
+    const serve = (name: string) =>
+      Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch: (request) => {
+          asked.push(name);
+          return new Response(new URL(request.url).pathname, { headers: { 'Access-Control-Allow-Origin': '*' } });
+        },
+      });
+    const own = serve('own');
+    const other = serve('other');
+    // WebRTC asks a server for the page's address over UDP, past what a proxy sees
+    const udp = await Bun.udpSocket({ hostname: '127.0.0.1', socket: { data: () => void asked.push('udp') } });
+    const browser = await launchBrowser(findBrowser()!, own.url.origin);
+    try {
+      const tab = await browser.newTab();
+      await tab.send('Page.navigate', { url: own.url.href });
+      const read = async (url: string): Promise<unknown> => {
+        const { result } = (await tab.send('Runtime.evaluate', {
+          expression: `fetch(${JSON.stringify(url)}, { mode: 'cors' }).then((r) => r.text(), () => 'refused')`,
+          awaitPromise: true,
+        })) as { result: { value: unknown } };
+        return result.value;
+      };
+      expect(await read(`${own.url.origin}/mine`)).toBe('/mine');
+      expect(await read(`http://127.0.0.1:${other.port}/theirs`)).not.toBe('/theirs');
+      expect(await read(`http://localhost:${other.port}/theirs`)).toBe('refused');
+      await tab.send('Runtime.evaluate', {
+        expression: `new Promise((done) => {
+          const connection = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${udp.port}' }] });
+          connection.onicegatheringstatechange = () => connection.iceGatheringState === 'complete' && done();
+          connection.createDataChannel('x');
+          connection.createOffer().then((offer) => connection.setLocalDescription(offer));
+          setTimeout(done, 1500);
+        })`,
+        awaitPromise: true,
+      });
+      expect(asked).not.toContain('other');
+      expect(asked).not.toContain('udp');
+    } finally {
+      await browser.close();
+      own.stop(true);
+      other.stop(true);
+      udp.close();
+    }
+  }, 30_000);
+
   test('one that cannot be reached is ended, and its profile removed', async () => {
     const Socket = globalThis.WebSocket;
     // A socket that fails to open, as one does to a browser that stopped listening
@@ -39,7 +88,9 @@ describe.skipIf(!findBrowser())('the browser of a prerender', () => {
     } as unknown as typeof WebSocket;
     try {
       const left = await leftIn(async () => {
-        await expect(launchBrowser(findBrowser()!)).rejects.toThrow('--prerender could not reach the browser at ws://');
+        await expect(launchBrowser(findBrowser()!, 'http://127.0.0.1:9')).rejects.toThrow(
+          '--prerender could not reach the browser at ws://',
+        );
       });
       expect(left).toEqual([]);
     } finally {
@@ -49,7 +100,7 @@ describe.skipIf(!findBrowser())('the browser of a prerender', () => {
 
   test('a command waiting for its answer, and one sent later, fail at once when the browser is gone', async () => {
     const left = await leftIn(async () => {
-      const browser = await launchBrowser(findBrowser()!);
+      const browser = await launchBrowser(findBrowser()!, 'http://127.0.0.1:9');
       const tab = await browser.newTab();
       const waiting = tab.send('Runtime.evaluate', { expression: 'new Promise(() => {})', awaitPromise: true });
       const answer = waiting.then(

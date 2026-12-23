@@ -205,9 +205,21 @@ const TEXT_ELEMENT_FIX: Record<string, string> = {
     'Bind its value in the tag: `<textarea value=${note()}></textarea>`, or `bind:value=${note}` for a signal it writes.',
   title:
     "Set the title in code: a route's `meta: { title }`, `setMeta({ title })` from `thane/router`, or `document.title` in an `effect()`.",
+  noscript:
+    'Write what it says into the template, or into index.html: an app that runs has its scripts, and never shows it.',
   style:
     "Put the rules in the component's `styles`, and bind what changes as a `class:name` or a `style` attribute of an element.",
 };
+
+/** THANE009: a `${…}` in the content of `<tag>` */
+const boundInText = (tag: string): Error =>
+  new TemplateError(
+    ErrorCode.TEMPLATE_STRUCTURE,
+    `A \`\${…}\` is written in the content of a \`<${tag}>\`, which the browser reads as text: nothing there can be bound.`,
+    TEXT_ELEMENT_FIX[tag] ??
+      `Take the \`\${…}\` out of the \`<${tag}>\`: a template binds the content and the attributes of elements.`,
+    `<${tag}`,
+  );
 
 /**
  * THANE009 when the node marked `id` is not a node at all: its marker stands in the content of a `<textarea>`,
@@ -218,13 +230,7 @@ const inTextElement = (model: DomModel, id: string): Error | null => {
     const parent = node.parent;
     if (node.kind !== 'text' || !parent || !hasTextContent(parent.tag)) continue;
     if (!node.data.includes(`<!--${id}-->`) && !node.data.includes(`${BOUND_MARK}="${id}"`)) continue;
-    return new TemplateError(
-      ErrorCode.TEMPLATE_STRUCTURE,
-      `A \`\${…}\` is written in the content of a \`<${parent.tag}>\`, which the browser reads as text: nothing there can be bound.`,
-      TEXT_ELEMENT_FIX[parent.tag] ??
-        `Take the \`\${…}\` out of the \`<${parent.tag}>\`: a template binds the content and the attributes of elements.`,
-      `<${parent.tag}`,
-    );
+    return boundInText(parent.tag);
   }
   return null;
 };
@@ -233,7 +239,13 @@ const inTextElement = (model: DomModel, id: string): Error | null => {
 const markedNode = (model: DomModel, id: string): DomNode => {
   if (model.problems.length > 0) throw structureError(model);
   for (const node of nodesOf(model.roots)) {
-    if (node.kind === 'comment' ? node.data === id : node.attrs.get(BOUND_MARK) === id) return node;
+    if (node.kind === 'comment' ? node.data !== id : node.attrs.get(BOUND_MARK) !== id) continue;
+    // A template's `<noscript>` holds elements, and no visitor of a running app sees them. A prerendered page does
+    // hold them, as text that nothing escaped
+    for (let above = node.parent; above; above = above.parent) {
+      if (above.tag === 'noscript') throw boundInText('noscript');
+    }
+    return node;
   }
   throw inTextElement(model, id) ?? lostNode();
 };

@@ -186,10 +186,10 @@ describe('href', () => {
     expect(href('/:lang/about', { lang: 'en' })).toBe('/en/about');
   });
 
-  test('a parameter that a browser would read as a step in the path is refused', () => {
-    for (const id of ['.', '..']) {
+  test('a parameter that gives the address of another route is refused: a step in the path, and nothing', () => {
+    for (const id of ['.', '..', '']) {
       expect(() => href('/users/:id', { id })).toThrow(
-        `[thane-router] The parameter "id" of the route "/users/:id" is "${id}", which a browser reads as a step in the path and not as a value. Check the value before it is given to navigate() or href().`,
+        `[thane-router] The parameter "id" of the route "/users/:id" is "${id}", which gives the address of another route: "." and ".." are steps in a path, and "" is no part of one. Check the value before it is given to navigate() or href().`,
       );
       // navigate() fills its pattern the same way, before it touches the page
       expect(() => navigate('/users/:id/posts' as never, { id } as never)).toThrow('The parameter "id"');

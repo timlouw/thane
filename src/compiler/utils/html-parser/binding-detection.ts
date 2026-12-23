@@ -15,7 +15,7 @@ import { EVENT_MODIFIERS } from '../event-modifiers.js';
 import { boundListenerKey } from '../template-markup.js';
 import { foreignName } from './foreign-names.js';
 import { readCharacterReferences } from './html-utils.js';
-import { handlerEvent } from './handler-attributes.js';
+import { boundHandlerEvent } from './handler-attributes.js';
 
 /**
  * Shared argument parser for both when() and repeat() expressions.
@@ -1033,7 +1033,7 @@ export function findBindingsInAttributes(
     if (foreign) throw foreign;
     // JSX's `onClick=${save}`, and HTML's own `onclick`: the browser runs the text of an attribute `on…` as a
     // script, so a value bound to one is code. A handler is bound with `@`.
-    const handled = attr.value.includes('${') ? handlerEvent(name) : undefined;
+    const handled = attr.value.includes('${') ? boundHandlerEvent(name, element.tagName) : undefined;
     if (handled) {
       throw new TemplateError(
         ErrorCode.FOREIGN_NAME,

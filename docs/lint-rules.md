@@ -23,7 +23,7 @@ A rule runs on the files that hold what it is about. The rules about a `computed
 `mount()` or a promise run on every file that has one, a store module included. The rules about a template (THANE403,
 404, 405, 433, and THANE414 for an event handler) run on every file that holds one, so a module of fragments, or of
 functions that return a template, is read as a component's file is; THANE413 runs on every file that imports
-`thane`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
+`thane` or `thane/router`. The other rules (THANE400, 408, 409, 412, 415, 417) are about components, and run on the files that define
 one with `defineComponent()` or `definePage()`. The compiler and the type check read every file.
 
 ## How a Diagnostic Reads
@@ -467,7 +467,7 @@ export const Card = defineComponent(() => {
 
 **Severity:** Error
 
-The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref`, `defineComponent` and `definePage` by their names. Import them from `thane` under those names: a renamed import, or one read through a namespace import, is never compiled.
+The compiler finds the template markers (`html`, `css`, `when`, `repeat`), `ref`, `defineComponent` and `definePage` by their names, and so `defineRoutes` of `thane/router`. Import them under those names: a renamed import, or one read through a namespace import, is never compiled, and the routes of such a table get no types and no pages of their own.
 
 <!-- fails: THANE413 -->
 ```typescript
@@ -1561,7 +1561,7 @@ otherwise.
 
 | Code     | What it reports                                                                                                                                                                                                                               |
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}` |
+| THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}`. Every other bound attribute that starts with `on` is one too, but on an element with a hyphen in its name |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, or a directive or text beside the row's element                                                                                          |
 | THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
@@ -1746,9 +1746,10 @@ html`<p><b>${status()}</b></p><p>Next</p>`;
 html`<button>Home</button><table><tr @click=${open}><td>Orders</td></tr></table>`;
 ```
 
-A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>` or a `<script>` is reported too. That
-content is text to the browser: markup written there is characters, so a binding has no node to write to. A
-textarea's text is its value, and it is bound in the tag.
+A `${…}` in the content of a `<textarea>`, a `<title>`, a `<style>`, a `<script>` or a `<noscript>` is reported
+too. That content is text to the browser: markup written there is characters, so a binding has no node to write to. A
+textarea's text is its value, and it is bound in the tag. What a `<noscript>` says is written into the template, or
+into `index.html`: an app that runs has its scripts, and never shows it.
 
 <!-- fails: THANE009 -->
 ```typescript

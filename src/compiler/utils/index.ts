@@ -14,6 +14,8 @@ export {
   resolveProjectRoot,
   projectRootWarning,
   isInside,
+  realPathOf,
+  refuseLinks,
 } from './file-utils.js';
 
 export { applyEdits } from './source-editor.js';
