@@ -215,8 +215,8 @@ html`<input class="field" class:invalid=${errors().email !== ''} class:filled=${
 ```
 
 Each toggle writes its own class (`classList.toggle`), so the classes do not need to be assembled into one string. A whole
-`class=${…}` binding replaces every class of the element, toggled ones included: use one form or the other on an
-element. A `class:` without a condition is a build error (THANE017).
+`class=${…}` binding replaces every class of the element, toggled ones included, so an element has one form or the
+other: both on one element, and a `class:` without a condition, are build errors (THANE017).
 
 ### Two-Way Bindings
 

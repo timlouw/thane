@@ -10,6 +10,13 @@
  *   html`${when(show, html`…`)}`               // ❌ a function is always truthy
  *   html`${repeat(items, (i) => html`…`)}`      // ❌ a function is no list
  *
+ * The same goes for what the file does with a signal anywhere else, where TypeScript takes a function without a
+ * word:
+ *
+ *   if (!open) …                               // ❌ a function is always truthy, so `!open` is always false
+ *   `/api/search?q=${query}`                  // ❌ the function's source code in the text
+ *   JSON.stringify({ name })                   // ❌ a function is left out of what is sent
+ *
  * One signal is given to `when()` itself: an async computed, `when(user, ready, { loading, failed })`, which
  * shows what the computed has to show, and not whether its value is truthy.
  *
@@ -20,8 +27,9 @@
  * Two parts of the build report it, and each mistake once. TypeScript has an error of its own for every one of
  * these but the event's (a signal is a function, so it passes for a handler): the type check reports THANE414
  * in that error's place (tsc-type-checker/uncalled-signals.ts), and this rule leaves what the type check has
- * reported to it. So the rule reports the event's, and all of them where there is no type error to replace: a
- * file without types, where a signal is a name the file declares, and a file whose type errors are turned off.
+ * reported to it. So the rule reports the event's, those outside a template, and all of them where there is no
+ * type error to replace: a file without types, where a signal is a name the file declares, and a file whose type
+ * errors are turned off.
  */
 
 import ts from 'typescript';
@@ -42,14 +50,17 @@ import {
 /** A name or a member that may be a signal: `count`, `cart.count`, `props.label` */
 type Named = ts.Identifier | ts.PropertyAccessExpression;
 
-/** A signal that a template is given without its call */
+/** A signal that a template, a condition or a text is given without its call */
 export interface UncalledSignal {
   /** The signal as the template names it */
   node: Named;
   /** Where the expression it is starts, parentheses included: where the type check has its error for it */
   start: number;
-  /** An event's handler, the first argument of `when()` or `repeat()`, or any other `${…}` */
-  position: 'event' | 'directive' | 'value';
+  /**
+   * In a template: an event's handler, the first argument of `when()` or `repeat()`, or any other `${…}`. Anywhere:
+   * a condition, a part of a text, or in what `JSON.stringify()` is given.
+   */
+  position: 'event' | 'directive' | 'value' | 'condition' | 'text' | 'json';
   /** The `when()` or the `repeat()` it is the first argument of */
   call?: ts.CallExpression;
   message: string;
@@ -61,8 +72,70 @@ const unwrap = (node: ts.Expression): ts.Expression => {
   return node;
 };
 
+/** Whether an expression is only asked whether it is truthy: in a condition, under `!`, or left of `&&` or `||` */
+const isTested = (node: ts.Expression): boolean => {
+  while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
+  const { parent } = node;
+  if (ts.isPrefixUnaryExpression(parent)) return parent.operator === ts.SyntaxKind.ExclamationToken;
+  if (ts.isIfStatement(parent) || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) {
+    return parent.expression === node;
+  }
+  if (ts.isConditionalExpression(parent) || ts.isForStatement(parent)) return parent.condition === node;
+  if (!ts.isBinaryExpression(parent)) return false;
+  const { kind } = parent.operatorToken;
+  if (kind !== ts.SyntaxKind.AmpersandAmpersandToken && kind !== ts.SyntaxKind.BarBarToken) return false;
+  return parent.left === node || isTested(parent);
+};
+
+const isPlus = (node: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) &&
+  (node.operatorToken.kind === ts.SyntaxKind.PlusToken || node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken);
+
+/** Whether a `+` puts a text together: a string or a template literal is one of what it adds up */
+const addsText = (node: ts.Expression): boolean => {
+  const value = unwrap(node);
+  return isPlus(value)
+    ? addsText(value.left) || addsText(value.right)
+    : ts.isStringLiteralLike(value) || ts.isTemplateExpression(value);
+};
+
+/** Whether an expression is a part of a text: a `${…}` of a plain template literal, or added to a string */
+const isInText = (node: ts.Expression): boolean => {
+  while (ts.isParenthesizedExpression(node.parent)) node = node.parent;
+  const { parent } = node;
+  if (ts.isTemplateSpan(parent)) return !ts.isTaggedTemplateExpression(parent.parent.parent);
+  if (!isPlus(parent)) return false;
+  let sum: ts.BinaryExpression = parent;
+  while (isPlus(sum.parent)) sum = sum.parent;
+  return addsText(sum);
+};
+
+/** Whether an expression is what `JSON.stringify()` is given, or a value of an object or a list written there */
+const isInJson = (node: ts.Expression): boolean => {
+  let inner: ts.Node = node;
+  while (
+    ts.isParenthesizedExpression(inner.parent) ||
+    ts.isObjectLiteralExpression(inner.parent) ||
+    ts.isArrayLiteralExpression(inner.parent) ||
+    ts.isShorthandPropertyAssignment(inner.parent) ||
+    (ts.isPropertyAssignment(inner.parent) && inner.parent.initializer === inner)
+  ) {
+    inner = inner.parent;
+  }
+  const call = inner.parent;
+  return (
+    ts.isCallExpression(call) &&
+    call.arguments[0] === inner &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    call.expression.name.text === 'stringify' &&
+    ts.isIdentifier(call.expression.expression) &&
+    call.expression.expression.text === 'JSON'
+  );
+};
+
 /**
- * Every place where a template of the file is given a signal itself. `isSignal` says whether a name is one, and
+ * Every place where a template of the file is given a signal itself, and every condition, text and
+ * `JSON.stringify()` that is. `isSignal` says whether a name is one, and
  * `isAsync` whether it is an async computed, which `when()` takes itself.
  */
 export const uncalledSignals = (
@@ -103,7 +176,29 @@ export const uncalledSignals = (
     ts.forEachChild(node, visitExpression);
   };
 
+  const visitName = (node: Named): void => {
+    const position = isTested(node) ? 'condition' : isInText(node) ? 'text' : isInJson(node) ? 'json' : undefined;
+    if (!position || !isSignal(node)) return;
+    const name = written(node);
+    const message = {
+      condition: `\`${name}\` is asked whether it is truthy without its call: it is a signal, a function, which always is.`,
+      text: `\`${name}\` is put into a text without its call: it is a signal, and the text gets the source code of a function.`,
+      json: `\`${name}\` is given to \`JSON.stringify\` without its call: it is a signal, and JSON leaves a function out.`,
+    }[position];
+    found.push({
+      node,
+      start: node.getStart(sourceFile),
+      position,
+      message,
+      fix: ts.isShorthandPropertyAssignment(node.parent)
+        ? `Call it: \`${name}: ${name}()\`.`
+        : `Call it: \`${name}()\`.`,
+    });
+  };
+
   const visit = (node: ts.Node): void => {
+    if (ts.isTypeNode(node)) return;
+    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) visitName(node);
     if (isTaggedWith(node, [FN.HTML])) {
       for (const slot of slotsOf(node)) {
         // A two-way binding takes the signal itself: bind:value=${name}, and a bind: there is not is the
@@ -181,6 +276,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     if (types.reportedUncalled(filePath, site.start)) continue;
     // A signal by its type alone may be one that is missing, and `when(found, …)` then asks whether it is there
     if (site.call?.expression.getText(sourceFile) === FN.WHEN && !isDeclaredSignal(site.node)) continue;
+    if (
+      site.position === 'condition' &&
+      !isDeclaredSignal(site.node) &&
+      types.mayBeMissing(filePath, site.node.getStart(sourceFile), site.node.end)
+    ) {
+      continue;
+    }
     report(site.node, site.message, site.fix);
   }
   return diagnostics;
@@ -191,7 +293,7 @@ export const noUncalledSignal: LintRuleDefinition = {
     code: ErrorCode.NO_UNCALLED_SIGNAL,
     name: 'no-uncalled-signal',
     severity: 'error',
-    description: 'A signal in a template is called: ${count()}, not ${count}.',
+    description: 'A signal is read by calling it, in a template, a condition and a text: ${count()}, not ${count}.',
   },
   check,
 };

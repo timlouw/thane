@@ -98,6 +98,8 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   let commentStart = 0;
 
   /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
+  /** What is wrong with the attributes, found over the whole template and thrown together */
+  const errors: TemplateError[] = [];
   let whenInTag: { element: HtmlElement; value: { text: string; start: number; end: number } } | undefined;
 
   const flushText = () => {
@@ -246,7 +248,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         firstLine(html.slice(pushed.tagStart)),
       );
     }
-    findBindingsInAttributes(pushed, bindings, options);
+    errors.push(...findBindingsInAttributes(pushed, bindings, options));
     const when = pushed.tagValues?.find((value) => isWhenInTag(value.text));
     if (when && !whenInTag) whenInTag = { element: pushed, value: when };
     currentElement = null;
@@ -489,6 +491,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   flushText();
 
   // A conditional goes in content, around its element: the error holds the line to write for this element
+  if (errors.length > 0) throw TemplateError.together(errors);
   if (whenInTag) throw whenInTagError(whenInTag.element, whenInTag.value, html);
 
   // Report any tags still open at end of input

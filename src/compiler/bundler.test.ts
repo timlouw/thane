@@ -267,7 +267,11 @@ describe('the errors of the bundler itself', () => {
         "import { writeFileSync } from 'node:fs';\nexport const run = () => (writeFileSync(new URL('ran', import.meta.url), ''), 'ran');\n",
     });
     const { errors } = await failure(bundle({ entryPoints: [join(root, 'main.ts')], outdir: join(root, 'dist') }));
-    expect(errors.map(({ location }) => `${location!.file.slice(-4)}:${location!.line}`)).toEqual(['a.ts:3', 'b.js:1']);
+    // The two files are read at the same time, in no order
+    expect(errors.map(({ location }) => `${location!.file.slice(-4)}:${location!.line}`).sort()).toEqual([
+      'a.ts:3',
+      'b.js:1',
+    ]);
     expect(errors[0]!.text).toStartWith("A macro runs the project's code while the project is built");
     expect(existsSync(join(root, 'ran'))).toBe(false);
     expect(existsSync(join(root, 'dist'))).toBe(false);

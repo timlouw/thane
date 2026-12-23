@@ -49,6 +49,15 @@ count(5);
 count(5); // no notification — same value
 ```
 
+An array or an object that is changed in place is the value it was. Write a new one, which the build asks for
+([THANE434](lint-rules.md#thane434)):
+
+```typescript
+items([...items(), item]);
+items(items().filter((one) => one.id !== id));
+items(items().map((one) => (one.id === id ? { ...one, done: true } : one)));
+```
+
 ## Read-Only Signals
 
 `ReadonlySignal<T>` is a signal that can be read and subscribed to, but not written: a `computed()` is one, and so is a

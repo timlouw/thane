@@ -17,6 +17,7 @@ import type { Diagnostic } from '../../types.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
 import { createTypeSource, type TypeSource } from '../../utils/callee-kinds.js';
 import { writeToComputed } from './computed-writes.js';
+import { withExportHint } from './missing-exports.js';
 import { uncalledSignalErrors } from './uncalled-signals.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
@@ -152,7 +153,8 @@ async function checkProject(
       if (configured) own.push(configured);
       return !configured;
     })
-    .filter((d) => !uncalled.follows(d));
+    .filter((d) => !uncalled.follows(d))
+    .map(withExportHint);
   return { own, typeErrors };
 }
 

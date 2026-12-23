@@ -10,7 +10,7 @@
  * in e2e/tests/findings.spec.ts.
  */
 import { describe, expect, test } from 'bun:test';
-import type { CalleeKind } from '../../utils/callee-kinds.js';
+import { UNTYPED, type CalleeKind } from '../../utils/callee-kinds.js';
 import { transformDefineComponentSource } from './index.js';
 
 const KINDS: Record<string, CalleeKind> = {
@@ -68,12 +68,8 @@ export const App = defineComponent(() => {
 });
 `;
   const types = kinds && {
+    ...UNTYPED,
     has: () => read,
-    mayBeMissing: () => false,
-    reportedUncalled: () => false,
-    referencesOf: () => undefined,
-    mayBeFunction: () => false,
-    runsGetter: () => false,
     kindAt: (_file: string, start: number, end: number, members: readonly string[] = []): CalleeKind => {
       const text = [source.slice(start, end), ...members].join('.');
       return typeof kinds === 'function' ? kinds(text, start, source) : (kinds[text] ?? 'unknown');

@@ -191,7 +191,7 @@ const LINT_CODES: readonly string[] = [
   ...new Set([...allRules.map((rule) => rule.meta.code), ErrorCode.NO_WRITE_TO_COMPUTED]),
 ].sort();
 
-/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE433` */
+/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE434` */
 const codeList = (codes: readonly string[]): string => {
   const runs: string[][] = [];
   for (const code of codes) {

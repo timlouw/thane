@@ -45,7 +45,7 @@ export const App = defineComponent(() => {
 `;
 
 const FIX = (name: string): string =>
-  `Make \`${name}\` a \`computed\` of its own, or write it in the handler or action that makes the change.`;
+  `Make \`${name}\` a \`computed\`, or a \`linked()\` signal when a handler writes it too, or write it where the change is made.`;
 
 describe('THANE418: a signal written in a computed', () => {
   test('a write in the function a computed is given', () => {

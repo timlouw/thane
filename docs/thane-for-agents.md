@@ -25,7 +25,7 @@ What is in it:
   both directives and every event modifier is written in the guide. An agent copies the form nearest to what it needs. The guide says why in its second paragraph:
   another form is most likely a build error.
 - **Every diagnostic code on one line**, with what was written and what to write instead.
-- **What differs from React, Solid and Lit**, a line each.
+- **What differs from React**, in a sentence: no JSX, no hooks, no classes, and a setup that runs once.
 - **How to check the work:** `thane check`, until it ends with `Check passed.`
 
 The guide cannot fall behind the compiler. The test suite builds the app in it, and fails when a diagnostic code
@@ -42,7 +42,9 @@ until the state changes. In Thane the build refuses the mistakes it can read, ea
 | The mistake                                                                  | What the build reports                                                 |
 | :--------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
 | A signal read into a setup variable, and the variable shown                  | [THANE417](lint-rules.md#thane417)                                     |
-| A signal shown or passed without its call                                    | [THANE414](lint-rules.md#thane414)                                     |
+| A signal shown, passed or tested without its call                            | [THANE414](lint-rules.md#thane414)                                     |
+| An array or an object that a signal holds, changed in place                  | [THANE434](lint-rules.md#thane434)                                     |
+| A template that is a value when the code runs: a computed's, a function's    | [THANE403](lint-rules.md#thane403)                                     |
 | A computed that writes a signal, or a write to a computed                    | [THANE418](lint-rules.md#thane418), [THANE419](lint-rules.md#thane419) |
 | A conditional or a list written as a ternary, `&&` or `.map()` of templates  | [THANE404](lint-rules.md#thane404)                                     |
 | Loaded data shown with no sign of its failure                                | [THANE420](lint-rules.md#thane420)                                     |
@@ -116,6 +118,7 @@ by a rule or by its types, so the first `thane check` turns the draft around:
 | `items.map((item) => <li />)`                        | `repeat(items(), (item) => …, { key: 'id' })` (THANE404)                |
 | `useEffect` that fetches and sets state              | `computed(async (signal) => …)`: the newest run wins (THANE423)         |
 | `return () => cleanup()` from an effect              | `onCleanup(cleanup)` in it (THANE428)                                   |
+| `list.push(item); setList(list)`                     | `list([...list(), item])` (THANE434)                                    |
 | A save in a handler, with `try`, `catch` and a flag  | `action(async …)`, with `pending()` and `error()` (THANE423)            |
 
 From Solid the habit is the pair: a Thane signal is one function, not a getter and a setter. From Lit it is the

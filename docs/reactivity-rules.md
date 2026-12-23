@@ -88,6 +88,25 @@ src/main.ts:6:42 - error THANE417: `double` was read once from `count()` in setu
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
+The same variable in a computed, which then never runs again:
+
+```ts
+import { defineComponent, signal, computed, html } from 'thane';
+
+export const Counter = defineComponent(() => {
+  const count = signal(0);
+  const double = count() * 2;
+  const next = computed(() => double + 1);
+  return html`<button @click=${count(count() + 1)}>${count()}, then ${next()}</button>`;
+});
+```
+
+```text
+src/main.ts:6:31 - error THANE417: `double` was read once from `count()` in setup, so this `computed` will not run again when that changes.
+  fix: Read `count() * 2` here, in the place of `double`, or `untrack()` it in setup if once is meant.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+```
+
 <a id="sg-3"></a>
 
 ### SG-3. A computed works out its value and writes no signal
@@ -127,7 +146,7 @@ export const Counter = defineComponent(() => {
 
 ```text
 src/main.ts:7:5 - error THANE418: `last(count())` writes a signal inside the computed `double`, which only works out its value.
-  fix: Make `last` a `computed` of its own, or write it in the handler or action that makes the change.
+  fix: Make `last` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
@@ -138,7 +157,9 @@ src/main.ts:7:5 - error THANE418: `last(count())` writes a signal inside the com
 `linked(fn)` holds the function's value, is written like any signal, and holds the function's value again when a
 signal the function read changes. A field that starts from loaded data is one, and so is a selection that goes back
 to the first row when its list changes. It is one signal where an effect that copies would be two that agree only
-after the effect has run.
+after the effect has run. A load that runs again gives a new object, which starts the field over while someone types
+in it: read the one part through a computed, `const saved = computed(() => user()?.name ?? '')` and
+`linked(() => saved())`, and it starts over when that part changes ([Linked Signals](signals.md#linked-signals)).
 
 ```ts
 // store.ts
@@ -186,7 +207,7 @@ export const EditUser = defineComponent(() => {
 
 ```text
 src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the linked signal `name`, which only works out its value.
-  fix: Make `edited` a `computed` of its own, or write it in the handler or action that makes the change.
+  fix: Make `edited` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
@@ -363,6 +384,54 @@ export const Todos = defineComponent(() => {
 src/main.ts:5:76 - error THANE432: `signal(item.title)` makes a signal inside the computed `rows`: each run makes it anew, and what was written to it is lost.
   fix: Make it once, in the setup or the store, or in the function of an async computed, which runs once for each load.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane432
+```
+
+<a id="sg-8"></a>
+
+### SG-8. A signal is written with a new array or object, and what it holds is not changed
+
+A signal tells what reads it when it is written with another value, and an array that was added to is the array it
+was. A list is written with a new array, and an item that changes is a new object in it: its row is the one that is
+made again.
+
+```ts
+import { defineComponent, signal, html, repeat } from 'thane';
+
+export const Todos = defineComponent(() => {
+  const todos = signal([{ id: 1, title: 'Milk', done: false }]);
+  const add = () => todos([...todos(), { id: todos().length + 1, title: 'Bread', done: false }]);
+  const finish = (id: number) => todos(todos().map((todo) => (todo.id === id ? { ...todo, done: true } : todo)));
+  return html`
+    <button @click=${add}>Add</button>
+    <ul>${repeat(todos(), (todo) => html`<li class:done=${todo.done} @click=${finish(todo.id)}>${todo.title}</li>`, { key: 'id' })}</ul>
+  `;
+});
+```
+
+The array and its item changed where they are, which the page does not show:
+
+```ts
+import { defineComponent, signal, html, repeat } from 'thane';
+
+export const Todos = defineComponent(() => {
+  const todos = signal([{ id: 1, title: 'Milk', done: false }]);
+  const add = () => {
+    todos().push({ id: todos().length + 1, title: 'Bread', done: false });
+  };
+  return html`
+    <button @click=${add}>Add</button>
+    <ul>${repeat(todos(), (todo) => html`<li class:done=${todo.done} @click=${() => { todo.done = true; }}>${todo.title}</li>`, { key: 'id' })}</ul>
+  `;
+});
+```
+
+```text
+src/main.ts:6:5 - error THANE434: `todos().push({ id: todos().length + 1, …` changes in place what `todos` holds: it is the same value still, so nothing updates.
+  fix: Write a new array: `todos([...todos(), { id: todos().length + 1, title…])`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane434
+src/main.ts:10:87 - error THANE434: `todo.done = true` changes in place something in what `todos` holds: it is the same value still, so nothing updates.
+  fix: Write a new object into a new array: `todos(todos().map((x) => (x === … ? { ...x, done: … } : x)))`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane434
 ```
 
 ## Templates
@@ -863,7 +932,7 @@ export const Names = defineComponent(() => {
 
 ```text
 src/main.ts:6:10 - error THANE011: `repeat()`'s `empty` template, `<li>No ${noun()}</li>`, has a `${…}`, and it is static: the expression would be shown as written.
-  fix: Compute the text outside the template, or put a `when()` next to the list.
+  fix: Show it with a `when()` beside the list: `${when(items().length === 0, html`<p>…</p>`)}`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane011
 ```
 

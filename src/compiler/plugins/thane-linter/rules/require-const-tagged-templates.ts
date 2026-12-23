@@ -73,6 +73,18 @@ const isSetupResult = (value: ts.Node): boolean => {
   return fn === undefined || isSetup(fn);
 };
 
+/** The `when()` or the `repeat()` that a template in no other template is written in: `const panel = when(open(), …)` */
+const directiveAround = (template: ts.Node): string | undefined => {
+  const call = ts.findAncestor(
+    template,
+    (node): node is ts.CallExpression =>
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      (node.expression.text === FN.WHEN || node.expression.text === FN.REPEAT),
+  );
+  return call && (call.expression as ts.Identifier).text;
+};
+
 /**
  * Whether an `html` template that is in no other template stands where the compiler compiles it, or where
  * another rule reports it.
@@ -123,10 +135,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
 
     if (isTaggedWith(node, [FN.HTML])) {
       if (!isCompiledWhereItStands(node)) {
+        const directive = directiveAround(node);
         report(
           node,
           `The template \`${snippet(node.getText(sourceFile), 32)}\` stands where the compiler does not compile it, and a template is no value when the code runs.`,
-          'Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.',
+          directive
+            ? `Write the \`${directive}()\` in the component's own template, where it is shown: \`\${${directive}(…)}\`.`
+            : 'Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.',
         );
       }
       // What is inside a template is compiled with it, or is THANE404's to report

@@ -22,7 +22,7 @@ import {
   type HotState,
 } from './hot-modules.js';
 import { buildHotUpdates } from '../../cli/hot-updates.js';
-import type { CalleeKinds } from '../../utils/callee-kinds.js';
+import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 import { createBuildContext } from '../../utils/index.js';
 import { createModuleResolver } from '../../utils/module-graph.js';
 
@@ -444,12 +444,8 @@ describe('the updates of a change', () => {
   test("a component file's is compiled with what the build's type check knows of the names it calls", async () => {
     const source = FILES['src/typed.ts']!;
     const types: CalleeKinds = {
+      ...UNTYPED,
       has: () => true,
-      mayBeMissing: () => false,
-      reportedUncalled: () => false,
-      referencesOf: () => undefined,
-      mayBeFunction: () => false,
-      runsGetter: () => false,
       kindAt: (file, start, end) =>
         file.endsWith('typed.ts') && source.slice(start, end) === 'clicksLabel' ? 'function' : 'unknown',
     };

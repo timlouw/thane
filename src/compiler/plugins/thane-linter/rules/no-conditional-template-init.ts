@@ -44,12 +44,7 @@ const ONE_STYLESHEET =
   'Write one stylesheet with both sets of rules, and choose on the element: `class:name=${condition}`.';
 
 const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(
-    sourceFile,
-    filePath,
-    ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT,
-    'warning',
-  );
+  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'error');
 
   const visit = (node: ts.Node) => {
     if (ts.isVariableDeclaration(node) && node.initializer) {
@@ -98,7 +93,7 @@ export const noConditionalTemplateInit: LintRuleDefinition = {
   meta: {
     code: ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT,
     name: 'no-conditional-template-init',
-    severity: 'warning',
+    severity: 'error',
     description: 'Tagged templates must not use conditional/logical initializers.',
   },
   check,

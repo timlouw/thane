@@ -106,7 +106,7 @@ it, or reload the page. A change that reaches the entry reloads the page ([CLI](
 
 ### No Conditional Template Variables
 
-A template variable is one template: `const body = ok ? html`…` : html`…`` is reported (THANE405, a warning by default). Choose in
+A template variable is one template: `const body = ok ? html`…` : html`…`` is a build error (THANE405). Choose in
 the template instead, with `when()`: `${when(ok, html`…`, html`…`)}`.
 
 ### User IDs
@@ -178,6 +178,7 @@ export const Page = defineComponent(async () => {
 export const Page = defineComponent(() => {
   const data = computed(async (signal) => {
     const response = await fetch('/api/data', { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`); // fetch() resolves on a 404
     return (await response.json()) as Data;
   });
 

@@ -11,7 +11,8 @@
  *   likes.optimistic((shown) => (shown ?? 0) + 1);              // ✅ applied over each value that loads
  *
  * Reported for an `optimistic()` of an async computed whose first argument calls that same computed, as a value
- * or in the function it is given. What the argument reads of another signal (`count()`), and the computed's
+ * or in the function it is given, and through what the file declares: a `const` that was worked out from it, and a
+ * computed or a function that reads it (`shown()`). What the argument reads of another signal (`count()`), and the computed's
  * `loading()` and `error()`, are not reports.
  *
  * An async computed is known by its type, from the build's type check, or by its declaration in the file,
@@ -22,9 +23,10 @@ import ts from 'typescript';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
+import { isNameOnly } from '../../../utils/ast-utils.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { OPTIMISTIC_MEMBER } from '../../../../contracts/index.js';
-import { createReporter, declaredSignal } from './lint-utils.js';
+import { constValue, createReporter, declaredSignal, derivationOf } from './lint-utils.js';
 import { bare } from './async-utils.js';
 
 /** Source text with its runs of whitespace as one space, so that two writings of one name compare */
@@ -66,6 +68,34 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     return found;
   };
 
+  /**
+   * The name in `node` through which it reads the async computed written `written`: a `const` whose value reads it,
+   * or a computed or a function of the file, called, that does. Without `consts`, only what is called: a function of
+   * the value covered may use what was worked out before it, a choice made once (`const starred = !ticket.starred`).
+   */
+  const readsThrough = (
+    node: ts.Node,
+    written: string,
+    consts = true,
+    seen = new Set<ts.Node>(),
+  ): ts.Identifier | undefined => {
+    const reads = (inner: ts.Node | undefined): boolean => {
+      if (!inner || seen.has(inner)) return false;
+      seen.add(inner);
+      return readsOf(inner, written).length > 0 || !!readsThrough(inner, written, true, seen);
+    };
+    const visit = (inner: ts.Node): ts.Identifier | undefined => {
+      const called = ts.isCallExpression(inner.parent) && inner.parent.expression === inner;
+      if (ts.isIdentifier(inner) && !isNameOnly(inner) && (called || consts)) {
+        const value = called ? derivationOf(inner)?.body : constValue(inner);
+        // A `const` that holds a function or a call of the runtime's (`signal(…)`) is no value worked out here
+        if (value && (called || !(ts.isFunctionLike(value) || declaredSignal(inner))) && reads(value)) return inner;
+      }
+      return ts.forEachChild(inner, visit);
+    };
+    return visit(node);
+  };
+
   /** `text` of `node`, each of `reads` in it written as `name` */
   const replaced = (node: ts.Node, reads: ts.CallExpression[], name: string): string => {
     const start = node.getStart(sourceFile);
@@ -87,7 +117,17 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       const computed = flat(text(bare(node.expression.expression)));
       const next = bare(node.arguments[0]!);
       const reads = readsOf(next, computed);
-      if (reads.length > 0) {
+      const covering = ts.isFunctionLike(next) && next.parameters.length > 0;
+      const through = reads.length === 0 ? readsThrough(next, computed, !covering) : undefined;
+      if (through) {
+        const name = snippet(computed, 16);
+        const called = ts.isCallExpression(through.parent) && through.parent.expression === through;
+        report(
+          node,
+          `\`${name}.optimistic()\` is worked out from \`${name}()\` through \`${snippet(through.text, 16)}${called ? '()' : ''}\`, and covers any value that loads before the save ends.`,
+          `Give it a function that makes the change to the value it covers: \`${name}.optimistic((shown) => …)\`.`,
+        );
+      } else if (reads.length > 0) {
         const name = snippet(computed, 24);
         if (ts.isArrowFunction(next) || ts.isFunctionExpression(next)) {
           const given = next.parameters[0];

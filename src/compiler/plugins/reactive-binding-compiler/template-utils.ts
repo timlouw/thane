@@ -256,7 +256,7 @@ const emptyTemplateOf = (binding: ParsedBindingInfo): string | undefined => {
     throw new TemplateError(
       ErrorCode.REPEAT_EMPTY_TEMPLATE_SHAPE,
       `\`repeat()\`'s \`empty\` template, \`${snippet(template)}\`, has a \`\${…}\`, and it is static: the expression would be shown as written.`,
-      'Compute the text outside the template, or put a `when()` next to the list.',
+      'Show it with a `when()` beside the list: `${when(items().length === 0, html`<p>…</p>`)}`.',
     );
   }
   const { roots } = parseHtmlTemplate(template, { within: binding.element });

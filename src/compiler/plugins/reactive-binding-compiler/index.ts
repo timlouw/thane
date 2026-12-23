@@ -45,7 +45,7 @@ import { processHtmlTemplateWithConditionals } from './template-processing.js';
 import { anchorMark } from './template-utils.js';
 import { placeChildHosts } from './child-hosts.js';
 import { walkDirectives } from './directive-tree.js';
-import { itemRowSignals, refInRow } from './repeat-analysis.js';
+import { ROW_OF_DIRECTIVE_FIX, itemRowSignals, refInRow } from './repeat-analysis.js';
 import { childProps } from './child-props.js';
 import {
   PROPS,
@@ -493,6 +493,67 @@ const slotPropsOf = (call: ts.CallExpression, sourceFile: ts.SourceFile): Set<st
 };
 
 /**
+ * THANE403 for a value in content that is a template by its type and in no form the compiler reads: what a computed,
+ * a function, an object or a variable gives. A template is compiled where it is written, and is nothing to show when
+ * the code runs.
+ */
+const refuseTemplateValue = (expr: ts.Expression, { sourceFile, file }: InlineScope): void => {
+  const value = unwrapParens(expr);
+  if (
+    ts.isCallExpression(value) &&
+    ts.isIdentifier(value.expression) &&
+    /^(?:when|repeat)$/.test(value.expression.text)
+  ) {
+    return;
+  }
+  if (!file.options.types?.isTemplate(file.filePath, value.getStart(sourceFile), value.end)) return;
+  const written = snippet(value.getText(sourceFile), 40);
+  file.errors.push(
+    new TemplateError(
+      ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
+      `\`\${${written}}\` gives a template when the code runs, and a template is compiled where it is written: nothing would show.`,
+      ts.isIdentifier(value)
+        ? `Declare it as the template itself, \`const ${snippet(value.text, 24)} = html\`…\`\`, and choose between two in a template: \`\${when(open(), A, B)}\`.`
+        : 'Choose in the template, `${when(open(), A, B)}`; a function that makes markup is a component: `${Card({ name: name() })}`.',
+    ).at(value.getStart(sourceFile)),
+  );
+};
+
+/** Whether a name is a function the file declares */
+const isFunctionOfFile = (name: ts.Identifier): boolean => {
+  const held = constantOf(name);
+  return held
+    ? ts.isArrowFunction(held) || ts.isFunctionExpression(held)
+    : name.getSourceFile().statements.some((s) => ts.isFunctionDeclaration(s) && s.name?.text === name.text);
+};
+
+/**
+ * THANE007 for a row of a `repeat()` that is a call of something other than a component: a `when()`, another
+ * `repeat()`, or a function of the file that gives a template. The list calls it as a component, which it is not.
+ */
+const refuseCalledRow = (call: ts.CallExpression, { sourceFile, file }: InlineScope): void => {
+  const row = call.arguments[1];
+  if (!row || !ts.isArrowFunction(row) || ts.isBlock(row.body)) return;
+  const body = unwrapParens(row.body);
+  if (!ts.isCallExpression(body) || !ts.isIdentifier(body.expression)) return;
+  const name = body.expression.text;
+  if (file.names.components.has(name)) return;
+  const directive = name === FN.WHEN || name === FN.REPEAT;
+  if (!directive && !isFunctionOfFile(body.expression)) return;
+  file.errors.push(
+    new TemplateError(
+      ErrorCode.REPEAT_ROW_ROOT,
+      directive
+        ? 'A `repeat()` row is only a directive, and a row is one element, which the list clones and keeps track of.'
+        : `The row \`${snippet(body.getText(sourceFile), 30)}\` is a call of a function, and a row is a template or a component.`,
+      directive
+        ? ROW_OF_DIRECTIVE_FIX
+        : `Write the template there, or make \`${snippet(name, 24)}\` a component: \`const ${snippet(name[0]!.toUpperCase() + name.slice(1), 24)} = defineComponent(…)\`.`,
+    ).at(body.getStart(sourceFile)),
+  );
+};
+
+/**
  * The text of an html template, with the fragments it uses inlined, at any depth: a `${name}` that names an
  * html`` const of the component or the module, an html template written as a whole `${}`, and, inside any
  * other `${}`, a fragment named where a directive takes a template (`when(open(), details, summary)`)
@@ -575,6 +636,7 @@ const extractAndInlineFragment = (
         : ts.isTaggedTemplateExpression(expr) && isHtmlTemplate(expr)
           ? template(expr)
           : placeholderOf(expr, scope);
+    if (!inTag && inlined === null) refuseTemplateValue(expr, scope);
     content += inlined ?? '${' + inlineInExpression(expr, sourceFile, fragment, template, scope) + '}';
     content += literal;
   }
@@ -778,6 +840,7 @@ const inlineInExpression = (
       return;
     }
     if (ts.isCallExpression(node)) {
+      if (ts.isIdentifier(node.expression) && node.expression.text === FN.REPEAT) refuseCalledRow(node, scope);
       // when(value, (v) => html`…`, …): the branch reads the value again wherever it reads v
       const fn = node.arguments[1];
       if (
@@ -953,14 +1016,16 @@ export const transformDefineComponentSource = (
     const compiled = transformComponent(plain === source ? file : createSourceFile(filePath, plain), names, options);
     return compiled === null ? null : asWritten(compiled);
   } catch (error) {
-    if (error instanceof TemplateError) {
-      // An error of the whole component (a name it reads) is located where that text is first written
-      if (error.position === undefined && error.near && plain.includes(error.near)) error.at(plain.indexOf(error.near));
-      const written = new TemplateError(error.code, asWritten(error.problem), asWritten(error.fix), error.near);
-      if (error.position !== undefined) written.at(error.position);
-      throw written.locatedIn(filePath, file);
-    }
-    throw error;
+    if (!(error instanceof TemplateError)) throw error;
+    throw TemplateError.together(
+      error.all().map((one) => {
+        // An error of the whole component (a name it reads) is located where that text is first written
+        if (one.position === undefined && one.near && plain.includes(one.near)) one.at(plain.indexOf(one.near));
+        const written = new TemplateError(one.code, asWritten(one.problem), asWritten(one.fix), one.near);
+        if (one.position !== undefined) written.at(one.position);
+        return written.locatedIn(filePath, file);
+      }),
+    );
   } finally {
     // A component's scope is its own alone
     setTemplateScope(undefined);
@@ -984,6 +1049,8 @@ interface FileCompilation {
   moduleSignals: Map<string, string | number | boolean>;
   /** The next id. Ids are names inside the file: its components share one count. */
   nextId: number;
+  /** What is wrong with its templates: one mistake does not keep the others from being said */
+  errors: TemplateError[];
   /** The fragments the components' templates inlined, with the names that used them */
   inlined: Map<ts.TaggedTemplateExpression, Set<ts.Identifier>>;
 }
@@ -1033,9 +1100,10 @@ const transformComponent = (
     moduleSignals: findSignalInitializers(sourceFile.statements),
     // Ids count from 0 and do not depend on where the file is
     nextId: 0,
+    errors: [],
     inlined: new Map(),
   };
-  const { edits } = file;
+  const { edits, errors } = file;
 
   // Strip css tags. The text is known to be a stylesheet here, so this is where it is
   // minified and where class selectors that address a renamed component host are renamed.
@@ -1054,10 +1122,24 @@ const transformComponent = (
   visitCss(sourceFile);
 
   // Each component on its own (the first keeps the name `__tpl` for its template), then each exported fragment
+  const compileEach = <T>(declared: readonly T[], compile: (one: T, index: number) => CompiledComponent) =>
+    declared.flatMap((one, index) => {
+      try {
+        return [compile(one, index)];
+      } catch (error) {
+        if (error instanceof TemplateError) errors.push(...error.all());
+        // What a mistake that is said already leads to is no fault of the compiler's
+        else if (errors.length === 0) throw error;
+        return [];
+      }
+    });
   const compiled = [
-    ...components.map((component, index) => compileComponent(file, component, index === 0 ? '__tpl' : `__tpl${index}`)),
-    ...fragments.map((fragment, index) => compileFragment(file, fragment, `__frag${index}`)),
+    ...compileEach(components, (component, index) =>
+      compileComponent(file, component, index === 0 ? '__tpl' : `__tpl${index}`),
+    ),
+    ...compileEach(fragments, (fragment, index) => compileFragment(file, fragment, `__frag${index}`)),
   ];
+  if (errors.length > 0) throw TemplateError.together(errors);
 
   // A file with a list imports Node's cloneNode and insertBefore from thane/runtime/dom, which every such
   // file of the app shares. One that imports thane by a path of its own (a test) declares the pair, once,
@@ -1383,10 +1465,17 @@ const compileTemplates = (...args: Parameters<typeof compileTemplatesOf>): Compi
     return compileTemplatesOf(...args);
   } catch (error) {
     const [{ sourceFile }, templates] = args;
-    if (error instanceof TemplateError && error.position === undefined && templates.length > 0) {
-      const last = templates[templates.length - 1]!;
-      const written = error.near ? last.getText(sourceFile).indexOf(error.near) : -1;
-      error.at(last.getStart(sourceFile) + Math.max(written, 0));
+    const last = templates[templates.length - 1];
+    if (error instanceof TemplateError && last) {
+      const text = last.getText(sourceFile);
+      // Errors about the same text are about each place it is written in, in their order
+      const from = new Map<string, number>();
+      for (const one of error.all()) {
+        if (one.position !== undefined) continue;
+        const written = one.near ? text.indexOf(one.near, from.get(one.near)) : -1;
+        if (one.near && written >= 0) from.set(one.near, written + one.near.length);
+        one.at(last.getStart(sourceFile) + Math.max(written, 0));
+      }
     }
     throw error;
   }

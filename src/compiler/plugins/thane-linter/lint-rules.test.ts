@@ -453,10 +453,12 @@ describe('CLI defaults and config precedence', () => {
 // ============================================================================
 
 describe('a build follows the severities lint sets', () => {
-  const app = `import { defineComponent, html, mount } from 'thane';
-const flag = Math.random() > 2;
-const tpl = flag ? html\`<p>a</p>\` : html\`<p>b</p>\`;
-export const App = defineComponent(() => ({ template: html\`<div>\${tpl}</div>\` }));
+  const app = `import { computed, defineComponent, html, mount } from 'thane';
+const load = async (): Promise<string> => 'a';
+export const App = defineComponent(() => {
+  const name = computed(load);
+  return html\`<div>\${name()} \${name.error()?.message}</div>\`;
+});
 mount(App);
 `;
   const reported = async (lint: Record<string, 'off' | 'warning' | 'error'>): Promise<string[]> => {
@@ -474,12 +476,12 @@ mount(App);
     return codes;
   };
 
-  test('THANE405 is a warning by default, nothing when off', async () => {
-    expect(await reported({})).toEqual(['THANE405 warning']);
-    expect(await reported({ THANE405: 'off' })).toEqual([]);
+  test('THANE429 is a warning by default, nothing when off', async () => {
+    expect(await reported({})).toEqual(['THANE429 warning']);
+    expect(await reported({ THANE429: 'off' })).toEqual([]);
   });
 
   test('a warning set to error fails the build', async () => {
-    await expect(reported({ THANE405: 'error' })).rejects.toThrow('`tpl` is one of two templates');
+    await expect(reported({ THANE429: 'error' })).rejects.toThrow('`load` is given to `computed` by name');
   });
 });

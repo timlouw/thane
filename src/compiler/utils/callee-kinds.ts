@@ -50,6 +50,11 @@ export interface CalleeKinds {
    * its type. `kindAt` says what a value is when it is there, and `when(found, …)` asks whether it is.
    */
   mayBeMissing(fileName: string, start: number, end: number): boolean;
+  /**
+   * Whether the expression that spans `start` to `end` in the file as written is a template by its type: a
+   * `Fragment`, or a union with one. False without a program that read the file.
+   */
+  isTemplate(fileName: string, start: number, end: number): boolean;
   /** Whether the type check read the file. Where it did not, every answer about the file is 'unknown'. */
   has(fileName: string): boolean;
   /**
@@ -65,6 +70,15 @@ export interface CalleeKinds {
    * caller then knows of the one file it has.
    */
   referencesOf(fileName: string, start: number, end: number): readonly ts.Identifier[] | undefined;
+  /** The same for a name that such an identifier declares: a node of the program's parse, and not of the caller's own */
+  referencesTo(name: ts.Identifier): readonly ts.Identifier[] | undefined;
+  /**
+   * Whether the expression that spans `start` to `end` in the file as written holds plain data by its type: an array,
+   * a `Map`, a `Set`, or an object with no method, of a type that no library of the platform declares. Not an element
+   * of the page, a `Date` or an instance of a class, which are changed through what they do. False without a program
+   * that read the file.
+   */
+  isData(fileName: string, start: number, end: number): boolean;
   /**
    * Whether the expression that spans `start` to `end` in the file as written may be something that is called,
    * by its type: a function, a signal, or a union with one. With `returned`, whether what a call of it returns
@@ -107,12 +121,24 @@ export interface TypeSource extends CalleeKinds {
 export const UNTYPED: CalleeKinds = {
   kindAt: () => 'unknown',
   mayBeMissing: () => false,
+  isTemplate: () => false,
   has: () => false,
   reportedUncalled: () => false,
   referencesOf: () => undefined,
+  referencesTo: () => undefined,
+  isData: () => false,
   mayBeFunction: () => false,
   runsGetter: () => false,
 };
+
+/** What is no object: a text, a number, a boolean and the like, their literals and an enum's members among them */
+const PRIMITIVE =
+  ts.TypeFlags.StringLike |
+  ts.TypeFlags.NumberLike |
+  ts.TypeFlags.BooleanLike |
+  ts.TypeFlags.BigIntLike |
+  ts.TypeFlags.ESSymbolLike |
+  ts.TypeFlags.EnumLike;
 
 const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
 
@@ -281,6 +307,15 @@ export const createTypeSource = (): TypeSource => {
         (part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
       );
     },
+    isTemplate(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker) return false;
+      const type = checker.getTypeAtLocation(node);
+      // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
+      return (type.isUnion() ? type.types : [type]).some((part) =>
+        part.getProperties().some((member) => String(member.escapedName).startsWith('__@fragmentBrand')),
+      );
+    },
     mayBeFunction(fileName, start, end, returned) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
@@ -297,12 +332,41 @@ export const createTypeSource = (): TypeSource => {
           )
         : called(type);
     },
+    isData(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker) return false;
+      const { program } = checked!;
+      const isPart = (type: ts.Type): boolean => {
+        if (checker!.isArrayType(type) || checker!.isTupleType(type)) return true;
+        const { flags = 0, name = '', declarations = [] } = type.getSymbol() ?? {};
+        if (declarations.some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()))) {
+          return /^(?:Readonly)?(?:Map|Set)$/.test(name);
+        }
+        return (
+          (type.flags & ts.TypeFlags.Object) !== 0 &&
+          (flags & ts.SymbolFlags.Class) === 0 &&
+          type.getCallSignatures().length === 0 &&
+          !type.getProperties().some((member) => {
+            const held = checker!.getNonNullableType(checker!.getTypeOfSymbolAtLocation(member, node));
+            return held.getCallSignatures().length > 0;
+          })
+        );
+      };
+      // A value that may be missing, or a text or a number too (`Item | string`), is asked as what it is otherwise
+      const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
+      const parts = (type.isUnion() ? type.types : [type]).filter((part) => !(part.flags & PRIMITIVE));
+      return parts.length > 0 && parts.every(isPart);
+    },
     referencesOf(fileName, start, end) {
       const node = located(fileName, start, end);
-      if (!node || !checker || !ts.isIdentifier(node)) return undefined;
+      return node && ts.isIdentifier(node) ? this.referencesTo(node) : undefined;
+    },
+    referencesTo(node) {
+      if (!checked) return undefined;
+      checker ??= checked.program.getTypeChecker();
       const declared = referent(node);
       if (!declared) return undefined;
-      written ??= namesWritten(checked!.program);
+      written ??= namesWritten(checked.program);
       // The name, and every name it is imported or exported under
       const under = new Set([node.text]);
       for (const name of under) for (const other of written.handedOn.get(name) ?? []) under.add(other);

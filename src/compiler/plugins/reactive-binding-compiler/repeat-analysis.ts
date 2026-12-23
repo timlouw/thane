@@ -155,13 +155,17 @@ export const refInRow = (name: string): TemplateError =>
     `\${${name}}`,
   );
 
+/** What to write for a row that is only a directive */
+export const ROW_OF_DIRECTIVE_FIX =
+  'Leave rows out in the list, `repeat(items().filter(…), row)`, or write the directive inside the one element of the row.';
+
 /** THANE007 for a row that is not one element: `onlyDirective` when all it holds is a directive */
 const rowRootError = (roots: number, onlyDirective: boolean, near?: string): TemplateError =>
   new TemplateError(
     ErrorCode.REPEAT_ROW_ROOT,
     (onlyDirective ? 'A `repeat()` row is only a directive' : `A \`repeat()\` row has ${roots} root elements`) +
       ', and a row is one element, which the list clones and keeps track of.',
-    onlyDirective ? 'Wrap the directive in an element such as `<li>`.' : "Wrap the row's content in one element.",
+    onlyDirective ? ROW_OF_DIRECTIVE_FIX : "Wrap the row's content in one element.",
     near,
   );
 

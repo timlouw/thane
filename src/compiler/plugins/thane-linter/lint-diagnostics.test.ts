@@ -230,7 +230,7 @@ describe('THANE404 diagnostics', () => {
 // ============================================================================
 
 describe('THANE405 diagnostics', () => {
-  const warning = diag('warning', ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT);
+  const error = diag('error', ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT);
   const ternary = (name: string) =>
     [
       `\`${name}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
@@ -261,11 +261,11 @@ describe('THANE405 diagnostics', () => {
       'const j = (on ? html`<j/>` : null);',
     ];
     expect(run(noConditionalTemplateInit, src)).toStrictEqual([
-      warning(src, 1, 'a =', ternary('a')),
-      warning(src, 2, 'b =', stylesheet('b')),
-      warning(src, 4, 'd =', logical('d', '??')),
-      warning(src, 6, 'g =', logical('g', '&&')),
-      warning(src, 7, 'h =', ternary('h')),
+      error(src, 1, 'a =', ternary('a')),
+      error(src, 2, 'b =', stylesheet('b')),
+      error(src, 4, 'd =', logical('d', '??')),
+      error(src, 6, 'g =', logical('g', '&&')),
+      error(src, 7, 'h =', ternary('h')),
     ]);
   });
 });
