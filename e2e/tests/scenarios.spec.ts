@@ -92,14 +92,6 @@ test('S-check-2.2 EFFECT_WRITES_OWN_SOURCE: an effect that writes a signal its c
   expect(opened.pageErrors).toEqual([]);
 });
 
-test('S-check-2.3 EFFECT_WRITES_OWN_SOURCE: an effect that adds one to the signal it reads runs once', async ({
-  page,
-}) => {
-  const opened = await mount(page, 'check-2-3');
-  await expect(app(page)).toHaveText('1');
-  expect(opened.pageErrors).toEqual([]);
-});
-
 test('S-infer-5.1 STALE_OWN_READ: a handler reads the signal it has just written', async ({ page }) => {
   await mount(page, 'infer-5-1');
   await expect(app(page)).toHaveText('0 0');

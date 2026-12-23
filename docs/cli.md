@@ -48,7 +48,7 @@ thane dev --port 3000 --open
 thane dev --host 0.0.0.0
 ```
 
-Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 26 lint rules are active. `console.*` calls are preserved.
+Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 27 lint rules are active. `console.*` calls are preserved.
 
 `thane dev` and `thane serve` build again when a file the last build read has other content: a source of the
 project, a stylesheet it imports, a file it imports from outside the project. A file saved as it was starts no
@@ -437,7 +437,7 @@ reads it as a build does: a warning does not fail the check, and an error does.
 ```
 
 The codes `lint` sets are those of the lint rules and THANE419: THANE400, THANE403 to THANE405, THANE408,
-THANE409, THANE411 to THANE415, THANE417 to THANE424 and THANE427 to THANE434. Any other key stops the command with
+THANE409, THANE411 to THANE415, THANE417 to THANE424 and THANE427 to THANE435. Any other key stops the command with
 an error that names it and lists these codes. The compiler's own errors, of a template (THANE006 to THANE018), of
 an action (THANE425) and of an async computed (THANE426), and the build's (THANE200, THANE202, THANE203) cannot be
 set: what they report would not be compiled correctly. A severity other than those three prints a warning and is

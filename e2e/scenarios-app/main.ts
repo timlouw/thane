@@ -14,7 +14,6 @@ import { Check1V11 } from './ports/check-1-11.js';
 import { Check1V12 } from './ports/check-1-12.js';
 import { Check2V1 } from './ports/check-2-1.js';
 import { Check2V2 } from './ports/check-2-2.js';
-import { Check2V3 } from './ports/check-2-3.js';
 import { Core1V2 } from './ports/core-1-2.js';
 import { Fail1V1 } from './ports/fail-1-1.js';
 import { Fail1V2 } from './ports/fail-1-2.js';
@@ -36,7 +35,6 @@ const ports: Record<string, Component<any>> = {
   'check-1-12': Check1V12,
   'check-2-1': Check2V1,
   'check-2-2': Check2V2,
-  'check-2-3': Check2V3,
   'core-1-2': Core1V2,
   'fail-1-1': Fail1V1,
   'fail-1-2': Fail1V2,

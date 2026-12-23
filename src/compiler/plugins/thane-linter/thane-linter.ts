@@ -30,8 +30,10 @@ const thaneImport: Holds = (source) => /['"]thane(\/router)?['"]/.test(source) |
 const mountCall: Holds = (source) => source.includes('mount(');
 /** A `computed()` or a `linked()`, which a store's module may hold alone */
 const computedCall: Holds = (source) => source.includes('computed(') || source.includes('linked(');
+/** An `effect()` */
+const effectCall: Holds = (source) => source.includes('effect(');
 /** An `effect()` or an `onMount`, whose function may return a clean-up nothing calls */
-const effectOrMount: Holds = (source) => source.includes('effect(') || source.includes('onMount');
+const effectOrMount: Holds = (source) => effectCall(source) || source.includes('onMount');
 /** An `action()` call */
 const actionCall: Holds = (source) => source.includes('action(');
 /** A promise that is waited for: an `await`, or a `.then()`, `.catch()` or `.finally()` */
@@ -55,6 +57,7 @@ const FILES: Readonly<Record<string, Holds>> = {
   THANE431: computedCall,
   THANE432: computedCall,
   THANE428: effectOrMount,
+  THANE435: effectCall,
   // An action is declared in one file, and awaited in another
   THANE421: (source) => actionCall(source) || waits(source),
   THANE430: actionCall,

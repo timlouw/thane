@@ -39,6 +39,7 @@ import { computedReadsLaterDeclaration } from './computed-reads-later-declaratio
 import { noSignalInComputed } from './no-signal-in-computed.js';
 import { valueAsText } from './value-as-text.js';
 import { noChangeInPlace } from './no-change-in-place.js';
+import { noEndlessEffect } from './no-endless-effect.js';
 import type { LintRuleDefinition } from './types.js';
 
 export { noDefaultExportComponent } from './no-default-export-component.js';
@@ -67,6 +68,7 @@ export { computedReadsLaterDeclaration } from './computed-reads-later-declaratio
 export { noSignalInComputed } from './no-signal-in-computed.js';
 export { valueAsText } from './value-as-text.js';
 export { noChangeInPlace } from './no-change-in-place.js';
+export { noEndlessEffect } from './no-endless-effect.js';
 
 /**
  * All built-in lint rules, in registration order.
@@ -99,4 +101,5 @@ export const allRules: readonly LintRuleDefinition[] = [
   noSignalInComputed,
   valueAsText,
   noChangeInPlace,
+  noEndlessEffect,
 ];

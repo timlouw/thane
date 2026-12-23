@@ -70,6 +70,7 @@ export enum ErrorCode {
   NO_SIGNAL_IN_COMPUTED = 'THANE432',
   VALUE_AS_TEXT = 'THANE433',
   NO_CHANGE_IN_PLACE = 'THANE434',
+  NO_ENDLESS_EFFECT = 'THANE435',
 }
 
 /** What `lint` in thane.config.json sets a code to: left out, or reported as a warning or an error */
