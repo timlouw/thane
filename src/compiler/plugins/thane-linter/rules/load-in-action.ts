@@ -30,6 +30,8 @@
  * - an action that only a handler calls, whatever it writes: a save that keeps its answer, a search on a button;
  * - one that an `effect()` calls. A load that follows a signal is written so, and so is a save of what is typed;
  * - one that writes no answer: `await ping(); online(true)`;
+ * - one that also waits for something and leaves its answer: `await signIn(auth); user(auth.currentUser)` does
+ *   something, and what it writes is what came of it. A load asks for a value and nothing else;
  * - a copy of what an async computed loaded, `rows(await tasks.load())`: that one is loaded already.
  */
 
@@ -110,6 +112,21 @@ const answersOf = (fn: FunctionWritten, isSignal: (callee: ts.Expression) => boo
   fn.body.forEachChild(visit);
   // `(rows) => rows(await …)`: a body that is one call
   if (!ts.isBlock(fn.body)) visit(fn.body);
+  return found;
+};
+
+/** Whether `fn` waits for a call and leaves its answer, `await signIn(auth);`: it does something, which no load does */
+const doesSomething = (fn: FunctionWritten): boolean => {
+  let found = false;
+  const visit = (node: ts.Node): void => {
+    if (found || ts.isFunctionLike(node)) return;
+    if (ts.isExpressionStatement(node)) {
+      const statement = bare(node.expression);
+      found = ts.isAwaitExpression(statement) && ts.isCallExpression(bare(statement.expression));
+    }
+    if (!found) node.forEachChild(visit);
+  };
+  if (ts.isBlock(fn.body)) visit(fn.body);
   return found;
 };
 
@@ -213,7 +230,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   for (const { name, call } of declaredBy(sourceFile, (made) => !!functionGivenTo(made, FN.ACTION))) {
     const fn = functionGivenTo(call, FN.ACTION)!;
     const answer = answersOf(fn, isSignal).find(({ from }) => !isLoaded(from));
-    if (!answer) continue;
+    if (!answer || doesSomething(fn)) continue;
     const references =
       types.referencesOf(filePath, name.getStart(sourceFile), name.end) ?? namedInFile(name, sourceFile);
     const start = startOf(references, types, new Set([name]));

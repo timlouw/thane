@@ -1892,6 +1892,8 @@ Not reported:
 - an action that an `effect()` calls. A load that follows a signal is written so, and so is a save of what is typed. For
   the load, read the signal in an async computed;
 - an action that writes nothing of what it waited for: `await api.ping(); online(true)`;
+- an action that also waits for something and leaves its answer, as a sign-in does as the app starts:
+  `await signIn(auth); user(auth.currentUser)`. A load asks for a value and does nothing else;
 - a copy of what an async computed loaded: `rows(await team.load())`.
 
 ---
