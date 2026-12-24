@@ -1065,8 +1065,9 @@ receives it may read the error, and the build does not follow it there.
 
 An action that catches its own failures is not reported either, as nothing reaches its `error()`: its function is
 written in the call with a body in braces, waits at least once, and every `await` of its own is in the `try` block
-of a `try` whose `catch` and `finally` have no `throw`. A value it returns is returned there too, and is awaited
-(`return await api.save()`): a promise returned from a `try` rejects after the function has left it.
+of a `try` whose `catch` and `finally` have no `throw`. A value it returns is awaited there (`return await
+api.save()`), as a promise returned from a `try` rejects after the function has left it, or is written as text, a
+number, `true`, `false`, `null` or `undefined`, anywhere.
 
 ```typescript
 // ✅ GOOD — the failure is caught, and shown through a signal of its own
@@ -1088,7 +1089,8 @@ does not matter, and is left alone. A function that the `catch`
 calls, and code before the `try` that throws without waiting, are not looked into.
 
 A call of another action of the file never rejects, so an action may wait for one outside its `try`: what that
-one threw is in its own `error()`, and the rule asks about it where it is declared.
+one threw is in its own `error()`, and the rule asks about it where it is declared. The same goes for an `async`
+function of the file, declared with `const` or `function`, that catches its own failures in this way.
 
 ```typescript
 // ✅ GOOD — save catches its own failure, and reload's is reload's
