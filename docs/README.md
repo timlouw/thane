@@ -244,7 +244,7 @@ Angular 22 among them, a seventh of its 21 Thane sessions again, and an eighth a
 
 ## Lint Rules
 
-The lint rules (THANE400–THANE435) and the compiler's build errors (THANE006–THANE018) that catch silent failures
+The lint rules (THANE400–THANE436) and the compiler's build errors (THANE006–THANE018) that catch silent failures
 before they reach the browser.
 
 **→ [Lint Rules](lint-rules.md)**

@@ -1,4 +1,4 @@
-/** Helpers shared by the rules about async computeds and actions (THANE420 to THANE424, and THANE427). */
+/** Helpers shared by the rules about async computeds and actions (THANE420 to THANE424, THANE427 and THANE436). */
 
 import * as ts from 'typescript/ast';
 import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
@@ -25,7 +25,7 @@ export const bare = (node: ts.Expression): ts.Expression => {
 };
 
 /** The same, outwards: the expression a name stands for where it is used */
-const wrapped = (node: ts.Expression): ts.Expression => {
+export const wrapped = (node: ts.Expression): ts.Expression => {
   while (
     ts.isParenthesizedExpression(node.parent) ||
     ts.isNonNullExpression(node.parent) ||
@@ -82,7 +82,7 @@ export const functionGivenTo = (node: ts.Node, name: string): FunctionWritten | 
 };
 
 /** The call `fn` is given to as its first argument, when that is a call of `name`: `action(fn)`, `computed(fn)` */
-const givenTo = (fn: ts.Node, name: string): ts.CallExpression | undefined => {
+export const givenTo = (fn: ts.Node, name: string): ts.CallExpression | undefined => {
   if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
   const call = wrapped(fn).parent;
   return ts.isCallExpression(call) && functionGivenTo(call, name) === fn ? call : undefined;
@@ -152,7 +152,7 @@ const RUNS_NOW = new Set([
 ]);
 
 /** Whether a function is given to a call that runs it as it is called: `rows.forEach((row) => …)` */
-const runsNow = (fn: ts.Node): boolean => {
+export const runsNow = (fn: ts.Node): boolean => {
   const call = fn.parent;
   if (!ts.isCallExpression(call) || !call.arguments.includes(fn as ts.Expression)) return false;
   const callee = call.expression;
@@ -182,6 +182,34 @@ export const writeIn = (
 /** Whether `node` waits: an `await`, or a `for await`, which waits on each turn */
 export const waits = (node: ts.Node): boolean =>
   ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && !!node.awaitModifier);
+
+/** Whether `id` is the name of a member or of a key, and no variable: `x.id`, `{ id: 1 }` */
+const isMemberName = (id: ts.Identifier): boolean =>
+  (ts.isPropertyAccessExpression(id.parent) || ts.isPropertyAssignment(id.parent)) && id.parent.name === id;
+
+/** The first of the variables `named` that `node` reads anywhere in it: not a member, or a key, of that name */
+export const names = (node: ts.Node, named: ReadonlySet<string>): string | undefined => {
+  let found: string | undefined;
+  const visit = (inner: ts.Node): void => {
+    if (found) return;
+    if (ts.isIdentifier(inner) && named.has(inner.text) && !isMemberName(inner)) found = inner.text;
+    else inner.forEachChild(visit);
+  };
+  visit(node);
+  return found;
+};
+
+/** The first `await` in `node`, not one of a function written in it */
+export const awaitIn = (node: ts.Node): ts.AwaitExpression | undefined => {
+  let found: ts.AwaitExpression | undefined;
+  const visit = (inner: ts.Node): void => {
+    if (found || ts.isFunctionLike(inner)) return;
+    if (ts.isAwaitExpression(inner)) found = inner;
+    else inner.forEachChild(visit);
+  };
+  visit(node);
+  return found;
+};
 
 /** The loops of `within` that `node` is in */
 const loopsAround = (node: ts.Node, within: ts.Node): ts.Node[] => {
@@ -327,7 +355,7 @@ const isExported = (name: ts.Identifier, sourceFile: ts.SourceFile): boolean => 
 };
 
 /** The names of a file that read `name`, where no program says what each refers to: every other one of its text */
-const namedInFile = (name: ts.Identifier, sourceFile: ts.SourceFile): ts.Identifier[] => {
+export const namedInFile = (name: ts.Identifier, sourceFile: ts.SourceFile): ts.Identifier[] => {
   const found: ts.Identifier[] = [];
   const visit = (node: ts.Node): void => {
     if (
@@ -335,8 +363,7 @@ const namedInFile = (name: ts.Identifier, sourceFile: ts.SourceFile): ts.Identif
       node !== name &&
       node.text === name.text &&
       // A member of something else, and the name of a property, are not this name
-      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
-      !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
+      !isMemberName(node) &&
       !ts.isImportSpecifier(node.parent) &&
       !ts.isExportSpecifier(node.parent)
     ) {

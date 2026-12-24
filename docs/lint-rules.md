@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 27 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE435; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 28 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE436; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -80,6 +80,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE433 | [value-as-text](#thane433)                   | Error    |
 | THANE434 | [no-change-in-place](#thane434)              | Error    |
 | THANE435 | [no-endless-effect](#thane435)               | Error    |
+| THANE436 | [load-in-action](#thane436)                  | Error    |
 
 ---
 
@@ -1275,9 +1276,10 @@ export const rename = action(async (name: string) => {
 });
 ```
 
-A load written by hand in an `action()` builds, and keeps the first fault: the calls of an action run side by side,
-and the one that answers last writes last. An action is for saving a change the user makes. A value that is loaded
-is an async computed, whose `loading()` and `error()` take the place of the signals the load wrote by hand.
+A load written by hand in an `action()` keeps the first fault: the calls of an action run side by side, and the one
+that answers last writes last. An action is for saving a change the user makes. A value that is loaded is an async
+computed, whose `loading()` and `error()` take the place of the signals the load wrote by hand, and the build
+refuses the action when the app itself calls it ([THANE436](#thane436)).
 
 ```text
 src/pages/profile.ts:12:22 - error THANE423: `user(found)` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.
@@ -1824,6 +1826,71 @@ Not reported:
 - a value that may be the one it read, `n(Math.min(n(), 10))` and `text(text().trim())`;
 - a write of a signal that another effect, or a computed the effect reads, follows. A development build stops that
   loop as it runs ([Circular Dependencies](signals.md#circular-dependencies)).
+
+---
+
+<a id="thane436"></a>
+
+## THANE436 — load-in-action
+
+**Severity:** Error
+
+A value that the app loads itself is an async computed. Loaded in an action and kept in a signal, it leaves the app
+to know what an async computed knows: that it loads, that it failed, and which of two answers is the newest. A change
+that is shown before it is saved has nowhere to go but into the loaded value, where the next answer writes over it
+([AC-7](reactivity-rules.md#ac-7)).
+
+<!-- fails: THANE436 -->
+```typescript
+// ❌ BAD — a load kept by hand
+const team = signal<Item[]>([]);
+export const loadTeam = action(async () => {
+  team(await fetchItems());
+});
+
+loadTeam();
+```
+
+```typescript
+// ✅ GOOD — an async computed loads it as it is first read, and `team.reload()` loads it again
+export const team = computed(async () => fetchItems());
+
+// A change is shown over what loaded, until it is saved and the list has loaded again
+export const removeFromTeam = action(async (id: number) => {
+  team.optimistic((shown) => (shown ?? []).filter((item) => item.id !== id), { key: `gone ${id}` });
+  await api.remove(id);
+});
+```
+
+```text
+src/stores/team.ts:3:3 - error THANE436: `loadTeam()` loads `team`, and is called as its module loads: a load is an async computed, and an action saves what the user changes.
+  fix: Declare `const team = computed(async () => fetchItems())`: `team.reload()` loads again, and `team.optimistic(…, { key })` shows a change.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane436
+```
+
+| What the action was for                         | What to write                                                              |
+| :---------------------------------------------- | :------------------------------------------------------------------------- |
+| Loading again: a refresh, a retry, after a save | `team.reload()`                                                            |
+| Loading for another id, page or search          | Read that signal in the async computed: it loads again when the signal changes |
+| A change shown before it is saved               | `team.optimistic((shown) => …, { key })` in the action that saves it       |
+| A copy the user edits, as a form does           | `linked(() => team()?.name ?? '')`                                         |
+| A sign-in, whose answer is the user             | `user.reload()` after it, where `user` is an async computed                |
+
+A load and a save look alike in an action: each may write what came back. Who calls the action tells them apart. A
+save is started by the user, in the handler of an event. The rule reports an action that
+
+- writes to a signal something it waited for: `team(await fetchItems())`, a variable an `await` filled, one worked out
+  from that, or either handed to a function of the same file that writes it; and
+- is called by the app itself: from `onMount`, in a setup, or as a module loads, by its name or through a function or
+  another action, in any file.
+
+Not reported:
+
+- an action that only a handler calls, whatever it writes: a save that keeps its answer, a search on a button;
+- an action that an `effect()` calls. A load that follows a signal is written so, and so is a save of what is typed. For
+  the load, read the signal in an async computed;
+- an action that writes nothing of what it waited for: `await api.ping(); online(true)`;
+- a copy of what an async computed loaded: `rows(await team.load())`.
 
 ---
 

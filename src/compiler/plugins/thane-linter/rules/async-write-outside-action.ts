@@ -54,11 +54,13 @@ import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
 import { createReporter, declaredFunction, type DeclaredFunction } from './lint-utils.js';
 import {
+  awaitIn,
   bare,
   callAround,
   functionAround,
   isAsync,
   isThanes,
+  names,
   ownNodes,
   reaches,
   signalWrites,
@@ -93,30 +95,6 @@ const fixOf = (load: Load | undefined): string => {
       : `A load is \`computed(async () => ${from})\` in its signal's place; ${SAVE}`;
   const whole = sentence(load.from);
   return whole.length > MAX ? sentence('…') : whole;
-};
-
-/** Whether `node` names one of `names` anywhere in it */
-const names = (node: ts.Node, named: ReadonlySet<string>): string | undefined => {
-  let found: string | undefined;
-  const visit = (inner: ts.Node): void => {
-    if (found) return;
-    if (ts.isIdentifier(inner) && named.has(inner.text)) found = inner.text;
-    else inner.forEachChild(visit);
-  };
-  visit(node);
-  return found;
-};
-
-/** The first `await` in `node`, not one of a function written in it */
-const awaitIn = (node: ts.Node): ts.AwaitExpression | undefined => {
-  let found: ts.AwaitExpression | undefined;
-  const visit = (inner: ts.Node): void => {
-    if (found || ts.isFunctionLike(inner)) return;
-    if (ts.isAwaitExpression(inner)) found = inner;
-    else inner.forEachChild(visit);
-  };
-  visit(node);
-  return found;
 };
 
 /** The call of a promise's method that `node` is: `load().then(…)` */

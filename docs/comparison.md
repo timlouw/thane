@@ -437,7 +437,7 @@ errors with codes of its own [TSRX-G] [TSRX-F].
 
 How much each one checks, in its own count: Solid 2.0 has about 75 diagnostic codes, raised in a development
 build as the code runs [RFC08]. ReactiveScript has 65, all raised by its compiler, which is why it exists: the
-same rules, before the code runs [RXDIAG]. Thane's are the lint rules THANE400 to THANE435 and the template
+same rules, before the code runs [RXDIAG]. Thane's are the lint rules THANE400 to THANE436 and the template
 compiler's THANE006 to THANE018, all raised by the build, in `.ts` files ([Lint Rules](lint-rules.md)).
 
 What Thane's build does not see is listed too: six mistakes that only a running app shows

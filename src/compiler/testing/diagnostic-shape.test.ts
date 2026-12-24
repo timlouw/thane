@@ -207,6 +207,25 @@ effect(() => (ready ? () => ${LONG_CALL} : undefined));`,
 const ${'total'.repeat(20)} = signal(0);
 effect(() => ${'total'.repeat(20)}(${'total'.repeat(20)}() + 1));`,
   ],
+  // A load that the app starts itself, in an action: of a call that stands by itself, and of one the action is given
+  [
+    ErrorCode.LOAD_IN_ACTION,
+    `import { action, signal } from 'thane';
+const ${'tasks'.repeat(20)} = signal(0);
+const ${'load'.repeat(20)} = action(async () => {
+  ${'tasks'.repeat(20)}(await ${'fetchTasks'.repeat(20)}());
+});
+${'load'.repeat(20)}();`,
+  ],
+  [
+    ErrorCode.LOAD_IN_ACTION,
+    `import { action, signal } from 'thane';
+const ${'tasks'.repeat(20)} = signal(0);
+const ${'load'.repeat(20)} = action(async (page: number) => {
+  ${'tasks'.repeat(20)}(await fetchTasks(page));
+});
+${'load'.repeat(20)}(1);`,
+  ],
   // An async computed a template shows, with nothing that shows its failure
   [
     ErrorCode.UNHANDLED_ASYNC_FAILURE,
@@ -918,6 +937,7 @@ describe('every diagnostic', () => {
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.NO_RETURNED_CLEANUP,
         ErrorCode.NO_ENDLESS_EFFECT,
+        ErrorCode.LOAD_IN_ACTION,
         ErrorCode.COMPUTED_READS_LATER_DECLARATION,
         ErrorCode.NO_SIGNAL_IN_COMPUTED,
         ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,

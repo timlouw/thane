@@ -4,14 +4,16 @@ Thane is a TypeScript UI framework: signals for state, and `html` templates comp
 
 The examples are one app. Another form is likely an error.
 
+**Never load in an action:** a `signal()` that an action fills, called from `onMount` or a setup, is an error. Load in
+`computed(async …)`: `todos.reload()` loads again, `todos.optimistic(…, { key })` shows a change until saved; a form
+edits `linked(() => todo()?.title ?? '')`.
+
 ```ts
 // app/todos.store.ts
-// A store
 import { action, computed, effect, signal, untrack } from 'thane';
 
 export type Todo = { id: number; title: string; done: boolean };
 
-// fetch() resolves on a 404
 const send = async (url: string, init: RequestInit) => {
   const response = await fetch(url, init);
   if (!response.ok) throw new Error(response.statusText);
@@ -25,7 +27,6 @@ export const todos = computed(async (signal) => {
   const response = await send(`/api/todos?open=${openOnly()}`, { signal }); // aborted when a newer run starts
   return (await response.json()) as Todo[];
 });
-// computed: follows the signals it reads
 export const shown = computed(() => todos() ?? []);
 export const left = computed(() => shown().filter((todo) => !todo.done).length);
 
@@ -43,7 +44,7 @@ export const toggle = action(async (todo: Todo) => {
 export const added = signal('');
 export const add = action(async (title: string) => {
   await send('/api/todos', { method: 'POST', body: title });
-  added(title); // after an await: only in an action
+  added(title); // after an await: in an action
   todos.reload();
 });
 
@@ -72,9 +73,8 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
       openOnly(false);
     });
   };
-  const empty = html`<li class="empty">None</li>`; // a fragment: a const (exportable), placed as ${empty}
+  const empty = html`<li class="empty">None</li>`; // a fragment: a const, placed as ${empty}
 
-  // One return: a template or this
   return {
     template: html`
       <h1 title="${props.heading}: ${left()} left">${props.heading} ${Badge({ count: left })}</h1>
@@ -148,7 +148,6 @@ import { defineRoutes, searchNumber } from 'thane/router';
 import { NotFound } from './shell.component.js';
 import { todos } from './todos.store.js';
 
-// Types navigate(), href(), isActive()
 export default defineRoutes({
   '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
   '/todos/:id': {
@@ -158,7 +157,7 @@ export default defineRoutes({
     canEnter: async () => (await todos.load()).length > 0 || '/', // true, false or a path
   },
   '/all': { redirectTo: '/' },
-  notFound: { component: NotFound }, // `error` is optional
+  notFound: { component: NotFound },
 });
 ```
 
@@ -173,7 +172,6 @@ export const HomePage = defineComponent(
   () => html`${TodoList({ heading: 'Todos', footer: html`<small>Tap</small>` })}`,
 );
 
-// route is typed from the page's pattern
 export const TodoPage = definePage('/todos/:id', ({ route }) => {
   const todo = computed(() => shown().find((todo) => String(todo.id) === route.params.id));
   const saved = computed(() => todo()?.title ?? '');
@@ -225,15 +223,15 @@ registerGlobalStyles(css`
     margin: 0;
   }
 `);
-markActiveLinks(); // aria-current="page" on current links
+markActiveLinks(); // aria-current="page"
 // mount(App): no router; mount(routes): no shell. Options: target, props; with routes, transition, scrollRestoration
 mount(Shell, { routes, transition: viewTransition });
 ```
 
-`mount()` returns a `MountHandle` (`root`, `destroy()`); `unmount(handle)` destroys it. A setup gets a
+`mount()` returns a `MountHandle`, which `unmount(handle)` destroys. A setup gets a
 `ComponentContext` (`props`, `root`) or a `PageContext` (`route`, `root`); `root` is the host element. Other types:
-`Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. `thane/router` also has `setMeta()` (a head from loaded
-data), `metaName()`, `metaProperty()` and `linkTag()`.
+`Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. `thane/router` also has `setMeta()`,
+`metaName()`, `metaProperty()` and `linkTag()`.
 
 ## `thane check`
 
@@ -271,7 +269,7 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 - THANE420 an async computed shown without its failure: a `failed` template, and `todos.error()` when it reloads.
 - THANE421 an action whose `error()` nothing reads, or a `catch` around its call: show `toggle.error()`; `if (await toggle(todo))`.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
-- THANE423 a signal written in `.then()` or after an `await` outside an `action()`: load in `computed(async …)`, save in `action(async …)`.
+- THANE423 a signal written in `.then()` or after an `await` outside an `action()`: load in `computed(async …)`, save in `action()`.
 - THANE424 a `fetch()` in an async computed without its `signal`: `fetch(url, { signal })`.
 - THANE425 `todos.optimistic()` outside an action: in the function given to `action()`.
 - THANE426 `for await` or a generator in an async computed: a `signal()` an `effect()` writes.
@@ -284,5 +282,6 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 - THANE433 `{name}`, `{{ name }}` or markup in a string: `${name()}`, `` html`…` ``.
 - THANE434 `items().push(item)` or `todo.done = true`: `items([...items(), item])`, `{ ...todo, done: true }`.
 - THANE435 `count(count() + 1)` in an `effect()`: `untrack()` the read.
+- THANE436 a load in an action: `computed(async …)`.
 
 A `TS1360` naming a `Thane…` type: a `${…}` holding an object, promise, function or another event's handler.
