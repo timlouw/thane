@@ -1,0 +1,3 @@
+I built the stock watcher in `src/app/app.component.ts`: a product list with loading, error and retry states, and a panel whose single live feed is opened and closed by one effect as the picked product or pause state changes. `./check` passes and all 4 visible tests pass, as did a temporary extra test for retry, pause/resume, switching and close (`tests/visible.ts` is restored afterwards), with 10 of the 15 runs left.
+
+The brief doesn't give the retry button's label, so I used "retry". I also put a button inside each product row for keyboard users, and clicks on it or anywhere on the row pick the product.

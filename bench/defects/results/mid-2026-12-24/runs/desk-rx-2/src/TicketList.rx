@@ -1,0 +1,26 @@
+import { Ticket } from "./api"
+
+fn label(t: Ticket): string {
+  t.unread && t.starred ? `${t.subject} (unread, starred)` : t.unread ? `${t.subject} (unread)` : t.starred ? `${t.subject} (starred)` : t.subject
+}
+
+export component TicketList(props: {
+  tickets: Ticket[]
+  none: string
+  onOpen: (id: number) => void
+  onStar: (id: number) => void
+}) {
+  rows key id = props.tickets
+  {if rows.length == 0 {
+    <p>{props.none}</p>
+  } else {
+    <ul>
+      {for t in rows {
+        <li>
+          <button data-testid="ticket" onClick={() => { props.onOpen(t.id) }}>{label(t)}</button>
+          <button data-testid="star" onClick={() => { props.onStar(t.id) }}>{t.starred ? "unstar" : "star"}</button>
+        </li>
+      }}
+    </ul>
+  }}
+}

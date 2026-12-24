@@ -1,0 +1,7 @@
+{"at":"2026-12-24T10:15:41.522Z","ms":1024,"cmd":"check","ok":false,"out":"src/App.tsx(2,42): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/model.ts(174,22): error TS2550: Property 'findLast' does not exist on type 'Change[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2023' or later.\nsrc/model.ts(174,32): error TS7006: Parameter 'c' implicitly has an 'any' type."}
+{"at":"2026-12-24T10:15:49.844Z","ms":891,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:51.850Z","ms":1639,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:16:04.878Z","ms":850,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:11.603Z","ms":2953,"cmd":"test","ok":false,"build":true,"passed":7,"total":8}
+{"at":"2026-12-24T10:16:20.866Z","ms":995,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:22.921Z","ms":1602,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

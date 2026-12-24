@@ -1,0 +1,10 @@
+{"at":"2026-12-24T10:12:33.823Z","ms":5,"cmd":"check","ok":false,"out":"src/desk.rx:29  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-24T10:12:37.631Z","ms":4,"cmd":"check","ok":false,"out":"src/desk.rx:29  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-24T10:12:40.677Z","ms":5,"cmd":"check","ok":false,"out":"src/desk.rx:30  PARSE  expected '}' near '? d'"}
+{"at":"2026-12-24T10:12:43.529Z","ms":4,"cmd":"check","ok":false,"out":"src/TicketList.rx:4  JS_LOCAL  expected '}' near 'flags = [t.unread ? ' — `let` declares a local only in a handler or action body: in a component or at a module's top level, state is `source x := …` and a value computed from others is an equation, `x = …`"}
+{"at":"2026-12-24T10:12:46.129Z","ms":7,"cmd":"check","ok":false,"out":"src/TicketList.rx:21  INSTANTIATION_NOT_BOUND  label(…) declares state: bind it, `x = label(…)` (RG-6)"}
+{"at":"2026-12-24T10:12:49.789Z","ms":7,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:12:53.682Z","ms":1049,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:13:16.156Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:13:19.012Z","ms":2512,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:13:22.670Z","ms":1092,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

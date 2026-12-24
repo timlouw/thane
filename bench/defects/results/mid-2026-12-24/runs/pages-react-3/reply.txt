@@ -1,0 +1,3 @@
+I built the orders list in `src/App.tsx`, with a small external store in `src/store.ts` (React only, no react-query) that keeps the latest answer for each page and search, ignores overtaken or pre-`refresh` answers, and hides orders whose archive is in the air or accepted. `./check` passes and the 4 visible tests pass (13 runs left); the rest of the brief I checked only by reading the code.
+
+Two choices where the brief is silent: if archiving empties the last page, the app stays on it (it can read `Page 3 of 2` with `no orders`) instead of stepping back; and if an earlier read of a page answers after the latest one has failed, those rows show with `could not refresh: <message>`.

@@ -114,7 +114,7 @@ any file of the build, a store module among them. What that leaves out:
 
 `action()` is given an `async` function that changes something and saves it. [Async Data](async.md#saving-a-change)
 shows how it is used, and the rules it follows, each with an example that runs, are
-[AC-1 to AC-6](reactivity-rules.md#actions).
+[AC-1 to AC-7](reactivity-rules.md#actions).
 
 ```typescript
 const user = computed(async (signal) => api.user(id(), signal));

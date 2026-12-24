@@ -33,7 +33,8 @@
  *   try { await save(); toast('Saved'); } catch { toast('Not saved'); }                    // ❌ always "Saved"
  *   if (await save()) toast('Saved'); else toast('Not saved');                             // ✅
  *
- * A call of another action of the file never rejects either, so waiting for one needs no `try`:
+ * A call of another action of the file never rejects either, nor one of a function of the file that catches its own
+ * failures, so waiting for one needs no `try`:
  *
  *   const save = action(async () => {
  *     try { await api.save(form()); } catch { return status('Not saved'); }
@@ -94,8 +95,10 @@ const guarded = (node: ts.Node, fn: ts.Node): boolean => {
   return false;
 };
 
+type Written = FunctionWritten | ts.FunctionDeclaration;
+
 /** Whether a function declares `name` itself, as a parameter or a variable: the name is then not the file's */
-const declares = (fn: FunctionWritten, name: string): boolean => {
+const declares = (fn: Written, name: string): boolean => {
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found) return;
@@ -113,46 +116,82 @@ const declares = (fn: FunctionWritten, name: string): boolean => {
 };
 
 /**
- * Whether `value` is a call of one of the file's actions by its name. Such a call never rejects: what the action
- * threw is in that action's own `error()`, which this rule asks about where that action is declared.
+ * Whether `value` is a call, by its name, of a function of the file that never rejects: an action, as what it threw
+ * is in that action's own `error()`, which this rule asks about where that action is declared, or a function that
+ * catches its failures.
  */
-const callsAction = (value: ts.Expression, actions: ReadonlySet<string>, fn: FunctionWritten): boolean => {
+const callsSettling = (value: ts.Expression, settling: ReadonlySet<string>, fn: Written): boolean => {
   const called = bare(value);
   return (
     ts.isCallExpression(called) &&
     ts.isIdentifier(called.expression) &&
-    actions.has(called.expression.text) &&
+    settling.has(called.expression.text) &&
     !declares(fn, called.expression.text)
   );
 };
 
+/** Whether a value is written as no promise: text, a number, `true`, `false`, `null`, `undefined`, or what was awaited */
+const isPlain = (value: ts.Expression): boolean =>
+  ts.isAwaitExpression(value) ||
+  ts.isStringLiteral(value) ||
+  ts.isNoSubstitutionTemplateLiteral(value) ||
+  ts.isTemplateExpression(value) ||
+  ts.isNumericLiteral(value) ||
+  [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(value.kind) ||
+  (ts.isIdentifier(value) && value.text === 'undefined');
+
 /**
- * Whether the function an action is given catches every failure itself: written in the call with a body in
- * braces, it waits at least once, and every `await` of its own, and every `return` of a value, is in the `try`
- * block of a `try` whose `catch` and `finally` throw nothing. A value returned there is awaited, or no call: a
- * promise returned from a `try` rejects after the function has left it. A call of one of the file's `actions`
- * cannot reject, and may be awaited or returned anywhere.
+ * Whether a function catches every failure itself: with a body in braces, it waits at least once, and every `await`
+ * of its own, and every `return` of a value, is in the `try` block of a `try` whose `catch` and `finally` throw
+ * nothing. A value returned there is awaited, or no call: a promise returned from a `try` rejects after the function
+ * has left it. A value that is written as no promise is returned anywhere (isPlain). A call of one of the file's `settling` functions cannot reject, and may be awaited or returned
+ * anywhere.
  */
-const catchesItsFailures = (call: ts.CallExpression, actions: ReadonlySet<string>): boolean => {
-  const given = call.arguments[0] && bare(call.arguments[0]);
-  if (!given || (!ts.isArrowFunction(given) && !ts.isFunctionExpression(given)) || !ts.isBlock(given.body)) {
+const catchesItsFailures = (given: ts.Node | undefined, settling: ReadonlySet<string>): boolean => {
+  if (!given || !(ts.isArrowFunction(given) || ts.isFunctionExpression(given) || ts.isFunctionDeclaration(given))) {
     return false;
   }
+  if (!given.body || !ts.isBlock(given.body)) return false;
   let waited = false;
   let open = false;
   ownNodes(given, (node) => {
     if (waits(node)) {
       waited = true;
-      const safe = ts.isAwaitExpression(node) && callsAction(node.expression, actions, given);
+      const safe = ts.isAwaitExpression(node) && callsSettling(node.expression, settling, given);
       if (!safe && !guarded(node, given)) open = true;
     } else if (ts.isReturnStatement(node) && node.expression) {
-      if (callsAction(node.expression, actions, given)) return;
+      if (callsSettling(node.expression, settling, given)) return;
       const value = bare(node.expression);
+      if (isPlain(value)) return;
       const promised = ts.isCallExpression(value) || ts.isNewExpression(value);
       if (promised || !guarded(node, given)) open = true;
     }
   });
   return waited && !open;
+};
+
+/**
+ * The names of a file's functions that never reject: its `actions`, and each `async function name()` or
+ * `const name = async () => …` that catches its failures. A name that another function of the file has too, which
+ * may reject, is left out.
+ */
+const settlingFunctions = (sourceFile: ts.SourceFile, actions: ReadonlySet<string>): ReadonlySet<string> => {
+  const settling = new Set(actions);
+  const open = new Set<string>();
+  const visit = (node: ts.Node): void => {
+    const [name, fn, constant] = ts.isFunctionDeclaration(node)
+      ? [node.name, node, true]
+      : ts.isVariableDeclaration(node) && node.initializer
+        ? [node.name, bare(node.initializer), (node.parent.flags & ts.NodeFlags.Const) !== 0]
+        : [];
+    if (name && ts.isIdentifier(name) && fn && ts.isFunctionLike(fn)) {
+      (constant && catchesItsFailures(fn, settling) ? settling : open).add(name.text);
+    }
+    node.forEachChild(visit);
+  };
+  visit(sourceFile);
+  for (const name of open) settling.delete(name);
+  return settling;
 };
 
 /** Whether a call may throw where it is written: any but `event.preventDefault()`, a read of a signal, and the like */
@@ -237,9 +276,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     (call) => ts.isIdentifier(call.expression) && call.expression.text === FN.ACTION && call.arguments.length > 0,
   );
 
-  const names = new Set(actions.map(({ name }) => name.text));
+  const settling = settlingFunctions(sourceFile, new Set(actions.map(({ name }) => name.text)));
   for (const { name, call } of actions) {
-    if (catchesItsFailures(call, names)) continue;
+    if (catchesItsFailures(call.arguments[0] && bare(call.arguments[0]), settling)) continue;
     const uses = usesOf(name, sourceFile, filePath, types);
     if (!uses || uses.has('error') || uses.has('passed')) continue;
     const written = snippet(name.text, 32);

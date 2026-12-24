@@ -1,0 +1,145 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+
+// What the line shows in place of the server's quantity, from a click until the cart read after its save
+// arrives. `quantity` is null when there is nothing to lay over the server's answer.
+type Edit = {
+  id: number
+  quantity: number | null
+  click: number            // the latest click on this line
+  out: number              // saves of this line still in the air
+  accepted: number | null  // the last quantity the server accepted
+  declined: boolean        // the latest click's save was declined
+  readAfter: number        // the first cart read that includes what was accepted
+}
+
+fn chosen(es: Edit[], id: number, quantity: number, click: number): Edit[] =>
+  [
+    ...es.filter(e => e.id != id),
+    { id: id, quantity: quantity, click: click,
+      out: (es.find(e => e.id == id)?.out ?? 0) + 1,
+      accepted: es.find(e => e.id == id)?.accepted ?? null,
+      declined: false,
+      readAfter: es.find(e => e.id == id)?.readAfter ?? 0 }
+  ]
+
+// whether the line's latest choice is declined, this answer included
+fn gone(e: Edit, click: number, saved: number | null): boolean =>
+  e.declined || (saved == null && e.click == click)
+
+fn answered(e: Edit, click: number, saved: number | null, nextRead: number): Edit =>
+  ({ ...e, out: e.out - 1, accepted: saved ?? e.accepted, declined: gone(e, click, saved),
+    quantity: gone(e, click, saved) ? (saved ?? e.accepted) : e.quantity,
+    readAfter: saved == null ? e.readAfter : nextRead })
+
+// An edit is over when no save is out and the server's cart holds everything it accepted.
+fn open(es: Edit[], read: number): Edit[] =>
+  es.filter(e => e.out > 0 || (e.accepted != null && read < e.readAfter))
+
+fn quantityOf(es: Edit[], line: CartLine): number =>
+  es.find(e => e.id == line.id)?.quantity ?? line.quantity
+
+fn price(n: number): string => `R${n.toFixed(2)}`
+
+export default component App() {
+  source server: CartLine[] := []      // the server's cart, from the newest read that answered
+  source asked: number := 0            // reads of the cart asked so far
+  source read: number := 0             // the read `server` came from; 0 until the first answer
+  source loadError: string := ""
+  source failure: string := ""
+  source saving: number := 0
+  source clicks: number := 0
+  source edits: Edit[] := []
+
+  shown key id = server.map(l => ({ ...l, quantity: quantityOf(edits, l) })).filter(l => l.quantity > 0)
+  total = shown.reduce((sum, l) => sum + l.price * l.quantity, 0)
+  count = shown.reduce((sum, l) => sum + l.quantity, 0)
+
+  // the failure of a read that a newer one has replaced says nothing
+  action failed(n: number, message: string) {
+    if (n == asked && n > read) {
+      if (read == 0) {
+        loadError := message
+      } else {
+        failure := `could not refresh: ${message}`
+      }
+    }
+  }
+
+  action load() {
+    let n = asked + 1
+    onFlush(() => {
+      asked := n
+      loadError := ""
+    })
+    try {
+      let answer = await fetchCart()
+      if (n >= read) {
+        server := answer
+        read := n
+        edits := es => open(es, n)
+        loadError := ""
+      }
+    } catch (e) {
+      failed(n, e.message)
+    }
+  }
+
+  action change(id: number, quantity: number) {
+    let click = clicks + 1
+    onFlush(() => {
+      clicks := click
+      failure := ""
+      saving := s => s + 1
+      edits := es => chosen(es, id, quantity, click)
+    })
+    try {
+      let answer = await setQuantity(id, quantity)
+      let next = asked + 1
+      let done = read
+      saving := s => s - 1
+      edits := es => open(es.map(e => e.id == id ? answered(e, click, answer.quantity, next) : e), done)
+      onFlush(() => { load() })
+    } catch (e) {
+      let next = asked + 1
+      let done = read
+      saving := s => s - 1
+      failure := `could not save: ${e.message}`
+      edits := es => open(es.map(x => x.id == id ? answered(x, click, null, next) : x), done)
+    }
+  }
+
+  effect (true) { load() }
+
+  <main>
+    <div data-testid="cart">
+      {if read == 0 {
+        {if loadError == "" {
+          <p>loading cart</p>
+        } else {
+          <p>cart error: {loadError}</p>
+          <button data-testid="retry-cart" onClick={() => { load() }}>retry</button>
+        }}
+      } else if shown.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for l in shown {
+            <li>
+              <span data-testid="line">{l.title} x{l.quantity} {price(l.price * l.quantity)}</span>
+              <button data-testid="more" onClick={() => { change(l.id, l.quantity + 1) }}>more</button>
+              <button data-testid="less" onClick={() => { change(l.id, l.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <p data-testid="status">{saving > 0 ? "saving" : failure}</p>
+    <p data-testid="total">Total: {price(total)}</p>
+    <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p>
+    <button data-testid="refresh" onClick={() => {
+      onFlush(() => { failure := "" })
+      load()
+    }}>refresh</button>
+  </main>
+}

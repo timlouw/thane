@@ -1,0 +1,123 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder, OrderPage } from "./api"
+
+type Kept = { key: string; seq: number; data: OrderPage }
+type Outcome = { seq: number; error: string | null }
+
+fn keyOf(page: number, search: string) => `${page},${search}`
+fn keep(kept: Kept[], next: Kept) =>
+  kept.some(k => k.key == next.key && k.seq > next.seq) ? kept : [...kept.filter(k => k.key != next.key), next]
+fn newer(old: Outcome, next: Outcome) => next.seq > old.seq ? next : old
+fn pagesOf(total: number) => total == 0 ? 1 : (total + 4 - (total + 4) % 5) / 5
+
+export default component App() {
+  source search := ""
+  source page := 1
+  source seq := 1                        // the number of the latest read of the page shown
+  source floor := 0                      // answers to reads before this one were dropped by refresh
+  source kept: Kept[] := []
+  source outcome: Outcome := { seq: 0, error: null }
+  source removed: number[] := []         // archives in the air or accepted
+  source notice := ""
+
+  entry = kept.find(k => k.key == keyOf(page, search) && k.seq >= floor)
+  answer = entry?.data ?? null
+  reading = outcome.seq != seq
+  failure = reading ? null : outcome.error
+  rows key id = answer == null ? [] : answer.rows.filter(o => !removed.includes(o.id))
+  pages = answer == null ? 1 : pagesOf(answer.total)
+  status = answer == null ? "" : reading ? "refreshing" : failure != null ? `could not refresh: ${failure}` : ""
+
+
+  action archive(id: number) {
+    onFlush(() => {
+      removed := ids => [...ids, id]
+      notice := ""
+    })
+    try {
+      await archiveOrder(id)
+      seq := n => n + 1
+    } catch (e) {
+      removed := ids => ids.filter(x => x != id)
+      notice := `could not archive #${id}: ${e.message}`
+    }
+  }
+
+  effect (seq) {
+    let p = page
+    let s = search
+    let n = $0
+    fetchOrders(p, s).then(
+      data => {
+        kept := ks => keep(ks, { key: keyOf(p, s), seq: n, data: data })
+        outcome := o => newer(o, { seq: n, error: null })
+      },
+      e => { outcome := o => newer(o, { seq: n, error: e.message }) },
+    )
+  }
+
+  <main>
+    <input
+      data-testid="search"
+      value={search}
+      onInput={(e) => {
+        search := e.target.value
+        page := 1
+        seq := n => n + 1
+      }}
+    />
+    <button
+      data-testid="refresh"
+      onClick={() => {
+        let n = seq + 1
+        seq := n
+        floor := n
+        kept := []
+        notice := ""
+      }}
+    >refresh</button>
+    <div data-testid="orders">
+      {if answer != null {
+        {if rows.length == 0 {
+          <p>no orders</p>
+        } else {
+          <ul>
+            {for o in rows {
+              <li>
+                <span data-testid="order">#{o.id} {o.customer} R{o.amount.toFixed(2)}</span>
+                <button data-testid="archive" onClick={() => { archive(o.id) }}>archive</button>
+              </li>
+            }}
+          </ul>
+        }}
+      } else if failure != null {
+        <p>could not load orders: {failure}</p>
+      } else {
+        <p>loading orders</p>
+      }}
+    </div>
+    <p data-testid="status">{status}</p>
+    {if failure != null {
+      <button data-testid="retry" onClick={() => { seq := n => n + 1 }}>retry</button>
+    }}
+    <button
+      data-testid="prev"
+      disabled={page == 1}
+      onClick={() => {
+        page := page - 1
+        seq := n => n + 1
+      }}
+    >prev</button>
+    <span data-testid="pager">{answer == null ? `Page ${page}` : `Page ${page} of ${pages}`}</span>
+    <button
+      data-testid="next"
+      disabled={answer == null || page >= pages}
+      onClick={() => {
+        page := page + 1
+        seq := n => n + 1
+      }}
+    >next</button>
+    <p data-testid="count">{answer == null ? "" : answer.total == 1 ? "1 order" : `${answer.total} orders`}</p>
+    <p data-testid="notice">{notice}</p>
+  </main>
+}

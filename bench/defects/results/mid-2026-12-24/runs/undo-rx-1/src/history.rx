@@ -1,0 +1,67 @@
+// The log of the user's changes and what follows from it. Nothing here writes or asks.
+import { Task } from "./api"
+
+export type Field = "title" | "done" | "gone"
+export type Value = string | boolean
+export type Change = {
+  n: number                              // place in the log
+  id: number
+  field: Field
+  value: Value                           // what the change set
+  before: Value                          // what would show had it never been made
+  named: string                          // the title the task showed when it was made
+  undoOf: number                         // the change an undo takes back, -1 for the user's own
+  status: "saving" | "ok" | "declined"
+  absorbed: boolean                      // a read asked after its save has arrived
+}
+export type Row = { id: number; title: string; done: boolean; gone: boolean }
+
+fn overlay(row: Row, c: Change): Row =>
+  c.id != row.id ? row : c.field == "title" ? { ...row, title: `${c.value}` }
+    : c.field == "done" ? { ...row, done: c.value == true } : { ...row, gone: c.value == true }
+
+fn over(row: Row, changes: Change[]): Row =>
+  changes.filter(c => c.status != "declined" && !c.absorbed).reduce((r, c) => overlay(r, c), row)
+
+// every task ever read, the changes not yet covered by a read laid over it
+export fn lay(known: Task[], present: number[], changes: Change[]): Row[] =>
+  known.map(t => over({ id: t.id, title: t.title, done: t.done, gone: !present.includes(t.id) }, changes))
+
+fn step(stack: Change[], c: Change): Change[] =>
+  c.undoOf < 0 ? [...stack, c].slice(-5) : stack.filter(s => s.n != c.undoOf)
+
+fn replay(changes: Change[], empty: Change[]): Change[] => changes.reduce(step, empty)
+
+// what Undo can take back, oldest first: a replay of the log without the declined clicks
+export fn undoable(changes: Change[]): Change[] => replay(changes.filter(c => c.status != "declined"), [])
+
+fn sameSlot(a: Change, b: Change): boolean => a.id == b.id && a.field == b.field
+
+fn follower(changes: Change[], from: Change): number =>
+  changes.findIndex(c => c.n > from.n && sameSlot(c, from) && c.status != "declined")
+
+fn unchain(changes: Change[], from: Change, next: number): Change[] =>
+  changes.map(c => c.n == from.n ? { ...c, status: "declined" }
+    : c.n == next ? { ...c, before: from.before } : c)
+
+// a declined change leaves the log's chain: the next change of the same value now follows what it followed
+export fn decline(changes: Change[], n: number): Change[] =>
+  unchain(changes, changes[n], follower(changes, changes[n]))
+
+fn open(asked: Change[], c: Change): boolean => asked.some(o => o.status == "saving" ? sameSlot(o, c) : false)
+fn seen(asked: Change[], c: Change): boolean => c.n < asked.length ? asked[c.n].status == "ok" : false
+fn listed(ids: number[], c: Change): boolean => c.field == "gone" ? true : ids.includes(c.id)
+fn covered(c: Change, asked: Change[], ids: number[]): boolean => seen(asked, c) ? (listed(ids, c) ? !open(asked, c) : false) : false
+
+// marks what a list answers for, given the log as it was when the list was asked
+export fn absorb(changes: Change[], asked: Change[], ids: number[]): Change[] =>
+  changes.map(c => covered(c, asked, ids) ? { ...c, absorbed: true } : c)
+
+export fn merge(known: Task[], tasks: Task[]): Task[] =>
+  [...tasks, ...known.filter(k => !tasks.some(t => t.id == k.id))].toSorted((a, b) => a.id - b.id)
+
+fn verb(c: Change): string =>
+  c.field == "title" ? "rename" : c.field == "done" ? "mark" : c.value == true ? "delete" : "restore"
+fn mark(c: Change): string => c.field != "done" ? "" : c.value == true ? " done" : " not done"
+
+export fn failure(c: Change, message: string): string => `could not ${verb(c)} "${c.named}"${mark(c)}: ${message}`

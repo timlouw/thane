@@ -1,0 +1,3 @@
+I built the task list: a signal store in `src/app/task-store.ts` that overlays unconfirmed changes on the last list read, ignores out-of-order older reads and derives the undo stack from the click history, plus the root component (`app.ts`, `app.html`, `app.css`). `./check` passes and `./test` passes the 4 visible tests, plus a temporary one for declines, restore and undo depth that I removed afterwards (12 of 15 runs left).
+
+Two judgement calls: a declined sixth change brings back the oldest change it had pushed out of Undo (the brief's "as if never made" rule, read over "dropped for good"), and a decline message names the task by the title showing at the click, even if an earlier rename is declined afterwards.

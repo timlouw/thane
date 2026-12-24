@@ -81,7 +81,10 @@ The evidence, and what each piece of it shows:
   sessions again: 16 runs with no defect against 17, and one attribute that built and did nothing, a type error
   since. An eighth and a ninth ran them twice more: 13 runs with no defect while one rule's text said less than
   it meant, and 18 once it said where a save is written, with no failed test outside the task list with undo. The
-  eighth also found a list that was updated in the middle of its own update, fixed since.
+  eighth also found a list that was updated in the middle of its own update, fixed since. A tenth ran all 105
+  sessions of the sixth again, with a newer version of the model: React, Solid 2.0, Angular and Thane finish all 21
+  runs each with no failed hidden test, and ReactiveScript 17 of 21, so the suite no longer tells the four apart. A
+  Thane session wrote 1.25 times the output of an Angular one and 1.47 times that of a React one to get there.
 - **[Thane beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](docs/comparison.md).** The same code in
   each, what a browser downloads, which mistakes each one reports and when, and what the others have that
   Thane does not.

@@ -1,0 +1,3 @@
+I built the cart in `src/cart.ts` (state and save/read logic) and `src/App.tsx` (UI). It shows changes at once, holds the chosen quantity until a `fetchCart` asked after the accepted save arrives, and ignores read answers older than ones already shown; `./check` is clean and the 4 visible tests pass (one run of each).
+
+The brief leaves some cases open, and no visible test covers them. A declined older save only sets the status while a newer choice for that line stays shown, and the automatic re-read after a save does not clear an earlier "could not save" message (only a new change, `refresh` or `retry-cart` does).

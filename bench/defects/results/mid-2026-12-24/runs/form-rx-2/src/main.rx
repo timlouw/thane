@@ -1,0 +1,185 @@
+import pure { fetchPeople, fetchPerson } from "./api"
+import { savePerson, Person, Profile } from "./api"
+
+// `ask` tells one answer from the next, so that a second failure with the same message is still news
+type Listing = { rows: Person[] | null; error: string; ask: number }
+type View = { id: number; n: number }
+
+fn listed(rows: Person[], ask: number): Listing => ({ rows: rows, error: "", ask: ask })
+fn unlisted(error: string, ask: number): Listing => ({ rows: null, error: error, ask: ask })
+
+fn nameProblem(name: string) => name.trim() == "" ? "name is required" : ""
+// <a>@<b>.<c>: one "@", no spaces, and a "." inside what follows the "@"
+fn addressed(email: string) =>
+  email.split(" ").length == 1 && email.split("\t").length == 1 && email.split("@").length == 2 && email.indexOf("@") > 0 && email.slice(email.indexOf("@") + 2, -1).includes(".")
+
+fn emailProblem(email: string) =>
+  email.trim() == "" ? "email is required" : addressed(email) ? "" : "email is not valid"
+
+component Form(props: { initial: Profile; onTaken: () => void }) {
+  source saved: Profile := peek(props.initial)
+  source name := peek(props.initial.name)
+  source email := peek(props.initial.email)
+  source nameRefusal := ""
+  source emailRefusal := ""
+  source status := ""
+
+  saving = status == "saving"
+  nameMessage = nameRefusal != "" ? nameRefusal : nameProblem(name)
+  emailMessage = emailRefusal != "" ? emailRefusal : emailProblem(email)
+  changed = name != saved.name || email != saved.email
+  savable = !saving && changed && nameMessage == "" && emailMessage == ""
+
+  action save() {
+    onFlush(() => { status := "saving" })
+    try {
+      let answer = await savePerson(saved.id, name, email)
+      if (answer.ok) {
+        saved := answer.person
+        name := answer.person.name
+        email := answer.person.email
+        status := "saved"
+        props.onTaken()
+      } else {
+        nameRefusal := answer.errors.name ?? ""
+        emailRefusal := answer.errors.email ?? ""
+        status := "please fix the marked fields"
+      }
+    } catch (e) {
+      status := `could not save: ${e.message}`
+    }
+  }
+
+  <div>
+    <label>
+      name
+      <input
+        data-testid="name"
+        value={name}
+        disabled={saving}
+        onInput={(e) => { name := e.target.value; nameRefusal := ""; status := "" }}
+      />
+    </label>
+    <p data-testid="name-message">{nameMessage}</p>
+    <label>
+      email
+      <input
+        data-testid="email"
+        value={email}
+        disabled={saving}
+        onInput={(e) => { email := e.target.value; emailRefusal := ""; status := "" }}
+      />
+    </label>
+    <p data-testid="email-message">{emailMessage}</p>
+    <p data-testid="changes">{changed ? "unsaved changes" : "no unsaved changes"}</p>
+    <button data-testid="save" disabled={!savable} onClick={() => { save() }}>save</button>
+    <button
+      data-testid="reset"
+      disabled={saving}
+      onClick={() => {
+        name := saved.name
+        email := saved.email
+        nameRefusal := ""
+        emailRefusal := ""
+        status := ""
+      }}
+    >reset</button>
+    <p data-testid="status">{status}</p>
+  </div>
+}
+
+// One pick (or retry) of a person: a new view asks again and starts with nothing of the one before.
+component Pane(props: { id: number; onRetry: () => void; onTaken: () => void }) {
+  profile = await fetchPerson(props.id)
+
+  <div>
+    {loading fallback {
+      <p>loading profile</p>
+      <p data-testid="status"></p>
+    } {
+      {errored fallback(e) {
+        <p>profile error: {e.message}</p>
+        <button data-testid="retry-profile" onClick={() => { props.onRetry() }}>retry</button>
+        <p data-testid="status"></p>
+      } {
+        <Form initial={profile} onTaken={() => { props.onTaken() }} />
+      }}
+    }}
+  </div>
+}
+
+export default component App() {
+  source asked := 0
+  answer = listed(asked >= 0 ? await fetchPeople() : [], asked)
+  source people: Person[] | null := null
+  source listError := ""
+  source takenSaves := 0
+  source view: View | null := null
+
+  rows key id = people ?? []
+  views key n = view == null ? [] : [view]
+
+  effect (answer catch (err) => unlisted(err.message, asked)) {
+    if ($0.rows == null) {
+      listError := $0.error
+    } else {
+      people := $0.rows
+      listError := ""
+    }
+  }
+
+  action askAgain() {
+    onFlush(() => { listError := "" })
+    asked := n => n + 1
+  }
+
+  effect (takenSaves) {
+    if ($0 > 0) { askAgain() }
+  }
+
+  <main>
+    <section data-testid="people">
+      <button data-testid="refresh" onClick={() => { askAgain() }}>refresh</button>
+      {if people == null {
+        {if listError == "" {
+          <p>loading people</p>
+        } else {
+          <p>people error: {listError}</p>
+          <button data-testid="retry-people" onClick={() => { askAgain() }}>retry</button>
+        }}
+      } else {
+        {if listError != "" {
+          <p>could not refresh: {listError}</p>
+        }}
+        <ul>
+          {for person in rows {
+            <li>
+              <button
+                data-testid="person"
+                aria-current={view != null && view.id == person.id ? "true" : undefined}
+                onClick={() => {
+                  if (view == null || view.id != person.id) {
+                    view := { id: person.id, n: view == null ? 1 : view.n + 1 }
+                  }
+                }}
+              >{person.name}</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </section>
+    <section data-testid="profile">
+      {if view == null {
+        <p>pick a person</p>
+        <p data-testid="status"></p>
+      }}
+      {for v in views {
+        <Pane
+          id={v.id}
+          onRetry={() => { view := { id: v.id, n: v.n + 1 } }}
+          onTaken={() => { takenSaves := n => n + 1 }}
+        />
+      }}
+    </section>
+  </main>
+}

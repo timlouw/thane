@@ -1,0 +1,20 @@
+// The quantities the user chose that the server's cart does not yet show.
+// "air": being saved; "accepted": saved, not read back yet; "read": a cart read after the save has arrived.
+export type Entry = { n: number; id: number; quantity: number; state: string }
+
+// A line's entries go once every one of them has been read back.
+fn settle(es: Entry[]): Entry[] => es.filter(e => es.some(o => o.id == e.id && o.state != "read"))
+
+export fn accept(es: Entry[], n: number): Entry[] => es.map(e => e.n == n ? { ...e, state: "accepted" } : e)
+
+export fn decline(es: Entry[], n: number): Entry[] => settle(es.filter(e => e.n != n))
+
+fn latestOf(es: Entry[], e: Entry): boolean => !es.some(o => o.id == e.id && o.n > e.n)
+
+// A read covers the saves accepted before it was asked. The line's latest choice stays while an older save is open.
+fn marked(es: Entry[], covered: number[]): Entry[] =>
+  es.map(e => covered.includes(e.n) ? { ...e, state: "read" } : e)
+
+fn dropOld(es: Entry[]): Entry[] => settle(es.filter(e => e.state != "read" || latestOf(es, e)))
+
+export fn readBack(es: Entry[], covered: number[]): Entry[] => dropOld(marked(es, covered))

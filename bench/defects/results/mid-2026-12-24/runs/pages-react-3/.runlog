@@ -1,0 +1,2 @@
+{"at":"2026-12-24T10:14:51.768Z","ms":2304,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:14:53.694Z","ms":1583,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

@@ -1,0 +1,11 @@
+// What the server last said: the newest cart read (and which read it was), why the first load failed,
+// and the message of the last failed save or refresh.
+import { CartLine } from "./api"
+
+export type Server = { n: number; lines: CartLine[] | null; loadError: string | null; failure: string }
+
+export fn answered(s: Server, n: number, lines: CartLine[]): Server => n > s.n ? { ...s, n: n, lines: lines } : s
+
+// Before the first cart it is the load that failed; after it, a refresh (unless a newer read has answered).
+export fn readFailed(s: Server, n: number, message: string): Server =>
+  s.lines == null ? { ...s, loadError: message } : n > s.n ? { ...s, failure: `could not refresh: ${message}` } : s

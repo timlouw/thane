@@ -1,0 +1,102 @@
+import { Task } from "./api"
+
+// One change (or one undo) the user made, in the order made.
+export type Op = {
+  n: number
+  id: number
+  field: "title" | "done" | "gone"
+  value: any
+  before: any
+  name: string
+  undo: number
+  status: "air" | "ok" | "no"
+  cover: number
+  read: boolean
+}
+
+export type State = {
+  phase: "loading" | "ok" | "error"
+  loadError: string
+  base: Task[]
+  known: Task[]
+  ops: Op[]
+  reads: number
+  applied: number
+  message: string
+}
+
+export fn empty(): State => ({
+  phase: "loading", loadError: "", base: [], known: [], ops: [], reads: 0, applied: 0, message: ""
+})
+
+fn merge(known: Task[], tasks: Task[]): Task[] =>
+  [...known.filter(k => !tasks.some(t => t.id == k.id)), ...tasks]
+
+export fn loaded(s: State, tasks: Task[]): State =>
+  ({ ...s, phase: "ok", base: tasks, known: merge(s.known, tasks) })
+
+// The latest change of one field of a task that was not declined, unless the server's list has since covered it.
+// A task the list does not hold (deleted) keeps showing what was last chosen.
+fn unread(all: Op[], listed: boolean): Op | undefined =>
+  all.length == 0 || (all[all.length - 1].read && listed) ? undefined : all[all.length - 1]
+
+fn over(s: State, id: number, field: string): Op | undefined =>
+  unread(s.ops.filter(o => o.id == id && o.field == field && o.status != "no"), field == "gone" || s.base.some(t => t.id == id))
+
+fn server(s: State, id: number): Task | undefined =>
+  s.base.find(t => t.id == id) ?? s.known.find(t => t.id == id)
+
+fn shown(o: Op | undefined, otherwise: any): any => o == undefined ? otherwise : o.value
+
+export fn titleOf(s: State, id: number): string => shown(over(s, id, "title"), server(s, id)?.title ?? "")
+
+export fn doneOf(s: State, id: number): boolean => shown(over(s, id, "done"), server(s, id)?.done ?? false)
+
+export fn goneOf(s: State, id: number): boolean => shown(over(s, id, "gone"), !s.base.some(t => t.id == id))
+
+export fn view(s: State): Task[] => (
+  s.known.filter(t => !goneOf(s, t.id)).map(t => ({ id: t.id, title: titleOf(s, t.id), done: doneOf(s, t.id) })).toSorted((a, b) => a.id - b.id)
+)
+
+// The changes Undo can take back, oldest first: as if the declined clicks had never been made.
+export fn undoable(ops: Op[]): Op[] =>
+  ops.reduce((stack, o) =>
+    o.status == "no" ? stack
+      : o.undo != 0 ? stack.filter(c => c.n != o.undo)
+      : [...stack, o].slice(-5),
+    [])
+
+export fn added(s: State, op: Op): State =>
+  ({ ...s, message: "", ops: [...s.ops, op] })
+
+export fn accepted(s: State, n: number, read: number): State =>
+  ({
+    ...s,
+    reads: read > s.reads ? read : s.reads,
+    ops: s.ops.map(o => o.n == n ? { ...o, status: "ok", cover: read } : o)
+  })
+
+export fn reread(s: State, tasks: Task[], read: number): State =>
+  read < s.applied ? s : {
+    ...s,
+    applied: read,
+    base: tasks,
+    known: merge(s.known, tasks),
+    ops: s.ops.map(o => o.status == "ok" && o.cover <= read ? { ...o, read: true } : o)
+  }
+
+fn what(o: Op): string =>
+  o.field == "title" ? `rename "${o.name}"` : o.field == "done" ? `mark "${o.name}" ${o.value ? "done" : "not done"}` : o.value ? `delete "${o.name}"` : `restore "${o.name}"`
+
+// The next change of the same field was made on top of the declined one: its "before" is now the declined one's.
+fn heirOf(ops: Op[], op: Op): number =>
+  ops.find(o => o.n > op.n && o.id == op.id && o.field == op.field && o.status != "no")?.n ?? 0
+
+fn drop(s: State, op: Op, heir: number, why: string): State =>
+  ({ ...s, message: `could not ${what(op)}: ${why}`, ops: s.ops.map(o => o.n == op.n ? { ...o, status: "no" } : o.n == heir ? { ...o, before: op.before } : o) })
+
+fn dropped(s: State, op: Op, why: string): State => drop(s, op, heirOf(s.ops, op), why)
+
+export fn declined(s: State, n: number, why: string): State => dropped(s, s.ops.find(o => o.n == n) ?? s.ops[0], why)
+
+export fn said(s: State, message: string): State => ({ ...s, message: message })

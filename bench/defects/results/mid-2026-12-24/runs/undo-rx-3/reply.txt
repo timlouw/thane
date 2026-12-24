@@ -1,0 +1,5 @@
+I built the task list in `src/main.rx` and `src/state.rx` (both under .), with optimistic toggle, delete and rename, the five-step undo, decline handling and the saving, message and count lines. It keeps every change as a record laid over the last list read, rather than using the language's `guess`; the checker passes and the 4 visible tests pass, as did 6 extra temporary tests (I restored `tests/visible.ts` afterwards, and 4 of the 15 runs are left).
+
+I was unsure about two points:
+- A declined rename's message names the title shown at the moment of the click, even if an earlier change it was built on is declined later.
+- Two saves accepted in the very same tick could give their follow-up reads the same order number. The tests did not show a problem from this, but I did not test real, separately timed out-of-order reads.

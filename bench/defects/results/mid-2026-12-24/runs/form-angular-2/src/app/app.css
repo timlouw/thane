@@ -1,0 +1,8 @@
+[aria-current='true'] {
+  font-weight: bold;
+}
+
+.message {
+  color: #a30000;
+  min-height: 1.2em;
+}

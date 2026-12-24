@@ -61,6 +61,7 @@ const FILES: Readonly<Record<string, Holds>> = {
   // An action is declared in one file, and awaited in another
   THANE421: (source) => actionCall(source) || waits(source),
   THANE430: actionCall,
+  THANE436: actionCall,
   THANE422: waits,
   THANE423: waits,
   THANE414: anything,

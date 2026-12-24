@@ -1,0 +1,19 @@
+{
+  "model": "mid",
+  "ms": 1198471,
+  "turns": 17,
+  "toolCalls": 19,
+  "tokens": {
+    "input": 36,
+    "cacheWrite": 131765,
+    "cacheRead": 998403,
+    "output": 18161
+  },
+  "usd": 0.6109,
+  "outside": [
+    "its own saved output (tasks/bnwjtlnkb.output)",
+    "its own saved output (tool-results/bnavwqv30.txt)",
+    "tool: TaskStop",
+    "tool: ToolSearch"
+  ]
+}

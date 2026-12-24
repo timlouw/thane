@@ -1,0 +1,47 @@
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+  color: #1a1a1a;
+}
+
+.filter {
+  display: flex;
+  gap: 0.5rem;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+li {
+  margin-bottom: 0.25rem;
+}
+
+button {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid #555;
+  border-radius: 4px;
+  background: #fff;
+  color: #1a1a1a;
+  cursor: pointer;
+}
+
+button[aria-pressed='true'],
+button[aria-current='true'] {
+  background: #0b4f9c;
+  border-color: #0b4f9c;
+  color: #fff;
+}
+
+button:focus-visible,
+h2:focus-visible {
+  outline: 3px solid #b35900;
+  outline-offset: 2px;
+}
+
+.error {
+  color: #a30000;
+}

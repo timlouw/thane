@@ -1,0 +1,3 @@
+I built the catalogue in `src/App.tsx`, with a small `src/useRequest.ts` hook that shows only the answer to the latest request, so stale and late answers are dropped and each retry asks again. `./check` passes and the 4 visible tests pass, using one run of each; I wrote no tests for the rest of the brief.
+
+Two choices the brief leaves open: clicking the already selected category or row does not ask again (only the retry buttons do), and `@tanstack/react-query` is not used.

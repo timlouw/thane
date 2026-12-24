@@ -437,7 +437,7 @@ errors with codes of its own [TSRX-G] [TSRX-F].
 
 How much each one checks, in its own count: Solid 2.0 has about 75 diagnostic codes, raised in a development
 build as the code runs [RFC08]. ReactiveScript has 65, all raised by its compiler, which is why it exists: the
-same rules, before the code runs [RXDIAG]. Thane's are the lint rules THANE400 to THANE435 and the template
+same rules, before the code runs [RXDIAG]. Thane's are the lint rules THANE400 to THANE436 and the template
 compiler's THANE006 to THANE018, all raised by the build, in `.ts` files ([Lint Rules](lint-rules.md)).
 
 What Thane's build does not see is listed too: six mistakes that only a running app shows
@@ -541,6 +541,13 @@ check passed in 2 of 15 sessions and in 8 of 15. The set also found two bugs in 
 sets ran Thane alone, before and after the function a `when()` takes was given the value in both of its forms
 ([Two More Sets](benchmarks/defects.md#two-more-sets-thane-alone)): 13 and 15 runs with no defect, and the first
 check passed in 7 and in 11 sessions of 15.
+
+The largest set is the latest: seven features in five frameworks, 105 sessions, with a newer version of the model of
+the size between ([A Tenth Set](benchmarks/defects.md#a-tenth-set-five-frameworks-and-a-newer-model)). React, Solid
+2.0, Thane and Angular 22 each finished 21 of 21 runs with no failed hidden test, and ReactiveScript 17. The suite is
+too easy for that model to tell the four apart by their defects. They differ in what a session takes: 168,600 output
+tokens for the 21 React sessions, 198,242 for Angular's, 206,870 for Solid 2.0's, 248,176 for Thane's and 326,700 for
+ReactiveScript's.
 
 **Size** is [above](#size).
 

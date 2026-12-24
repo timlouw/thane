@@ -1,0 +1,9 @@
+{"at":"2026-12-24T10:07:25.316Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:38  PARSE  expected a declaration or markup near '{ ...c, quantity: qu'"}
+{"at":"2026-12-24T10:07:32.270Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:102  INSTANTIATION_NOT_BOUND  withChoice(…) declares state: bind it, `x = withChoice(…)` (RG-6)"}
+{"at":"2026-12-24T10:07:35.502Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:07:38.357Z","ms":970,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:07:51.825Z","ms":1653,"cmd":"test","ok":false,"build":true,"passed":3,"total":5}
+{"at":"2026-12-24T10:08:20.156Z","ms":16,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:08:34.509Z","ms":2506,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}
+{"at":"2026-12-24T10:08:39.487Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:08:40.737Z","ms":944,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

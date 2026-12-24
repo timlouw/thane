@@ -1933,6 +1933,72 @@ src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finall
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
 ```
 
+<a id="ac-7"></a>
+
+### AC-7. A value that the app loads itself is an async computed, and no signal that an action writes
+
+An action saves a change that the user makes. What the app loads by itself, from `onMount`, in a setup or as a module
+loads, is an async computed (AS-1): it knows that it loads and that it failed (AS-4), gives the newest answer (AS-3),
+loads again with `reload()` and when a signal it reads changes (AS-2), and shows a change over what it loaded until the
+change is saved (AC-2). The `key` says what a change sets, so of two changes of one thing the later shows, whichever
+save answers first (AC-3).
+
+```ts
+import { action, computed, defineComponent, html, repeat, when } from 'thane';
+
+type Task = { id: number; title: string };
+const fetchTasks = async (): Promise<Task[]> => (await fetch('/api/tasks')).json();
+
+export const Tasks = defineComponent(() => {
+  const tasks = computed(async () => fetchTasks());
+  const remove = action(async (id: number) => {
+    tasks.optimistic((shown) => (shown ?? []).filter((task) => task.id !== id), { key: `gone ${id}` });
+    await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+  });
+  return html`
+    <button @click=${tasks.reload()}>Refresh</button>
+    <ul>
+      ${repeat(tasks() ?? [], (task) => html`<li @click=${remove(task.id)}>${task.title}</li>`, { key: 'id' })}
+    </ul>
+    ${when(tasks.error() ?? remove.error(), (error) => html`<p>${error.message}</p>`)}
+  `;
+});
+```
+
+The same list, loaded in an action and kept in a signal:
+
+```ts
+import { action, defineComponent, html, repeat, signal, when } from 'thane';
+
+type Task = { id: number; title: string };
+const fetchTasks = async (): Promise<Task[]> => (await fetch('/api/tasks')).json();
+
+export const Tasks = defineComponent(() => {
+  const tasks = signal<Task[]>([]);
+  const load = action(async () => {
+    tasks(await fetchTasks());
+  });
+  return {
+    template: html`
+      <button @click=${load()}>Refresh</button>
+      <ul>
+        ${repeat(tasks(), (task) => html`<li>${task.title}</li>`, { key: 'id' })}
+      </ul>
+      ${when(load.error(), (error) => html`<p>${error.message}</p>`)}
+    `,
+    onMount: () => {
+      load();
+    },
+  };
+});
+```
+
+```text
+src/main.ts:9:5 - error THANE436: `load()` loads `tasks`, and is called from `onMount`: a load is an async computed, and an action saves what the user changes.
+  fix: Declare `const tasks = computed(async () => fetchTasks())`: `tasks.reload()` loads again, and `tasks.optimistic(…, { key })` shows a change.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane436
+```
+
 ## What Only a Running App Shows
 
 A build reads the code. It cannot see these, and a development build (`thane dev`, and `thane build` without

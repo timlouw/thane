@@ -1,0 +1,69 @@
+// The list is the last answer read, with the changes it may not hold yet laid over it, in the order they were made.
+// Every transition is a pure function of the state, applied with one functional write.
+import { Task } from "./api"
+
+export type Field = "title" | "done" | "gone"
+// a change sent to the server; it stays until a read asked after it was accepted has arrived
+export type Op = { n: number; id: number; field: Field; value: string | boolean; accepted: boolean; read: number; failure: string }
+// a click that counts for Undo: a change (undoes == 0), or an undo of change `undoes`; `before` is what showed until it
+export type Click = { n: number; undoes: number; id: number; field: Field; before: string | boolean }
+export type State = {
+  next: number;          // number of the next change
+  ops: Op[];
+  clicks: Click[];       // declined clicks are taken out
+  listed: Task[];        // the last list read
+  known: Task[];         // every task ever read, so that a restored one can be shown
+  loaded: boolean;
+  loadError: string;
+  wanted: number;        // the latest read to be asked
+  applied: number;       // the latest read shown
+  message: string
+}
+
+export fn initial(): State => ({
+  next: 1, ops: [], clicks: [], listed: [], known: [], loaded: false, loadError: "", wanted: 0, applied: -1, message: ""
+})
+
+fn apply(task: Task, op: Op): Task =>
+  op.id != task.id ? task : op.field == "title" ? { ...task, title: `${op.value}` } : op.field == "done" ? { ...task, done: op.value == true } : task
+
+fn present(s: State, id: number): boolean =>
+  s.ops.reduce((here, op) => op.id == id && op.field == "gone" ? op.value == false : here, s.listed.some(t => t.id == id))
+
+export fn shown(s: State): Task[] =>
+  s.known.filter(t => present(s, t.id)).map(t => s.ops.reduce((task, op) => apply(task, op), s.listed.find(l => l.id == t.id) ?? t))
+
+// the changes Undo can take back, oldest first
+fn counted(stack: Click[], c: Click): Click[] => c.undoes == 0 ? [...stack, c].slice(-5) : stack.filter(e => e.n != c.undoes)
+export fn undoable(clicks: Click[]): Click[] => clicks.reduce((stack, c) => counted(stack, c), [])
+
+export fn made(s: State, op: Op, click: Click): State =>
+  ({ ...s, next: op.n + 1, ops: [...s.ops, op], clicks: [...s.clicks, click], message: "" })
+
+export fn accepted(s: State, n: number): State =>
+  ({ ...s, wanted: s.wanted + 1, ops: s.ops.map(op => op.n == n ? { ...op, accepted: true, read: s.wanted + 1 } : op) })
+
+// a declined click was never made: the next one on the same value was made over what showed before it
+fn unmade(clicks: Click[], gone: Click): Click[] => clicks.map(c => c.n == clicks.find(l => l.n > gone.n && l.id == gone.id && l.field == gone.field)?.n ? { ...c, before: gone.before } : c).filter(c => c.n != gone.n)
+
+export fn declined(s: State, n: number, reason: string): State => ({ ...s, ops: s.ops.filter(op => op.n != n), clicks: s.clicks.filter(c => c.n == n).reduce((clicks, c) => unmade(clicks, c), s.clicks), message: s.ops.filter(op => op.n == n).map(op => `${op.failure}: ${reason}`).join("") })
+
+// the title a task shows, or showed when it was deleted
+export fn titleOf(s: State, id: number): string => s.known.filter(t => t.id == id).map(t => s.ops.reduce((task, op) => apply(task, op), s.listed.find(l => l.id == id) ?? t).title).join("")
+
+// an accepted change is dropped once a read holds it, but not before an earlier change of the same value:
+// that one is still laid over the list, and must not come out on top
+fn settled(ops: Op[], op: Op, read: number): boolean =>
+  op.accepted && op.read <= read && !ops.some(o => o.n < op.n && o.id == op.id && o.field == op.field && !(o.accepted && o.read <= read))
+
+fn folded(list: Task[], known: Task[], done: Op[]): Task[] => [...list, ...known.filter(t => !list.some(l => l.id == t.id)).map(t => done.reduce((task, op) => apply(task, op), t))].sort((a, b) => a.id - b.id)
+
+fn taken(s: State, read: number, list: Task[]): State => ({ ...s, listed: list, known: folded(list, s.known, s.ops.filter(op => settled(s.ops, op, read))), ops: s.ops.filter(op => !settled(s.ops, op, read)), loaded: true, applied: read })
+
+export fn answered(s: State, read: number, list: Task[]): State => read <= s.applied ? s : taken(s, read, list)
+
+
+export fn unread(s: State, reason: string): State =>
+  s.loaded ? { ...s, message: `could not reload: ${reason}` } : { ...s, loadError: reason }
+
+export fn again(s: State): State => ({ ...s, loadError: "", wanted: s.wanted + 1 })

@@ -1,0 +1,3 @@
+I built the catalogue in `src/App.tsx`, with a small helper, `src/createAnswer.ts`, that shows `loading` until the newest request is answered and drops answers to older ones. `./check` and the 4 visible tests pass, as did 2 temporary tests for races, retries and clearing the selection; I removed those afterwards (3 of the 15 runs used).
+
+Two choices the brief doesn't settle: the `retry-list` and `retry-detail` buttons sit just outside the `list` and `detail` elements, and clicking the already selected row does not ask for its detail again.

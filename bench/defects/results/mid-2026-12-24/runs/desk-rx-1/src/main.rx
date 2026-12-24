@@ -1,0 +1,47 @@
+import { tickets, notice, load, reload, readTicket } from "./store.rx"
+import { TicketList } from "./TicketList.rx"
+import { TicketView } from "./TicketView.rx"
+
+export default component App() {
+  source tab := "inbox"
+  source openId: number | null := null
+  source filter := ""
+
+  unread = tickets.filter(t => t.unread).length
+  starredRows = tickets.filter(t => t.starred)
+  inboxRows = tickets.filter(t => t.subject.toLowerCase().includes(filter.toLowerCase()))
+  visits key id = openId == null ? [] : [{ id: openId }]
+
+  effect () { load() }
+
+  // the view changes in its own instant, so that it never waits for the save of the read mark
+  action open(id: number) {
+    onFlush(() => { openId := id })
+    readTicket(id)
+  }
+
+  <main>
+    <header>
+      <span data-testid="unread-count">{unread} unread</span>{" "}
+      <span data-testid="starred-count">{starredRows.length} starred</span>{" "}
+      <button data-testid="tab-inbox" onClick={() => { tab := "inbox"; openId := null }}>Inbox</button>
+      <button data-testid="tab-starred" onClick={() => { tab := "starred"; openId := null }}>Starred</button>
+      <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+      <p data-testid="notice">{notice}</p>
+    </header>
+    {if openId != null {
+      {for v in visits {
+        <TicketView id={v.id} onOpen={id => { open(id) }} />
+      }}
+    } else if tab == "inbox" {
+      <section data-testid="inbox">
+        <input data-testid="filter" value={filter} onInput={(e) => { filter := e.target.value }} />
+        <TicketList rows={inboxRows} empty="no tickets" onOpen={id => { open(id) }} />
+      </section>
+    } else {
+      <section data-testid="starred">
+        <TicketList rows={starredRows} empty="no starred tickets" onOpen={id => { open(id) }} />
+      </section>
+    }}
+  </main>
+}

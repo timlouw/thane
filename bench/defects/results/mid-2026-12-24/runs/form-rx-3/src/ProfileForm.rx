@@ -1,0 +1,103 @@
+import { savePerson, Profile, FieldErrors } from "./api"
+
+// <a>@<b>.<c>: one @, no space, and a dot inside the domain with something on each side
+fn isEmail(parts: string[], email: string): boolean =>
+  !email.includes(" ") && parts.length == 2 && parts[0] != "" && parts[1].slice(1, -1).includes(".")
+fn emailProblem(email: string): string =>
+  email.trim() == "" ? "email is required" : isEmail(email.split("@"), email) ? "" : "email is not valid"
+
+// One instance per loaded profile: picking someone else drops it, with its draft, its status and its saves.
+export component ProfileForm(props: { profile: Profile; onSaved: () => void }) {
+  source saved: Profile := peek(props.profile)        // as last loaded or saved
+  source name: string := peek(props.profile.name)
+  source email: string := peek(props.profile.email)
+  source refused: FieldErrors := {}
+  source status: string := ""
+  source busy := false
+
+  nameMessage = refused.name ?? (name.trim() == "" ? "name is required" : "")
+  emailMessage = refused.email ?? emailProblem(email)
+  changed = name != saved.name || email != saved.email
+
+  action save() {
+    let id = saved.id
+    let sentName = name
+    let sentEmail = email
+    let took = props.onSaved
+    onFlush(() => {
+      busy := true
+      status := "saving"
+    })
+    try {
+      let answer = await savePerson(id, sentName, sentEmail)
+      if (answer.ok) {
+        saved := answer.person
+        name := answer.person.name
+        email := answer.person.email
+        refused := {}
+        status := "saved"
+        took()
+      } else {
+        refused := answer.errors
+        status := "please fix the marked fields"
+      }
+    } catch (e) {
+      status := "could not save: " + e.message
+    }
+    busy := false
+  }
+
+  <div>
+    <label>
+      name{" "}
+      <input
+        data-testid="name"
+        type="text"
+        value={name}
+        disabled={busy}
+        onInput={(e) => {
+          name := e.target.value
+          refused := { email: refused.email }
+          status := ""
+        }}
+      />
+    </label>
+    <p data-testid="name-message">{nameMessage}</p>
+    <label>
+      email{" "}
+      <input
+        data-testid="email"
+        type="text"
+        value={email}
+        disabled={busy}
+        onInput={(e) => {
+          email := e.target.value
+          refused := { name: refused.name }
+          status := ""
+        }}
+      />
+    </label>
+    <p data-testid="email-message">{emailMessage}</p>
+    <p data-testid="changes">{changed ? "unsaved changes" : "no unsaved changes"}</p>
+    <button
+      data-testid="save"
+      disabled={busy || !changed || nameMessage != "" || emailMessage != ""}
+      onClick={() => { save() }}
+    >
+      save
+    </button>
+    <button
+      data-testid="reset"
+      disabled={busy}
+      onClick={() => {
+        name := saved.name
+        email := saved.email
+        refused := {}
+        status := ""
+      }}
+    >
+      reset
+    </button>
+    <p data-testid="status">{status}</p>
+  </div>
+}

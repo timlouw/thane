@@ -1,0 +1,3 @@
+I built the support desk in `src/app/`: `app.ts` and `app.html`, a `Desk` service (`desk.ts`), the save bookkeeping in `saves.ts` and a shared `ticket-list.ts`; `./check` is clean and `./test` passes all 4 visible tests (13 runs left), which cover only part of the brief.
+
+I was unsure about two readings. A failed `retry-tickets` also shows `could not refresh: <message>` in the notice, because only the very first read is excluded in the brief's wording. If the latest star change is declined, the ticket falls back to the last value the server accepted or returned, even while an earlier save is still unanswered.

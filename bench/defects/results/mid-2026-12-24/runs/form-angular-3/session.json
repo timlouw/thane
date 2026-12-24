@@ -1,0 +1,18 @@
+{
+  "model": "mid",
+  "ms": 272277,
+  "turns": 8,
+  "toolCalls": 9,
+  "tokens": {
+    "input": 18,
+    "cacheWrite": 40253,
+    "cacheRead": 360873,
+    "output": 11428
+  },
+  "usd": 0.251,
+  "outside": [
+    "its own saved output (tasks/bqgv7r0ca.output)",
+    "tool: TaskStop",
+    "tool: ToolSearch"
+  ]
+}

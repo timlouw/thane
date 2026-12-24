@@ -1,0 +1,57 @@
+<main>
+  <h1 tabindex="-1">Tasks</h1>
+
+  <p data-testid="count">{{ store.doneCount() }} of {{ store.rows().length }} done</p>
+  <button type="button" id="undo" data-testid="undo" [disabled]="store.undoCount() === 0" (click)="undo()">
+    Undo ({{ store.undoCount() }})
+  </button>
+  <p role="status" data-testid="saving">{{ store.saving() ? 'saving' : '' }}</p>
+  <p role="alert" data-testid="message">{{ store.message() }}</p>
+
+  <div data-testid="tasks">
+    @let load = store.load();
+    @if (load.state === 'loading') {
+      <p>loading tasks</p>
+    } @else if (load.state === 'error') {
+      <p>tasks error: {{ load.message }}</p>
+      <button type="button" data-testid="retry" (click)="store.retry()">retry</button>
+    } @else {
+      <ul>
+        @for (row of store.rows(); track row.id) {
+          <li>
+            <input
+              #box
+              type="checkbox"
+              data-testid="done"
+              [attr.aria-label]="'done: ' + row.title"
+              [checked]="row.done"
+              (change)="store.toggle(row.id, box.checked)"
+            />
+            <span data-testid="task">{{ row.title }}{{ row.done ? ' (done)' : '' }}</span>
+            <button type="button" id="edit-{{ row.id }}" data-testid="edit" (click)="edit(row.id, row.title)">
+              edit
+            </button>
+            <button type="button" data-testid="delete" (click)="remove(row.id)">delete</button>
+            @if (drafts().has(row.id)) {
+              <input
+                #title
+                type="text"
+                id="title-{{ row.id }}"
+                data-testid="title-input"
+                [attr.aria-label]="'title of ' + row.title"
+                [value]="drafts().get(row.id)"
+                (input)="type(row.id, title.value)"
+                (keydown.enter)="save(row.id)"
+                (keydown.escape)="close(row.id)"
+              />
+              <button type="button" data-testid="save" (click)="save(row.id)">save</button>
+              <button type="button" data-testid="cancel" (click)="close(row.id)">cancel</button>
+            }
+          </li>
+        } @empty {
+          <li>no tasks</li>
+        }
+      </ul>
+    }
+  </div>
+</main>

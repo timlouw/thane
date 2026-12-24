@@ -1,0 +1,70 @@
+<main>
+  <h1>Product catalogue</h1>
+
+  <div class="filter" role="group" aria-label="Category">
+    @for (option of categories; track option.id) {
+      <button
+        type="button"
+        [attr.data-testid]="'category-' + option.id"
+        [attr.aria-pressed]="category() === option.id"
+        (click)="category.set(option.id)"
+      >
+        {{ option.label }}
+      </button>
+    }
+  </div>
+
+  <section aria-labelledby="list-heading">
+    <h2 #listHeading id="list-heading" tabindex="-1">Products</h2>
+    <p data-testid="count" aria-live="polite">
+      {{ rows().length }} {{ rows().length === 1 ? 'product' : 'products' }}
+    </p>
+    <div data-testid="list" aria-live="polite">
+      @if (list.isLoading()) {
+        <p>loading {{ category() }}</p>
+      } @else if (list.error(); as error) {
+        <p class="error">list error: {{ error.message }}</p>
+        <button type="button" data-testid="retry-list" (click)="retryList()">Retry</button>
+      } @else if (rows().length === 0) {
+        <p>no products</p>
+      } @else {
+        <ul>
+          @for (product of rows(); track product.id) {
+            <li>
+              <button
+                type="button"
+                data-testid="product"
+                [attr.aria-current]="product.id === selectedId() ? 'true' : null"
+                (click)="selectedId.set(product.id)"
+              >
+                {{ product.title }} {{ price(product.price) }}
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="detail-heading">
+    <h2 id="detail-heading">Detail</h2>
+    <div data-testid="detail" aria-live="polite">
+      @if (selectedId() === null) {
+        <p>select a product</p>
+      } @else if (detail.isLoading()) {
+        <p>loading #{{ selectedId() }}</p>
+      } @else if (detail.error(); as error) {
+        <p class="error">detail error: {{ error.message }}</p>
+      } @else if (detail.value(); as product) {
+        <h3>{{ product.title }}</h3>
+        <p>{{ price(product.price) }}</p>
+        <p>{{ product.description }}</p>
+      } @else {
+        <p class="error">detail error: product #{{ selectedId() }} not found</p>
+      }
+    </div>
+    @if (selectedId() !== null) {
+      <button type="button" data-testid="retry-detail" (click)="retryDetail()">Reload detail</button>
+    }
+  </section>
+</main>

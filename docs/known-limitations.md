@@ -192,7 +192,8 @@ export const Page = defineComponent(() => {
 ```
 
 A load written by hand, a request started in `onMount` whose `.then()` writes a signal, is a build error
-([THANE423](lint-rules.md#thane423)), because it gets two things wrong:
+([THANE423](lint-rules.md#thane423)), and so is one in an action that `onMount` calls
+([THANE436](lint-rules.md#thane436)), because it gets two things wrong:
 
 - **An older response that arrives last.** When a second request starts before the first has answered (another
   id, another search), each `.then()` writes the signal when its own response arrives. If the first response is

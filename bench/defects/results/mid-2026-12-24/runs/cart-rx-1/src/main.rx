@@ -1,0 +1,146 @@
+import { fetchCart, setQuantity, CartLine } from "./api"
+
+// A line the user has changed, while anything about it is still open.
+type Change = {
+  id: number
+  quantity: number | null   // the user's latest choice; null once the server declined it
+  choice: number            // which click made that choice
+  inAir: number             // saves of this line not answered yet
+  unread: boolean           // a save was accepted and no cart read has arrived since
+}
+
+source server: CartLine[] | null := null    // the quantities the server last gave; null until the first cart
+source changes: Change[] := []
+source loadError: string := ""
+source failure: string := ""
+source asked: number := 0                   // the newest cart read; answers to older ones are out of date
+source clicks: number := 0
+source rereads: number := 0                 // moves when the cart should be read again
+
+fn money(n: number): string => `R${n.toFixed(2)}`
+
+fn chosen(cs: Change[], line: CartLine): number => cs.find(c => c.id == line.id)?.quantity ?? line.quantity
+
+fn finished(c: Change): boolean => c.inAir == 0 && (c.quantity == null || !c.unread)
+
+fn afterRead(cs: Change[]): Change[] => cs.map(c => ({ ...c, unread: false })).filter(c => c.inAir > 0)
+
+fn afterAccept(cs: Change[], id: number): Change[] =>
+  cs.map(c => c.id == id ? { ...c, inAir: c.inAir - 1, unread: true } : c)
+
+fn declined(c: Change, choice: number): Change =>
+  ({ ...c, inAir: c.inAir - 1, quantity: c.choice == choice ? null : c.quantity })
+
+fn afterDecline(cs: Change[], id: number, choice: number): Change[] =>
+  cs.map(c => c.id == id ? declined(c, choice) : c).filter(c => !finished(c))
+
+fn chooseAgain(c: Change, quantity: number, choice: number): Change =>
+  ({ ...c, quantity: quantity, choice: choice, inAir: c.inAir + 1 })
+
+fn fresh(id: number, quantity: number, choice: number): Change =>
+  ({ id: id, quantity: quantity, choice: choice, inAir: 1, unread: false })
+
+fn withChoice(cs: Change[], id: number, quantity: number, choice: number): Change[] =>
+  cs.some(c => c.id == id) ? cs.map(c => c.id == id ? chooseAgain(c, quantity, choice) : c) : [...cs, fresh(id, quantity, choice)]
+
+fn withSaved(lines: CartLine[] | null, id: number, quantity: number): CartLine[] | null =>
+  lines == null ? null : lines.map(l => l.id == id ? { ...l, quantity: quantity } : l)
+
+action read() {
+  let ticket = asked + 1
+  onFlush(() => {
+    asked := ticket
+    loadError := ""
+  })
+  try {
+    let answer = await fetchCart()
+    if (ticket >= asked) {
+      onFlush(() => {
+        server := answer
+        changes := cs => afterRead(cs)
+      })
+    }
+  } catch (e) {
+    if (ticket >= asked) {
+      let message = e.message
+      if (server == null) {
+        onFlush(() => { loadError := message })
+      } else {
+        onFlush(() => { failure := `could not refresh: ${message}` })
+      }
+    }
+  }
+}
+
+action save(id: number, quantity: number, choice: number) {
+  try {
+    let answer = await setQuantity(id, quantity)
+    onFlush(() => {
+      server := ls => withSaved(ls, id, answer.quantity)
+      changes := cs => afterAccept(cs, id)
+      rereads := n => n + 1
+    })
+  } catch (e) {
+    let message = e.message
+    onFlush(() => {
+      changes := cs => afterDecline(cs, id, choice)
+      failure := `could not save: ${message}`
+    })
+  }
+}
+
+fn count(n: number): string => n == 1 ? "1 item" : `${n} items`
+
+export default component App() {
+  rows key id = (server ?? []).map(l => ({ ...l, quantity: chosen(changes, l) })).filter(l => l.quantity > 0)
+  total = rows.reduce((sum, l) => sum + l.price * l.quantity, 0)
+  items = rows.reduce((sum, l) => sum + l.quantity, 0)
+  status = changes.some(c => c.inAir > 0) ? "saving" : failure
+
+  // Reads are started from here, never from inside a save: one started there would hold the save's writes.
+  effect (rereads) { read() }
+
+  fn nextChoice(n: number): number => n + 1
+
+  action change(id: number, quantity: number) {
+    let choice = nextChoice(clicks)
+    onFlush(() => {
+      clicks := choice
+      failure := ""
+      changes := cs => withChoice(cs, id, quantity, choice)
+    })
+    save(id, quantity, choice)
+  }
+
+  <main>
+    <div data-testid="cart">
+      {if server == null {
+        {if loadError == "" {
+          <p>loading cart</p>
+        } else {
+          <p>cart error: {loadError}</p>
+          <button data-testid="retry-cart" onClick={() => { rereads := n => n + 1 }}>retry</button>
+        }}
+      } else if rows.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for row in rows {
+            <li>
+              <span data-testid="line">{row.title} x{row.quantity} {money(row.price * row.quantity)}</span>{" "}
+              <button data-testid="more" onClick={() => { change(row.id, row.quantity + 1) }}>more</button>
+              <button data-testid="less" onClick={() => { change(row.id, row.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <p data-testid="total">Total: {money(total)}</p>
+    <p data-testid="count">{count(items)}</p>
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => {
+      failure := ""
+      rereads := n => n + 1
+    }}>refresh</button>
+  </main>
+}

@@ -1,0 +1,3 @@
+I built the orders page in `src/app/app.component.ts`, with the kept-answer cache in `src/app/orders.cache.ts`; `./check` passes, the 4 visible tests pass, and 4 temporary edge-case tests (row updates, retry, refresh, declined archive, empty answers) also passed before I restored `tests/visible.ts` (12 of 15 runs left).
+
+Two choices to note: if archiving empties the last page, you stay on it (for example `Page 3 of 2` with `no orders`), since the brief says nothing about moving back; and if an older request for the page shown answers while a newer one for it is still in the air, the answer is kept but not shown until the newer one settles, which the fake backend cannot exercise.

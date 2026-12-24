@@ -1,0 +1,3 @@
+I built the catalogue in ./src/app/app.component.ts: the category filter, product list with count, detail with retry, and a selection that clears when the loaded list no longer contains it. `./check` passes and the 4 visible tests pass; 4 temporary tests for stale answers, retries, failures, empty and not-found cases and reselecting also passed, after which I restored `tests/visible.ts` (10 of 15 runs left).
+
+One judgement call: an empty answer for a category also clears the selection, since the list is then showing that category's rows and the selected product is not among them.

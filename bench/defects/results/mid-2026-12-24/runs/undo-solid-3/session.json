@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 132624,
+  "turns": 8,
+  "toolCalls": 10,
+  "tokens": {
+    "input": 16,
+    "cacheWrite": 57221,
+    "cacheRead": 442949,
+    "output": 16858
+  },
+  "usd": 0.356,
+  "outside": [
+    "its own saved output (tool-results/blz5o1off.txt)"
+  ]
+}

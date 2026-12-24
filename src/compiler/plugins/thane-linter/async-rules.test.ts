@@ -313,6 +313,48 @@ describe('THANE421: a failure that is read', () => {
     ).toEqual([`11: ${UNREAD_FAILURE('save')}`]);
   });
 
+  test('an action that waits for a function of the file that catches its own failures', () => {
+    const CAUGHT =
+      "{\n    try {\n      await api.load();\n    } catch {\n      return 'no';\n    }\n    return '';\n  }";
+    const waiting = (declared: string, given = 'async () => {\n    failed(await readAgain());\n  }'): string[] =>
+      check(`  const failed = signal('');\n${declared}\n  const save = action(${given});`, '<p>${failed()}</p>');
+    expect(waiting(`  const readAgain = async () => ${CAUGHT};`)).toEqual([]);
+    expect(waiting(`  async function readAgain() ${CAUGHT}`)).toEqual([]);
+    // One that waits for another of the kind
+    expect(
+      waiting(
+        `  const read = async () => ${CAUGHT};\n  const readAgain = async () => {\n    return await read();\n  };`,
+      ),
+    ).toEqual([]);
+    // Still reported: a function that may reject, one that another may take the place of, one whose name a second
+    // function has that may reject, and a parameter of that name
+    expect(waiting('  const readAgain = async () => {\n    return await api.load();\n  };')).toHaveLength(1);
+    expect(waiting(`  let readAgain = async () => ${CAUGHT};`)).toHaveLength(1);
+    expect(
+      waiting(
+        `  const readAgain = async () => ${CAUGHT};\n  const other = () => {\n    const readAgain = async () => api.load();\n    return readAgain;\n  };`,
+      ),
+    ).toHaveLength(1);
+    expect(
+      waiting(
+        `  const readAgain = async () => ${CAUGHT};`,
+        'async (readAgain: () => Promise<string>) => {\n    failed(await readAgain());\n  }',
+      ),
+    ).toHaveLength(1);
+  });
+
+  test('an action that returns whether it worked, outside its `try`', () => {
+    const given = (after: string): string[] =>
+      check(
+        `  const failed = signal('');\n  const save = action(async () => {\n    try {\n      await api.save();\n    } catch {\n      failed('no');\n      return false;\n    }\n    return ${after};\n  });`,
+        '<p>${failed()}</p>',
+      );
+    for (const plain of ['true', 'null', 'undefined', '1', "'saved'", '`saved ${failed()}`'])
+      expect(given(plain)).toEqual([]);
+    // What a call or a variable holds may be a promise
+    for (const open of ['api.load()', 'later']) expect(given(open)).toHaveLength(1);
+  });
+
   test('near misses, still reported: a failure that can still reach `error()`', () => {
     const reported = (body: string, form = 'async () => {\n__\n  }'): string[] =>
       check(`  const failed = signal('');\n  const save = action(${form.replace('__', body)});`, '<p>${failed()}</p>');

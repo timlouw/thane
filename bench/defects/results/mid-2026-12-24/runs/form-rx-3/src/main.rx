@@ -1,0 +1,87 @@
+import pure { fetchPeople, fetchPerson } from "./api"
+import { Person } from "./api"
+import { ProfileForm } from "./ProfileForm.rx"
+
+export default component App() {
+  // the list: the last good answer stays on screen, a failure is a message beside it
+  source round := 0   // one more asks the list again
+  answer = (round < 0 ? { list: null, error: "" } : { list: await fetchPeople(), error: "" }) catch (e) => { list: null, error: e }
+  source people: Person[] key id := []
+  source listed := false
+  source listError: string := ""
+  effect (answer) {
+    if ($0.list == null) {
+      listError := $0.error.message
+    } else {
+      people := $0.list
+      listed := true
+      listError := ""
+    }
+  }
+
+  action askPeople() {
+    onFlush(() => { listError := "" })
+    round := n => n + 1
+  }
+
+  // asked again after each save the server took, outside the save's own change
+  source saves := 0
+  action noteSave() { saves := n => n + 1 }
+  effect (saves) {
+    if ($0 > 0) {
+      askPeople()
+    }
+  }
+
+  // the profile of the person picked last
+  source picked: number | null := null
+  source attempt := 0
+  profile = picked == null || attempt < 0 ? null : await fetchPerson(picked)
+
+  <main>
+    <section data-testid="people">
+      {if listed {
+        <button data-testid="refresh" onClick={() => { askPeople() }}>refresh</button>
+        {if listError != "" {
+          <p>could not refresh: {listError}</p>
+        }}
+        <ul>
+          {for person in people {
+            <li>
+              <button
+                data-testid="person"
+                aria-current={picked == person.id ? "true" : undefined}
+                onClick={() => { picked := person.id }}
+              >
+                {person.name}
+              </button>
+            </li>
+          }}
+        </ul>
+      } else if listError != "" {
+        <p>people error: {listError}</p>
+        <button data-testid="retry-people" onClick={() => { askPeople() }}>retry</button>
+      } else {
+        <p>loading people</p>
+      }}
+    </section>
+    <section data-testid="profile">
+      {if picked == null {
+        <p>pick a person</p>
+      } else {
+        {loading on(`${picked}:${attempt}`) fallback { <p>loading profile</p> } {
+          {errored fallback(e) {
+            <p>profile error: {e.message}</p>
+            <button data-testid="retry-profile" onClick={() => { attempt := attempt + 1 }}>retry</button>
+          } {
+            {for loaded in [profile] {
+              {if loaded != null {
+                <ProfileForm profile={loaded} onSaved={() => { noteSave() }} />
+              }}
+            }}
+          }}
+        }}
+      }}
+    </section>
+  </main>
+}

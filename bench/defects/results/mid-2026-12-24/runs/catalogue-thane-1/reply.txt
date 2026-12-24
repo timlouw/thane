@@ -1,0 +1,3 @@
+I built the catalogue in `src/app/app.component.ts` (filter, list with count and retry, detail with retry, selected-row marking, and clearing the selection when a loaded list no longer has the product). `./check` passes and `./test` passed 4/4 visible tests; 7/7 with three temporary edge-case tests (stale and out-of-order answers, failures, retries, selection), which I removed afterwards, restoring `tests/visible.ts`.
+
+Judgment calls: an empty list (`no products`) also clears the selection, and the two retry buttons sit just outside the `list` and `detail` elements so those contain only the specified text.

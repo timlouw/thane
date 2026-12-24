@@ -1,0 +1,38 @@
+// One instance per opened ticket: its messages, replies and feed live and die with it.
+import { fetchMessages } from "./api"
+import { watchReplies, Message } from "./api"
+
+export component Conversation(props: { id: number }) {
+  source loaded: Message[] | null := null
+  source error: string | null := null
+  source replies: Message[] := []
+
+  action load() {
+    error := null
+    fetchMessages(props.id).then(
+      (list) => { loaded := list },
+      (e) => { error := e.message },
+    )
+  }
+
+  effect (props.id) {
+    load()
+    let stop = watchReplies($0, (reply) => { replies := rs => [...rs, reply] })
+    return () => stop()
+  }
+
+  shown = loaded == null ? [] : [...loaded, ...replies]
+
+  <div data-testid="messages">
+    {if error != null {
+      <p>messages error: {error}</p>
+      <button data-testid="retry-messages" onClick={() => { load() }}>retry</button>
+    } else if loaded == null {
+      <p>loading messages</p>
+    } else {
+      {for m in shown {
+        <p data-testid="message">{m.author}: {m.text}</p>
+      }}
+    }}
+  </div>
+}

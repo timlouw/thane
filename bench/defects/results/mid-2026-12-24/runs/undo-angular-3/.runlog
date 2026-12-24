@@ -1,0 +1,5 @@
+{"at":"2026-12-24T10:15:53.601Z","ms":1236,"cmd":"check","ok":false,"out":"src/app/task-store.ts:142:29 - error TS2339: Property 'findLast' does not exist on type 'readonly Change[]'.\n\n142     const prev = this.log().findLast(\n                                ~~~~~~~~\nsrc/app/task-store.ts:143:8 - error TS7006: Parameter 'one' implicitly has an 'any' type.\n\n143       (one) => one.id === id && one.field === edit.field && one.status !== 'declined',\n           ~~~"}
+{"at":"2026-12-24T10:15:55.176Z","ms":1259,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-24T10:15:59.413Z","ms":1398,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:02.637Z","ms":2839,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:16:18.453Z","ms":3187,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}

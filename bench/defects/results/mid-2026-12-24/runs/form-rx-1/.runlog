@@ -1,0 +1,11 @@
+{"at":"2026-12-24T10:09:06.602Z","ms":4,"cmd":"check","ok":false,"out":"src/Profile.rx:5  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T10:09:11.699Z","ms":4,"cmd":"check","ok":false,"out":"src/Profile.rx:10  INSTANTIATION_NOT_BOUND  isEmail(…) declares state: bind it, `x = isEmail(…)` (RG-6)\nsrc/Profile.rx:89  UNCAUGHT_ACTION_FAILURE  action save in <Form> reads props.initial, which can fail with Error here (line 89), and does not catch it"}
+{"at":"2026-12-24T10:09:16.051Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:09:33.903Z","ms":4724,"cmd":"test","ok":true,"build":true,"passed":9,"total":9}
+{"at":"2026-12-24T10:09:47.821Z","ms":4305,"cmd":"test","ok":false,"build":true,"passed":8,"total":9}
+{"at":"2026-12-24T10:09:55.611Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:00.654Z","ms":4616,"cmd":"test","ok":false,"build":true,"passed":8,"total":9}
+{"at":"2026-12-24T10:10:11.678Z","ms":5490,"cmd":"test","ok":true,"build":true,"passed":9,"total":9}
+{"at":"2026-12-24T10:10:26.823Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:31.438Z","ms":4295,"cmd":"test","ok":true,"build":true,"passed":10,"total":10}
+{"at":"2026-12-24T10:10:36.040Z","ms":1316,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

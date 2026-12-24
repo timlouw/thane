@@ -1,0 +1,5 @@
+I built the support desk in React: `src/App.tsx` (header, the three views, the reply feed opened and closed by an effect) and `src/store.ts` (ticket reads numbered so older answers are discarded, each star and read mark held until a read asked after its save arrives, per-opening sessions for messages and replies). `./check` passes and the 4 visible tests pass; the race, failure and feed-closing behaviour beyond those is checked only by my reading of the code.
+
+I was unsure about one point in the brief: if `retry-tickets` also fails, I show `tickets error: <message>` and also set `could not refresh: <message>` in the notice, because it is a failed read other than the first.
+
+Files are in `./src/`.

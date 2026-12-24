@@ -1,0 +1,4 @@
+// src/api.js, as .rx sees it. fetchCart is a loader (safe to ask from an equation); setQuantity writes.
+export type CartLine = { id: number; title: string; price: number; quantity: number }
+export pure fn fetchCart(): Promise<CartLine[]>
+export fn setQuantity(id: number, quantity: number): Promise<{ id: number; quantity: number }>

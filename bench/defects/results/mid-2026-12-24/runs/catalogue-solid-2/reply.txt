@@ -1,0 +1,3 @@
+I built the catalogue in `src/App.tsx`: the category filter, list and count, detail with retry buttons, and a selection that follows the list. It uses plain signals with a latest-request counter for the list and the detail, not Solid's async memos; `./check` and the visible tests pass, as did some temporary tests of retries, errors, empty results and out-of-order answers (I then restored `tests/visible.ts`).
+
+One choice the brief leaves open: clicking the already-current category or the already-selected product does not ask the backend again.

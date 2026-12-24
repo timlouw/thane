@@ -1,0 +1,3 @@
+I built the catalogue as a single signal-based `App` component (`src/app/app.ts`, `app.html`, `app.css`), with request counters so that only the latest list or detail answer is applied. `./check` passes and `./test` passes 4/4 visible tests (13 runs left).
+
+Judgement calls where the brief is silent: clicking the already active category or the already selected row does not re-request, and the two retry buttons sit just outside the `list` and `detail` elements so their labels don't add to the text of those elements.

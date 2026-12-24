@@ -1,0 +1,48 @@
+<main>
+  <h1 #heading tabindex="-1">Cart</h1>
+
+  <button type="button" data-testid="refresh" (click)="refresh()">refresh</button>
+
+  <div data-testid="cart">
+    @if (cart.loaded()) {
+      @if (cart.lines().length) {
+        <ul>
+          @for (line of cart.lines(); track line.id) {
+            <li>
+              <span data-testid="line"
+                >{{ line.title }} x{{ line.quantity }} {{ line.price * line.quantity | price }}</span
+              >
+              <button
+                type="button"
+                data-testid="more"
+                [attr.aria-label]="'more ' + line.title"
+                (click)="more(line.id)"
+              >
+                more
+              </button>
+              <button
+                type="button"
+                data-testid="less"
+                [attr.aria-label]="'less ' + line.title"
+                (click)="less(line.id, line.quantity)"
+              >
+                less
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p>cart is empty</p>
+      }
+    } @else if (cart.loadError() !== null) {
+      <p role="alert">cart error: {{ cart.loadError() }}</p>
+      <button type="button" data-testid="retry-cart" (click)="refresh()">retry</button>
+    } @else {
+      <p>loading cart</p>
+    }
+  </div>
+
+  <p data-testid="status" role="status">{{ cart.status() }}</p>
+  <p data-testid="total">Total: {{ cart.total() | price }}</p>
+  <p data-testid="count">{{ cart.count() }} {{ cart.count() === 1 ? 'item' : 'items' }}</p>
+</main>

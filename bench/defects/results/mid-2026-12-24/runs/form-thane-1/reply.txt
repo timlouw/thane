@@ -1,0 +1,3 @@
+I built the profile form in `src/app/` (`app.component.ts`, `profile-form.component.ts`, `people.store.ts`); picking another person mounts a fresh form, so late answers for the previous one cannot change it. `./check` passes and the 4 visible tests pass; three temporary tests of mine for retries, stale answers and refused or failed saves also passed before I removed them.
+
+Two points where I had to interpret the brief: clicking the already-picked person does nothing (it does not reload or discard typing), and if you return to a person whose earlier save is still in the air, the fields are editable but Save stays disabled until that save answers.

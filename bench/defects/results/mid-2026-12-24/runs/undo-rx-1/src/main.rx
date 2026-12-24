@@ -1,0 +1,157 @@
+import pure { fetchTasks } from "./api"
+import { Task, renameTask, setDone, deleteTask, restoreTask } from "./api"
+import { Change, Field, Value, Row, lay, undoable, decline, absorb, merge, failure } from "./history.rx"
+
+type Draft = { id: number; text: string }
+
+export default component App() {
+  source known: Task[] := []
+  source present: number[] := []
+  source loaded := false
+  source loadError: string := ""
+  source attempt := 0
+  source applied := -1
+  source changes: Change[] := []
+  source message := ""
+  source drafts: Draft[] := []
+
+  all = lay(known, present, changes)
+  rows key id = all.filter(r => !r.gone)
+  done = rows.filter(r => r.done).length
+  stack = undoable(changes)
+  saving = changes.some(c => c.status == "saving")
+  accepted = changes.filter(c => c.status == "ok").length
+
+  action arrived(ticket: number, asked: Change[], tasks: Task[]) {
+    if (ticket > applied) {
+      let ids = tasks.map(t => t.id)
+      applied := ticket
+      known := k => merge(k, tasks)
+      present := ids
+      changes := cs => absorb(cs, asked, ids)
+      loaded := true
+    }
+  }
+
+  action unread(ticket: number, why: string) {
+    if (ticket > applied) {
+      if (loaded) {
+        message := `could not reload: ${why}`
+      } else {
+        loadError := why
+      }
+    }
+  }
+
+  action read(ticket: number) {
+    let asked = changes
+    fetchTasks().then(tasks => arrived(ticket, asked, tasks), e => unread(ticket, e.message))
+  }
+
+  // asks on load, on retry, and after every accepted save; both counts only grow
+  effect (attempt + accepted) { read($0) }
+
+  action answered(n: number) {
+    changes := cs => cs.map(c => c.n == n ? { ...c, status: "ok" } : c)
+  }
+
+  action declined(c: Change, why: string) {
+    changes := cs => decline(cs, c.n)
+    message := failure(c, why)
+  }
+
+  action send(c: Change) {
+    let request = c.field == "title" ? renameTask(c.id, `${c.value}`)
+      : c.field == "done" ? setDone(c.id, c.value == true)
+      : c.value == true ? deleteTask(c.id) : restoreTask(c.id)
+    request.then(() => answered(c.n), e => declined(c, e.message))
+  }
+
+  action make(row: Row, field: Field, value: Value, before: Value, undoOf: number) {
+    let c: Change = {
+      n: changes.length, id: row.id, field: field, value: value, before: before,
+      named: row.title, undoOf: undoOf, status: "saving", absorbed: false,
+    }
+    changes := cs => [...cs, c]
+    message := ""
+    send(c)
+  }
+
+  action undo() {
+    let last = stack[stack.length - 1]
+    let row = all.find(r => r.id == last.id)
+    if (row != undefined) {
+      make(row, last.field, last.before, last.value, last.n)
+    }
+  }
+
+  action close(id: number) {
+    drafts := ds => ds.filter(d => d.id != id)
+  }
+
+  action save(row: Row) {
+    let draft = drafts.find(d => d.id == row.id)
+    if (draft != undefined) {
+      let title = draft.text.trim()
+      close(row.id)
+      if (title != "" && title != row.title) {
+        make(row, "title", title, row.title, -1)
+      }
+    }
+  }
+
+  action retry() {
+    loadError := ""
+    attempt := attempt + 1
+  }
+
+  <main>
+    <div data-testid="tasks">
+      {if loadError != "" {
+        <p>tasks error: {loadError}</p>
+        <button data-testid="retry" onClick={retry}>retry</button>
+      } else if !loaded {
+        <p>loading tasks</p>
+      } else if rows.length == 0 {
+        <p>no tasks</p>
+      } else {
+        <ul>
+          {for row in rows {
+            draft = drafts.find(d => d.id == row.id)
+            <li>
+              <span data-testid="task">{row.title}{row.done ? " (done)" : ""}</span>
+              <input type="checkbox" data-testid="done" checked={row.done}
+                onClick={() => { make(row, "done", !row.done, row.done, -1) }} />
+              <button data-testid="edit" onClick={() => {
+                if (draft == undefined) {
+                  drafts := ds => [...ds, { id: row.id, text: row.title }]
+                }
+              }}>edit</button>
+              <button data-testid="delete" onClick={() => { make(row, "gone", true, false, -1) }}>delete</button>
+              {if draft != undefined {
+                <input data-testid="title-input" value={draft.text}
+                  onInput={(e) => {
+                    let text = e.target.value
+                    drafts := ds => ds.map(d => d.id == row.id ? { id: d.id, text: text } : d)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key == "Enter") {
+                      save(row)
+                    } else if (e.key == "Escape") {
+                      close(row.id)
+                    }
+                  }} />
+                <button data-testid="save" onClick={() => { save(row) }}>save</button>
+                <button data-testid="cancel" onClick={() => { close(row.id) }}>cancel</button>
+              }}
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <button data-testid="undo" disabled={stack.length == 0} onClick={undo}>Undo ({stack.length})</button>
+    <p data-testid="saving">{saving ? "saving" : ""}</p>
+    <p data-testid="message">{message}</p>
+    <p data-testid="count">{done} of {rows.length} done</p>
+  </main>
+}

@@ -1,0 +1,9 @@
+{"at":"2026-12-24T10:10:08.956Z","ms":1650,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:10.360Z","ms":925,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:10:17.278Z","ms":418,"cmd":"check","ok":false,"out":"src/App.tsx(139,10): error TS17008: JSX element 'Show' has no corresponding closing tag.\nsrc/App.tsx(161,11): error TS17015: Expected corresponding closing tag for JSX fragment.\nsrc/App.tsx(161,15): error TS1382: Unexpected token. Did you mean `{'>'}` or `&gt;`?\n\n./src/App.tsx\n  161:16  error  Parsing error: Expected corresponding closing tag for JSX fragment\n\n✖ 1 problem (1 error, 0 warnings)"}
+{"at":"2026-12-24T10:10:20.532Z","ms":764,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:21.692Z","ms":845,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:10:31.423Z","ms":857,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:34.668Z","ms":2718,"cmd":"test","ok":true,"build":true,"passed":2,"total":2}
+{"at":"2026-12-24T10:10:37.813Z","ms":776,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:38.935Z","ms":800,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

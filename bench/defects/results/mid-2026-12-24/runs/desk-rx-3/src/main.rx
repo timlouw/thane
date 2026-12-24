@@ -1,0 +1,208 @@
+import pure { fetchTickets, fetchMessages } from "./api"
+import { setStarred, markRead, watchReplies, Ticket, Message } from "./api"
+
+// Each save is laid over the server's answer on its own, so that a declined one goes back at once while
+// others are still out. `at` is null until the server accepts, then the number of the first read of the
+// tickets that is asked after that.
+type Save = { key: number; id: number; field: string; value: boolean; at: number | null }
+// `list` is the last answer shown and `read` the number of the read that gave it (0: no answer yet).
+type Desk = { list: Ticket[]; read: number; error: string; notice: string; saves: Save[] }
+
+source desk: Desk := { list: [], read: 0, error: "", notice: "", saves: [] }
+source asks := 1              // reads of the tickets asked so far
+source saveCount := 0
+source view := "inbox"
+source openId := 0
+source filter := ""
+
+fn pick(mine: Save[], read: number, server: boolean): boolean =>
+  mine.every(s => s.at != null && s.at <= read) ? server : mine[mine.length - 1].value
+
+fn valueOf(saves: Save[], read: number, id: number, field: string, server: boolean): boolean =>
+  pick(saves.filter(s => s.id == id && s.field == field), read, server)
+
+fn overlay(d: Desk): Ticket[] => d.list.map(t => ({
+  id: t.id,
+  subject: t.subject,
+  starred: valueOf(d.saves, d.read, t.id, "starred", t.starred),
+  unread: valueOf(d.saves, d.read, t.id, "unread", t.unread),
+}))
+
+tickets key id = overlay(desk)
+
+fn answered(d: Desk, n: number, list: Ticket[]): Desk =>
+  n < d.read ? d : { list: list, read: n, error: "", notice: d.notice, saves: d.saves }
+
+fn unanswered(d: Desk, n: number, message: string): Desk =>
+  n < d.read ? d : {
+    list: d.list,
+    read: d.read,
+    error: d.read == 0 ? message : "",
+    notice: n == 1 ? d.notice : `could not refresh: ${message}`,
+    saves: d.saves,
+  }
+
+fn accepted(d: Desk, key: number, at: number): Desk =>
+  ({ ...d, saves: d.saves.map(s => s.key == key ? { ...s, at: at } : s) })
+
+fn declined(d: Desk, key: number, notice: string): Desk =>
+  ({ ...d, notice: notice, saves: d.saves.filter(s => s.key != key) })
+
+action load(n: number) {
+  fetchTickets().then(
+    list => { desk := d => answered(d, n, list) },
+    e => { desk := d => unanswered(d, n, e.message) },
+  )
+}
+
+action save(id: number, field: string, value: boolean) {
+  let key = saveCount + 1
+  saveCount := key
+  desk := d => ({ ...d, saves: [...d.saves, { key: key, id: id, field: field, value: value, at: null }] })
+  let request: Promise<object> = field == "starred" ? setStarred(id, value) : markRead(id)
+  let what = field == "starred" ? "could not save star" : "could not mark read"
+  request.then(
+    () => {
+      let at = asks + 1
+      desk := d => accepted(d, key, at)
+      asks := a => a + 1
+    },
+    e => { desk := d => declined(d, key, `${what}: ${e.message}`) },
+  )
+}
+
+action toggleStar(t: Ticket) {
+  desk := d => ({ ...d, notice: "" })
+  save(t.id, "starred", !t.starred)
+}
+
+action openTicket(id: number) {
+  openId := id
+  view := "ticket"
+  if (tickets.some(t => t.id == id && t.unread)) {
+    save(id, "unread", false)
+  }
+}
+
+action reload() {
+  desk := d => ({ ...d, notice: "" })
+  asks := a => a + 1
+}
+
+action retryTickets() {
+  desk := d => ({ ...d, error: "" })
+  asks := a => a + 1
+}
+
+component StarButton(props: { ticket: Ticket }) {
+  <button data-testid="star" onClick={() => { toggleStar(props.ticket) }}>{props.ticket.starred ? "unstar" : "star"}</button>
+}
+
+fn label(t: Ticket): string =>
+  t.unread && t.starred ? `${t.subject} (unread, starred)`
+  : t.unread ? `${t.subject} (unread)`
+  : t.starred ? `${t.subject} (starred)`
+  : t.subject
+
+component TicketList(props: { rows: Ticket[]; empty: string }) {
+  {if desk.read == 0 {
+    {if desk.error == "" {
+      <p>loading tickets</p>
+    } else {
+      <div>
+        <p>tickets error: {desk.error}</p>
+        <button data-testid="retry-tickets" onClick={() => { retryTickets() }}>retry</button>
+      </div>
+    }}
+  } else if props.rows.length == 0 {
+    <p>{props.empty}</p>
+  } else {
+    <ul>
+      {for t in props.rows {
+        <li>
+          <span data-testid="ticket" onClick={() => { openTicket(t.id) }}>{label(t)}</span>{" "}
+          <StarButton ticket={t} />
+        </li>
+      }}
+    </ul>
+  }}
+}
+
+component Messages(props: { id: number; replies: Message[] }) {
+  loaded = await fetchMessages(props.id)
+  all = [...loaded, ...props.replies]
+  <ul>
+    {for m in all {
+      <li data-testid="message">{m.author}: {m.text}</li>
+    }}
+  </ul>
+}
+
+component TicketView(props: { id: number }) {
+  source replies: Message[] := []
+  source attempt := 1
+  ticket = tickets.find(t => t.id == props.id)
+  position = tickets.findIndex(t => t.id == props.id)
+  following = position >= 0 && position + 1 < tickets.length ? tickets[position + 1].id : null
+
+  effect (props.id) {
+    let close = watchReplies($0, reply => { replies := rs => [...rs, reply] })
+    return () => { close() }
+  }
+
+  <section data-testid="ticket-view">
+    {if ticket != null {
+      <h2 data-testid="subject">{ticket.subject}</h2>
+      <StarButton ticket={ticket} />
+    }}
+    <div data-testid="messages">
+      {for n in [attempt] {
+        {loading fallback { <p>loading messages</p> } {
+          {errored fallback(e) {
+            <p>messages error: {e.message}</p>
+            <button data-testid="retry-messages" onClick={() => { attempt := n + 1 }}>retry</button>
+          } {
+            <Messages id={props.id} replies={replies} />
+          }}
+        }}
+      }}
+    </div>
+    {if following != null {
+      <button data-testid="next" onClick={() => { if (following != null) { openTicket(following) } }}>next</button>
+    }}
+  </section>
+}
+
+export default component App() {
+  unreadCount = tickets.filter(t => t.unread).length
+  starredCount = tickets.filter(t => t.starred).length
+  matching key id = tickets.filter(t => t.subject.toLowerCase().includes(filter.toLowerCase()))
+  starredRows key id = tickets.filter(t => t.starred)
+
+  effect (asks) { load($0) }
+
+  <main>
+    <header>
+      <span data-testid="unread-count">{unreadCount} unread</span>{" "}
+      <span data-testid="starred-count">{starredCount} starred</span>{" "}
+      <button data-testid="tab-inbox" onClick={() => { view := "inbox" }}>Inbox</button>
+      <button data-testid="tab-starred" onClick={() => { view := "starred" }}>Starred</button>
+      <button data-testid="refresh" onClick={() => { reload() }}>refresh</button>
+      <p data-testid="notice">{desk.notice}</p>
+    </header>
+    {if view == "inbox" {
+      <section data-testid="inbox">
+        <input data-testid="filter" value={filter} onInput={(e) => { filter := e.target.value }} />
+        <TicketList rows={matching} empty="no tickets" />
+      </section>
+    } else if view == "starred" {
+      <section data-testid="starred">
+        <TicketList rows={starredRows} empty="no starred tickets" />
+      </section>
+    } else {
+      {for id in [openId] {
+        <TicketView id={id} />
+      }}
+    }}
+  </main>
+}

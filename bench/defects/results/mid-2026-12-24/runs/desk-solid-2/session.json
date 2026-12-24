@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 113363,
+  "turns": 10,
+  "toolCalls": 12,
+  "tokens": {
+    "input": 20,
+    "cacheWrite": 60822,
+    "cacheRead": 557752,
+    "output": 14935
+  },
+  "usd": 0.3572,
+  "outside": [
+    "its own saved output (tool-results/btzztv7mo.txt)"
+  ]
+}

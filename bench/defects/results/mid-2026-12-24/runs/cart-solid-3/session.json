@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 84390,
+  "turns": 7,
+  "toolCalls": 8,
+  "tokens": {
+    "input": 14,
+    "cacheWrite": 54268,
+    "cacheRead": 337468,
+    "output": 10696
+  },
+  "usd": 0.2764,
+  "outside": [
+    "its own saved output (tool-results/bfhl4frhd.txt)"
+  ]
+}

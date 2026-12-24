@@ -1,0 +1,68 @@
+<main>
+  <h1>Product catalogue</h1>
+
+  <div class="filter" role="group" aria-label="Category">
+    @for (option of categories; track option) {
+      <button
+        type="button"
+        [attr.data-testid]="'category-' + option"
+        [attr.aria-pressed]="category() === option"
+        (click)="category.set(option)"
+      >
+        {{ option }}
+      </button>
+    }
+  </div>
+
+  <p data-testid="count" role="status">{{ count() }}</p>
+
+  <section #listSection data-testid="list" aria-label="Products" tabindex="-1">
+    @if (list.isLoading()) {
+      <p role="status">loading {{ category() }}</p>
+    } @else if (list.error(); as error) {
+      <p role="alert">list error: {{ error.message }}</p>
+      <button type="button" data-testid="retry-list" (click)="retryList()">Retry</button>
+    } @else if (products().length === 0) {
+      <p role="status">no products</p>
+    } @else {
+      <ul>
+        @for (product of products(); track product.id) {
+          <li>
+            <button
+              type="button"
+              data-testid="product"
+              [attr.aria-current]="selectedId() === product.id ? 'true' : null"
+              (click)="selectedId.set(product.id)"
+            >
+              {{ product.title }} {{ price(product.price) }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section data-testid="detail" aria-label="Product detail">
+    @let id = selectedId();
+    @if (id !== null) {
+      <div aria-live="polite">
+        @if (detail.isLoading()) {
+          <p>loading #{{ id }}</p>
+        } @else if (detail.error(); as error) {
+          <p>detail error: {{ error.message }}</p>
+        } @else if (detail.hasValue()) {
+          @if (detail.value(); as product) {
+            <h2>{{ product.title }}</h2>
+            <p>{{ price(product.price) }}</p>
+            <p>{{ product.description }}</p>
+          } @else {
+            <p>detail error: product #{{ id }} not found</p>
+          }
+        }
+      </div>
+      <button type="button" data-testid="retry-detail" (click)="retryDetail()">Reload detail</button>
+    } @else {
+      <p>select a product</p>
+    }
+  </section>
+</main>

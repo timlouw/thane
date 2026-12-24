@@ -1,0 +1,3 @@
+I built the orders app in `./src/main.rx`, with a kept answer per page and search, numbered reads so only the latest can set status and retry, and archive as an action that hides the row at once. `./check` is clean, the 4 visible tests pass, and 5 extra scenarios of mine (race, failure and retry, archive decline, accept from another page) passed before I put the visible tests file back.
+
+One thing to be aware of: reads use `fetchOrders(...).then(...)` inside an effect rather than the guide's `await` forms, because with reads as actions, typing and page clicks were held while a read was in flight. The checker accepts this, but the guide does not show it.

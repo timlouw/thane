@@ -1,0 +1,120 @@
+import { fetchTickets } from "./api"
+import { setStarred, markRead } from "./api"
+import { empty, asked, landed, readFailed, marked, accepted, declined, visible, Desk } from "./desk.rx"
+import { TicketList } from "./TicketList.rx"
+import { Conversation } from "./TicketView.rx"
+
+export default component App() {
+  source desk: Desk := empty()
+  source wanted: number := 0        // bumped when an accepted save needs the tickets read again
+  source saves: number := 0
+  source view: "inbox" | "starred" | "ticket" := "inbox"
+  source openId: number := 0
+  source filter: string := ""
+
+  tickets = visible(desk)
+  unreadCount = tickets.filter(t => t.unread).length
+  starredCount = tickets.filter(t => t.starred).length
+  matching = tickets.filter(t => t.subject.toLowerCase().includes(filter.toLowerCase()))
+  starredTickets = tickets.filter(t => t.starred)
+  current = tickets.find(t => t.id == openId)
+  at = tickets.findIndex(t => t.id == openId)
+  nextId = at >= 0 && at + 1 < tickets.length ? tickets[at + 1].id : null
+
+  action load() {
+    let seq = desk.issued + 1
+    desk := d => asked(d, seq)
+    fetchTickets().then(
+      (list) => { desk := d => landed(d, seq, list) },
+      (e) => { desk := d => readFailed(d, seq, e.message) },
+    )
+  }
+
+  action retry() {
+    desk := d => ({ ...d, loadError: "" })
+    load()
+  }
+
+  // the first run is the load of the page
+  effect (wanted) { load() }
+
+  action open(id: number) {
+    openId := id
+    view := "ticket"
+    if (tickets.some(t => t.id == id && t.unread)) {
+      let key = saves + 1
+      saves := key
+      desk := d => marked(d, key, id, "unread", false)
+      markRead(id).then(
+        (answer) => {
+          desk := d => accepted(d, key)
+          wanted := n => n + 1
+        },
+        (e) => { desk := d => declined(d, key, `could not mark read: ${e.message}`) },
+      )
+    }
+  }
+
+  action toggleStar(id: number) {
+    let value = !tickets.some(t => t.id == id && t.starred)
+    let key = saves + 1
+    saves := key
+    desk := d => marked({ ...d, notice: "" }, key, id, "starred", value)
+    setStarred(id, value).then(
+      (answer) => {
+        desk := d => accepted(d, key)
+        wanted := n => n + 1
+      },
+      (e) => { desk := d => declined(d, key, `could not save star: ${e.message}`) },
+    )
+  }
+
+  <main>
+    <header>
+      <span data-testid="unread-count">{unreadCount} unread</span>{" "}
+      <span data-testid="starred-count">{starredCount} starred</span>
+      <button data-testid="tab-inbox" onClick={() => { view := "inbox" }}>Inbox</button>
+      <button data-testid="tab-starred" onClick={() => { view := "starred" }}>Starred</button>
+      <button data-testid="refresh" onClick={() => {
+        desk := d => ({ ...d, notice: "" })
+        load()
+      }}>refresh</button>
+      <p data-testid="notice">{desk.notice}</p>
+    </header>
+    {if view == "inbox" {
+      <section data-testid="inbox">
+        <input data-testid="filter" value={filter} onInput={(e) => { filter := e.target.value }} />
+        {if desk.server != null {
+          <TicketList tickets={matching} none="no tickets" onOpen={id => { open(id) }} onStar={id => { toggleStar(id) }} />
+        } else if desk.loadError != "" {
+          <p>tickets error: {desk.loadError}</p>
+          <button data-testid="retry-tickets" onClick={() => { retry() }}>retry</button>
+        } else {
+          <p>loading tickets</p>
+        }}
+      </section>
+    } else if view == "starred" {
+      <section data-testid="starred">
+        {if desk.server != null {
+          <TicketList tickets={starredTickets} none="no starred tickets" onOpen={id => { open(id) }} onStar={id => { toggleStar(id) }} />
+        } else if desk.loadError != "" {
+          <p>tickets error: {desk.loadError}</p>
+          <button data-testid="retry-tickets" onClick={() => { retry() }}>retry</button>
+        } else {
+          <p>loading tickets</p>
+        }}
+      </section>
+    } else {
+      <section data-testid="ticket-view">
+        <h2 data-testid="subject">{current?.subject}</h2>
+        <button data-testid="star" onClick={() => { toggleStar(openId) }}>{current?.starred ? "unstar" : "star"}</button>
+        {if nextId != null {
+          <button data-testid="next" onClick={() => { if (nextId != null) { open(nextId) } }}>next</button>
+        }}
+        {for id in [openId] {
+          <Conversation id={id} />
+        }}
+      </section>
+    }}
+  </main>
+}

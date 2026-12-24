@@ -1,0 +1,3 @@
+I built the orders list in `src/app/app.component.ts` and `src/app/orders.store.ts`: an async computed reads the page shown, a map keeps the latest answer per page and search (including answers that arrive after you leave the page), and archived ids are filtered out of whatever is shown. `./check` passes and `./test` passed 4/4 visible tests plus 3 temporary edge-case tests (failure/retry/refresh, late answers, declined archives), after which I restored `tests/visible.ts`; 10 of 15 runs were left.
+
+One choice the brief doesn't settle: if archiving leaves you past the last page, the app does not move you back, so it can show `no orders` with `Page 3 of 2` until you press `prev`.

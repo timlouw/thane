@@ -1,0 +1,29 @@
+import { Ticket } from "./api"
+import { loaded, loadError, load, toggleStar } from "./store.rx"
+
+fn marks(unread: boolean, starred: boolean): string =>
+  unread && starred ? " (unread, starred)" : unread ? " (unread)" : starred ? " (starred)" : ""
+
+export component TicketList(props: { rows: Ticket[]; empty: string; onOpen: (id: number) => void }) {
+  <div>
+    {if !loaded {
+      {if loadError != null {
+        <p>tickets error: {loadError}</p>
+        <button data-testid="retry-tickets" onClick={() => { load() }}>retry</button>
+      } else {
+        <p>loading tickets</p>
+      }}
+    } else if props.rows.length == 0 {
+      <p>{props.empty}</p>
+    } else {
+      <ul>
+        {for t in props.rows {
+          <li>
+            <span data-testid="ticket" onClick={() => { props.onOpen(t.id) }}>{`${t.subject}${marks(t.unread, t.starred)}`}</span>{" "}
+            <button data-testid="star" onClick={() => { toggleStar(t.id) }}>{t.starred ? "unstar" : "star"}</button>
+          </li>
+        }}
+      </ul>
+    }}
+  </div>
+}

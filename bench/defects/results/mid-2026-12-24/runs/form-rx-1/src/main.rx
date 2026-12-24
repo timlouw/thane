@@ -1,0 +1,82 @@
+import pure { fetchPeople } from "./api"
+import { Person } from "./api"
+import { PersonProfile } from "./Profile.rx"
+
+type Answer = { ask: number; rows: Person[] | null; error: string }
+type Pick = { seq: number; id: number }
+
+// The list's answer, a failure included. It carries the number of its ask, so no two are equal:
+// the same failure twice still shows twice.
+fn askList(ask: number) => fetchPeople().then(
+  rows => ({ ask: ask, rows: rows, error: "" }),
+  e => ({ ask: ask, rows: null, error: e.message }),
+)
+
+export default component App() {
+  source asks := 0
+  answer = await askList(asks)
+
+  // what the list shows: the last rows that arrived, and the last failure since it was asked for
+  source people: Person[] key id := []
+  source loaded := false
+  source problem := ""
+
+  effect (answer) {
+    if ($0.rows == null) {
+      problem := $0.error
+    } else {
+      people := $0.rows
+      loaded := true
+      problem := ""
+    }
+  }
+
+  action askPeople() {
+    onFlush(() => { problem := "" })
+    asks := n => n + 1
+  }
+
+  // at most one entry: the person picked. A new seq makes a new profile pane
+  source picks: Pick[] key seq := []
+  source seq := 0
+  picked = picks.length == 0 ? null : picks[0].id
+
+  action pick(id: number) {
+    let next = seq + 1
+    seq := next
+    picks := [{ seq: next, id: id }]
+  }
+
+  <main>
+    <section data-testid="people">
+      {if loaded {
+        <button data-testid="refresh" onClick={() => { askPeople() }}>Refresh</button>
+        {if problem != "" {
+          <p>could not refresh: {problem}</p>
+        }}
+        <ul>
+          {for person in people {
+            <li>
+              <button data-testid="person" aria-current={picked == person.id ? "true" : undefined} onClick={() => {
+                if (picked != person.id) pick(person.id)
+              }}>{person.name}</button>
+            </li>
+          }}
+        </ul>
+      } else if problem != "" {
+        <p>people error: {problem}</p>
+        <button data-testid="retry-people" onClick={() => { askPeople() }}>Retry</button>
+      } else {
+        <p>loading people</p>
+      }}
+    </section>
+    <section data-testid="profile">
+      {if picks.length == 0 {
+        <p>pick a person</p>
+      }}
+      {for p in picks {
+        <PersonProfile id={p.id} onRetry={() => { pick(p.id) }} onSaved={() => { askPeople() }} />
+      }}
+    </section>
+  </main>
+}

@@ -1,0 +1,135 @@
+import pure { fetchTasks } from "./api"
+import { renameTask, setDone, deleteTask, restoreTask } from "./api"
+import { Op, State, empty, loaded, view, undoable, added, accepted, reread, declined, said, titleOf, doneOf, goneOf } from "./state.rx"
+
+type Draft = { id: number; text: string }
+
+export default component App() {
+  source st: State := empty()
+  source drafts: Draft[] := []
+
+  rows key id = st.phase == "ok" ? view(st) : []
+  finished = rows.filter(r => r.done).length
+  takeBack = undoable(st.ops)
+  saving = st.ops.some(o => o.status == "air")
+
+  action load() {
+    onFlush(() => { st := s => ({ ...s, phase: "loading" }) })
+    try {
+      let tasks = await fetchTasks()
+      st := s => loaded(s, tasks)
+    } catch (e) {
+      let why = e.message
+      st := s => ({ ...s, phase: "error", loadError: why })
+    }
+  }
+
+  // Shows a change at once, saves it, then reads the list again. Every write lands on its own (onFlush).
+  action make(op: Op) {
+    onFlush(() => { st := s => added(s, op) })
+    try {
+      if (op.field == "title") {
+        await renameTask(op.id, op.value)
+      } else if (op.field == "done") {
+        await setDone(op.id, op.value)
+      } else if (op.value) {
+        await deleteTask(op.id)
+      } else {
+        await restoreTask(op.id)
+      }
+      let read = st.reads + 1
+      onFlush(() => { st := s => accepted(s, op.n, read) })
+      try {
+        let tasks = await fetchTasks()
+        onFlush(() => { st := s => reread(s, tasks, read) })
+      } catch (e) {
+        let why = e.message
+        onFlush(() => { st := s => said(s, `could not reload: ${why}`) })
+      }
+    } catch (e) {
+      let why = e.message
+      onFlush(() => { st := s => declined(s, op.n, why) })
+    }
+  }
+
+  action change(id: number, field: "title" | "done" | "gone", value: any, before: any, undo: number) {
+    make({
+      n: st.ops.length + 1, id: id, field: field, value: value, before: before,
+      name: titleOf(st, id), undo: undo, status: "air", cover: 0, read: false
+    })
+  }
+
+  action takeLatest() {
+    if (takeBack.length > 0) {
+      let t = takeBack[takeBack.length - 1]
+      let now = t.field == "title" ? titleOf(st, t.id) : t.field == "done" ? doneOf(st, t.id) : goneOf(st, t.id)
+      change(t.id, t.field, t.before, now, t.n)
+    }
+  }
+
+  action close(id: number) {
+    onFlush(() => { drafts := ds => ds.filter(d => d.id != id) })
+  }
+
+  action save(id: number) {
+    let draft = drafts.find(d => d.id == id)
+    if (draft != undefined) {
+      let title = draft.text.trim()
+      let old = titleOf(st, id)
+      close(id)
+      if (title != "" && title != old) {
+        change(id, "title", title, old, 0)
+      }
+    }
+  }
+
+  effect () { load() }
+
+  <main>
+    <p data-testid="count">{finished} of {rows.length} done</p>
+    <button data-testid="undo" disabled={takeBack.length == 0} onClick={() => { takeLatest() }}>Undo ({takeBack.length})</button>
+    <p data-testid="saving">{saving ? "saving" : ""}</p>
+    <p data-testid="message">{st.message}</p>
+    <div data-testid="tasks">
+      {if st.phase == "loading" {
+        <p>loading tasks</p>
+      } else if st.phase == "error" {
+        <p>tasks error: {st.loadError}</p>
+        <button data-testid="retry" onClick={() => { load() }}>retry</button>
+      } else if rows.length == 0 {
+        <p>no tasks</p>
+      } else {
+        <ul>
+          {for row in rows {
+            draft = drafts.find(d => d.id == row.id)
+            <li>
+              <span data-testid="task">{row.title}{row.done ? " (done)" : ""}</span>
+              <input type="checkbox" data-testid="done" checked={row.done} onClick={() => { change(row.id, "done", !row.done, row.done, 0) }} />
+              <button data-testid="edit" onClick={() => {
+                if (!drafts.some(d => d.id == row.id)) {
+                  let opened = { id: row.id, text: row.title }
+                  drafts := ds => [...ds, opened]
+                }
+              }}>edit</button>
+              <button data-testid="delete" onClick={() => { change(row.id, "gone", true, false, 0) }}>delete</button>
+              {if draft != undefined {
+                <input data-testid="title-input" value={draft.text}
+                  onInput={(e) => {
+                    let id = row.id
+                    let text = e.target.value
+                    drafts := ds => ds.map(d => d.id == id ? { id: id, text: text } : d)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key == "Enter") { save(row.id) }
+                    else if (e.key == "Escape") { close(row.id) }
+                  }} />
+                <button data-testid="save" onClick={() => { save(row.id) }}>save</button>
+                <button data-testid="cancel" onClick={() => { close(row.id) }}>cancel</button>
+              }}
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+  </main>
+}

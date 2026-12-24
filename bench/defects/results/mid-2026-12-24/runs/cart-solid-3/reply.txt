@@ -1,0 +1,3 @@
+I built the cart in `src/cart.ts` (state and server handling) and `src/App.tsx` (page): a click shows the new quantity at once and holds it until all of that line's saves have answered and a cart read asked after the last accepted save has arrived, and older read answers are ignored. `./check` passes and the 4 visible tests pass; the harder overlap, decline and failed-refresh cases are untested, checked only by reading the code.
+
+I was unsure about two readings of the brief: if the latest save for a line is declined while an earlier one is still in the air, the line goes back to the server's last quantity (not the earlier choice); and the automatic read after a save does not clear an earlier "could not save" message, only a click, `refresh` or `retry-cart` does.

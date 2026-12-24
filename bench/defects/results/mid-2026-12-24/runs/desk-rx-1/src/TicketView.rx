@@ -1,0 +1,45 @@
+import pure { fetchMessages } from "./api"
+import { watchReplies, Message } from "./api"
+import { tickets, toggleStar } from "./store.rx"
+
+// One visit to one ticket: a new instance for every ticket opened, so nothing carries over.
+export component TicketView(props: { id: number; onOpen: (id: number) => void }) {
+  source attempt := 0
+  source replies: Message[] := []
+  messages = attempt >= 0 ? await fetchMessages(props.id) : []
+  index = tickets.findIndex(t => t.id == props.id)
+  ticket = tickets.find(t => t.id == props.id)
+  following = index >= 0 && index + 1 < tickets.length ? tickets[index + 1].id : null
+
+  effect (props.id) {
+    let close = watchReplies($0, reply => { replies := all => [...all, reply] })
+    return () => close()
+  }
+
+  <section data-testid="ticket-view">
+    {if ticket {
+      <h2 data-testid="subject">{ticket.subject}</h2>
+      <button data-testid="star" onClick={() => { toggleStar(props.id) }}>{ticket.starred ? "unstar" : "star"}</button>
+    }}
+    {if following != null {
+      <button data-testid="next" onClick={() => { props.onOpen(following) }}>next</button>
+    }}
+    <div data-testid="messages">
+      {loading on(attempt) fallback { <p>loading messages</p> } {
+        {errored fallback(e) {
+          <p>messages error: {e.message}</p>
+          <button data-testid="retry-messages" onClick={() => { attempt := attempt + 1 }}>retry</button>
+        } {
+          <ul>
+            {for m in messages {
+              <li data-testid="message">{m.author}: {m.text}</li>
+            }}
+            {for r in replies {
+              <li data-testid="message">{r.author}: {r.text}</li>
+            }}
+          </ul>
+        }}
+      }}
+    </div>
+  </section>
+}

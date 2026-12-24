@@ -1,0 +1,15 @@
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+button[aria-pressed='true'],
+button[aria-current='true'] {
+  font-weight: bold;
+  outline: 2px solid currentColor;
+}
+
+button:focus-visible {
+  outline: 3px solid #1a56db;
+  outline-offset: 2px;
+}

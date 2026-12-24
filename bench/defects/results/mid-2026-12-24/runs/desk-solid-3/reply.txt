@@ -1,0 +1,3 @@
+I built the support desk in `src/App.tsx`, `src/desk.ts`, `src/TicketList.tsx`, `src/TicketView.tsx` and `src/StarButton.tsx`; stars and read marks are layered over the last server answer until a later read confirms them. `./check` passes, the 4 visible tests passed, and 3 temporary tests of my own (save races, messages retry, feed closing, failed first load) also passed before I restored `tests/visible.ts`; I used 3 of the 15 runs.
+
+I had to interpret two cases the brief leaves open: if the latest star change is declined while an earlier save is still unanswered, the ticket goes back to the server's value (or to an earlier accepted value not yet re-read); and a failed `retry-tickets` shows `tickets error` again rather than a `could not refresh` notice.

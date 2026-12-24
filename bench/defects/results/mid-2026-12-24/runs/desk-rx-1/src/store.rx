@@ -1,0 +1,98 @@
+import pure { fetchTickets } from "./api"
+import { setStarred, markRead, Ticket } from "./api"
+
+// One save the user made. `after` is 0 until the server accepts it, and then the number of the first read of the
+// tickets that was asked after it. A declined save is removed.
+export type Save = { n: number; ticket: number; field: string; value: boolean; after: number }
+
+// hands out increasing numbers to reads and saves: `push` answers with the new length
+numbers: number[] = []
+
+source server: Ticket[] := []             // what the server last gave
+source applied := 0                       // the number of the read `server` came from
+export source loaded := false
+export source loadError: string | null := null
+export source notice := ""
+source saves: Save[] := []
+
+// the user's choice stands while any save of this mark is unanswered or not yet read back
+fn latestMark(mine: Save[], read: number, given: boolean): boolean =>
+  mine.some(s => s.after == 0 || s.after > read) ? mine[mine.length - 1].value : given
+fn shownMark(all: Save[], read: number, ticket: number, field: string, given: boolean): boolean =>
+  latestMark(all.filter(s => s.ticket == ticket && s.field == field), read, given)
+
+export tickets key id = server.map(t => ({
+  id: t.id,
+  subject: t.subject,
+  unread: shownMark(saves, applied, t.id, "unread", t.unread),
+  starred: shownMark(saves, applied, t.id, "starred", t.starred),
+}))
+
+// `first` marks the load of the page and its retries: their failure shows in place of the lists
+action failed(n: number, first: boolean, message: string) {
+  if (n > applied) {
+    if (first && !loaded) {
+      loadError := message
+    } else {
+      notice := `could not refresh: ${message}`
+    }
+  }
+}
+
+action read(n: number, first: boolean) {
+  try {
+    let answer = await fetchTickets()
+    if (n > applied) {
+      server := answer
+      applied := n
+      loaded := true
+      loadError := null
+    }
+  } catch (e) {
+    failed(n, first, e.message)
+  }
+}
+
+export action load() {
+  onFlush(() => { loadError := null })
+  read(numbers.push(0), true)
+}
+
+export action reload() {
+  onFlush(() => { notice := "" })
+  read(numbers.push(0), false)
+}
+
+action save(ticket: number, field: string, value: boolean) {
+  let n = numbers.push(0)
+  onFlush(() => { saves := all => [...all, { n: n, ticket: ticket, field: field, value: value, after: 0 }] })
+  try {
+    if (field == "starred") {
+      await setStarred(ticket, value)
+    } else {
+      await markRead(ticket)
+    }
+  } catch (e) {
+    saves := all => all.filter(s => s.n != n)
+    notice := field == "starred" ? `could not save star: ${e.message}` : `could not mark read: ${e.message}`
+    return
+  }
+  let next = numbers.push(0)
+  onFlush(() => { saves := all => all.map(s => s.n == n ? { ...s, after: next } : s) })
+  read(next, false)
+}
+
+export action toggleStar(ticket: number) {
+  let found = tickets.find(t => t.id == ticket)
+  onFlush(() => { notice := "" })
+  if (found) {
+    save(ticket, "starred", !found.starred)
+  }
+}
+
+export action readTicket(ticket: number) {
+  let found = tickets.find(t => t.id == ticket)
+  if (found && found.unread) {
+    save(ticket, "unread", false)
+  }
+}

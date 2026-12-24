@@ -1,0 +1,3 @@
+I built the Orders app in `src/App.tsx`: it keeps its own cache of answers per page and search, numbers each read so a late, older answer never replaces a newer one, and hides orders whose archive is in the air or accepted. `./check` is clean and the 4 visible tests pass (one run of each used); those tests cover only part of the brief, so the failure, retry, refresh and declined-archive paths are untested.
+
+The brief leaves one case open: if archiving empties the last page, I stay on it (showing `no orders`, e.g. `Page 3 of 2`) rather than jumping back. Also, `count` and `pager` use the total from the answer shown, so they change only when the page is read again after the server accepts.

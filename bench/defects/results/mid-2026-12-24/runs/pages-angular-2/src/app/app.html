@@ -1,0 +1,54 @@
+<main>
+  <h1>Orders</h1>
+
+  <div class="bar">
+    <label>
+      Search
+      <input type="search" data-testid="search" [value]="search()" (input)="onSearch($event)" />
+    </label>
+    <button type="button" data-testid="refresh" (click)="refresh()">Refresh</button>
+  </div>
+
+  <p role="status" data-testid="notice">{{ notice() }}</p>
+  <p role="status" data-testid="status">{{ status() }}</p>
+  @if (readError() !== null) {
+    <button type="button" data-testid="retry" (click)="retry()">Retry</button>
+  }
+
+  <section #list tabindex="-1" aria-label="Order list" data-testid="orders">
+    @if (answer()) {
+      @if (rows().length) {
+        <ul>
+          @for (order of rows(); track order.id) {
+            <li>
+              <span data-testid="order">{{ label(order) }}</span>
+              <button
+                type="button"
+                data-testid="archive"
+                [attr.aria-label]="'Archive order ' + order.id"
+                (click)="archive(order.id)"
+              >
+                Archive
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p>no orders</p>
+      }
+    } @else if (readError() !== null) {
+      <p role="alert">could not load orders: {{ readError() }}</p>
+    } @else {
+      <p role="status">loading orders</p>
+    }
+  </section>
+
+  <nav class="bar" aria-label="Pages">
+    <button type="button" data-testid="prev" [disabled]="isFirst()" (click)="turn(-1)">
+      Previous
+    </button>
+    <span data-testid="pager">{{ pager() }}</span>
+    <button type="button" data-testid="next" [disabled]="isLast()" (click)="turn(1)">Next</button>
+  </nav>
+  <p data-testid="count">{{ count() }}</p>
+</main>

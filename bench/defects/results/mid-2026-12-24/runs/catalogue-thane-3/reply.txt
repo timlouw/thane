@@ -1,0 +1,3 @@
+I built the catalogue in `./src/app/app.component.ts`: async computeds load the list and the detail, and an effect clears the selection when a loaded list no longer contains it. `./check` passes, the 4 visible tests pass, and 4 temporary tests of retries, races and selection also passed before I restored `tests/visible.ts` (12 of 15 runs left).
+
+One judgement call: `retry-detail` sits just below the `detail` element rather than inside it, so its label does not mix into the detail's text, and clicking the already selected row does not ask for it again.

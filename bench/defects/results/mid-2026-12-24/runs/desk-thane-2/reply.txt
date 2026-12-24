@@ -1,0 +1,3 @@
+I built the support desk in `src/app/` (`desk.store.ts`, `ticket-list.component.ts`, `ticket-view.component.ts`, `app.component.ts`); `./check` passes and the 4 visible tests pass, as did 3 temporary tests of my own before I restored `tests/visible.ts` (3 of the 15 runs used).
+
+I was unsure about two points. If an earlier star save is still pending and the later one is declined, the ticket shows the earlier pending choice (the framework's behaviour, not tested), although the brief's "goes back to what the server last gave" could mean the server's value instead; and a failed `retry-tickets` also shows `could not refresh: …`, because I read "other than the first" literally.

@@ -1,0 +1,3 @@
+I built the desk as `src/store.ts` (server answers, pending star and read changes, and the open ticket's session, via `useSyncExternalStore`) plus `src/App.tsx`; `./check` is clean and the 4 visible tests passed, as did 3 temporary tests of races, declines and feeds that I removed again.
+
+The brief is ambiguous when the latest star change is declined while an earlier save is still unanswered: I show the server's last value, and show the earlier choice again only if that save is then accepted. I also did not de-duplicate a reply whose id already appears in the loaded messages.

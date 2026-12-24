@@ -1,0 +1,3 @@
+I built the catalogue in `src/app/app.ts`, `app.html` and `app.css` (all under .), using two `resource`s for the list and detail, so late answers are ignored, and a `linkedSignal` that clears the selection when newly shown rows lack it. `./check` passed and all 4 visible tests passed (one run of each); the rest of the brief, such as races, retries and the selection following the list, I checked only by reasoning.
+
+One thing the brief leaves open: clicking the already-selected row does not ask for its detail again, since `retry-detail` is there for that.
