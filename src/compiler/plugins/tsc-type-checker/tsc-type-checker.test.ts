@@ -130,6 +130,23 @@ describe('TSCTypeCheckerPlugin', () => {
     }
   }, 30000);
 
+  test('what is wrong in a tsconfig.json is a type error, where it is written', async () => {
+    const dir = project('options', 'export {};\n');
+    const errorsWith = async (config: string): Promise<string> => {
+      writeFileSync(join(dir, 'tsconfig.json'), config);
+      return (await capture(onStartOf({ projectRoot: dir }))).error.join('\n');
+    };
+    expect(await errorsWith(`{ "compilerOptions": { "strictt": true }, "include": ["src"] }`)).toMatch(
+      /tsconfig\.json:1:24 - error TS5025: Unknown compiler option 'strictt'\. Did you mean 'strict'\?/,
+    );
+    expect(await errorsWith(`{ "extends": "./none.json", "include": ["src"] }`)).toMatch(
+      /Cannot read file '.*none\.json'/,
+    );
+    expect(await errorsWith(`{ "compilerOptions": { "baseUrl": "." }, "include": ["src"] }`)).toContain(
+      "Option 'baseUrl' has been removed",
+    );
+  }, 30000);
+
   test('a tsconfig.json that cannot be read stops the build too, strict or not', async () => {
     for (const strict of [true, false]) {
       const r = await capture(onStartOf({ strict, projectRoot: unreadable }));

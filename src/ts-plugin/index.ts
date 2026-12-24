@@ -41,6 +41,8 @@ const create = (typescript: Typescript, info: ts.server.PluginCreateInfo): ts.La
 
   // The second language service reads the rewritten sources, and the declaration of their handler type
   const shadowHost: ts.LanguageServiceHost = Object.create(host);
+  // The host is a project of the editor, whose language service asks it for its program: this one makes its own
+  Object.assign(shadowHost, { updateFromProject: undefined });
   shadowHost.getScriptFileNames = () => [...host.getScriptFileNames(), declarationFile];
   shadowHost.getScriptVersion = (fileName) => (fileName === declarationFile ? '1' : host.getScriptVersion(fileName));
   shadowHost.getScriptSnapshot = (fileName) => {

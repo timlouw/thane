@@ -63,8 +63,14 @@ type Shown<T> = [T] extends [AsyncComputed<infer V>] ? V : Truthy<T>;
 /** `when()`'s third argument: the else-branch of a condition, or an async computed's other states */
 type Otherwise<T> = [T] extends [AsyncComputed<unknown>] ? AsyncStates : DirectiveTemplate;
 
+/**
+ * What a template's `${…}` takes, as an editor and `tsc` read it: anything. A handler among them, `(e) => …`, takes
+ * an event of any type; the build's type check gives each one the type of its own event.
+ */
+type TemplateValue = ((event: any) => unknown) | {} | null | undefined | void;
+
 /** An HTML template: a component's markup, or a row's or a branch's. */
-export function html(_strings: TemplateStringsArray, ..._values: any[]): Fragment {
+export function html(_strings: TemplateStringsArray, ..._values: TemplateValue[]): Fragment {
   return compiledAway('html``');
 }
 

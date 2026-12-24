@@ -28,6 +28,8 @@ const VALID: Record<string, string> = {
     'const s: Signal<number> = signal(1); const r: ReturnType<typeof computed<number>> = computed(() => s()); return [s, r];',
   'a signal that may be missing is a condition, and the narrowed branch reads it':
     'const found = [signal(1)].find(() => true); return when(found, (s) => html`<b>${s()}</b>`, spinner);',
+  'a handler without a type for its event, as an editor reads it, and an expression that gives nothing':
+    'const act = (): void => {}; return html`<b @click=${(e) => e.clientX} @input=${act()} title=${1 as unknown}></b>`;',
   'css is a string, which styles takes':
     'const s: string = css`p { color: red; }`; return defineComponent(() => ({ template: html`<p></p>`, styles: s }));',
 };

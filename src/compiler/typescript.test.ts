@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
-import { createProgram, errorsOf, parse, parseConfigFile, slashes, syntaxErrors } from './typescript.js';
+import { createModuleResolver, createProgram, errorsOf, parse, slashes, syntaxErrors } from './typescript.js';
 import { openTransport } from './typescript-transport.js';
 
 /** Where Bun gives a child's streams no descriptor, and TypeScript is given a transport */
@@ -61,7 +61,7 @@ test('a program reads the files it is given in the place of the ones on disk', (
 
 test('a question that fails ends its compiler, and the next question starts another', () => {
   // JSON has no such number, so the compiler cannot be asked
-  expect(() => parseConfigFile('tsconfig.json', 1n)).toThrow();
+  expect(() => createModuleResolver({ lib: [1n] } as never)).toThrow();
   expect(parse('a.ts', 'a;').statements.length).toBe(1);
 });
 

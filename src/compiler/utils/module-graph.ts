@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind, ScriptTarget, type RawCompilerOptions } from 'typescript/sync';
-import { canonicalName, createModuleResolver as resolverFor, parseConfigFile, readConfigFile } from '../typescript.js';
+import { canonicalName, createModuleResolver as resolverFor, parseConfigFile } from '../typescript.js';
 import { sourceCache } from './cache.js';
 
 /** A module specifier to the project's own source file it names, or null for packages and anything unresolved */
@@ -27,8 +27,7 @@ const readCompilerOptions = (projectRoot: string): RawCompilerOptions => {
   };
   const file = findConfigFile(path.resolve(projectRoot));
   if (!file) return fallback;
-  const { config, error } = readConfigFile(file);
-  return error ? fallback : { ...fallback, ...parseConfigFile(file, config).options };
+  return { ...fallback, ...parseConfigFile(file).options };
 };
 
 /**

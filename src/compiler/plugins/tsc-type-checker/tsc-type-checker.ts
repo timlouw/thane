@@ -30,6 +30,9 @@ import { uncalledSignalErrors } from './uncalled-signals.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
 
+/** TypeScript's code for a tsconfig.json that includes no file */
+const NO_INPUTS = 18003;
+
 /** What a type check of a project found */
 export interface TypeCheckResult {
   /**
@@ -122,7 +125,9 @@ async function checkProject(
     };
   }
 
-  const { fileNames, options } = parseConfigFile(configPath, configFile.config);
+  const { fileNames, options, errors } = parseConfigFile(configPath);
+  // An `extends` that is not there, a misspelled option. A file it leaves out is THANE203, which names the file.
+  const configErrors = errors.filter(({ code }) => code !== NO_INPUTS);
   const generatedTypesRoot = path.join(projectRoot, '.thane', 'types');
   const generatedTypeFiles = await collectFilesRecursively(generatedTypesRoot, (fileName) =>
     fileName.endsWith('.d.ts'),
@@ -150,7 +155,7 @@ async function checkProject(
       })
       .filter((d) => !uncalled.follows(d))
       .map(withExportHint);
-    return { own, typeErrors };
+    return { own, typeErrors: [...configErrors, ...typeErrors] };
   } finally {
     if (!types) kinds.use(null);
   }

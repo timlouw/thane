@@ -14,7 +14,6 @@
  * that only reads a tree imports it from `typescript/ast`.
  */
 import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import type { SourceFile } from 'typescript/ast';
 import { createFileSystemLayer } from 'typescript/fs';
 import {
@@ -56,7 +55,7 @@ const ask = <T>(question: (api: API) => T): T => {
 export const slashes = (file: string): string => file.replaceAll('\\', '/');
 
 /** Whether two names that differ in case alone are two files here */
-const caseSensitive = !existsSync(fileURLToPath(import.meta.url).toUpperCase());
+const caseSensitive = !existsSync(process.execPath.toUpperCase());
 
 /** One name for a file, however its case is written, to tell files apart by */
 export const canonicalName = (file: string): string => (caseSensitive ? file : file.toLowerCase());
@@ -76,9 +75,8 @@ export const syntaxErrors = (fileName: string, text: string): readonly Diagnosti
 /** The object a JSON file with comments holds, or the error it does not parse with */
 export const readConfigFile = (file: string): ReadConfigFileResponse => ask((api) => api.readConfigFile(slashes(file)));
 
-/** The options and the files of a `tsconfig.json` that has been read, with what it extends */
-export const parseConfigFile = (file: string, config: unknown): ParsedCommandLine =>
-  ask((api) => api.parseJsonConfigFileContent(config, { configFileName: slashes(file) }));
+/** The options and the files of a `tsconfig.json`, with what it extends, and what is wrong in it */
+export const parseConfigFile = (file: string): ParsedCommandLine => ask((api) => api.parseConfigFile(slashes(file)));
 
 /** Module resolution as a program with these options resolves */
 export const createModuleResolver = (options: RawCompilerOptions): ModuleResolver =>
