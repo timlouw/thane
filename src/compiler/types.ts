@@ -3,7 +3,7 @@
  * These types are used internally by the compiler.
  */
 
-import type ts from 'typescript';
+import type * as ts from 'typescript/ast';
 
 /**
  * Log level for compiler output

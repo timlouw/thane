@@ -26,7 +26,7 @@
  * `const user = computed(async …)`. In an action's function, the `optimistic()` of what neither says anything
  * about is taken for one too.
  */
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import {
   FRAMEWORK_FN,
   INTERNAL_RUNTIME_SPECIFIER,
@@ -65,7 +65,7 @@ const declaredAsync = (sourceFile: ts.SourceFile): Set<string> => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && isAsyncComputedCall(node.initializer)) {
       names.add(node.name.text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return names;
@@ -127,7 +127,7 @@ export const optimisticEdits = (
   const takers = new Set<FunctionWritten>();
 
   const visit = (node: ts.Node): void => {
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
     if (
       !ts.isCallExpression(node) ||
       !ts.isPropertyAccessExpression(node.expression) ||

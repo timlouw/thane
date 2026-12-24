@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { keyProperty, noListFeatures, readLists, type ListFeatures } from './list-features.js';
 import { transformDefineComponentSource } from './index.js';
 import { buildAndReadJs, PROD_BUILD } from '../../testing/build-project.js';
@@ -9,7 +9,7 @@ import type { BuildConfig } from '../../cli/types.js';
 
 const featuresOf = (source: string): ListFeatures => {
   const features = noListFeatures();
-  readLists(ts.createSourceFile('app.ts', source, ts.ScriptTarget.Latest, true), features);
+  readLists(parse('app.ts', source), features);
   return features;
 };
 

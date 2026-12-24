@@ -6,8 +6,7 @@
  * with one case per function; a case's diagnostics are the ones on its lines.
  */
 import { describe, expect, test } from 'bun:test';
-import { join } from 'node:path';
-import ts from 'typescript';
+import { typeCases } from '../compiler/testing/type-cases.js';
 
 const VALID: Record<string, string> = {
   'a pattern and its parameter': "navigate('/users/:id', { id: 7 });",
@@ -41,8 +40,6 @@ const INVALID: Record<string, [string, RegExp]> = {
 };
 
 const dir = import.meta.dir.replaceAll('\\', '/');
-const REGISTER = '/typed-routes/routes.generated.d.ts';
-const USAGE = '/typed-routes/usage.ts';
 const register = [
   'declare global {',
   '  namespace ThaneTypeRegistry {',
@@ -54,62 +51,27 @@ const register = [
   'export {};',
 ].join('\n');
 const cases = Object.entries({ ...VALID, ...Object.fromEntries(Object.entries(INVALID).map(([k, [c]]) => [k, c])) });
-const usage = [
+const setup = [
   `import type { RoutePaths } from '${dir}/index.js';`,
   `import { defineRoutes, href, navigate } from '${dir}/router-exports.js';`,
   `declare const page: import('${dir}/index.js').Component<{}>;`,
-  ...cases.map(([, code], i) => `export function case${i}() {\n  ${code}\n}`),
-].join('\n');
+];
 
-/** The diagnostics of the usage file, by case name. */
-const diagnosticsByCase = (): Map<string, string[]> => {
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
-    types: [],
-    skipLibCheck: true,
-  };
-  const virtual = new Map([
-    [REGISTER, register],
-    [USAGE, usage],
-  ]);
-  const host = ts.createCompilerHost(options);
-  const getSourceFile = host.getSourceFile;
-  const fileExists = host.fileExists;
-  host.getSourceFile = (name, languageVersion, ...rest) =>
-    virtual.has(name)
-      ? ts.createSourceFile(name, virtual.get(name)!, languageVersion, true)
-      : getSourceFile.call(host, name, languageVersion, ...rest);
-  host.fileExists = (name) => virtual.has(name) || fileExists.call(host, name);
-  const program = ts.createProgram([join(import.meta.dir, 'index.ts'), REGISTER, USAGE], options, host);
-  const file = program.getSourceFile(USAGE)!;
-  const lines = usage.split('\n');
-  const byCase = new Map<string, string[]>(cases.map(([name]) => [name, []]));
-  for (const d of ts.getPreEmitDiagnostics(program, file)) {
-    const line = file.getLineAndCharacterOfPosition(d.start ?? 0).line;
-    const fn = lines.slice(0, line + 1).findLastIndex((l) => l.startsWith('export function case'));
-    const name = fn === -1 ? 'setup' : cases[Number(/case(\d+)/.exec(lines[fn]!)![1])]![0];
-    byCase.set(name, [...(byCase.get(name) ?? []), ts.flattenDiagnosticMessageText(d.messageText, '\n')]);
-  }
-  return byCase;
-};
-
-let computed: Map<string, string[]> | undefined;
-const diagnostics = (): Map<string, string[]> => (computed ??= diagnosticsByCase());
+const errorsOf = typeCases(setup, cases, register);
 
 describe('typed route parameters', () => {
   test('a pattern with a value for each parameter type-checks, with either navigate', () => {
-    expect(diagnostics().get('setup')).toBeUndefined();
-    for (const name of Object.keys(VALID)) expect({ [name]: diagnostics().get(name) }).toEqual({ [name]: [] });
+    expect(errorsOf('setup')).toEqual([]);
+    for (const name of Object.keys(VALID)) expect({ [name]: errorsOf(name) }).toEqual({ [name]: [] });
   }, 60_000);
 
   for (const [name, [, message]] of Object.entries(INVALID)) {
     test(`${name} is a type error`, () => {
-      expect(diagnostics().get(name)?.join('\n')).toMatch(message);
+      expect(
+        errorsOf(name)
+          .map(({ says }) => says)
+          .join('\n'),
+      ).toMatch(message);
     });
   }
 });

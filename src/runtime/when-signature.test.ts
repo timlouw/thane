@@ -9,7 +9,7 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import ts from 'typescript';
+import { typeCases } from '../compiler/testing/type-cases.js';
 
 const VALID: Record<string, string> = {
   'a condition and a template': 'when(open(), html`<p>a</p>`)',
@@ -65,10 +65,9 @@ const INVALID: Record<string, [call: string, at: string, says: RegExp]> = {
   'a branch that is no template': ['when(open(), 5)', '5', /'number' is not assignable/],
 };
 
-const USAGE = '/when-signature/usage.ts';
 const runtime = (file: string): string => join(import.meta.dir, file).replaceAll('\\', '/');
 const cases = [...Object.entries(VALID), ...Object.entries(INVALID).map(([name, [call]]) => [name, call] as const)];
-const usage = [
+const setup = [
   `import { html, when } from '${runtime('markers.js')}';`,
   `import type { AsyncComputed, Signal } from '${runtime('types.js')}';`,
   'type User = { name: string };',
@@ -80,57 +79,22 @@ const usage = [
   'declare const optional: AsyncComputed<User | undefined>;',
   'declare const missing: AsyncComputed<User> | undefined;',
   'declare const take: (value: User) => string;',
-  ...cases.map(([, call], i) => `export function case${i}() {\n  return ${call};\n}`),
-].join('\n');
+];
 
-/** The diagnostics of the usage file, by case name: what each says, and the text it starts at */
-const diagnosticsByCase = (): Map<string, { says: string; at: string }[]> => {
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
-    types: [],
-    skipLibCheck: true,
-  };
-  const host = ts.createCompilerHost(options);
-  const getSourceFile = host.getSourceFile;
-  const fileExists = host.fileExists;
-  host.getSourceFile = (name, languageVersion, ...rest) =>
-    name === USAGE
-      ? ts.createSourceFile(name, usage, languageVersion, true)
-      : getSourceFile.call(host, name, languageVersion, ...rest);
-  host.fileExists = (name) => name === USAGE || fileExists.call(host, name);
-  const program = ts.createProgram([join(import.meta.dir, 'markers.ts'), USAGE], options, host);
-  const file = program.getSourceFile(USAGE)!;
-  const lines = usage.split('\n');
-  const byCase = new Map<string, { says: string; at: string }[]>(cases.map(([name]) => [name, []]));
-  for (const d of ts.getPreEmitDiagnostics(program, file)) {
-    const line = file.getLineAndCharacterOfPosition(d.start ?? 0).line;
-    const fn = lines.slice(0, line + 1).findLastIndex((l) => l.startsWith('export function case'));
-    const name = fn === -1 ? 'setup' : cases[Number(/case(\d+)/.exec(lines[fn]!)![1])]![0];
-    byCase.set(name, [
-      ...(byCase.get(name) ?? []),
-      { says: ts.flattenDiagnosticMessageText(d.messageText, '\n'), at: usage.slice(d.start ?? 0) },
-    ]);
-  }
-  return byCase;
-};
-
-let computed: ReturnType<typeof diagnosticsByCase> | undefined;
-const diagnostics = (): ReturnType<typeof diagnosticsByCase> => (computed ??= diagnosticsByCase());
+const errorsOf = typeCases(
+  setup,
+  cases.map(([name, call]) => [name, `return ${call};`]),
+);
 
 describe('the when() marker', () => {
   test('every form the compiler takes type-checks', () => {
-    expect(diagnostics().get('setup')).toBeUndefined();
-    for (const name of Object.keys(VALID)) expect({ [name]: diagnostics().get(name) }).toEqual({ [name]: [] });
+    expect(errorsOf('setup')).toEqual([]);
+    for (const name of Object.keys(VALID)) expect({ [name]: errorsOf(name) }).toEqual({ [name]: [] });
   }, 60_000);
 
   for (const [name, [, at, says]] of Object.entries(INVALID)) {
     test(`${name} is one type error, at the argument that is wrong`, () => {
-      const found = diagnostics().get(name) ?? [];
+      const found = errorsOf(name);
       expect(found).toHaveLength(1);
       expect(found[0]!.says).toMatch(says);
       expect(found[0]!.at.startsWith(at)).toBe(true);

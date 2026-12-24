@@ -14,8 +14,9 @@
  */
 
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { countCssClass, declaresOwnCssTag } from './css-transform.js';
+import { parse } from '../../typescript.js';
 
 const CHARS = 'abcdefghijklmnopqrstuvwxyz';
 
@@ -166,8 +167,7 @@ const analyseSources = (tsFiles: SelectorPlanInput['tsFiles']): AnalysedSources 
   const cssImports: AnalysedSources['cssImports'] = [];
 
   for (const file of tsFiles) {
-    const sourceFile =
-      file.sourceFile ?? ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+    const sourceFile = file.sourceFile ?? parse(file.path, file.text);
     const literalText = (node: ts.Node): string => file.text.slice(node.getStart(sourceFile), node.getEnd());
     const thaneCssTag = !declaresOwnCssTag(sourceFile);
 
@@ -211,7 +211,7 @@ const analyseSources = (tsFiles: SelectorPlanInput['tsFiles']): AnalysedSources 
         return;
       }
 
-      ts.forEachChild(node, (child) => visit(child, false));
+      node.forEachChild((child) => visit(child, false));
     };
     visit(sourceFile, false);
   }

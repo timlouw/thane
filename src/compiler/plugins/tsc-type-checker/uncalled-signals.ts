@@ -16,7 +16,8 @@
  * reported here is noted in the build's types, and the lint rule leaves it out.
  */
 
-import ts from 'typescript';
+import type * as ts from 'typescript/ast';
+import type { Diagnostic as TypeDiagnostic } from 'typescript/sync';
 import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, type LintSeverities } from '../../errors.js';
 import type { TypeSource } from '../../utils/callee-kinds.js';
@@ -33,14 +34,18 @@ export interface UncalledSignalErrors {
    * The build's diagnostic for a diagnostic of the type check, located in the source as written, that is about
    * a signal a template is given without its call; undefined for any other.
    */
-  at(diagnostic: ts.Diagnostic): Diagnostic | undefined;
+  at(diagnostic: TypeDiagnostic): Diagnostic | undefined;
   /** Whether a diagnostic of the type check comes from a signal that `at` has reported */
-  follows(diagnostic: ts.Diagnostic): boolean;
+  follows(diagnostic: TypeDiagnostic): boolean;
 }
 
-/** The uncalled signals of one type check. With THANE414 turned off, the type errors stay as TypeScript words them. */
+/**
+ * The uncalled signals of one type check, whose sources as written `asWritten` gives. With THANE414 turned off, the
+ * type errors stay as TypeScript words them.
+ */
 export const uncalledSignalErrors = (
   types: TypeSource,
+  asWritten: (fileName: string) => ts.SourceFile | undefined,
   severities: LintSeverities | undefined,
 ): UncalledSignalErrors => {
   const off = severities?.[ErrorCode.NO_UNCALLED_SIGNAL] === 'off';
@@ -63,8 +68,9 @@ export const uncalledSignalErrors = (
   };
 
   return {
-    at({ file, start }) {
-      if (off || !file || start === undefined) return undefined;
+    at({ fileName, pos: start }) {
+      const file = off || !fileName ? undefined : asWritten(fileName);
+      if (!file) return undefined;
       const site = sitesOf(file).find((candidate) => candidate.start === start);
       const known = reported.get(file) ?? [];
       if (!site || known.includes(site)) return undefined;
@@ -77,8 +83,9 @@ export const uncalledSignalErrors = (
         column: character + 1,
       });
     },
-    follows({ file, start }) {
-      if (!file || start === undefined) return false;
+    follows({ fileName, pos: start }) {
+      const file = fileName ? asWritten(fileName) : undefined;
+      if (!file) return false;
       return (reported.get(file) ?? []).some(
         (site) => site.start === start || (!!site.call && site.call.getStart(file) <= start && start < site.call.end),
       );

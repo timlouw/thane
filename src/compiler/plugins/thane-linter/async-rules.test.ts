@@ -9,7 +9,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import {
   createTempProject,
   removeTempProject,
@@ -30,7 +30,7 @@ import { isAppSource } from './thane-linter.js';
 
 /** What a rule reports for a source: each diagnostic as its line and its two sentences */
 const lint = (rule: LintRuleDefinition, source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {
-  const sourceFile = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse(path, source);
   const diagnostics = rule.check(sourceFile, path, types);
   for (const diagnostic of diagnostics) {
     expect(diagnostic.code).toBe(rule.meta.code);

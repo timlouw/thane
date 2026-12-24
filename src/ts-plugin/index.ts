@@ -12,7 +12,7 @@
  * VS Code use the workspace's TypeScript version.
  */
 
-import type * as ts from 'typescript';
+import type * as ts from 'typescript-6';
 import {
   TEMPLATE_TYPES_DECLARATION,
   rewriteTemplates,

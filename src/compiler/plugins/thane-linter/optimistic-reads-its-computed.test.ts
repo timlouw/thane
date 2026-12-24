@@ -6,7 +6,7 @@
  * a project, where a store's async computed is known by its type.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
 import { checkFiles } from '../../testing/examples.js';
 import { UNTYPED } from '../../utils/callee-kinds.js';
@@ -14,7 +14,7 @@ import { optimisticReadsItsComputed } from './rules/index.js';
 
 /** What the rule reports for a source: each diagnostic as its line and its two sentences */
 const lint = (source: string): string[] => {
-  const sourceFile = ts.createSourceFile('test.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse('test.ts', source);
   const diagnostics = optimisticReadsItsComputed.check(sourceFile, 'test.ts', UNTYPED);
   for (const diagnostic of diagnostics) {
     expect(diagnostic.code).toBe(ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED);

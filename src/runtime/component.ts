@@ -676,14 +676,17 @@ export interface MountOptions {
   transition?: import('./router.js').RouteTransition | undefined;
 }
 
-/** What the type checker shows for one of the router's options on a mount that has no routes */
-type NeedsRoutes = "This option is the router's: it is read only when `routes` is given too.";
-/** `mount(App, options)`, a component alone: the router's options are refused, with that message */
+/** The options of a component alone, which has no use for the router's: with one of them, `routes` is missing */
 type ComponentMountOptions = Pick<MountOptions, 'target' | 'props'> & {
   routes?: undefined;
-  scrollRestoration?: NeedsRoutes;
-  transition?: NeedsRoutes;
+  scrollRestoration?: undefined;
+  transition?: undefined;
 };
+/** The options of what is mounted: a component, alone or as the shell of routes, or the routes alone */
+type MountOptionsOf<App> =
+  App extends Component<any>
+    ? ComponentMountOptions | (MountOptions & { routes: import('./router.js').RoutesConfig })
+    : Omit<MountOptions, 'props' | 'routes'>;
 
 /** The router's mount: a shell (or none) and the routes, into the target. @internal */
 type RouterMount = (
@@ -722,18 +725,13 @@ export function __setRouterMount(fn: RouterMount): void {
  *
  * @returns A MountHandle with a `destroy()` method.
  */
-export function mount(component: Component<any>, options?: ComponentMountOptions): MountHandle;
-export function mount(
-  shell: Component<any>,
-  options: MountOptions & { routes: import('./router.js').RoutesConfig },
-): MountHandle;
-export function mount(
-  routes: import('./router.js').RoutesConfig,
-  options?: Omit<MountOptions, 'props' | 'routes'>,
+export function mount<App extends Component<any> | import('./router.js').RoutesConfig>(
+  app: App,
+  options?: MountOptionsOf<App>,
 ): MountHandle;
 export function mount(
   app: Component<any> | import('./router.js').RoutesConfig,
-  options: MountOptions | ComponentMountOptions = {},
+  options: MountOptions = {},
 ): MountHandle {
   const target = options.target ?? document.body;
   const shell = (app as unknown as ComponentRef | undefined)?.__f ? (app as Component<any>) : undefined;

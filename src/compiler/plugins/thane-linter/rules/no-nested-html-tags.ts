@@ -20,7 +20,7 @@
  *   html`<ul>${items().map((i) => html`<li>${i}</li>`)}</ul>`     // ❌ ${repeat(items(), (i) => html`<li>${i}</li>`)}
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -129,7 +129,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
     // Directive calls (repeat, when) inside html`` reset the nesting —
     // their template arguments are processed independently by the compiler.
     if (insideHtmlTag && isDirectiveCall(node)) {
-      ts.forEachChild(node, (child) => visit(child, false));
+      node.forEachChild((child) => visit(child, false));
       return;
     }
 
@@ -139,7 +139,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       return;
     }
 
-    ts.forEachChild(node, (child) => visit(child, insideHtmlTag));
+    node.forEachChild((child) => visit(child, insideHtmlTag));
   };
 
   visit(sourceFile, false);

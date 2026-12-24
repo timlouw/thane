@@ -21,7 +21,8 @@
  *   module it has, or loads it with the `import()` that a module registered as it loaded (lazyImports).
  */
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import type { Plugin } from '../../bundler.js';
 import { applyEdits, constSignalDeclarations, findComponentDeclarations, hotSignalEdits } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
@@ -76,7 +77,7 @@ export const isSwappable = (sourceFile: ts.SourceFile): boolean => {
   if (components.length === 0) return false;
   const componentStatements = new Set(components.map((component) => component.statement));
   const hasExport = (node: ts.Node): boolean =>
-    ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    ts.canHaveModifiers(node) && !!node.getModifiers()?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
   return sourceFile.statements.every((statement) => {
     if (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) return true;
     if (ts.isExportDeclaration(statement)) return statement.isTypeOnly;
@@ -122,11 +123,11 @@ const runtimeSpecifiers = (sourceFile: ts.SourceFile): string[] => {
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0])
+      ts.isStringLiteralLikeNode(node.arguments[0])
     ) {
       specifiers.push(node.arguments[0].text);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return specifiers;
@@ -216,7 +217,7 @@ export const keepModuleSignals = (source: string, sourceFile: ts.SourceFile, key
  */
 export const keyGlobalStyles = (code: string, key: string): string => {
   if (!code.includes(FRAMEWORK_FN.REGISTER_GLOBAL_STYLES)) return code;
-  const sourceFile = ts.createSourceFile('module.ts', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse('module.ts', code);
   const locals = new Set<string>();
   for (const statement of sourceFile.statements) {
     if (!ts.isImportDeclaration(statement) || isTypeOnlyImport(statement)) continue;
@@ -238,7 +239,7 @@ export const keyGlobalStyles = (code: string, key: string): string => {
         replacement: `${HOT_RUNTIME_HELPER.GLOBAL_STYLES}(${JSON.stringify(key)}, ${node.expression.text}${node.arguments.length > 0 ? ', ' : ''}`,
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   if (edits.length === 0) return code;
@@ -263,16 +264,16 @@ export const lazyImports = (
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [specifier] = node.arguments;
-      const target = specifier && ts.isStringLiteralLike(specifier) ? resolveImport(specifier.text, file) : null;
+      const target = specifier && ts.isStringLiteralLikeNode(specifier) ? resolveImport(specifier.text, file) : null;
       if (target) {
         found.push({
           call: node,
-          specifier: (specifier as ts.StringLiteralLike).text,
+          specifier: (specifier as ts.StringLiteralLikeNode).text,
           key: hotModuleKey(target, projectRoot),
         });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;
@@ -291,7 +292,7 @@ export const pageLazyImports = (
   projectRoot: string,
 ): { code: string; keys: string[] } => {
   if (!/\bimport\s*\(/.test(code)) return { code, keys: [] };
-  const sourceFile = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse(file, code);
   const lazy = lazyImports(sourceFile, file, resolveImport, projectRoot);
   const edits = lazy.map(({ call, key }) => ({
     start: call.getStart(sourceFile),
@@ -345,11 +346,11 @@ export const packageImports = (sourceFile: ts.SourceFile, code: string, dynamic 
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
       node.arguments[0] &&
-      ts.isStringLiteralLike(node.arguments[0])
+      ts.isStringLiteralLikeNode(node.arguments[0])
     ) {
       add(node.arguments[0].text, [WHOLE_PACKAGE]);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   // The compiler's helpers, and Node's methods for lists, which its emitted imports name

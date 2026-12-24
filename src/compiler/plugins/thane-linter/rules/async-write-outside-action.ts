@@ -46,7 +46,7 @@
  * module makes is not seen.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -101,7 +101,7 @@ const names = (node: ts.Node, named: ReadonlySet<string>): string | undefined =>
   const visit = (inner: ts.Node): void => {
     if (found) return;
     if (ts.isIdentifier(inner) && named.has(inner.text)) found = inner.text;
-    else ts.forEachChild(inner, visit);
+    else inner.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -113,7 +113,7 @@ const awaitIn = (node: ts.Node): ts.AwaitExpression | undefined => {
   const visit = (inner: ts.Node): void => {
     if (found || ts.isFunctionLike(inner)) return;
     if (ts.isAwaitExpression(inner)) found = inner;
-    else ts.forEachChild(inner, visit);
+    else inner.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -151,7 +151,7 @@ const settledParameters = (fn: DeclaredFunction): Set<number> => {
           : !!around && ts.isCallExpression(around.parent) && !!settledCall(around.parent);
       if (later) take(node.expression);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn.body);
   return found;
@@ -326,7 +326,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         if (after(called)) call(called, written, 'after an `await`', load);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return diagnostics;

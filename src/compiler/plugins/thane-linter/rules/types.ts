@@ -5,7 +5,7 @@
  * diagnostics. This makes rules trivially composable and testable.
  */
 
-import type ts from 'typescript';
+import type * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { CalleeKinds } from '../../../utils/callee-kinds.js';
 

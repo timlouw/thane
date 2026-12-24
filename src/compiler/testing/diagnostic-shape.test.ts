@@ -13,7 +13,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../typescript.js';
 import {
   ErrorCode,
   REPORT_IT,
@@ -643,7 +644,7 @@ const NO_KINDS: CalleeKinds = {
 };
 
 const lint = (source: string): Diagnostic[] => {
-  const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const file = parse(FILE, source);
   return allRules.flatMap((rule) => rule.check(file, FILE, NO_KINDS));
 };
 
@@ -763,7 +764,7 @@ beforeAll(async () => {
 
   for (const statements of STREAMS) {
     const source = `import { computed } from 'thane';\n${statements}`;
-    const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const file = parse(FILE, source);
     let found: Diagnostic[] = [];
     try {
       asyncComputedEdits(file, FILE);
@@ -775,7 +776,7 @@ beforeAll(async () => {
   }
   for (const statements of OUTSIDE_ACTION) {
     const source = `import { action, computed } from 'thane';\n${statements}`;
-    const file = ts.createSourceFile(FILE, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const file = parse(FILE, source);
     let found: Diagnostic[] = [];
     try {
       optimisticEdits(file, FILE);
@@ -787,10 +788,10 @@ beforeAll(async () => {
   }
   // The type check's word for each call: an async computed
   const asyncCalls: CalleeKinds = { ...NO_KINDS, kindAt: () => 'async-computed' };
-  const byName = ts.createSourceFile(FILE, BY_NAME, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const byName = parse(FILE, BY_NAME);
   take(ErrorCode.ASYNC_COMPUTED_BY_NAME, asyncComputedByName.check(byName, FILE, asyncCalls), [reported, located]);
   // Without a type check: what the file declares as an action is one
-  const caught = ts.createSourceFile(FILE, CAUGHT, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const caught = parse(FILE, CAUGHT);
   take(ErrorCode.UNHANDLED_ACTION_FAILURE, unhandledActionFailure.check(caught, FILE, UNTYPED), [reported, located]);
   // The type check's word for a value of a template: a template
   const templates: CalleeKinds = { ...NO_KINDS, isTemplate: () => true };
@@ -799,7 +800,7 @@ beforeAll(async () => {
     located,
   ]);
   // The type check's word for what is changed: plain data, which one name holds as a signal and one as a computed
-  const inPlace = ts.createSourceFile(FILE, IN_PLACE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const inPlace = parse(FILE, IN_PLACE);
   const held: CalleeKinds = {
     ...NO_KINDS,
     isData: () => true,
@@ -811,7 +812,7 @@ beforeAll(async () => {
   take(ErrorCode.NO_CHANGE_IN_PLACE, noChangeInPlace.check(inPlace, FILE, held), [reported, located]);
   // The type check's word for what each effect returns: a function
   const functions: CalleeKinds = { ...NO_KINDS, mayBeFunction: () => true };
-  const byType = ts.createSourceFile(FILE, BY_TYPE, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const byType = parse(FILE, BY_TYPE);
   take(ErrorCode.NO_RETURNED_CLEANUP, noReturnedCleanup.check(byType, FILE, functions), [reported, located]);
 
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedSelector, true), [reported, located]);
@@ -1032,7 +1033,7 @@ const reportOf = (
 };
 
 const places: Place[] = sourcesOf(COMPILER).flatMap((path) => {
-  const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const file = parse(path, readFileSync(path, 'utf8'));
   const found: Place[] = [];
   const visit = (node: ts.Node): void => {
     const report = reportOf(node);
@@ -1045,7 +1046,7 @@ const places: Place[] = sourcesOf(COMPILER).flatMap((path) => {
         fixIsReportIt: report.fix.getText(file) === 'REPORT_IT',
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   return found;
@@ -1182,7 +1183,7 @@ describe('a template error', () => {
   });
 
   test('is located once it has an offset, and keeps the first location it is given', () => {
-    const source = ts.createSourceFile('a.ts', 'one\ntwo three\n', ts.ScriptTarget.Latest);
+    const source = parse('a.ts', 'one\ntwo three\n');
     const error = new TemplateError(ErrorCode.FOREIGN_NAME, 'What is wrong.', 'What to write instead.');
     expect(error.locatedIn('a.ts', source).location).toBeUndefined();
     expect(error.toDiagnostic('a.ts').location).toEqual({ file: 'a.ts', line: 0, column: 0 });

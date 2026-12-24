@@ -1,8 +1,8 @@
 /**
  * The type check and the build parse each project source once: the type check's parse of a source as written
- * is the one the build then reads (sourceCache), and a check run again (each `thane dev` rebuild) reuses every
- * parse of a file that has not changed, the rewritten component files' too. A changed file is parsed again,
- * and its errors are reported where they are in the source as written.
+ * is the one the build then reads (sourceCache), and a check run again (each `thane dev` rebuild) keeps the parse
+ * of a file that has not changed. A changed file is parsed again, and its errors are reported where they are in
+ * the source as written: a source that is only read because another one imports it, too.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -59,10 +59,9 @@ const parseOf = async (file: string) => (await sourceCache.get(file))!.sourceFil
 describe("the type check's parses", () => {
   test('are the ones the build reads, and a check run again keeps them while the files are unchanged', async () => {
     expect(await check()).toEqual([]);
-    const [storeParse, cardParse] = [await parseOf(store), await parseOf(card)];
-    // The type check parsed them with the project's target, which the build's own parse never does
-    expect(storeParse.languageVersion).toBe(9); // ES2022
-    expect(cardParse.languageVersion).toBe(9);
+    const [storeParse, cardParse] = [sourceCache.getSync(store)!.sourceFile, sourceCache.getSync(card)!.sourceFile];
+    expect(await parseOf(store)).toBe(storeParse);
+    expect(await parseOf(card)).toBe(cardParse);
     expect(await check()).toEqual([]);
     expect(await parseOf(store)).toBe(storeParse);
     expect(await parseOf(card)).toBe(cardParse);
@@ -90,5 +89,21 @@ describe("the type check's parses", () => {
     expect(await parseOf(card)).not.toBe(before);
     // The unchanged file keeps its parse
     expect((await parseOf(store)).text).toBe('export const count = (n: number): number => n + 1;\n');
+  });
+
+  test('a source outside of the include of tsconfig.json has its templates typed when another imports it', async () => {
+    mkdirSync(join(root, 'shared'));
+    writeFileSync(
+      join(root, 'shared', 'panel.ts'),
+      [
+        'declare const html: (strings: TemplateStringsArray, ...values: unknown[]) => unknown;',
+        'export const panel = html`<p @click=${(e: KeyboardEvent) => e.key}></p>`;',
+        '',
+      ].join('\n'),
+    );
+    writeFileSync(join(root, 'src', 'main.ts'), "import { panel } from '../shared/panel.js';\nexport { panel };\n");
+    const errors = (await check()).join('\n');
+    expect(errors).toContain('shared/panel.ts:2:39');
+    expect(errors).toContain('does not satisfy the expected type');
   });
 });

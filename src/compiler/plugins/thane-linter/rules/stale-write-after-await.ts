@@ -29,13 +29,14 @@
  * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
 import { createReporter } from './lint-utils.js';
 import { bare, between, isAsync, ownNodes, signalWrites, waits } from './async-utils.js';
+import { shorthandName } from '../../../utils/ast-utils.js';
 
 /** A `const` of a function, with the signals its value was read from */
 interface Read {
@@ -46,7 +47,7 @@ interface Read {
 
 const namesOf = (binding: ts.BindingName, into = new Set<string>()): Set<string> => {
   if (ts.isIdentifier(binding)) into.add(binding.text);
-  else for (const element of binding.elements) if (!ts.isOmittedExpression(element)) namesOf(element.name, into);
+  else for (const element of binding.elements) if (element.name) namesOf(element.name, into);
   return into;
 };
 
@@ -63,7 +64,7 @@ const namedIn = (node: ts.Node, names: Set<string>): string | undefined => {
     ) {
       found = inner.text;
     }
-    ts.forEachChild(inner, visit);
+    inner.forEachChild(visit);
   };
   visit(node);
   return found;
@@ -82,7 +83,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       if (ts.isCallExpression(node) && node.arguments.length === 0 && isSignal(node.expression)) {
         signals.add(text(bare(node.expression)));
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(expression);
     return signals;
@@ -90,7 +91,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
 
   /** Whether an `await` is part of `node` itself, outside a function inside it */
   const ownWait = (node: ts.Node): boolean =>
-    !ts.isFunctionLike(node) && (waits(node) || !!ts.forEachChild(node, (child) => ownWait(child) || undefined));
+    !ts.isFunctionLike(node) && (waits(node) || !!node.forEachChild((child) => ownWait(child) || undefined));
 
   /**
    * The write as it reads the signal again: each read of `name` in it replaced by what the `const` was read from
@@ -110,7 +111,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     const read = plain ? text(value) : `(${text(value)})`;
     const edits: { start: number; end: number; with: string }[] = [];
     const visit = (node: ts.Node): void => {
-      if (ts.isShorthandPropertyAssignment(node) && node.name.text === name) {
+      if (ts.isShorthandPropertyAssignment(node) && shorthandName(node).text === name) {
         edits.push({ start: node.name.getStart(sourceFile), end: node.name.end, with: `${name}: ${read}` });
         return;
       }
@@ -122,7 +123,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       ) {
         edits.push({ start: node.getStart(sourceFile), end: node.end, with: read });
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     write.arguments.forEach(visit);
     const start = write.getStart(sourceFile);
@@ -191,7 +192,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
 
   const visit = (node: ts.Node): void => {
     if (isAsync(node)) checkFunction(node as ts.FunctionLikeDeclaration);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return diagnostics;

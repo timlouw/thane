@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { asWritten, plainTemplates } from './plain-code.js';
 
-const plain = (source: string): string =>
-  plainTemplates(ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true));
+const plain = (source: string): string => plainTemplates(parse('x.ts', source));
 
 describe('plainTemplates', () => {
   test('blanks the comments of code in a template, and moves nothing', () => {

@@ -3,7 +3,7 @@
  * handlers, wrapped by the plugin, asked for errors, hovers and completions.
  */
 import { describe, expect, test } from 'bun:test';
-import * as ts from 'typescript';
+import * as ts from 'typescript-6';
 import init from './index.js';
 
 const FILE = '/project/src/app.ts';

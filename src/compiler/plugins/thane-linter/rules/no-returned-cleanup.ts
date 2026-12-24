@@ -27,7 +27,7 @@
  * `effect(() => handler(pick(mode())))`) is written for the write, and is not reported for the value it gives.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -60,11 +60,11 @@ const returnedBy = (fn: FunctionWritten | ts.MethodDeclaration): ts.Expression[]
   if (!ts.isBlock(fn.body)) return [fn.body];
   const found: ts.Expression[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
     if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(fn.body, visit);
+  fn.body.forEachChild(visit);
   return found;
 };
 
@@ -147,7 +147,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         );
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

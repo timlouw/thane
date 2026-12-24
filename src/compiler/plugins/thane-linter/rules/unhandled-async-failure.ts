@@ -33,7 +33,7 @@
  * Without a type check the rule knows the one file, and says nothing of a computed the file exports.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';

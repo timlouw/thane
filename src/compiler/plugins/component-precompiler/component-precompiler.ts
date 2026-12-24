@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { OnLoadArgs, OnLoadResult, Plugin } from '../../bundler.js';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import type { BuildContext } from '../../types.js';
 import {
   sourceCache,
@@ -50,6 +51,7 @@ import type { SourceEdit } from '../../utils/source-editor.js';
 import { MAY_HOLD_COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
 import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from '../async-computed/optimistic.js';
 import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
+import { propertyName } from '../../utils/ast-utils.js';
 
 const NAME = PLUGIN_NAME.COMPONENT;
 
@@ -130,7 +132,7 @@ export const ComponentPrecompilerPlugin = (
             }
           }
         }
-        ts.forEachChild(node, visit);
+        node.forEachChild(visit);
       };
       visit(sourceFile);
     };
@@ -194,7 +196,7 @@ export const ComponentPrecompilerPlugin = (
             (ts.isPropertyAssignment(parent) && parent.name === node);
           if (!isPropertyName) otherReferences++;
         }
-        ts.forEachChild(node, findMount);
+        node.forEachChild(findMount);
       };
       findMount(sf);
 
@@ -220,11 +222,11 @@ export const ComponentPrecompilerPlugin = (
       let targetText: string | null = null;
       let propsText: string | null = null;
       for (const prop of optionsArg && ts.isObjectLiteralExpression(optionsArg) ? optionsArg.properties : []) {
-        const name = prop.name && ts.isIdentifier(prop.name) ? prop.name.text : undefined;
+        const name = propertyName(prop);
         const valueText = ts.isPropertyAssignment(prop)
           ? prop.initializer.getText(sf)
           : ts.isShorthandPropertyAssignment(prop)
-            ? prop.name.text
+            ? name
             : undefined;
         if (name === 'target' && valueText) targetText = valueText;
         else if (name === 'props' && valueText) propsText = valueText;
@@ -272,7 +274,7 @@ export const ComponentPrecompilerPlugin = (
       options: CompileOptions,
       parsed?: ts.SourceFile,
     ): string => {
-      const sf = parsed ?? ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true);
+      const sf = parsed ?? parse(filePath, code);
       // Collect positions to strip in reverse order (end → start)
       const edits: { start: number; end: number; replacement: string }[] = [];
       const ownCssTag = declaresOwnCssTag(sf);
@@ -289,7 +291,7 @@ export const ComponentPrecompilerPlugin = (
           // Remove the tag identifier — keep only the template literal
           edits.push({ start: node.tag.getStart(sf), end: node.template.getStart(sf), replacement: '' });
         }
-        ts.forEachChild(node, walk);
+        node.forEachChild(walk);
       };
       walk(sf);
       // Apply in reverse to preserve positions

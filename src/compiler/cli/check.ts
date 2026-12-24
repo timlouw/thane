@@ -8,7 +8,7 @@
  */
 import { bundle, type Message } from '../bundler.js';
 import path from 'node:path';
-import ts from 'typescript';
+import { DiagnosticCategory, flattenDiagnosticMessage, type Diagnostic as TypeDiagnostic } from 'typescript/sync';
 import type { BuildConfig } from './types.js';
 import type { Diagnostic } from '../types.js';
 import { displayPath, reportedCount } from '../errors.js';
@@ -50,16 +50,15 @@ const ofDiagnostic = ({ code, severity, message, fix, docs, location }: Diagnost
   docs,
 });
 
-const ofTypeError = (error: ts.Diagnostic): CheckDiagnostic => {
-  const at =
-    error.file && error.start !== undefined ? error.file.getLineAndCharacterOfPosition(error.start) : undefined;
+const ofTypeError = (error: TypeDiagnostic): CheckDiagnostic => {
+  const at = error.startPosition;
   return {
     code: `TS${error.code}`,
-    severity: error.category === ts.DiagnosticCategory.Warning ? 'warning' : 'error',
-    file: error.file ? displayPath(error.file.fileName) : null,
+    severity: error.category === DiagnosticCategory.Warning ? 'warning' : 'error',
+    file: error.fileName ? displayPath(error.fileName) : null,
     line: at ? at.line + 1 : null,
     column: at ? at.character + 1 : null,
-    message: ts.flattenDiagnosticMessageText(error.messageText, '\n'),
+    message: flattenDiagnosticMessage(error, '\n'),
     fix: null,
     docs: null,
   };

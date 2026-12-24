@@ -1,10 +1,10 @@
 /** Helpers shared by the rules about async computeds and actions (THANE420 to THANE424, and THANE427). */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
 import { snippet } from '../../../errors.js';
 import type { CalleeKinds } from '../../../utils/callee-kinds.js';
-import { underOwnLoading } from '../../../utils/ast-utils.js';
+import { underOwnLoading, propertyName } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { declaredSignal, eventOfSlot, isTaggedWith, slotsOf, type DeclaredFunction } from './lint-utils.js';
 
@@ -40,7 +40,7 @@ const wrapped = (node: ts.Expression): ts.Expression => {
 export const isAsync = (fn: ts.Node): boolean =>
   ts.isFunctionLike(fn) &&
   ts.canHaveModifiers(fn) &&
-  !!ts.getModifiers(fn)?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+  !!fn.getModifiers()?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
 /**
  * Whether `name`, called in the file, is thane's: the file imports it from `thane`, or does not say where it is
@@ -113,11 +113,11 @@ export const ownNodes = (fn: ts.FunctionLikeDeclaration, visit: (node: ts.Node) 
   const walk = (node: ts.Node): void => {
     if (ts.isFunctionLike(node)) return;
     visit(node);
-    ts.forEachChild(node, walk);
+    node.forEachChild(walk);
   };
   if (fn.body) {
     visit(fn.body);
-    ts.forEachChild(fn.body, walk);
+    fn.body.forEachChild(walk);
   }
 };
 
@@ -174,7 +174,7 @@ export const writeIn = (
   const visit = (node: ts.Node): ts.CallExpression | undefined => {
     if (ts.isFunctionLike(node) && !runsNow(node)) return undefined;
     if (ts.isCallExpression(node) && node.arguments.length > 0 && writes(node.expression)) return node;
-    return ts.forEachChild(node, visit);
+    return node.forEachChild(visit);
   };
   return visit(fn.body);
 };
@@ -297,9 +297,7 @@ const useOf = (id: ts.Identifier): Use | undefined => {
       const failed =
         !!options &&
         ts.isObjectLiteralExpression(options) &&
-        options.properties.some(
-          (property) => !!property.name && ts.isIdentifier(property.name) && property.name.text === 'failed',
-        );
+        options.properties.some((property) => propertyName(property) === 'failed');
       return failed ? (underOwnLoading(parent, parent.getSourceFile()) ? 'failed' : 'kept') : undefined;
     }
     return 'passed';
@@ -314,7 +312,7 @@ const isExported = (name: ts.Identifier, sourceFile: ts.SourceFile): boolean => 
   const statement = name.parent.parent.parent;
   if (
     ts.isVariableStatement(statement) &&
-    ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+    statement.getModifiers()?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
   ) {
     return true;
   }
@@ -344,7 +342,7 @@ const namedInFile = (name: ts.Identifier, sourceFile: ts.SourceFile): ts.Identif
     ) {
       found.push(node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;
@@ -411,7 +409,7 @@ export const declaredBy = (
       const call = bare(node.initializer);
       if (ts.isCallExpression(call) && made(call, node.name)) found.push({ name: node.name, call });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;

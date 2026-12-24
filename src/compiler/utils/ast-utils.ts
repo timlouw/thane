@@ -1,6 +1,7 @@
 /** Helpers for working with the TypeScript AST. */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../typescript.js';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
 import { FN } from './constants.js';
 import { withoutComments } from './template-markup.js';
@@ -11,7 +12,7 @@ import { HOT_RUNTIME_HELPER } from '../../contracts/index.js';
 // ============================================================================
 
 export const createSourceFile = (filePath: string, source: string): ts.SourceFile => {
-  return ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  return parse(filePath, source);
 };
 
 // ============================================================================
@@ -145,10 +146,24 @@ export const extractStaticValue = (arg: ts.Expression): string | number | boolea
   return null;
 };
 
+/** The name of a property of an object literal, written as an identifier or a string; undefined for any other */
+export const propertyName = (property: ts.ObjectLiteralElementLike): string | undefined => {
+  const name = ts.isSpreadAssignment(property) ? undefined : property.name;
+  return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
+};
+
+/** The name in `{ name }`, which is always an identifier: TypeScript types it as any property's name */
+export const shorthandName = (property: ts.ShorthandPropertyAssignment): ts.Identifier =>
+  property.name as ts.Identifier;
+
+/** A template literal's text, or one part of it between two `${…}`, as the source writes it: `\n` is two characters */
+export const rawText = (part: ts.TemplateLiteralLikeNode | ts.NoSubstitutionTemplateLiteral): string =>
+  ts.isNoSubstitutionTemplateLiteral(part) ? part.getText().slice(1, -1) : part.rawText;
+
 /** The names a declaration's name declares: one, or those a pattern takes out of a value */
 const namesOf = (name: ts.BindingName, into: string[] = []): string[] => {
   if (ts.isIdentifier(name)) into.push(name.text);
-  else for (const element of name.elements) if (!ts.isOmittedExpression(element)) namesOf(element.name, into);
+  else for (const element of name.elements) if (element.name) namesOf(element.name, into);
   return into;
 };
 
@@ -240,7 +255,7 @@ export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentD
         });
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);
@@ -248,9 +263,9 @@ export const findComponentDeclarations = (sourceFile: ts.SourceFile): ComponentD
 };
 
 /** A selector written as the first argument of a `defineComponent` call, which takes none (THANE409) */
-export const writtenSelector = (call: ts.CallExpression): ts.StringLiteralLike | undefined => {
+export const writtenSelector = (call: ts.CallExpression): ts.StringLiteralLikeNode | undefined => {
   const first = call.arguments[0];
-  return !isDefinePageCall(call) && first && ts.isStringLiteralLike(first) ? first : undefined;
+  return !isDefinePageCall(call) && first && ts.isStringLiteralLikeNode(first) ? first : undefined;
 };
 
 /** A name that derives a selector, when there is one: `ui-card` is derived from `UiCard` */
@@ -312,7 +327,7 @@ export const extractFragmentDefinitions = (sourceFile: ts.SourceFile, filePath: 
     filePath,
     exported: true,
     staticText: ts.isNoSubstitutionTemplateLiteral(template.template)
-      ? withoutComments(template.template.rawText!)
+      ? withoutComments(rawText(template.template))
       : null,
   }));
 
@@ -336,10 +351,10 @@ export const toCamelCase = (str: string): string => {
  * call of `name` without arguments (`name()`, a signal read) is replaced whole by it instead.
  */
 export const replaceReferences = (expr: string, name: string, replacement: string, read?: string): string => {
-  const sf = ts.createSourceFile('__expr.ts', `(${expr})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sf = parse('__expr.ts', `(${expr})`);
   const edits: [start: number, end: number, text: string][] = [];
   const binds = (n: ts.BindingName): boolean =>
-    ts.isIdentifier(n) ? n.text === name : n.elements.some((e) => !ts.isOmittedExpression(e) && binds(e.name));
+    ts.isIdentifier(n) ? n.text === name : n.elements.some((e) => !!e.name && binds(e.name));
   const isPropertyName = (node: ts.Identifier): boolean => {
     const p = node.parent;
     return (
@@ -350,8 +365,8 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
     );
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node) && node.parameters.some((p) => binds(p.name))) return;
-    if (ts.isShorthandPropertyAssignment(node) && node.name.text === name) {
+    if (ts.isSignatureDeclaration(node) && node.parameters.some((p) => binds(p.name))) return;
+    if (ts.isShorthandPropertyAssignment(node) && shorthandName(node).text === name) {
       // `{ name }` keeps its key: `{ name: replacement }`
       edits.push([node.name.end, node.name.end, `: ${replacement}`]);
       return;
@@ -370,7 +385,7 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
     if (ts.isIdentifier(node) && node.text === name && !isPropertyName(node)) {
       edits.push([node.getStart(sf), node.end, replacement]);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sf);
   let out = `(${expr})`;
@@ -381,7 +396,7 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
 /** Check whether an expression references a given identifier (AST-based, not regex). */
 export const expressionReferencesIdentifier = (expression: string, identifierName: string): boolean => {
   const wrapped = `(${expression})`;
-  const sf = ts.createSourceFile('__expr.ts', wrapped, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sf = parse('__expr.ts', wrapped);
 
   let found = false;
   const visit = (node: ts.Node) => {
@@ -394,7 +409,7 @@ export const expressionReferencesIdentifier = (expression: string, identifierNam
         found = true;
       }
     }
-    if (!found) ts.forEachChild(node, visit);
+    if (!found) node.forEachChild(visit);
   };
   visit(sf);
   return found;
@@ -402,7 +417,7 @@ export const expressionReferencesIdentifier = (expression: string, identifierNam
 
 /** Whether an expression calls `name` itself (`name()`): a method called `name`, or a method of `name`, is not it. */
 export const expressionCallsIdentifier = (expression: string, name: string): boolean => {
-  const sf = ts.createSourceFile('__expr.ts', `(${expression})`, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS);
+  const sf = parse('__expr.ts', `(${expression})`);
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found) return;
@@ -411,7 +426,7 @@ export const expressionCallsIdentifier = (expression: string, name: string): boo
       while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
       found = ts.isIdentifier(callee) && callee.text === name;
     }
-    if (!found) ts.forEachChild(node, visit);
+    if (!found) node.forEachChild(visit);
   };
   visit(sf);
   return found;
@@ -427,7 +442,7 @@ export const expressionIsNeverNullish = (expression: string): boolean => {
   if (!parsed) return false;
   const never = (node: ts.Expression): boolean => {
     if (ts.isParenthesizedExpression(node)) return never(node.expression);
-    if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || ts.isNumericLiteral(node)) return true;
+    if (ts.isStringLiteralLikeNode(node) || ts.isTemplateExpression(node) || ts.isNumericLiteral(node)) return true;
     if (ts.isConditionalExpression(node)) return never(node.whenTrue) && never(node.whenFalse);
     if (ts.isBinaryExpression(node)) {
       const operator = node.operatorToken.kind;
@@ -442,7 +457,7 @@ export const expressionIsNeverNullish = (expression: string): boolean => {
 
 /** The expression `expression` is, parentheses removed, and its source file; null when it is not one expression. */
 const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts.SourceFile } | null => {
-  const sf = ts.createSourceFile('__expr.ts', `(${expression})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sf = parse('__expr.ts', `(${expression})`);
   const statement = sf.statements.length === 1 ? sf.statements[0] : undefined;
   if (!statement || !ts.isExpressionStatement(statement)) return null;
   let node = statement.expression;
@@ -511,7 +526,7 @@ export const propsNames = (setup?: ts.FunctionLikeDeclaration): { props?: string
   if (!ts.isObjectBindingPattern(parameter)) return {};
   for (const element of parameter.elements) {
     const key = element.propertyName ?? element.name;
-    if (ts.isIdentifier(key) && key.text === 'props' && ts.isIdentifier(element.name)) {
+    if (key && ts.isIdentifier(key) && key.text === 'props' && element.name && ts.isIdentifier(element.name)) {
       return { props: element.name.text };
     }
   }
@@ -527,7 +542,7 @@ export const isNameOnly = (node: ts.Identifier): boolean => {
       ts.isMethodDeclaration(parent) ||
       ts.isGetAccessorDeclaration(parent) ||
       ts.isSetAccessorDeclaration(parent) ||
-      ts.isParameter(parent) ||
+      ts.isParameterDeclaration(parent) ||
       ts.isVariableDeclaration(parent)) &&
       parent.name === node) ||
     (ts.isBindingElement(parent) && parent.initializer !== node)

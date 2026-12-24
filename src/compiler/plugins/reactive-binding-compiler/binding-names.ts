@@ -8,23 +8,24 @@
  * `_b3`, a row's `_el`, the event parameter `_e`. Names the template declares itself (a row's `(it) =>`,
  * a handler's `(e) =>`) are the developer's, and are not counted.
  */
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { ErrorCode, TemplateError } from '../../errors.js';
+import { parse } from '../../typescript.js';
 
 const COMPILER_NAME = /^_/;
 
 const addBindingNames = (name: ts.BindingName, into: Set<string>): void => {
   if (ts.isIdentifier(name)) into.add(name.text);
-  else for (const element of name.elements) if (!ts.isOmittedExpression(element)) addBindingNames(element.name, into);
+  else for (const element of name.elements) if (element.name) addBindingNames(element.name, into);
 };
 
 /** The compiler's names the binding function's code declares, at any depth. */
 const compilerNames = (bindingsBody: string): Set<string> => {
   const names = new Set<string>();
-  const file = ts.createSourceFile('__b.js', `(() => {\n${bindingsBody}\n})`, ts.ScriptTarget.Latest, true);
+  const file = parse('__b.js', `(() => {\n${bindingsBody}\n})`);
   const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node) || ts.isParameter(node)) addBindingNames(node.name, names);
-    ts.forEachChild(node, visit);
+    if (ts.isVariableDeclaration(node) || ts.isParameterDeclaration(node)) addBindingNames(node.name, names);
+    node.forEachChild(visit);
   };
   visit(file);
   return new Set([...names].filter((name) => COMPILER_NAME.test(name)));
@@ -37,12 +38,12 @@ const compilerNames = (bindingsBody: string): Set<string> => {
  */
 const templateNames = (template: ts.TaggedTemplateExpression, read: Set<string>, bound: Set<string>): void => {
   const visit = (node: ts.Node, inScope: ReadonlySet<string>): void => {
-    if (ts.isFunctionLike(node)) {
+    if (ts.isSignatureDeclaration(node)) {
       const inner = new Set(inScope);
       for (const parameter of node.parameters) addBindingNames(parameter.name, inner);
       for (const name of inner) bound.add(name);
-      ts.forEachChild(node, (child) => {
-        if (!ts.isParameter(child)) visit(child, inner);
+      node.forEachChild((child) => {
+        if (!ts.isParameterDeclaration(child)) visit(child, inner);
       });
       return;
     }
@@ -54,7 +55,7 @@ const templateNames = (template: ts.TaggedTemplateExpression, read: Set<string>,
       if (!isPropertyName && !inScope.has(node.text)) read.add(node.text);
       return;
     }
-    ts.forEachChild(node, (child) => visit(child, inScope));
+    node.forEachChild((child) => visit(child, inScope));
   };
   if (ts.isTemplateExpression(template.template)) {
     for (const span of template.template.templateSpans) visit(span.expression, new Set());
@@ -70,7 +71,7 @@ export const checkBindingNames = (setup: ts.Node, bindingsBody: string): void =>
       templateNames(node, read, bound);
       return; // nested templates are read as part of this one
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(setup);
   const candidates = [...read].filter((name) => COMPILER_NAME.test(name) && !bound.has(name));

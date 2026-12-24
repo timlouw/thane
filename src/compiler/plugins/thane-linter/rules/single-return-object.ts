@@ -21,7 +21,7 @@
  * inside a nested function.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -48,9 +48,9 @@ const returnsOf = (body: ts.Block): ts.ReturnStatement[] => {
   const visit = (node: ts.Node): void => {
     if (ts.isFunctionLike(node)) return;
     if (ts.isReturnStatement(node) && node.expression) returns.push(node);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(body, visit);
+  body.forEachChild(visit);
   return returns;
 };
 
@@ -74,7 +74,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const visit = (node: ts.Node) => {
     const setup = isDefineComponentExpr(node) ? getSetupFunction(node) : undefined;
     if (setup) checkSetup(setup);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

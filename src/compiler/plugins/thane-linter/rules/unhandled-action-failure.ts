@@ -41,7 +41,7 @@
  *   });
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -54,11 +54,11 @@ import { bare, declaredBy, isThanes, ownNodes, usesOf, waits, type FunctionWritt
 const throwsIn = (block: ts.Block | undefined): boolean => {
   let found = false;
   const visit = (node: ts.Node): void => {
-    if (found || ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+    if (found || ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
     if (ts.isThrowStatement(node)) found = true;
-    else ts.forEachChild(node, visit);
+    else node.forEachChild(visit);
   };
-  if (block) ts.forEachChild(block, visit);
+  if (block) block.forEachChild(visit);
   return found;
 };
 
@@ -100,12 +100,13 @@ const declares = (fn: FunctionWritten, name: string): boolean => {
   const visit = (node: ts.Node): void => {
     if (found) return;
     if (
-      (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) &&
+      (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) &&
+      node.name &&
       ts.isIdentifier(node.name)
     ) {
       if (node.name.text === name) found = true;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn);
   return found;
@@ -189,7 +190,7 @@ const caughtCalls = (sourceFile: ts.SourceFile, isAction: (callee: ts.Expression
         if (ts.isFunctionLike(inner)) return;
         if (waits(inner)) waited.push(inner);
         if (mayThrow(inner)) throwing.push(inner);
-        ts.forEachChild(inner, within);
+        inner.forEachChild(within);
       };
       within(node.tryBlock);
       const calls = waited.map((wait) => (ts.isAwaitExpression(wait) ? actionCall(wait.expression) : undefined));
@@ -203,7 +204,7 @@ const caughtCalls = (sourceFile: ts.SourceFile, isAction: (callee: ts.Expression
         found.push(first);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;

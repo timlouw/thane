@@ -21,7 +21,7 @@
  * may hold one, and are not reported.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -70,7 +70,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
           'Take the signal and pass it on: `computed(async (signal) => … fetch(url, { signal }) …)`.',
         );
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(fn.body);
   };
@@ -80,7 +80,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     if (fn && (isAsync(fn) || types.kindAt(filePath, node.getStart(sourceFile), node.end) === 'async-computed')) {
       checkFunction(fn);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return diagnostics;

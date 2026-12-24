@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
 import {
   createTempProject,
@@ -20,7 +20,7 @@ import { noSnapshotInTemplate } from './rules/index.js';
 
 /** What the rule reports for a source: each diagnostic as its two sentences */
 const lint = (source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {
-  const sourceFile = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse(path, source);
   const diagnostics = noSnapshotInTemplate.check(sourceFile, path, types);
   for (const diagnostic of diagnostics) {
     expect(diagnostic.code).toBe(ErrorCode.NO_SNAPSHOT_IN_TEMPLATE);

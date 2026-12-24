@@ -17,7 +17,8 @@
  * reported once. No call is looked for a second time.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import type { Diagnostic as TypeDiagnostic } from 'typescript/sync';
 import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, snippet } from '../../errors.js';
 import { isReadonlyKind, type TypeSource } from '../../utils/callee-kinds.js';
@@ -33,7 +34,7 @@ const callWithArgumentAt = (sourceFile: ts.SourceFile, start: number): ts.CallEx
     if (ts.isCallExpression(node) && node.arguments.some((argument) => argument.getStart(sourceFile) === start)) {
       found = node;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;
@@ -43,12 +44,18 @@ const callWithArgumentAt = (sourceFile: ts.SourceFile, start: number): ts.CallEx
 const quoted = (names: readonly string[]): string => names.map((name) => `\`${snippet(name, 24)}\``).join(', ');
 
 /**
- * The build's diagnostic for a diagnostic of the type check, located in the source as written, that refuses the
- * arguments of a call of a read-only signal; undefined for any other.
+ * The build's diagnostic for a diagnostic of the type check, located in the source as written (`asWritten` gives
+ * its parse), that refuses the arguments of a call of a read-only signal; undefined for any other.
  */
-export const writeToComputed = (diagnostic: ts.Diagnostic, types: TypeSource): Diagnostic | undefined => {
-  const { file, start } = diagnostic;
-  if (diagnostic.code !== ARGUMENT_COUNT || !file || start === undefined) return undefined;
+export const writeToComputed = (
+  diagnostic: TypeDiagnostic,
+  types: TypeSource,
+  asWritten: (fileName: string) => ts.SourceFile | undefined,
+): Diagnostic | undefined => {
+  if (diagnostic.code !== ARGUMENT_COUNT || !diagnostic.fileName) return undefined;
+  const file = asWritten(diagnostic.fileName);
+  if (!file) return undefined;
+  const start = diagnostic.pos;
   const call = callWithArgumentAt(file, start);
   if (!call) return undefined;
   const callee = call.expression;

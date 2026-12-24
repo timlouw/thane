@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Plugin } from '../../bundler.js';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { SelectorMap, normalisePath, planSelectorRenames, renameSelectorsInHtml } from './selector-minifier.js';
 import { collectFilesRecursively, extractComponentDefinitions, logger, sourceCache } from '../../utils/index.js';
 import { collectModuleGraph, createModuleResolver } from '../../utils/module-graph.js';

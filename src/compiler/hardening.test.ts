@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import ts from 'typescript';
+import { flattenDiagnosticMessage } from 'typescript/sync';
 import { runBuild } from './cli/build.js';
 import {
   buildAndReadJs,
@@ -15,6 +15,8 @@ import {
   readBuiltJs,
   removeTempProject,
 } from './testing/build-project.js';
+import { CHECK_OPTIONS } from './testing/type-cases.js';
+import { createProgram, slashes } from './typescript.js';
 
 const DEV = { config: { strictTypeCheck: false } };
 
@@ -29,30 +31,14 @@ const mainFor = (name: string, file: string): string =>
  * `ReferenceError` waiting to happen. The bundle is checked as JavaScript against the ES and DOM libs.
  */
 const undeclaredNames = (js: string): string[] => {
-  const fileName = '/hardening/bundle.js';
-  const options: ts.CompilerOptions = {
-    allowJs: true,
-    checkJs: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
-    types: [],
-    skipLibCheck: true,
-  };
-  const host = ts.createCompilerHost(options);
-  const getSourceFile = host.getSourceFile;
-  const fileExists = host.fileExists;
-  host.getSourceFile = (name, languageVersion, ...rest) =>
-    name === fileName
-      ? ts.createSourceFile(name, js, languageVersion, true, ts.ScriptKind.JS)
-      : getSourceFile.call(host, name, languageVersion, ...rest);
-  host.fileExists = (name) => name === fileName || fileExists.call(host, name);
-  const program = ts.createProgram([fileName], options, host);
-  return program
-    .getSemanticDiagnostics(program.getSourceFile(fileName))
+  const fileName = slashes(join(import.meta.dir, 'hardening-bundle.js'));
+  const options = { ...CHECK_OPTIONS, allowJs: true, checkJs: true, strict: false };
+  const { program, end } = createProgram([fileName], options, new Map([[fileName, js]]));
+  const errors = program.getSemanticDiagnostics(fileName);
+  end();
+  return errors
     .filter((d) => d.code === 2304 || d.code === 2552) // Cannot find name 'x' (… Did you mean 'y'?)
-    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n').match(/'([^']+)'/)?.[1] ?? '?');
+    .map((d) => flattenDiagnosticMessage(d, '\n').match(/'([^']+)'/)?.[1] ?? '?');
 };
 
 /** The runtime `defineComponent` is called: the component shipped uncompiled. */

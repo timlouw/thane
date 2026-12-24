@@ -25,7 +25,8 @@
  * (`remounts`), as a child in a list row is for its row's new item.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import { BIND_FN, replaceReferences, type SourceEdit, applyEdits } from '../../utils/index.js';
 import { extractSignalsFromExpression, TRACKED } from '../../utils/html-parser/index.js';
 import type { RuntimeHelperName } from '../../../contracts/index.js';
@@ -58,7 +59,7 @@ const bare = (node: ts.Expression): ts.Expression => {
 };
 
 const holdsTemplate = (node: ts.Node): boolean =>
-  ts.isTaggedTemplateExpression(node) || !!ts.forEachChild(node, (child) => holdsTemplate(child) || undefined);
+  ts.isTaggedTemplateExpression(node) || !!node.forEachChild((child) => holdsTemplate(child) || undefined);
 
 /**
  * An expression that is followed as it runs, reading the item and index of the list rows around it (`rows`,
@@ -102,7 +103,7 @@ export const childProps = (
   rows: readonly RepeatBlock[],
   name: string,
 ): ChildProps | undefined => {
-  const source = ts.createSourceFile('__props.ts', `(${props})`, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const source = parse('__props.ts', `(${props})`);
   const statement = source.statements[0];
   if (!statement || !ts.isExpressionStatement(statement) || !ts.isParenthesizedExpression(statement.expression)) {
     return undefined;

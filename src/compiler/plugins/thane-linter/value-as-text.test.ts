@@ -3,7 +3,7 @@
  * a page shows as text.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
 import { valueAsText } from './rules/index.js';
 
@@ -20,7 +20,7 @@ const lint = (template: string): string[] => {
     `  return html\`${template}\`;`,
     '});',
   ].join('\n');
-  const sourceFile = ts.createSourceFile('test.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse('test.ts', source);
   const diagnostics = valueAsText.check(sourceFile, 'test.ts');
   const start = '  return html`'.length;
   for (const { code, severity, location } of diagnostics) {
@@ -104,12 +104,7 @@ describe('THANE433: what a page would show as text', () => {
   });
 
   test('a template that is not thane’s html is not read', () => {
-    const file = ts.createSourceFile(
-      'a.ts',
-      'const a = 1; const b = `{a}`; const c = css`p{a}`;',
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const file = parse('a.ts', 'const a = 1; const b = `{a}`; const c = css`p{a}`;');
     expect(valueAsText.check(file, 'a.ts')).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@
  * and sub-template nesting.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { ConditionalBlock, WhenElseBlock, RepeatBlock, BindingInfo, EventBinding } from './types.js';
 import { processItemTemplate } from './repeat-analysis.js';
 import { logger, PLUGIN_NAME } from '../../utils/index.js';
@@ -37,6 +37,7 @@ import {
   type TemplateEdit,
 } from './template-utils.js';
 import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
+import { parse } from '../../typescript.js';
 
 /** `domProperty` for an attribute binding when a cheaper DOM property write applies (see attributeDomProperty). */
 const domPropertyFor = (binding: ParsedBindingInfo): { domProperty?: string | undefined } => {
@@ -170,7 +171,7 @@ export const safeEvaluateCondition = (
     if (!signalInitializers.has(name)) return undefined;
     signals.set(name, signalInitializers.get(name));
   }
-  const parsed = ts.createSourceFile('condition.ts', `(${jsExpression});`, ts.ScriptTarget.Latest, false);
+  const parsed = parse('condition.ts', `(${jsExpression});`);
   const statement = parsed.statements[0];
   if (parsed.statements.length !== 1 || !statement || !ts.isExpressionStatement(statement)) return undefined;
   const value = valueOf(statement.expression, signals);

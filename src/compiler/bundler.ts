@@ -12,7 +12,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from './typescript.js';
 
 /** Where a message points. `line` counts from 1 and `column` from 0; a line of 0 is the file as a whole. */
 export interface MessageLocation {
@@ -209,12 +210,12 @@ const PROJECT_SCRIPT = /^(?!.*[\\/]node_modules[\\/]).*\.[cm]?[jt]sx?$/;
  */
 const macroImport = (file: string, source: string): PartialMessage | undefined => {
   if (!source.includes('macro')) return undefined;
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const parsed = parse(file, source);
   const found = parsed.statements.find(
     (statement): statement is ts.ImportDeclaration =>
       ts.isImportDeclaration(statement) &&
       ((ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text.startsWith('macro:')) ||
-        !!statement.attributes?.elements.some(({ value }) => ts.isStringLiteral(value) && value.text === 'macro')),
+        !!statement.attributes?.attributes.some(({ value }) => ts.isStringLiteral(value) && value.text === 'macro')),
   );
   if (!found) return undefined;
   const start = found.getStart(parsed);

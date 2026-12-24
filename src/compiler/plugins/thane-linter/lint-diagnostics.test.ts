@@ -12,7 +12,7 @@
  */
 
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { ErrorCode, docsFor } from '../../errors.js';
 import type { Diagnostic } from '../../types.js';
 import type { LintRuleDefinition } from './rules/types.js';
@@ -32,7 +32,7 @@ import {
 const FILE = 'C:/app/src/widget.ts';
 
 const run = (rule: LintRuleDefinition, src: string[]): Diagnostic[] =>
-  rule.check(ts.createSourceFile('parsed.ts', src.join('\n'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS), FILE);
+  rule.check(parse('parsed.ts', src.join('\n')), FILE);
 
 /** A diagnostic at the first occurrence of `needle` on 1-based line `line` of `src`. */
 const diag =

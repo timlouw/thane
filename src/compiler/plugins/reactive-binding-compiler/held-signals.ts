@@ -19,9 +19,10 @@
  * A write in the setup or in an effect, the signal passed to a call, kept under another name or given a
  * subscriber, and a handler that is also called or handed on in the setup, are each a use that is neither.
  */
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { isSignalCall } from '../../utils/index.js';
 import { unwrapParens } from '../../utils/component-ast.js';
+import { propertyName, shorthandName } from '../../utils/ast-utils.js';
 
 /** The returned object's keys whose value the runtime calls, after the bindings: a function's name is deferred there */
 const CALLED_AFTER_BIND = new Set(['onMount', 'onDestroy']);
@@ -32,7 +33,7 @@ const declarationCounts = (root: ts.Node): Map<string, number> => {
   const visit = (node: ts.Node): void => {
     if (
       (ts.isVariableDeclaration(node) ||
-        ts.isParameter(node) ||
+        ts.isParameterDeclaration(node) ||
         ts.isBindingElement(node) ||
         ts.isFunctionDeclaration(node) ||
         ts.isFunctionExpression(node) ||
@@ -44,7 +45,7 @@ const declarationCounts = (root: ts.Node): Map<string, number> => {
     ) {
       counts.set(node.name.text, (counts.get(node.name.text) ?? 0) + 1);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(root);
   return counts;
@@ -57,7 +58,7 @@ const isNameOnly = (node: ts.Identifier): boolean => {
   if (ts.isBindingElement(parent)) return parent.propertyName === node || parent.name === node;
   return (
     (ts.isVariableDeclaration(parent) ||
-      ts.isParameter(parent) ||
+      ts.isParameterDeclaration(parent) ||
       ts.isFunctionDeclaration(parent) ||
       ts.isFunctionExpression(parent) ||
       ts.isClassDeclaration(parent) ||
@@ -108,7 +109,7 @@ export const signalsHeldAtBind = (
     if (ts.isIdentifier(node) && (signals.has(node.text) || functions.has(node.text)) && !isNameOnly(node)) {
       uses.set(node.text, [...(uses.get(node.text) ?? []), node]);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(setup);
 
@@ -117,10 +118,10 @@ export const signalsHeldAtBind = (
   for (const property of returned?.properties ?? []) {
     if (ts.isMethodDeclaration(property)) after.push(property);
     else if (ts.isShorthandPropertyAssignment(property)) {
-      if (CALLED_AFTER_BIND.has(property.name.text)) after.push(property.name);
+      if (CALLED_AFTER_BIND.has(shorthandName(property).text)) after.push(property.name);
     } else if (ts.isPropertyAssignment(property)) {
       const value = unwrapParens(property.initializer);
-      const key = ts.isIdentifier(property.name) || ts.isStringLiteral(property.name) ? property.name.text : '';
+      const key = propertyName(property) ?? '';
       if (isFunction(value) || (ts.isIdentifier(value) && CALLED_AFTER_BIND.has(key))) after.push(value);
     }
   }

@@ -19,11 +19,11 @@
  *   mount(Other, { target: el! });                                //    the same variable
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isFunctionCall } from '../../../utils/ast-utils.js';
+import { isFunctionCall, propertyName } from '../../../utils/ast-utils.js';
 import { createReporter, locate } from './lint-utils.js';
 
 const DEFAULT_TARGET = 'document.body';
@@ -51,9 +51,8 @@ const getTargetKey = (call: ts.CallExpression, sourceFile: ts.SourceFile): strin
   if (!options) return DEFAULT_TARGET;
   if (!ts.isObjectLiteralExpression(options)) return null;
   for (const prop of options.properties) {
-    const name = prop.name && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) ? prop.name.text : '';
-    if (name !== 'target') continue;
-    if (ts.isShorthandPropertyAssignment(prop)) return `var:${prop.name.text}`;
+    if (propertyName(prop) !== 'target') continue;
+    if (ts.isShorthandPropertyAssignment(prop)) return 'var:target';
     if (ts.isPropertyAssignment(prop)) return keyOf(prop.initializer, sourceFile);
   }
   return DEFAULT_TARGET;
@@ -91,7 +90,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       }
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
     if (isScopeBoundary) scopeStack.pop();
   };
 

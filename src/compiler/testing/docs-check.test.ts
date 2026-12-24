@@ -24,7 +24,9 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { flattenDiagnosticMessage } from 'typescript/sync';
+import { parse, syntaxErrors } from '../typescript.js';
 import { ErrorCode, docsFor } from '../errors.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
@@ -97,14 +99,12 @@ const blocksOf = (page: Page): Block[] => {
   return blocks;
 };
 
-const parse = (source: string): ts.SourceFile =>
-  ts.createSourceFile('doc.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+const parsed = (source: string): ts.SourceFile => parse('doc.ts', source);
 
-const syntaxErrors = (file: ts.SourceFile): string[] =>
-  (file as unknown as { parseDiagnostics: ts.Diagnostic[] }).parseDiagnostics.map((d) => {
-    const { line } = file.getLineAndCharacterOfPosition(d.start ?? 0);
-    return `line ${line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
-  });
+const errorsIn = (source: string): string[] =>
+  syntaxErrors('doc.ts', source).map(
+    (d) => `line ${(d.startPosition?.line ?? 0) + 1}: ${flattenDiagnosticMessage(d, ' ')}`,
+  );
 
 /**
  * The text a block is checked as: itself when it parses, the content of a template when it starts with markup
@@ -112,13 +112,13 @@ const syntaxErrors = (file: ts.SourceFile): string[] =>
  * them parses.
  */
 const sourceOf = (code: string): string | null => {
-  if (syntaxErrors(parse(code)).length === 0) return code;
+  if (errorsIn(code).length === 0) return code;
   const start = code.trimStart();
   const pastComments = start.replace(/^(\/\/[^\n]*\n\s*)+/, '');
   const candidates: string[] = [];
   if (start.startsWith('<') || start.startsWith('${')) candidates.push(`html\`${code}\`;`);
   if (/^(['"][^'"\n]*['"]|[A-Za-z_$][\w$]*)\s*:/.test(pastComments)) candidates.push(`({\n${code}\n});`);
-  return candidates.find((candidate) => syntaxErrors(parse(candidate)).length === 0) ?? null;
+  return candidates.find((candidate) => errorsIn(candidate).length === 0) ?? null;
 };
 
 interface Found {
@@ -142,11 +142,14 @@ const namesOf = (file: ts.SourceFile): TemplateNames => {
   const declared = new Set<string>();
   const called = new Set<string>();
   const visit = (node: ts.Node): void => {
-    if ((ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isParameter(node)) && node.name) {
+    if (
+      (ts.isVariableDeclaration(node) || ts.isFunctionDeclaration(node) || ts.isParameterDeclaration(node)) &&
+      node.name
+    ) {
       if (ts.isIdentifier(node.name)) declared.add(node.name.text);
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) called.add(node.expression.text);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
   for (const name of called) {
@@ -161,7 +164,7 @@ let virtualFile = 0;
 
 /** What the lint rules and the template compiler report for a source text. */
 const checksOf = (source: string): Found[] => {
-  const file = parse(source);
+  const file = parsed(source);
   const found: Found[] = [];
   const add = (code: string, message: string): void => {
     if (!found.some((f) => f.code === code && f.message === message)) found.push({ code, message });
@@ -183,13 +186,13 @@ const checksOf = (source: string): Found[] => {
   };
   const compile = (text: string): void =>
     attempt(() =>
-      transformDefineComponentSource(text, `/virtual/docs-check-${virtualFile++}.ts`, namesOf(parse(text))),
+      transformDefineComponentSource(text, `/virtual/docs-check-${virtualFile++}.ts`, namesOf(parsed(text))),
     );
 
   // An async computed is compiled in a file that imports `computed`, and an optimistic value in one that imports
   // `action`: a block is an excerpt, which may leave the import out
-  attempt(() => asyncComputedEdits(parse(`import { computed } from 'thane';\n${source}`), 'doc.ts'));
-  attempt(() => optimisticEdits(parse(`import { action } from 'thane';\n${source}`), 'doc.ts'));
+  attempt(() => asyncComputedEdits(parsed(`import { computed } from 'thane';\n${source}`), 'doc.ts'));
+  attempt(() => optimisticEdits(parsed(`import { action } from 'thane';\n${source}`), 'doc.ts'));
 
   let hasComponent = false;
   const loose: string[] = [];
@@ -202,7 +205,7 @@ const checksOf = (source: string): Found[] => {
       loose.push(node.getText(file));
       return;
     }
-    ts.forEachChild(node, (child) => visit(child, inComponent));
+    node.forEachChild((child) => visit(child, inComponent));
   };
   visit(file, false);
 
@@ -223,7 +226,7 @@ const checkBlocks = (pages: Page[]): string[] => {
       const where = `${block.page}:${block.line}`;
       const source = sourceOf(block.code);
       if (source === null) {
-        problems.push(`${where}: does not parse (${syntaxErrors(parse(block.code))[0]})`);
+        problems.push(`${where}: does not parse (${errorsIn(block.code)[0]})`);
         continue;
       }
       const found = checksOf(source);
@@ -255,7 +258,7 @@ const checkImports = (pages: Page[]): string[] => {
     for (const block of blocksOf(page)) {
       const source = sourceOf(block.code);
       if (source === null) continue;
-      for (const statement of parse(source).statements) {
+      for (const statement of parsed(source).statements) {
         if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
         const names = exported[statement.moduleSpecifier.text];
         const bindings = statement.importClause?.namedBindings;

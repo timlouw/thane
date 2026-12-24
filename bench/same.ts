@@ -11,10 +11,12 @@
  * "SAME CODE, other names" or "DIFFERENT CODE" with the first place that differs. It exits 1 for the last, and 2
  * when an argument names no bundle.
  */
-import ts from 'typescript';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import * as ts from 'typescript/ast';
+import type { Symbol } from 'typescript/sync';
+import { createProgram, slashes } from '../src/compiler/typescript.ts';
 
 const buildRoot = join(dirname(fileURLToPath(import.meta.url)), '.build');
 
@@ -33,20 +35,15 @@ const bundleOf = (arg: string): string => {
 
 const normalised = (file: string): string[] => {
   const text = readFileSync(file, 'utf8');
-  const name = 'bundle.js';
-  const options: ts.CompilerOptions = { allowJs: true, noLib: true, noResolve: true, target: ts.ScriptTarget.ES2022 };
-  const host: ts.CompilerHost = {
-    ...ts.createCompilerHost(options),
-    getSourceFile: (f) =>
-      f === name ? ts.createSourceFile(name, text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS) : undefined,
-    fileExists: (f) => f === name,
-    readFile: (f) => (f === name ? text : undefined),
-    writeFile: () => {},
-  };
-  const program = ts.createProgram([name], options, host);
-  const checker = program.getTypeChecker();
+  const name = slashes(join(buildRoot, 'bundle.js'));
+  const { program, end } = createProgram(
+    [name],
+    { allowJs: true, noLib: true, noResolve: true },
+    new Map([[name, text]]),
+  );
+  const { checker } = program.getProject();
   const sf = program.getSourceFile(name)!;
-  const ids = new Map<ts.Symbol, number>();
+  const ids = new Map<Symbol, number>();
   const out: string[] = [];
   const isPropertyName = (node: ts.Identifier): boolean => {
     const p = node.parent;
@@ -59,12 +56,12 @@ const normalised = (file: string): string[] => {
   };
   const visit = (node: ts.Node): void => {
     if (node.getChildCount(sf) > 0) return void node.getChildren(sf).forEach(visit);
-    if (node.kind === ts.SyntaxKind.EndOfFileToken) return;
+    if (node.kind === ts.SyntaxKind.EndOfFile) return;
     if (ts.isIdentifier(node) && !isPropertyName(node)) {
       const symbol = ts.isShorthandPropertyAssignment(node.parent)
         ? checker.getShorthandAssignmentValueSymbol(node.parent)
         : checker.getSymbolAtLocation(node);
-      const local = symbol?.declarations?.some((d) => d.getSourceFile() === sf);
+      const local = symbol?.declarations.some((d) => d.path === sf.path);
       if (symbol && local) {
         if (!ids.has(symbol)) ids.set(symbol, ids.size);
         // A shorthand property is a property name and a binding at once: its name is part of the code
@@ -77,6 +74,7 @@ const normalised = (file: string): string[] => {
     out.push(node.getText(sf));
   };
   visit(sf);
+  end();
   return out;
 };
 

@@ -5,7 +5,7 @@
  * src/runtime/action.test.ts, and the browser's e2e/tests/findings.spec.ts.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { __opt, action } from '../../../runtime/action.js';
 import { __ac } from '../../../runtime/async-computed.js';
 import { computed, signal } from '../../../runtime/signal.js';
@@ -19,10 +19,8 @@ import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from './optimistic.js';
 const IMPORT = "import { action, computed, signal } from 'thane';\n";
 const RUNTIME = "\nimport { __opt } from 'thane/runtime';\n";
 
-const parse = (source: string): ts.SourceFile => ts.createSourceFile('store.ts', source, ts.ScriptTarget.Latest, true);
-
 /** A module as the transform leaves it */
-const compile = (source: string): string => applyEdits(source, optimisticEdits(parse(source), 'store.ts'));
+const compile = (source: string): string => applyEdits(source, optimisticEdits(parse('store.ts', source), 'store.ts'));
 
 /** What the transform makes of the statements of a module that imports `action` */
 const compiled = (statements: string): string => {
@@ -57,13 +55,13 @@ const run = <T extends Record<string, unknown>>(
   scope: Record<string, unknown> = {},
 ): T => {
   const source = IMPORT + statements;
-  const file = parse(source);
+  const file = parse('store.ts', source);
   const out = applyEdits(source, [...asyncComputedEdits(file, 'store.ts'), ...optimisticEdits(file, 'store.ts')]);
   const body = out
     .split('\n')
     .filter((line) => !line.startsWith('import '))
     .join('\n');
-  const js = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(body);
   const given = { action, computed, signal, __ac, __opt, ...scope };
   return new Function(...Object.keys(given), `${js}\nreturn { ${names.join(', ')} };`)(...Object.values(given)) as T;
 };
@@ -147,7 +145,7 @@ const rename = action(async (name: string) => {
     const source = `${IMPORT}const user = computed(async () => (await api.user()).name);
 const rename = action(async (name: string) => user.optimistic(name));
 `;
-    const file = parse(source);
+    const file = parse('store.ts', source);
     const out = applyEdits(source, [...asyncComputedEdits(file, 'store.ts'), ...optimisticEdits(file, 'store.ts')]);
     expect(out)
       .toBe(`${IMPORT}const user = __ac((_r) => async () => { try { return (_r.a(await _r.p( api.user()))).name; } finally { _r.p(); } });

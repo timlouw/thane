@@ -22,7 +22,7 @@
  * (`next.push(item); items([...next])`); and anything in a file the build's type check has not read.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -81,7 +81,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
           const { text: called } = node.expression;
           found.set(called, [...(found.get(called) ?? []), node]);
         }
-        ts.forEachChild(node, visit);
+        node.forEachChild(visit);
       };
       visit(sourceFile);
     }
@@ -107,7 +107,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       ) {
         filled = true;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(scope);
     return filled;
@@ -157,7 +157,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     const takes = (binding: ts.BindingName): boolean =>
       ts.isIdentifier(binding)
         ? binding.text === id.text
-        : binding.elements.some((element) => !ts.isOmittedExpression(element) && takes(element.name));
+        : binding.elements.some((element) => !!element.name && takes(element.name));
     const once = (declaration: ts.Node, held: () => Held | undefined): Held | undefined => {
       if (seen.has(declaration)) return undefined;
       seen.add(declaration);
@@ -167,7 +167,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     const by = (binding: ts.BindingName, held: Held | undefined): Held | undefined =>
       ts.isIdentifier(binding) ? held : inside(held);
     for (let node: ts.Node = id.parent; node; node = node.parent) {
-      if (ts.isFunctionLike(node)) {
+      if (ts.isSignatureDeclaration(node)) {
         const parameter = node.parameters.find((one) => takes(one.name));
         if (parameter) return once(parameter, () => by(parameter.name, given(parameter, seen)));
       }
@@ -243,7 +243,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         const copied = heldBy(node.arguments[0]!);
         if (copied?.as === 'copy' && copied.signal === signal) written = true;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(scope);
     return written;
@@ -325,7 +325,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         : `[${text(written.argumentExpression)}]`;
       checkChange(node, written.expression, undefined, member);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

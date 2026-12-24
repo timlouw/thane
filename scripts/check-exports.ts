@@ -20,7 +20,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import ts from 'typescript';
+import {
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+  flattenDiagnosticMessage,
+  type Diagnostic,
+} from 'typescript/sync';
+import { createProgram, errorsOf } from '../src/compiler/typescript.ts';
 
 const repoRoot = resolve(import.meta.dir, '..');
 const args = new Set(process.argv.slice(2));
@@ -314,25 +321,24 @@ try {
   );
 
   const rootNames = [join(src, 'kept.ts'), join(src, 'client.ts'), ...expectedToFail.keys()];
-  const program = ts.createProgram({
-    rootNames,
-    options: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: false,
-      lib: ['lib.esnext.d.ts', 'lib.dom.d.ts'],
-      types: [],
-    },
+  const { program, end } = createProgram(rootNames, {
+    target: ScriptTarget.ESNext,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: false,
+    lib: ['lib.esnext.d.ts', 'lib.dom.d.ts'],
+    types: [],
   });
-  const byFile = new Map<string, ts.Diagnostic[]>();
-  for (const d of ts.getPreEmitDiagnostics(program)) {
-    const key = d.file ? resolve(d.file.fileName) : '(global)';
+  const errors = errorsOf(program);
+  end();
+  const byFile = new Map<string, Diagnostic[]>();
+  for (const d of errors) {
+    const key = d.fileName ? resolve(d.fileName) : '(global)';
     byFile.set(key, [...(byFile.get(key) ?? []), d]);
   }
-  const text = (d: ts.Diagnostic) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
+  const text = (d: Diagnostic) => `TS${d.code}: ${flattenDiagnosticMessage(d, ' ')}`;
   for (const [file, list] of byFile) {
     if (expectedToFail.has(file)) continue;
     for (const d of list) fail(`${file}: ${text(d)}`);

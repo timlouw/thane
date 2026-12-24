@@ -5,7 +5,7 @@
  * to `mount`, which is something else. A name that means one thing in Thane is given that: the setup's own hooks,
  * what another framework calls the same, and what `thane/router` exports.
  */
-import ts from 'typescript';
+import { flattenDiagnosticMessage, type Diagnostic } from 'typescript/sync';
 
 /** "Module '{0}' has no exported member '{1}'.", and the same with "Did you mean '{2}'?" */
 const NO_EXPORT = new Set([2305, 2724]);
@@ -29,12 +29,16 @@ const WRITE_INSTEAD: ReadonlyMap<string, string> = new Map([
 ]);
 
 /** A diagnostic of the type check, with what to write in place of TypeScript's guess where Thane has it */
-export const withExportHint = (diagnostic: ts.Diagnostic): ts.Diagnostic => {
+export const withExportHint = (diagnostic: Diagnostic): Diagnostic => {
   if (!NO_EXPORT.has(diagnostic.code)) return diagnostic;
-  const text = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ');
+  const text = flattenDiagnosticMessage(diagnostic, ' ');
   const name = /^(?:Module )?'"thane"' has no exported member (?:named )?'([\w$]+)'\./.exec(text)?.[1];
   const instead = name && WRITE_INSTEAD.get(name);
   return instead
-    ? { ...diagnostic, messageText: `Module '"thane"' has no exported member named '${name}'. ${instead}` }
+    ? {
+        ...diagnostic,
+        text: `Module '"thane"' has no exported member named '${name}'. ${instead}`,
+        messageChain: undefined,
+      }
     : diagnostic;
 };

@@ -5,7 +5,7 @@
  * and that names what the file exports outside a template: a use of a template that is none has an error of its own.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
 import { findExportedFragments } from '../../utils/ast-utils.js';
 
@@ -35,7 +35,7 @@ describe('The template rules, in a module without a component', () => {
 
   test('THANE403: a fragment exported with let is no fragment, and its module is read', async () => {
     const parts = "import { html } from 'thane';\nexport let banner = html`<p>hi</p>`;\n";
-    const file = ts.createSourceFile('parts.ts', parts, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const file = parse('parts.ts', parts);
     expect(findExportedFragments(file)).toEqual([]);
     await expect(build('banner', parts)).rejects.toThrow('THANE403: `banner` holds an `html` template');
   });

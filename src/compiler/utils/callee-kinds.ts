@@ -14,7 +14,19 @@
  * async computed is a read-only signal with that file's `load`. So an import, a re-export under another name and
  * an alias are what they refer to.
  */
-import ts from 'typescript';
+import path from 'node:path';
+import * as ts from 'typescript/ast';
+import {
+  SymbolFlags,
+  TypeFlags,
+  type Checker,
+  type NodeHandle,
+  type Program,
+  type Signature,
+  type Symbol as TypeSymbol,
+  type Type,
+} from 'typescript/sync';
+import { createModuleResolver, slashes } from '../typescript.js';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
@@ -93,10 +105,11 @@ export interface CalleeKinds {
   runsGetter(fileName: string, start: number, end: number, members: readonly string[]): boolean;
 }
 
-/** The program of a type check, and the way from a position in a source as written to the text it checked */
+/** The program of a type check, the way from a position in a source as written to the text it checked, and its end */
 export interface CheckedProgram {
-  program: ts.Program;
+  program: Program;
   toChecked: (fileName: string, position: number) => number;
+  end: () => void;
 }
 
 /** The kinds for one build, which the build's type check gives its program */
@@ -104,7 +117,8 @@ export interface TypeSource extends CalleeKinds {
   /**
    * The program of the type check that has just run, or null when there is none. The check's plugin gives null
    * as a build starts, so that a program of the sources as they were is never asked (a project without a
-   * tsconfig.json then has none), and as it ends, so that `thane dev` holds no program between two builds.
+   * tsconfig.json then has none), and as it ends, so that the compiler holds no program between two builds of
+   * `thane dev`. The program it had before is ended.
    */
   use(checked: CheckedProgram | null): void;
   /**
@@ -133,14 +147,12 @@ export const UNTYPED: CalleeKinds = {
 
 /** What is no object: a text, a number, a boolean and the like, their literals and an enum's members among them */
 const PRIMITIVE =
-  ts.TypeFlags.StringLike |
-  ts.TypeFlags.NumberLike |
-  ts.TypeFlags.BooleanLike |
-  ts.TypeFlags.BigIntLike |
-  ts.TypeFlags.ESSymbolLike |
-  ts.TypeFlags.EnumLike;
-
-const slashes = (fileName: string): string => fileName.replaceAll('\\', '/');
+  TypeFlags.StringLike |
+  TypeFlags.NumberLike |
+  TypeFlags.BooleanLike |
+  TypeFlags.BigIntLike |
+  TypeFlags.ESSymbolLike |
+  TypeFlags.EnumLike;
 
 /** The innermost node that spans exactly `start` to `end` */
 const nodeAt = (sourceFile: ts.SourceFile, start: number, end: number): ts.Node | undefined => {
@@ -148,7 +160,7 @@ const nodeAt = (sourceFile: ts.SourceFile, start: number, end: number): ts.Node 
   const visit = (node: ts.Node): void => {
     if (node.pos > start || node.end < end) return;
     if (node.end === end && node.getStart(sourceFile) === start) found = node;
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;
@@ -158,22 +170,22 @@ const nodeAt = (sourceFile: ts.SourceFile, start: number, end: number): ts.Node 
  * The file that declares the `Signal` type `thane` exports, as the program's own files resolve the package;
  * undefined when it does not resolve, or the program holds no file that imports it.
  */
-const signalDeclarations = (program: ts.Program, checker: ts.TypeChecker): ts.SourceFile | undefined => {
+const signalDeclarations = (program: Program, checker: Checker): ts.PathKey | undefined => {
   const from = program.getRootFileNames().find((name) => !name.endsWith('.d.ts')) ?? program.getRootFileNames()[0];
   if (!from) return undefined;
-  const resolved = ts.resolveModuleName('thane', from, program.getCompilerOptions(), ts.sys).resolvedModule;
-  const entry = resolved && program.getSourceFile(resolved.resolvedFileName);
-  const module = entry && checker.getSymbolAtLocation(entry);
+  using resolver = createModuleResolver(program.getCompilerOptions());
+  const { resolvedModule } = resolver.resolveModuleName('thane', path.posix.dirname(from));
+  const module = resolvedModule && checker.getSymbolOfSourceFile(resolvedModule.resolvedFileName);
   const exported = module && checker.getExportsOfModule(module).find((symbol) => symbol.name === 'Signal');
-  const declared = exported && exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
-  return declared?.declarations?.[0]?.getSourceFile();
+  const declared = exported && exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
+  return declared?.declarations[0]?.path;
 };
 
 export const createTypeSource = (): TypeSource => {
   let checked: CheckedProgram | null = null;
-  let checker: ts.TypeChecker | undefined;
+  let checker: Checker | undefined;
   // undefined until it is looked for, null when `thane` has no Signal for this program
-  let signals: ts.SourceFile | null | undefined;
+  let signals: ts.PathKey | null | undefined;
   // The uncalled signals the type check has reported, each as `file:start`
   const uncalled = new Set<string>();
   // The names the program's own sources write, by their text, and the names each is handed on under
@@ -187,7 +199,7 @@ export const createTypeSource = (): TypeSource => {
     ts.isImportClause(id.parent) ||
     ts.isNamespaceImport(id.parent);
 
-  const namesWritten = (program: ts.Program): NonNullable<typeof written> => {
+  const namesWritten = (program: Program): NonNullable<typeof written> => {
     const names = new Map<string, ts.Identifier[]>();
     const handedOn = new Map<string, Set<string>>();
     const visit = (node: ts.Node): void => {
@@ -200,48 +212,51 @@ export const createTypeSource = (): TypeSource => {
         if (!handedOn.has(from)) handedOn.set(from, new Set());
         handedOn.get(from)!.add(node.name.text);
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
-    for (const sourceFile of program.getSourceFiles()) {
-      if (!sourceFile.isDeclarationFile && !program.isSourceFileFromExternalLibrary(sourceFile)) visit(sourceFile);
+    for (const name of program.getSourceFileNames()) {
+      if (name.endsWith('.d.ts') || program.getSourceFileMetadata(name)?.isFromExternalLibrary) continue;
+      const sourceFile = program.getSourceFile(name);
+      if (sourceFile) visit(sourceFile);
     }
     return { names, handedOn };
   };
 
   /** What a name refers to: through an import and a re-export, and through `{ user }` in an object */
-  const referent = (id: ts.Identifier): ts.Symbol | undefined => {
+  const referent = (id: ts.Identifier): TypeSymbol | undefined => {
     let symbol = ts.isShorthandPropertyAssignment(id.parent)
       ? checker!.getShorthandAssignmentValueSymbol(id.parent)
       : checker!.getSymbolAtLocation(id);
-    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker!.getAliasedSymbol(symbol);
+    if (symbol && symbol.flags & SymbolFlags.Alias) symbol = checker!.getAliasedSymbol(symbol);
     return symbol;
   };
 
+  /** Whether the language or the browser declares it (lib.es*.d.ts, lib.dom.d.ts): no code of the app runs in it */
+  const isBuiltin = (declaration: NodeHandle): boolean =>
+    !!checked!.program.getSourceFileMetadataByPath(declaration.path)?.isDefaultLibrary;
+
+  /** What a type is, one of: the types of a union, or itself */
+  const partsOf = (type: Type): readonly Type[] => (type.isUnionType() ? type.getTypes() : [type]);
+
   /** Whether the type has a member, declared in thane's signal types, whose name passes `named` */
-  const declares = (type: ts.Type, named: (name: string) => boolean): boolean =>
+  const declares = (type: Type, named: (name: string) => boolean): boolean =>
     type
       .getProperties()
       .some(
         (member) =>
-          named(String(member.escapedName)) &&
-          !!member.declarations?.some((declaration) => declaration.getSourceFile() === signals),
+          named(String(member.escapedName)) && member.declarations.some((declaration) => declaration.path === signals),
       );
 
-  const kindOf = (type: ts.Type): CalleeKind => {
-    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return 'unknown';
+  const kindOf = (type: Type): CalleeKind => {
+    if (type.flags & (TypeFlags.Any | TypeFlags.Unknown)) return 'unknown';
     const apparent = checker!.getApparentType(type);
-    if (apparent.getCallSignatures().length === 0) return 'unknown';
+    const signatures = apparent.getCallSignatures();
+    if (signatures.length === 0) return 'unknown';
     // The brand is a unique symbol: its member's name starts with the symbol's own
     if (declares(apparent, (name) => name.startsWith('__@writable'))) return 'signal';
     if (declares(apparent, (name) => name === 'load')) return 'async-computed';
     if (declares(apparent, (name) => name === 'subscribe')) return 'readonly-signal';
-    // Declared by the libraries the compiler ships (lib.es*.d.ts, lib.dom.d.ts): no code of the app runs in it
-    const program = checked!.program;
-    const builtin = apparent.getCallSignatures().every((signature) => {
-      const file = signature.declaration?.getSourceFile();
-      return !!file && program.isSourceFileDefaultLibrary(file);
-    });
-    return builtin ? 'builtin' : 'function';
+    return signatures.every(({ declaration }) => !!declaration && isBuiltin(declaration)) ? 'builtin' : 'function';
   };
 
   /** The node that spans `start` to `end` in the file as written, in the program; undefined without one to ask */
@@ -251,13 +266,14 @@ export const createTypeSource = (): TypeSource => {
     const sourceFile = checked.program.getSourceFile(name);
     const node = sourceFile && nodeAt(sourceFile, checked.toChecked(name, start), checked.toChecked(name, end));
     if (!node) return undefined;
-    checker ??= checked.program.getTypeChecker();
+    checker ??= checked.program.getProject().checker;
     if (signals === undefined) signals = signalDeclarations(checked.program, checker) ?? null;
     return signals ? node : undefined;
   };
 
   return {
     use(next) {
+      checked?.end();
       checked = next;
       checker = undefined;
       signals = undefined;
@@ -277,24 +293,18 @@ export const createTypeSource = (): TypeSource => {
         if (!property) return 'unknown';
         type = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, node));
       }
-      const kinds = new Set((type.isUnion() ? type.types : [type]).map(kindOf));
+      const kinds = new Set(partsOf(type).map(kindOf));
       return kinds.size === 1 ? [...kinds][0]! : 'unknown';
     },
     runsGetter(fileName, start, end, members) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
-      const { program } = checked!;
       let type = checker.getNonNullableType(checker.getTypeAtLocation(node));
       for (const member of members) {
         const property = checker.getPropertyOfType(checker.getApparentType(type), member);
         if (!property) return false;
-        const { flags, declarations = [] } = property;
-        if (
-          flags & ts.SymbolFlags.GetAccessor &&
-          declarations.some((declaration) => !program.isSourceFileDefaultLibrary(declaration.getSourceFile()))
-        ) {
-          return true;
-        }
+        const { flags, declarations } = property;
+        if (flags & SymbolFlags.GetAccessor && !declarations.every(isBuiltin)) return true;
         type = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, node));
       }
       return false;
@@ -303,31 +313,26 @@ export const createTypeSource = (): TypeSource => {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
       const type = checker.getTypeAtLocation(node);
-      return (type.isUnion() ? type.types : [type]).some(
-        (part) => (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) !== 0,
-      );
+      return partsOf(type).some((part) => (part.flags & (TypeFlags.Undefined | TypeFlags.Null)) !== 0);
     },
     isTemplate(fileName, start, end) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
       const type = checker.getTypeAtLocation(node);
       // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
-      return (type.isUnion() ? type.types : [type]).some((part) =>
+      return partsOf(type).some((part) =>
         part.getProperties().some((member) => String(member.escapedName).startsWith('__@fragmentBrand')),
       );
     },
     mayBeFunction(fileName, start, end, returned) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
-      const parts = (type: ts.Type): ts.Type[] => (type.isUnion() ? type.types : [type]);
-      const signatures = (type: ts.Type): readonly ts.Signature[] =>
-        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)
-          ? []
-          : checker!.getApparentType(type).getCallSignatures();
-      const called = (type: ts.Type): boolean => parts(type).some((part) => signatures(part).length > 0);
+      const signatures = (type: Type): readonly Signature[] =>
+        type.flags & (TypeFlags.Any | TypeFlags.Unknown) ? [] : checker!.getApparentType(type).getCallSignatures();
+      const called = (type: Type): boolean => partsOf(type).some((part) => signatures(part).length > 0);
       const type = checker.getTypeAtLocation(node);
       return returned
-        ? parts(type).some((part) =>
+        ? partsOf(type).some((part) =>
             signatures(part).some((signature) => called(checker!.getReturnTypeOfSignature(signature))),
           )
         : called(type);
@@ -335,16 +340,15 @@ export const createTypeSource = (): TypeSource => {
     isData(fileName, start, end) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
-      const { program } = checked!;
-      const isPart = (type: ts.Type): boolean => {
+      const isPart = (type: Type): boolean => {
         if (checker!.isArrayType(type) || checker!.isTupleType(type)) return true;
         const { flags = 0, name = '', declarations = [] } = type.getSymbol() ?? {};
-        if (declarations.some((declaration) => program.isSourceFileDefaultLibrary(declaration.getSourceFile()))) {
+        if (declarations.some(isBuiltin)) {
           return /^(?:Readonly)?(?:Map|Set)$/.test(name);
         }
         return (
-          (type.flags & ts.TypeFlags.Object) !== 0 &&
-          (flags & ts.SymbolFlags.Class) === 0 &&
+          (type.flags & TypeFlags.Object) !== 0 &&
+          (flags & SymbolFlags.Class) === 0 &&
           type.getCallSignatures().length === 0 &&
           !type.getProperties().some((member) => {
             const held = checker!.getNonNullableType(checker!.getTypeOfSymbolAtLocation(member, node));
@@ -354,7 +358,7 @@ export const createTypeSource = (): TypeSource => {
       };
       // A value that may be missing, or a text or a number too (`Item | string`), is asked as what it is otherwise
       const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
-      const parts = (type.isUnion() ? type.types : [type]).filter((part) => !(part.flags & PRIMITIVE));
+      const parts = partsOf(type).filter((part) => !(part.flags & PRIMITIVE));
       return parts.length > 0 && parts.every(isPart);
     },
     referencesOf(fileName, start, end) {
@@ -363,7 +367,7 @@ export const createTypeSource = (): TypeSource => {
     },
     referencesTo(node) {
       if (!checked) return undefined;
-      checker ??= checked.program.getTypeChecker();
+      checker ??= checked.program.getProject().checker;
       const declared = referent(node);
       if (!declared) return undefined;
       written ??= namesWritten(checked.program);
@@ -383,10 +387,11 @@ export const createTypeSource = (): TypeSource => {
       if (!node || !checker) return undefined;
       // The declaration behind the name: through an import, and through `{ total }` in an object
       let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
-      if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-      let declaration = symbol?.valueDeclaration;
+      if (symbol && symbol.flags & SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+      const project = checked!.program.getProject();
+      let declaration: ts.Node | undefined = symbol?.valueDeclaration?.resolve(project);
       if (declaration && ts.isShorthandPropertyAssignment(declaration)) {
-        declaration = checker.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration;
+        declaration = checker.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration?.resolve(project);
       }
       let made =
         declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
@@ -408,7 +413,7 @@ export const createTypeSource = (): TypeSource => {
           const written = inner.expression.getText();
           if (kindOf(type) === 'signal' && !reads.includes(written)) reads.push(written);
         }
-        ts.forEachChild(inner, visit);
+        inner.forEachChild(visit);
       };
       if (made.arguments[0]) visit(made.arguments[0]);
       return reads;
