@@ -20,23 +20,15 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isFunctionCall, propertyName } from '../../../utils/ast-utils.js';
-import { createReporter, locate } from './lint-utils.js';
+import { bare, isFunctionCall, propertyName } from '../../../utils/ast-utils.js';
+import { lintRule, locate } from './lint-utils.js';
 
 const DEFAULT_TARGET = 'document.body';
 
-/** A target expression without the parentheses, non-null assertions and casts around it */
-const unwrap = (expression: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(expression) || ts.isNonNullExpression(expression) || ts.isAsExpression(expression)
-    ? unwrap(expression.expression)
-    : expression;
-
 /** The key a target is compared by: a variable by its name, anything else by its source text. */
 const keyOf = (target: ts.Expression, sourceFile: ts.SourceFile): string => {
-  const inner = unwrap(target);
+  const inner = bare(target);
   return ts.isIdentifier(inner) ? `var:${inner.text}` : inner.getText(sourceFile);
 };
 
@@ -58,9 +50,7 @@ const getTargetKey = (call: ts.CallExpression, sourceFile: ts.SourceFile): strin
   return DEFAULT_TARGET;
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.DUPLICATE_MOUNT_TARGET, 'warning');
-
+export const duplicateMountTarget = lintRule(ErrorCode.DUPLICATE_MOUNT_TARGET, 'warning', ({ sourceFile, report }) => {
   // mount() calls are compared within the function they appear in: calls in different closures may
   // legally use variables of the same name (a `const t = document.createElement('div')` in each)
   const scopeStack: Array<Map<string, ts.CallExpression>> = [new Map()];
@@ -95,16 +85,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   };
 
   visit(sourceFile);
-
-  return diagnostics;
-};
-
-export const duplicateMountTarget: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.DUPLICATE_MOUNT_TARGET,
-    name: 'duplicate-mount-target',
-    severity: 'warning',
-    description: 'Detects multiple mount() calls to the same target element.',
-  },
-  check,
-};
+});

@@ -28,13 +28,11 @@ import {
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
-import {
-  allRules,
-  asyncComputedByName,
-  noChangeInPlace,
-  unhandledActionFailure,
-  noReturnedCleanup,
-} from '../plugins/thane-linter/rules/index.js';
+import { allRules } from '../plugins/thane-linter/rules/index.js';
+import { asyncComputedByName } from '../plugins/thane-linter/rules/async-computed-by-name.js';
+import { noChangeInPlace } from '../plugins/thane-linter/rules/no-change-in-place.js';
+import { unhandledActionFailure } from '../plugins/thane-linter/rules/unhandled-action-failure.js';
+import { noReturnedCleanup } from '../plugins/thane-linter/rules/no-returned-cleanup.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';

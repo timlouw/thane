@@ -19,13 +19,11 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
-import { ErrorCode, createDiagnostic, snippet } from '../../../errors.js';
+import { ErrorCode, snippet } from '../../../errors.js';
+import { bare, boundNames } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { MarkupReader } from '../../../utils/template-markup.js';
-import { bare } from './async-utils.js';
-import { isTaggedWith } from './lint-utils.js';
+import { declaredSignal, isTaggedWith, lintRule } from './lint-utils.js';
 
 /** The elements whose text is shown as written, or is no text of the page */
 const VERBATIM = /<(\/?)(code|pre|script|style|textarea|kbd|samp)\b/gi;
@@ -46,19 +44,21 @@ const SCRIPT = /\son[a-z]+\s*=\s*(?:"\s*|'\s*)?([A-Za-z_$][\w$]*)\s*\(/gi;
 const declaredNames = (sourceFile: ts.SourceFile): Map<string, boolean> => {
   const names = new Map<string, boolean>();
   const add = (name: ts.BindingName | undefined, signal = false): void => {
-    if (!name) return;
-    if (ts.isIdentifier(name)) names.set(name.text, signal);
-    else for (const element of name.elements) if (element.name) add(element.name);
+    for (const bound of name ? boundNames(name) : []) names.set(bound.text, signal);
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isVariableDeclaration(node)) {
-      const made = node.initializer && bare(node.initializer);
-      const by = made && ts.isCallExpression(made) && ts.isIdentifier(made.expression) ? made.expression.text : '';
-      add(node.name, by === 'signal' || by === 'computed' || by === FN.LINKED);
-    } else if (ts.isParameterDeclaration(node)) add(node.name);
-    else if (ts.isImportSpecifier(node) || ts.isImportClause(node) || ts.isNamespaceImport(node)) add(node.name);
-    else if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node))
+    if (ts.isVariableDeclaration(node)) add(node.name, ts.isIdentifier(node.name) && !!declaredSignal(node.name));
+    else if (
+      ts.isParameterDeclaration(node) ||
+      ts.isImportSpecifier(node) ||
+      ts.isImportClause(node) ||
+      ts.isNamespaceImport(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isClassDeclaration(node) ||
+      ts.isEnumDeclaration(node)
+    ) {
       add(node.name);
+    }
     node.forEachChild(visit);
   };
   visit(sourceFile);
@@ -81,14 +81,8 @@ const stringsOf = (expression: ts.Expression): ts.Expression[] => {
 
 const MARKUP = /^\s*<([a-z][\w-]*)(?=[\s>/])[^]*>/i;
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const diagnostics: Diagnostic[] = [];
+export const valueAsText = lintRule(ErrorCode.VALUE_AS_TEXT, 'error', ({ sourceFile, report }) => {
   let names: Map<string, boolean> | undefined;
-  const report = (at: number, message: string, fix: string): void => {
-    const { line, character } = sourceFile.getLineAndCharacterOfPosition(at);
-    const location = { file: filePath, line: line + 1, column: character + 1 };
-    diagnostics.push(createDiagnostic('error', ErrorCode.VALUE_AS_TEXT, message, fix, location));
-  };
 
   const checkText = (text: string, start: number, verbatim: (at: number) => boolean): void => {
     const each = (pattern: RegExp, found: (match: RegExpExecArray, at: number) => void): void => {
@@ -152,7 +146,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         if (!MARKUP.test(source)) continue;
         const list = ts.isCallExpression(bare(value));
         report(
-          written.getStart(sourceFile),
+          written,
           `\`${snippet(written.getText(sourceFile), 48)}\` is markup in a string: the page shows it as text, with its tags.`,
           list
             ? 'Make each row a template: `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.'
@@ -167,15 +161,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
     node.forEachChild(visit);
   };
   visit(sourceFile);
-  return diagnostics;
-};
-
-export const valueAsText: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.VALUE_AS_TEXT,
-    name: 'value-as-text',
-    severity: 'error',
-    description: 'A value in a template is `${…}`: braces of another framework and markup in a string are text.',
-  },
-  check,
-};
+});

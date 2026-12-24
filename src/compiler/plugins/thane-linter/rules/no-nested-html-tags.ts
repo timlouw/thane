@@ -21,12 +21,11 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
+import { unwrapParens } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { MarkupReader } from '../../../utils/template-markup.js';
-import { createReporter, isTaggedWith } from './lint-utils.js';
+import { lintRule, isTaggedWith } from './lint-utils.js';
 
 /** Directive calls whose arguments may legitimately contain html`` */
 const DIRECTIVE_CALLS: ReadonlySet<string> = new Set([FN.REPEAT, FN.WHEN]);
@@ -47,18 +46,13 @@ const isSlotValue = (node: ts.Node): node is ts.PropertyAssignment =>
   /^[A-Z]/.test(node.parent.parent.expression.text) &&
   isTaggedWith(node.initializer, [FN.HTML]);
 
-const unwrap = (node: ts.Expression): ts.Expression => {
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return node;
-};
-
 /**
  * The branches of JavaScript control flow in content, which the compiler reports with the directive to write: a
  * ternary's two (and those of the ternaries nested in them), the right side of `&&`, a `.map()` row's body. Null
  * for any other expression.
  */
 const branchesOf = (expr: ts.Expression): { branches: ts.Expression[]; rest: ts.Node[] } | null => {
-  const node = unwrap(expr);
+  const node = unwrapParens(expr);
   if (ts.isConditionalExpression(node)) {
     const inner = [node.whenTrue, node.whenFalse].map((b) => branchesOf(b) ?? { branches: [b], rest: [] });
     return { branches: inner.flatMap((b) => b.branches), rest: [node.condition, ...inner.flatMap((b) => b.rest)] };
@@ -81,9 +75,7 @@ const branchesOf = (expr: ts.Expression): { branches: ts.Expression[]; rest: ts.
   return null;
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_NESTED_HTML_TAGS, 'error');
-
+export const noNestedHtmlTags = lintRule(ErrorCode.NO_NESTED_HTML_TAGS, 'error', ({ sourceFile, report }) => {
   const visit = (node: ts.Node, insideHtmlTag: boolean) => {
     if (isTaggedWith(node, [FN.HTML])) {
       if (insideHtmlTag) {
@@ -105,7 +97,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           const inTag = place !== 'content';
           const flow = inTag ? null : branchesOf(span.expression);
           if (flow) {
-            for (const branch of flow.branches) visit(branch, !isTaggedWith(unwrap(branch), [FN.HTML]));
+            for (const branch of flow.branches) visit(branch, !isTaggedWith(unwrapParens(branch), [FN.HTML]));
             for (const other of flow.rest) visit(other, true);
             continue;
           }
@@ -143,16 +135,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   };
 
   visit(sourceFile, false);
-  return diagnostics;
-};
-
-export const noNestedHtmlTags: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_NESTED_HTML_TAGS,
-    name: 'no-nested-html-tags',
-    severity: 'error',
-    description:
-      'An html`` template inside another is the whole ${…}, an argument of when() or repeat(), or a prop of a child component.',
-  },
-  check,
-};
+});

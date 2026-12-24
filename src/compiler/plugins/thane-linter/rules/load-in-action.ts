@@ -36,15 +36,13 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import { bare, boundNames, isWrittenFunction, wrapped, type WrittenFunction } from '../../../utils/ast-utils.js';
+import type { CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter, declaredFunction, isDefineComponentExpr, isTaggedWith } from './lint-utils.js';
+import { declaredFunction, isDefineComponentExpr, isTaggedWith, lintRule } from './lint-utils.js';
 import {
   awaitIn,
-  bare,
   declaredBy,
   functionGivenTo,
   givenTo,
@@ -52,21 +50,11 @@ import {
   namedInFile,
   names,
   runsNow,
-  signalWrites,
-  wrapped,
   writeIn,
-  type FunctionWritten,
 } from './async-utils.js';
 
 /** The longest a diagnostic's sentence may be */
 const MAX = 160;
-
-/** The variables a declaration or an assignment fills: `rows`, `{ rows, total }`, `[first]` */
-const variablesOf = (target: ts.Node): string[] => {
-  if (ts.isIdentifier(target)) return [target.text];
-  if (!ts.isObjectBindingPattern(target) && !ts.isArrayBindingPattern(target)) return [];
-  return target.elements.flatMap((element) => (element.name ? variablesOf(element.name) : []));
-};
 
 /** A signal that an action writes with what it waited for */
 interface Answer {
@@ -78,7 +66,7 @@ interface Answer {
 }
 
 /** The answers that `fn` writes, as it runs and in what it runs there and then (`batch(() => …)`) */
-const answersOf = (fn: FunctionWritten, isSignal: (callee: ts.Expression) => boolean): Answer[] => {
+const answersOf = (fn: WrittenFunction, isSignal: (callee: ts.Expression) => boolean): Answer[] => {
   const found: Answer[] = [];
   // Each variable that holds an answer, with what was awaited for it
   const filled = new Map<string, ts.Expression>();
@@ -90,14 +78,15 @@ const answersOf = (fn: FunctionWritten, isSignal: (callee: ts.Expression) => boo
   };
   const visit = (node: ts.Node): void => {
     if (ts.isFunctionLike(node) && !runsNow(node)) return;
-    const [target, value] =
+    // The variables a declaration or an assignment fills: `rows`, `{ rows, total }`, `[first]`
+    const [targets, value] =
       ts.isVariableDeclaration(node) && node.initializer
-        ? [node.name, node.initializer]
+        ? [boundNames(node.name), node.initializer]
         : ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-          ? [node.left, node.right]
+          ? [ts.isIdentifier(node.left) ? [node.left] : [], node.right]
           : [];
     const answer = value && answerIn(value);
-    if (target && answer) for (const name of variablesOf(target)) filled.set(name, answer);
+    if (targets && answer) for (const { text } of targets) filled.set(text, answer);
     if (ts.isCallExpression(node)) {
       const given = node.arguments.map(answerIn).find((from) => from !== undefined);
       if (given && isSignal(node.expression)) found.push({ at: node, signal: node.expression, from: given });
@@ -116,7 +105,7 @@ const answersOf = (fn: FunctionWritten, isSignal: (callee: ts.Expression) => boo
 };
 
 /** Whether `fn` waits for a call and leaves its answer, `await signIn(auth);`: it does something, which no load does */
-const doesSomething = (fn: FunctionWritten): boolean => {
+const doesSomething = (fn: WrittenFunction): boolean => {
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found || ts.isFunctionLike(node)) return;
@@ -143,7 +132,7 @@ const isMountHook = (value: ts.Node): boolean => {
 /** The name a function is called by: its own, or that of the `const` that holds it or the action it is given to */
 const calledBy = (fn: ts.Node): ts.Identifier | undefined => {
   if (ts.isFunctionDeclaration(fn)) return fn.name;
-  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
+  if (!isWrittenFunction(fn)) return undefined;
   const { parent } = wrapped(givenTo(fn, FN.ACTION) ?? fn);
   return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) ? parent.name : undefined;
 };
@@ -171,7 +160,7 @@ const startAt = (reference: ts.Identifier, types: CalleeKinds, seen: Set<ts.Iden
     // The handler of an event is written in the template as the call it makes: `@click=${load()}`
     if (isTaggedWith(outer, [FN.HTML])) return undefined;
     if (!ts.isFunctionLike(outer) || runsNow(outer)) continue;
-    const value = ts.isMethodDeclaration(outer) ? outer : wrapped(outer as FunctionWritten);
+    const value = ts.isMethodDeclaration(outer) ? outer : wrapped(outer as WrittenFunction);
     if (isMountHook(value)) return 'from `onMount`';
     if (isDefineComponentExpr(value.parent)) return 'in a setup';
     const name = calledBy(outer);
@@ -182,75 +171,64 @@ const startAt = (reference: ts.Identifier, types: CalleeKinds, seen: Set<ts.Iden
   return 'as its module loads';
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.LOAD_IN_ACTION, 'error');
-  if (!isThanes(sourceFile, FN.ACTION)) return diagnostics;
-  const isSignal = signalWrites(sourceFile, filePath, types);
-  /** An expression as a sentence quotes it: on one line */
-  const quoted = (node: ts.Node): string => node.getText(sourceFile).replace(/\s+/g, ' ').trim();
+export const loadInAction = lintRule(
+  ErrorCode.LOAD_IN_ACTION,
+  'error',
+  ({ sourceFile, filePath, types, text, kindOf, report }) => {
+    if (!isThanes(sourceFile, FN.ACTION)) return;
+    const isSignal = (callee: ts.Expression): boolean => kindOf(callee) === 'signal';
+    /** An expression as a sentence quotes it: on one line */
+    const quoted = (node: ts.Node): string => text(node).replace(/\s+/g, ' ').trim();
 
-  /** Whether an async computed gave it: `tasks.load()` */
-  const isLoaded = (from: ts.Expression): boolean => {
-    const called = bare(from);
-    if (!ts.isCallExpression(called) || !ts.isPropertyAccessExpression(called.expression)) return false;
-    const { expression, name } = called.expression;
-    return (
-      name.text === 'load' &&
-      types.kindAt(filePath, expression.getStart(sourceFile), expression.end) === 'async-computed'
-    );
-  };
-
-  /** The fix: the async computed to declare, with the load in it where it is short and stands without the action */
-  const fixOf = ({ signal, from }: Answer, fn: FunctionWritten): string => {
-    const load = quoted(from);
-    // What the action is given and what it works out: `fetchOrders(page)` is no load of a computed as it stands
-    const own = new Set<string>();
-    const visit = (node: ts.Node): void => {
-      if (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node)) {
-        for (const variable of variablesOf(node.name)) own.add(variable);
-      }
-      node.forEachChild(visit);
+    /** Whether an async computed gave it: `tasks.load()` */
+    const isLoaded = (from: ts.Expression): boolean => {
+      const called = bare(from);
+      if (!ts.isCallExpression(called) || !ts.isPropertyAccessExpression(called.expression)) return false;
+      const { expression, name } = called.expression;
+      return name.text === 'load' && kindOf(expression) === 'async-computed';
     };
-    visit(fn);
-    const name = ts.isIdentifier(signal) ? snippet(signal.text, 15) : undefined;
-    const declared = (body: string): string =>
-      name ? `Declare \`const ${name} = computed(${body})\`` : `Declare the signal as \`computed(${body})\``;
-    const change = `\`${name ?? ''}.optimistic(…, { key })\` shows a change`;
-    if (names(from, own)) {
-      return `${declared('async () => …')}: it follows the signals it reads, and ${change}.`;
+
+    /** The fix: the async computed to declare, with the load in it where it is short and stands without the action */
+    const fixOf = ({ signal, from }: Answer, fn: WrittenFunction): string => {
+      const load = quoted(from);
+      // What the action is given and what it works out: `fetchOrders(page)` is no load of a computed as it stands
+      const own = new Set<string>();
+      const visit = (node: ts.Node): void => {
+        if (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node)) {
+          for (const variable of boundNames(node.name)) own.add(variable.text);
+        }
+        node.forEachChild(visit);
+      };
+      visit(fn);
+      const name = ts.isIdentifier(signal) ? snippet(signal.text, 15) : undefined;
+      const declared = (body: string): string =>
+        name ? `Declare \`const ${name} = computed(${body})\`` : `Declare the signal as \`computed(${body})\``;
+      const change = `\`${name ?? ''}.optimistic(…, { key })\` shows a change`;
+      if (names(from, own)) {
+        return `${declared('async () => …')}: it follows the signals it reads, and ${change}.`;
+      }
+      const sentence = (body: string): string =>
+        `${declared(body)}: \`${name ?? ''}.reload()\` loads again, and ${change}.`;
+      // A `fetch()` takes the computed's `signal` (THANE424), which the load as it is written does not have
+      if (/\bfetch\s*\(/.test(load)) return sentence('async (signal) => …');
+      const whole = sentence(`async () => ${load}`);
+      return whole.length > MAX ? sentence('async () => …') : whole;
+    };
+
+    for (const { name, call } of declaredBy(sourceFile, (made) => !!functionGivenTo(made, FN.ACTION))) {
+      const fn = functionGivenTo(call, FN.ACTION)!;
+      const answer = answersOf(fn, isSignal).find(({ from }) => !isLoaded(from));
+      if (!answer || doesSomething(fn)) continue;
+      const references =
+        types.referencesOf(filePath, name.getStart(sourceFile), name.end) ?? namedInFile(name, sourceFile);
+      const start = startOf(references, types, new Set([name]));
+      if (!start) continue;
+      report(
+        answer.at,
+        `\`${snippet(name.text, 19)}()\` loads \`${snippet(quoted(answer.signal), 19)}\`, and is called ${start}: ` +
+          'a load is an async computed, and an action saves what the user changes.',
+        fixOf(answer, fn),
+      );
     }
-    const sentence = (body: string): string =>
-      `${declared(body)}: \`${name ?? ''}.reload()\` loads again, and ${change}.`;
-    // A `fetch()` takes the computed's `signal` (THANE424), which the load as it is written does not have
-    if (/\bfetch\s*\(/.test(load)) return sentence('async (signal) => …');
-    const whole = sentence(`async () => ${load}`);
-    return whole.length > MAX ? sentence('async () => …') : whole;
-  };
-
-  for (const { name, call } of declaredBy(sourceFile, (made) => !!functionGivenTo(made, FN.ACTION))) {
-    const fn = functionGivenTo(call, FN.ACTION)!;
-    const answer = answersOf(fn, isSignal).find(({ from }) => !isLoaded(from));
-    if (!answer || doesSomething(fn)) continue;
-    const references =
-      types.referencesOf(filePath, name.getStart(sourceFile), name.end) ?? namedInFile(name, sourceFile);
-    const start = startOf(references, types, new Set([name]));
-    if (!start) continue;
-    report(
-      answer.at,
-      `\`${snippet(name.text, 19)}()\` loads \`${snippet(quoted(answer.signal), 19)}\`, and is called ${start}: ` +
-        'a load is an async computed, and an action saves what the user changes.',
-      fixOf(answer, fn),
-    );
-  }
-  return diagnostics;
-};
-
-export const loadInAction: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.LOAD_IN_ACTION,
-    name: 'load-in-action',
-    severity: 'error',
-    description: 'A value the app loads itself is an async computed, and no signal that an action writes.',
   },
-  check,
-};
+);

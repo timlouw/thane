@@ -1,6 +1,7 @@
 /** Reactive binding compiler — source transformation and template processing. */
 
 import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import type { ImportInfo, TemplateInfo } from '../../types.js';
 import {
   findSignalInitializers,
@@ -16,7 +17,6 @@ import {
   hotSignalEdits,
   applyEdits,
   type SourceEdit,
-  createSourceFile,
   sourceCache,
   replaceReferences,
   expressionReferencesIdentifier,
@@ -1012,7 +1012,7 @@ export const transformDefineComponentSource = (
   const file = parsed?.text === source ? parsed : sourceCache.parse(filePath, source);
   const plain = plainTemplates(file);
   try {
-    const compiled = transformComponent(plain === source ? file : createSourceFile(filePath, plain), names, options);
+    const compiled = transformComponent(plain === source ? file : parse(filePath, plain), names, options);
     return compiled === null ? null : asWritten(compiled);
   } catch (error) {
     if (!(error instanceof TemplateError)) throw error;

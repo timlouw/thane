@@ -22,26 +22,17 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
-import {
-  bare,
-  functionGivenTo,
-  isAsync,
-  isThanes,
-  ownNodes,
-  signalWrites,
-  type FunctionWritten,
-} from './async-utils.js';
+import { bare, type WrittenFunction } from '../../../utils/ast-utils.js';
+import { FN } from '../../../utils/constants.js';
+import { lintRule } from './lint-utils.js';
+import { functionGivenTo, isAsync, isThanes, ownNodes } from './async-utils.js';
 
 /** The methods of an array that give a new one, and that a text does not have */
 const GIVES_NEW_ARRAY = new Set(['map', 'filter', 'flatMap', 'flat', 'toSorted', 'toReversed', 'toSpliced']);
 
 /** Whether every run of `fn` comes to `node`: nothing around it is a condition, and nothing before it leaves */
-const always = (node: ts.Node, fn: FunctionWritten): boolean => {
+const always = (node: ts.Node, fn: WrittenFunction): boolean => {
   for (let inner = node, outer = node.parent; inner !== fn.body; inner = outer, outer = outer.parent) {
     const passes =
       ts.isBlock(outer) ||
@@ -59,70 +50,61 @@ const always = (node: ts.Node, fn: FunctionWritten): boolean => {
   return !left;
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_ENDLESS_EFFECT, 'error');
-  if (!isThanes(sourceFile, 'effect')) return diagnostics;
-  const isSignal = signalWrites(sourceFile, filePath, types);
-  const text = (node: ts.Node): string => node.getText(sourceFile);
+export const noEndlessEffect = lintRule(
+  ErrorCode.NO_ENDLESS_EFFECT,
+  'error',
+  ({ sourceFile, text, kindOf, report }) => {
+    if (!isThanes(sourceFile, FN.EFFECT)) return;
 
-  /** The read of `signal` in `node`, not one of a function written there: `untrack(() => n())` follows nothing */
-  const readIn = (node: ts.Node, signal: string): ts.CallExpression | undefined => {
-    if (ts.isFunctionLike(node)) return undefined;
-    if (ts.isCallExpression(node) && node.arguments.length === 0 && text(node.expression) === signal) return node;
-    return node.forEachChild((inner) => readIn(inner, signal));
-  };
-
-  /** The read of `signal` that `value` is made from, where `value` is never what was read */
-  const changes = (value: ts.Expression, signal: string): ts.CallExpression | undefined => {
-    const given = bare(value);
-    if (ts.isArrayLiteralExpression(given) || ts.isObjectLiteralExpression(given)) return readIn(given, signal);
-    const isRead = (node: ts.Expression): ts.CallExpression | undefined => {
-      const read = bare(node);
-      return ts.isCallExpression(read) && readIn(read, signal) === read ? read : undefined;
+    /** The read of `signal` in `node`, not one of a function written there: `untrack(() => n())` follows nothing */
+    const readIn = (node: ts.Node, signal: string): ts.CallExpression | undefined => {
+      if (ts.isFunctionLike(node)) return undefined;
+      if (ts.isCallExpression(node) && node.arguments.length === 0 && text(node.expression) === signal) return node;
+      return node.forEachChild((inner) => readIn(inner, signal));
     };
-    if (ts.isPrefixUnaryExpression(given) && given.operator === ts.SyntaxKind.ExclamationToken) {
-      return isRead(given.operand);
-    }
-    if (ts.isBinaryExpression(given)) {
-      const operator = given.operatorToken.kind;
-      if (operator === ts.SyntaxKind.PlusToken) return isRead(given.left) ?? isRead(given.right);
-      return operator === ts.SyntaxKind.MinusToken ? isRead(given.left) : undefined;
-    }
-    return ts.isCallExpression(given) &&
-      ts.isPropertyAccessExpression(given.expression) &&
-      GIVES_NEW_ARRAY.has(given.expression.name.text)
-      ? readIn(given.expression.expression, signal)
-      : undefined;
-  };
 
-  const visit = (node: ts.Node): void => {
-    const fn = functionGivenTo(node, 'effect');
-    if (fn && !isAsync(fn)) {
-      ownNodes(fn, (inner) => {
-        if (!ts.isCallExpression(inner) || inner.arguments.length !== 1 || !isSignal(inner.expression)) return;
-        const signal = text(inner.expression);
-        const read = changes(inner.arguments[0]!, signal);
-        if (!read || !always(inner, fn)) return;
-        const name = snippet(signal, 20);
-        report(
-          inner,
-          `\`${snippet(text(inner), 40)}\` writes \`${name}\` in an effect that reads it, with another value each time: it runs again without end.`,
-          `Read it without following it, \`untrack(() => ${name}())\`, or write it in the handler that makes the change.`,
-        );
-      });
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return diagnostics;
-};
+    /** The read of `signal` that `value` is made from, where `value` is never what was read */
+    const changes = (value: ts.Expression, signal: string): ts.CallExpression | undefined => {
+      const given = bare(value);
+      if (ts.isArrayLiteralExpression(given) || ts.isObjectLiteralExpression(given)) return readIn(given, signal);
+      const isRead = (node: ts.Expression): ts.CallExpression | undefined => {
+        const read = bare(node);
+        return ts.isCallExpression(read) && readIn(read, signal) === read ? read : undefined;
+      };
+      if (ts.isPrefixUnaryExpression(given) && given.operator === ts.SyntaxKind.ExclamationToken) {
+        return isRead(given.operand);
+      }
+      if (ts.isBinaryExpression(given)) {
+        const operator = given.operatorToken.kind;
+        if (operator === ts.SyntaxKind.PlusToken) return isRead(given.left) ?? isRead(given.right);
+        return operator === ts.SyntaxKind.MinusToken ? isRead(given.left) : undefined;
+      }
+      return ts.isCallExpression(given) &&
+        ts.isPropertyAccessExpression(given.expression) &&
+        GIVES_NEW_ARRAY.has(given.expression.name.text)
+        ? readIn(given.expression.expression, signal)
+        : undefined;
+    };
 
-export const noEndlessEffect: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_ENDLESS_EFFECT,
-    name: 'no-endless-effect',
-    severity: 'error',
-    description: 'An effect does not write a signal it reads with a value that is always another one.',
+    const visit = (node: ts.Node): void => {
+      const fn = functionGivenTo(node, FN.EFFECT);
+      if (fn && !isAsync(fn)) {
+        ownNodes(fn, (inner) => {
+          if (!ts.isCallExpression(inner) || inner.arguments.length !== 1 || kindOf(inner.expression) !== 'signal')
+            return;
+          const signal = text(inner.expression);
+          const read = changes(inner.arguments[0]!, signal);
+          if (!read || !always(inner, fn)) return;
+          const name = snippet(signal, 20);
+          report(
+            inner,
+            `\`${snippet(text(inner), 40)}\` writes \`${name}\` in an effect that reads it, with another value each time: it runs again without end.`,
+            `Read it without following it, \`untrack(() => ${name}())\`, or write it in the handler that makes the change.`,
+          );
+        });
+      }
+      node.forEachChild(visit);
+    };
+    visit(sourceFile);
   },
-  check,
-};
+);

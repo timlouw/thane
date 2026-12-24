@@ -11,10 +11,11 @@ import { describe, expect, test } from 'bun:test';
 import { parse } from '../../typescript.js';
 import type { Diagnostic } from '../../types.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
-import { noUncalledSignal, noUnknownComponentKey } from './rules/index.js';
-import type { LintRuleDefinition } from './rules/index.js';
+import { noUncalledSignal } from './rules/no-uncalled-signal.js';
+import { noUnknownComponentKey } from './rules/no-unknown-component-key.js';
+import type { LintRule } from './rules/lint-utils.js';
 
-const run = (rule: LintRuleDefinition, source: string): Diagnostic[] => rule.check(parse('test.ts', source), 'test.ts');
+const run = (rule: LintRule, source: string): Diagnostic[] => rule.check(parse('test.ts', source), 'test.ts');
 
 /** A component whose setup declares `count`, `query`, `show`, `items` and `total` (a computed) */
 const component = (
@@ -32,7 +33,7 @@ export const App = defineComponent(() => {
 });
 `;
 
-const messages = (rule: LintRuleDefinition, template: string, before?: string): string[] =>
+const messages = (rule: LintRule, template: string, before?: string): string[] =>
   run(rule, component(template, before)).map((d) => `${d.code} ${d.severity}: ${d.message} ${d.fix}`);
 
 describe('THANE414 — a signal in a template without its call', () => {

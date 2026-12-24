@@ -3,6 +3,8 @@ export const FRAMEWORK_FN = {
   /** A page: a component the router shows for the route whose pattern is the call's first argument */
   DEFINE_PAGE: 'definePage',
   SIGNAL: 'signal',
+  COMPUTED: 'computed',
+  EFFECT: 'effect',
   WHEN: 'when',
   REPEAT: 'repeat',
   HTML: 'html',

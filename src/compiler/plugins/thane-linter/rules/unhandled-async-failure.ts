@@ -33,30 +33,22 @@
  * Without a type check the rule knows the one file, and says nothing of a computed the file exports.
  */
 
-import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isAsyncComputedCall } from '../../../utils/ast-utils.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
+import { isAsyncComputedCall, isFunctionCall } from '../../../utils/ast-utils.js';
+import { FN } from '../../../utils/constants.js';
+import { lintRule } from './lint-utils.js';
 import { declaredBy, usesOf } from './async-utils.js';
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.UNHANDLED_ASYNC_FAILURE, 'error');
-
+export const unhandledAsyncFailure = lintRule(ErrorCode.UNHANDLED_ASYNC_FAILURE, 'error', ({ report, ...file }) => {
   // An async computed by its function, or, for a function given by name, by the type of the call
   const asyncComputeds = declaredBy(
-    sourceFile,
+    file.sourceFile,
     (call) =>
-      isAsyncComputedCall(call) ||
-      (ts.isIdentifier(call.expression) &&
-        call.expression.text === 'computed' &&
-        types.kindAt(filePath, call.getStart(sourceFile), call.end) === 'async-computed'),
+      isAsyncComputedCall(call) || (isFunctionCall(call, FN.COMPUTED) && file.kindOf(call) === 'async-computed'),
   );
 
   for (const { name } of asyncComputeds) {
-    const uses = usesOf(name, sourceFile, filePath, types);
+    const uses = usesOf(name, file);
     if (!uses || !uses.has('shown')) continue;
     if (uses.has('error') || uses.has('load') || uses.has('passed') || uses.has('failed')) continue;
     const written = snippet(name.text, 24);
@@ -74,16 +66,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       );
     }
   }
-  return diagnostics;
-};
-
-export const unhandledAsyncFailure: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.UNHANDLED_ASYNC_FAILURE,
-    name: 'unhandled-async-failure',
-    severity: 'error',
-    description:
-      'An async computed that a template shows has its failure shown too: a failed template, or its error(), and its error() when it is read again.',
-  },
-  check,
-};
+});

@@ -171,7 +171,7 @@ const checksOf = (source: string): Found[] => {
   };
   for (const rule of allRules) {
     for (const diagnostic of rule.check(file, 'doc.ts')) {
-      add(diagnostic.code ?? rule.meta.code, diagnostic.message.split('\n')[0]!);
+      add(diagnostic.code ?? rule.code, diagnostic.message.split('\n')[0]!);
     }
   }
 

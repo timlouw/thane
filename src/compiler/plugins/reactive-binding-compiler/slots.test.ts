@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parse } from '../../typescript.js';
 import { transformDefineComponentSource } from './index.js';
-import { noNestedHtmlTags } from '../thane-linter/rules/index.js';
+import { noNestedHtmlTags } from '../thane-linter/rules/no-nested-html-tags.js';
 
 let fileId = 0;
 const NAMES = {

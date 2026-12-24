@@ -23,7 +23,6 @@ export { closestName } from './closest-name.js';
 export type { SourceEdit } from './source-editor.js';
 
 export {
-  createSourceFile,
   isFunctionCall,
   isDefineComponentCall,
   isSignalCall,
@@ -41,7 +40,6 @@ export {
   extractStaticValue,
   findSignalInitializers,
   isHtmlTemplate,
-  hasHtmlTemplates,
   toCamelCase,
   pascalToKebab,
   replaceReferences,

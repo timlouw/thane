@@ -28,34 +28,26 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter, isDefineComponentExpr } from './lint-utils.js';
-import { bare, type FunctionWritten } from './async-utils.js';
-
-const isWritten = (node: ts.Node): node is FunctionWritten => ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+import { bare, isFunctionCall, isLogical, isWrittenFunction, type WrittenFunction } from '../../../utils/ast-utils.js';
+import { FN } from '../../../utils/constants.js';
+import { assignedBy, isDefineComponentExpr, lintRule } from './lint-utils.js';
 
 /** Whether a function is written where the value of `node` comes from: itself, or a branch of a condition */
 const givesWrittenFunction = (node: ts.Expression): boolean => {
   const value = bare(node);
-  if (isWritten(value)) return true;
+  if (isWrittenFunction(value)) return true;
   if (ts.isConditionalExpression(value)) {
     return givesWrittenFunction(value.whenTrue) || givesWrittenFunction(value.whenFalse);
   }
-  if (ts.isBinaryExpression(value)) {
-    const operator = value.operatorToken.kind;
-    if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return givesWrittenFunction(value.right);
-    if (operator === ts.SyntaxKind.BarBarToken || operator === ts.SyntaxKind.QuestionQuestionToken) {
-      return givesWrittenFunction(value.left) || givesWrittenFunction(value.right);
-    }
-  }
-  return false;
+  if (!isLogical(value)) return false;
+  // What `&&` gives is its right side, when that is a function
+  const either = value.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken;
+  return givesWrittenFunction(value.right) || (either && givesWrittenFunction(value.left));
 };
 
 /** What a function returns, as it is written: its body, or the value of each `return` of its own */
-const returnedBy = (fn: FunctionWritten | ts.MethodDeclaration): ts.Expression[] => {
+const returnedBy = (fn: WrittenFunction | ts.MethodDeclaration): ts.Expression[] => {
   if (!fn.body) return [];
   if (!ts.isBlock(fn.body)) return [fn.body];
   const found: ts.Expression[] = [];
@@ -69,7 +61,7 @@ const returnedBy = (fn: FunctionWritten | ts.MethodDeclaration): ts.Expression[]
 };
 
 /** The function a component's setup returns as its `onMount`, when `node` is that member of what it returns */
-const mountHook = (node: ts.Node): FunctionWritten | ts.MethodDeclaration | undefined => {
+const mountHook = (node: ts.Node): WrittenFunction | ts.MethodDeclaration | undefined => {
   if (!ts.isPropertyAssignment(node) && !ts.isMethodDeclaration(node)) return undefined;
   if (!ts.isIdentifier(node.name) || node.name.text !== 'onMount' || !ts.isObjectLiteralExpression(node.parent)) {
     return undefined;
@@ -79,87 +71,73 @@ const mountHook = (node: ts.Node): FunctionWritten | ts.MethodDeclaration | unde
     setup = setup.parent;
   }
   const call = setup.parent.parent;
-  if (!isWritten(setup.parent) || !call || !isDefineComponentExpr(call)) return undefined;
+  if (!isWrittenFunction(setup.parent) || !call || !isDefineComponentExpr(call)) return undefined;
   if (ts.isMethodDeclaration(node)) return node;
   const given = bare(node.initializer);
-  return isWritten(given) ? given : undefined;
+  return isWrittenFunction(given) ? given : undefined;
 };
 
 /** Whether the value is one `onCleanup()` takes as it stands: a function, a name, a member or a call */
 const isOneValue = (value: ts.Expression): boolean =>
-  isWritten(value) || ts.isIdentifier(value) || ts.isPropertyAccessExpression(value) || ts.isCallExpression(value);
+  isWrittenFunction(value) ||
+  ts.isIdentifier(value) ||
+  ts.isPropertyAccessExpression(value) ||
+  ts.isCallExpression(value);
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_RETURNED_CLEANUP, 'error');
-  const text = (node: ts.Node): string => node.getText(sourceFile);
-  const mayBeFunction = (node: ts.Expression, returned?: boolean): boolean =>
-    types.mayBeFunction(filePath, node.getStart(sourceFile), node.end, returned);
+export const noReturnedCleanup = lintRule(
+  ErrorCode.NO_RETURNED_CLEANUP,
+  'error',
+  ({ sourceFile, filePath, types, kindOf, text, report }) => {
+    const mayBeFunction = (node: ts.Expression, returned?: boolean): boolean =>
+      types.mayBeFunction(filePath, node.getStart(sourceFile), node.end, returned);
 
-  /** Whether the body of an arrow function is written to write: an assignment, or a signal called with a value */
-  const writes = (value: ts.Expression): boolean => {
-    if (ts.isBinaryExpression(value)) {
-      const operator = value.operatorToken.kind;
-      return operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment;
-    }
-    return (
-      ts.isCallExpression(value) &&
-      value.arguments.length > 0 &&
-      types.kindAt(filePath, value.expression.getStart(sourceFile), value.expression.end) === 'signal'
-    );
-  };
+    /** Whether the body of an arrow function is written to write: an assignment, or a signal called with a value */
+    const writes = (value: ts.Expression): boolean =>
+      !!assignedBy(value) ||
+      (ts.isCallExpression(value) && value.arguments.length > 0 && kindOf(value.expression) === 'signal');
 
-  /** Reports each function that `fn` returns, where nothing calls it: from an effect's function, or from `onMount` */
-  const checkReturns = (fn: FunctionWritten | ts.MethodDeclaration, from: string, where: string): void => {
-    const isBody = !!fn.body && !ts.isBlock(fn.body);
-    for (const returned of returnedBy(fn)) {
-      const value = bare(returned);
-      if (isBody && writes(value)) continue;
-      const written = givesWrittenFunction(value);
-      if (!written && !mayBeFunction(returned)) continue;
-      // A body that is a call may be written for the call: the fix says what to do then, in the same sentence
-      const forItself = isBody && !written;
-      const call = `\`onCleanup(${snippet(text(value), forItself ? 48 : 72)})\``;
-      report(
-        returned,
-        `\`${snippet(text(returned), 40)}\` is returned from ${from}.`,
-        !isOneValue(value)
-          ? `Register the cleanup ${where}, where it is made, with \`onCleanup(…)\`, and return nothing.`
-          : forItself
-            ? `Register it ${where} instead, ${call}, or give the function a body in braces if it is no cleanup.`
-            : `Register it ${where} instead: ${call}.`,
-      );
-    }
-  };
-
-  const visit = (node: ts.Node): void => {
-    const hook = mountHook(node);
-    if (hook) checkReturns(hook, '`onMount`, and nothing calls what `onMount` returns', 'there');
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'effect') {
-      const given = node.arguments[0] && bare(node.arguments[0]);
-      if (given && isWritten(given)) {
-        checkReturns(given, "an effect's function, and nothing calls what an effect returns", 'in the run');
-      } else if (given && mayBeFunction(given, true)) {
-        const name = snippet(text(given), 40);
+    /** Reports each function that `fn` returns, where nothing calls it: from an effect's function, or from `onMount` */
+    const checkReturns = (fn: WrittenFunction | ts.MethodDeclaration, from: string, where: string): void => {
+      const isBody = !!fn.body && !ts.isBlock(fn.body);
+      for (const returned of returnedBy(fn)) {
+        const value = bare(returned);
+        if (isBody && writes(value)) continue;
+        const written = givesWrittenFunction(value);
+        if (!written && !mayBeFunction(returned)) continue;
+        // A body that is a call may be written for the call: the fix says what to do then, in the same sentence
+        const forItself = isBody && !written;
+        const call = `\`onCleanup(${snippet(text(value), forItself ? 48 : 72)})\``;
         report(
-          given,
-          `\`${name}\` returns a function, and nothing calls what the function of an effect returns.`,
-          `Call it in the effect and register what it returns: \`effect(() => onCleanup(${name}()))\`.`,
+          returned,
+          `\`${snippet(text(returned), 40)}\` is returned from ${from}.`,
+          !isOneValue(value)
+            ? `Register the cleanup ${where}, where it is made, with \`onCleanup(…)\`, and return nothing.`
+            : forItself
+              ? `Register it ${where} instead, ${call}, or give the function a body in braces if it is no cleanup.`
+              : `Register it ${where} instead: ${call}.`,
         );
       }
-    }
-    node.forEachChild(visit);
-  };
+    };
 
-  visit(sourceFile);
-  return diagnostics;
-};
+    const visit = (node: ts.Node): void => {
+      const hook = mountHook(node);
+      if (hook) checkReturns(hook, '`onMount`, and nothing calls what `onMount` returns', 'there');
+      if (ts.isCallExpression(node) && isFunctionCall(node, FN.EFFECT)) {
+        const given = node.arguments[0] && bare(node.arguments[0]);
+        if (given && isWrittenFunction(given)) {
+          checkReturns(given, "an effect's function, and nothing calls what an effect returns", 'in the run');
+        } else if (given && mayBeFunction(given, true)) {
+          const name = snippet(text(given), 40);
+          report(
+            given,
+            `\`${name}\` returns a function, and nothing calls what the function of an effect returns.`,
+            `Call it in the effect and register what it returns: \`effect(() => onCleanup(${name}()))\`.`,
+          );
+        }
+      }
+      node.forEachChild(visit);
+    };
 
-export const noReturnedCleanup: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_RETURNED_CLEANUP,
-    name: 'no-returned-cleanup',
-    severity: 'error',
-    description: 'An effect cleans up with onCleanup(): a function its function returns is never called.',
+    visit(sourceFile);
   },
-  check,
-};
+);

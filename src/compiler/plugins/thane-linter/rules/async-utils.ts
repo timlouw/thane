@@ -4,38 +4,17 @@ import * as ts from 'typescript/ast';
 import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
 import { snippet } from '../../../errors.js';
 import type { CalleeKinds, DeclaredFunction } from '../../../utils/callee-kinds.js';
-import { underOwnLoading, propertyName } from '../../../utils/ast-utils.js';
+import {
+  bare,
+  isWrittenFunction,
+  propertyName,
+  underOwnLoading,
+  wrapped,
+  type WrittenFunction,
+} from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { declaredFunction, declaredSignal, eventOfSlot, isTaggedWith, slotsOf } from './lint-utils.js';
-
-/** A function written where it is given: `async (signal) => …`, `async function () { … }` */
-export type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
-
-/** Through what changes nothing of a value: parentheses, `!`, `as` and `satisfies` */
-export const bare = (node: ts.Expression): ts.Expression => {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node)
-  ) {
-    node = node.expression;
-  }
-  return node;
-};
-
-/** The same, outwards: the expression a name stands for where it is used */
-export const wrapped = (node: ts.Expression): ts.Expression => {
-  while (
-    ts.isParenthesizedExpression(node.parent) ||
-    ts.isNonNullExpression(node.parent) ||
-    ts.isAsExpression(node.parent) ||
-    ts.isSatisfiesExpression(node.parent)
-  ) {
-    node = node.parent;
-  }
-  return node;
-};
+import { declarationOf, declaredIn, importedFrom, type Declared } from '../../../utils/scope.js';
+import { declaredFunction, eventOfSlot, isTaggedWith, slotsOf, type LintedFile } from './lint-utils.js';
 
 export const isAsync = (fn: ts.Node): boolean =>
   ts.isFunctionLike(fn) &&
@@ -46,44 +25,53 @@ export const isAsync = (fn: ts.Node): boolean =>
  * Whether `name`, called in the file, is thane's: the file imports it from `thane`, or does not say where it is
  * from. A function of that name which the file declares, or imports from another module, is the file's own.
  */
-export const isThanes = (sourceFile: ts.SourceFile, name: string): boolean => {
-  for (const statement of sourceFile.statements) {
-    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
-      const clause = statement.importClause;
-      const bindings = clause?.namedBindings;
-      const binds =
-        clause?.name?.text === name ||
-        (!!bindings &&
-          (ts.isNamedImports(bindings)
-            ? bindings.elements.some((element) => element.name.text === name)
-            : bindings.name.text === name));
-      if (binds) return statement.moduleSpecifier.text === PUBLIC_RUNTIME_SPECIFIER;
-    } else if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) {
-      return false;
-    } else if (
-      ts.isVariableStatement(statement) &&
-      statement.declarationList.declarations.some(
-        (declaration) => ts.isIdentifier(declaration.name) && declaration.name.text === name,
-      )
-    ) {
-      return false;
-    }
-  }
-  return true;
-};
+export const isThanes = (sourceFile: ts.SourceFile, name: string): boolean =>
+  isFromThane(declaredIn(sourceFile).get(name));
+
+/** The same for a name where it is read: a parameter or a variable around the read may have it too */
+export const readsThanes = (read: ts.Identifier): boolean => isFromThane(declarationOf(read));
+
+const isFromThane = (declared: Declared | undefined): boolean =>
+  !declared || importedFrom(declared) === PUBLIC_RUNTIME_SPECIFIER;
 
 /** The function a call of `name` is given, written in the call: of `computed(async () => …)`, the arrow function */
-export const functionGivenTo = (node: ts.Node, name: string): FunctionWritten | undefined => {
+export const functionGivenTo = (node: ts.Node, name: string): WrittenFunction | undefined => {
   if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== name) {
     return undefined;
   }
   const given = node.arguments[0] && bare(node.arguments[0]);
-  return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
+  return given && isWrittenFunction(given) ? given : undefined;
+};
+
+/** The function that works a value out, when `node` is a call that is given one: a `computed()` or a `linked()` */
+export const derivationIn = (node: ts.Node): WrittenFunction | undefined =>
+  functionGivenTo(node, FN.COMPUTED) ?? functionGivenTo(node, FN.LINKED);
+
+/** The function of an async computed, when `node` is one: `computed(async …)`, or by its type a promise's */
+export const asyncDerivationIn = (
+  node: ts.Node,
+  { kindOf }: Pick<LintedFile, 'kindOf'>,
+): WrittenFunction | undefined => {
+  const fn = functionGivenTo(node, FN.COMPUTED);
+  return fn && (isAsync(fn) || kindOf(node as ts.CallExpression) === 'async-computed') ? fn : undefined;
+};
+
+/**
+ * What a `computed()` or a `linked()` that is given `fn` is called in a sentence: by the name it is declared under,
+ * where it has one, as in "the computed `rows`", and otherwise "a computed"
+ */
+export const madeWith = (fn: WrittenFunction, most: number, kind?: string): string => {
+  const call = wrapped(fn).parent as ts.CallExpression;
+  kind ??= (call.expression as ts.Identifier).text === FN.LINKED ? 'linked signal' : 'computed';
+  const { parent } = wrapped(call);
+  return (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) && ts.isIdentifier(parent.name)
+    ? `the ${kind} \`${snippet(parent.name.text, most)}\``
+    : `${kind.startsWith('a') ? 'an' : 'a'} ${kind}`;
 };
 
 /** The call `fn` is given to as its first argument, when that is a call of `name`: `action(fn)`, `computed(fn)` */
 export const givenTo = (fn: ts.Node, name: string): ts.CallExpression | undefined => {
-  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
+  if (!isWrittenFunction(fn)) return undefined;
   const call = wrapped(fn).parent;
   return ts.isCallExpression(call) && functionGivenTo(call, name) === fn ? call : undefined;
 };
@@ -121,16 +109,6 @@ export const ownNodes = (fn: ts.FunctionLikeDeclaration, visit: (node: ts.Node) 
   }
 };
 
-/** Whether a call of `callee` with an argument writes a signal: by its type, or by its declaration in the file */
-export const signalWrites =
-  (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) =>
-  (callee: ts.Expression): boolean => {
-    const kind = types.kindAt(filePath, callee.getStart(sourceFile), callee.end);
-    if (kind !== 'unknown') return kind === 'signal';
-    const called = bare(callee);
-    return ts.isIdentifier(called) && declaredSignal(called) === 'signal';
-  };
-
 /** What runs the function it is given there and then: the methods of an array, `untrack()` and `batch()` */
 const RUNS_NOW = new Set([
   'map',
@@ -153,8 +131,9 @@ const RUNS_NOW = new Set([
 
 /** Whether a function is given to a call that runs it as it is called: `rows.forEach((row) => …)` */
 export const runsNow = (fn: ts.Node): boolean => {
-  const call = fn.parent;
-  if (!ts.isCallExpression(call) || !call.arguments.includes(fn as ts.Expression)) return false;
+  const given = wrapped(fn as ts.Expression);
+  const call = given.parent;
+  if (!ts.isCallExpression(call) || !call.arguments.includes(given)) return false;
   const callee = call.expression;
   const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : '';
   return RUNS_NOW.has(name);
@@ -184,8 +163,7 @@ export const writeIn = (
  * with the build's type check one of any other source of the project (`cart.clear`); and `writeOf`, the first signal
  * write such a function makes as it is called (writeIn).
  */
-export const calledFunctions = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) => {
-  const isSignal = signalWrites(sourceFile, filePath, types);
+export const calledFunctions = ({ sourceFile, filePath, types, kindOf }: LintedFile) => {
   const inFile = (callee: ts.Expression): DeclaredFunction | undefined =>
     ts.isIdentifier(callee) ? declaredFunction(callee) : undefined;
   const elsewhere = (callee: ts.Expression): DeclaredFunction | undefined =>
@@ -194,7 +172,7 @@ export const calledFunctions = (sourceFile: ts.SourceFile, filePath: string, typ
     functionOf: (callee: ts.Expression): DeclaredFunction | undefined => inFile(callee) ?? elsewhere(callee),
     writeOf(callee: ts.Expression): ts.CallExpression | undefined {
       const own = inFile(callee);
-      if (own) return writeIn(own, isSignal);
+      if (own) return writeIn(own, (written) => kindOf(written) === 'signal');
       const other = elsewhere(callee);
       return other && writeIn(other, types.isSignalIn);
     },
@@ -206,7 +184,7 @@ export const waits = (node: ts.Node): boolean =>
   ts.isAwaitExpression(node) || (ts.isForOfStatement(node) && !!node.awaitModifier);
 
 /** Whether `id` is the name of a member or of a key, and no variable: `x.id`, `{ id: 1 }` */
-const isMemberName = (id: ts.Identifier): boolean =>
+export const isMemberName = (id: ts.Identifier): boolean =>
   (ts.isPropertyAccessExpression(id.parent) || ts.isPropertyAssignment(id.parent)) && id.parent.name === id;
 
 /** The first of the variables `named` that `node` reads anywhere in it: not a member, or a key, of that name */
@@ -403,8 +381,8 @@ const derivedAround = (node: ts.Node): ts.Identifier | undefined => {
   // An `async` one has a failure of its own
   if (!fn || isAsync(fn)) return undefined;
   if (ts.isFunctionDeclaration(fn)) return fn.name;
-  if (!ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
-  const held = givenTo(fn, 'computed') ?? givenTo(fn, FN.LINKED) ?? fn;
+  if (!isWrittenFunction(fn)) return undefined;
+  const held = givenTo(fn, FN.COMPUTED) ?? givenTo(fn, FN.LINKED) ?? fn;
   const { parent } = wrapped(held);
   return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) ? parent.name : undefined;
 };
@@ -424,12 +402,7 @@ const isShown = (reference: ts.Identifier, types: CalleeKinds, seen: Set<ts.Iden
  * of it goes. With the build's type check, every file's; without it, this file's, and nothing (undefined) for a
  * name the file exports, which another file may use in any way.
  */
-export const usesOf = (
-  name: ts.Identifier,
-  sourceFile: ts.SourceFile,
-  filePath: string,
-  types: CalleeKinds,
-): Set<Use> | undefined => {
+export const usesOf = (name: ts.Identifier, { sourceFile, filePath, types }: LintedFile): Set<Use> | undefined => {
   let references = types.referencesOf(filePath, name.getStart(sourceFile), name.end);
   if (!references) {
     if (isExported(name, sourceFile)) return undefined;
@@ -462,13 +435,4 @@ export const declaredBy = (
   };
   visit(sourceFile);
   return found;
-};
-
-/** What an async computed is called in a sentence: by the name it is declared under, where it has one */
-export const namedComputed = (fn: FunctionWritten): string => {
-  const declaration = wrapped(fn).parent.parent;
-  return (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) &&
-    ts.isIdentifier(declaration.name)
-    ? `the async computed \`${snippet(declaration.name.text, 24)}\``
-    : 'an async computed';
 };

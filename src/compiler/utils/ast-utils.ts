@@ -1,18 +1,55 @@
 /** Helpers for working with the TypeScript AST. */
 
 import * as ts from 'typescript/ast';
-import { parse, parseExpression } from '../typescript.js';
+import { parseExpression } from '../typescript.js';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
 import { FN } from './constants.js';
 import { withoutComments } from './template-markup.js';
 import { HOT_RUNTIME_HELPER } from '../../contracts/index.js';
 
 // ============================================================================
-// Source File Creation
+// What Changes Nothing of a Value
 // ============================================================================
 
-export const createSourceFile = (filePath: string, source: string): ts.SourceFile => {
-  return parse(filePath, source);
+/** Parentheses, `!`, `as`, `satisfies` and `<T>`, which a value passes through as it is */
+const isWrapper = (
+  node: ts.Node,
+): node is
+  ts.ParenthesizedExpression | ts.NonNullExpression | ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion =>
+  ts.isParenthesizedExpression(node) ||
+  ts.isNonNullExpression(node) ||
+  ts.isAsExpression(node) ||
+  ts.isSatisfiesExpression(node) ||
+  ts.isTypeAssertion(node);
+
+/** The value inside its wrappers: `x` of `(x as T)!` */
+export const bare = (node: ts.Expression): ts.Expression => {
+  while (isWrapper(node)) node = node.expression;
+  return node;
+};
+
+/** The same, outwards: the whole expression that `node` is the value of */
+export const wrapped = (node: ts.Expression): ts.Expression => {
+  while (isWrapper(node.parent)) node = node.parent;
+  return node;
+};
+
+/** A function written where it is given: `async (signal) => …`, `async function () { … }` */
+export type WrittenFunction = ts.ArrowFunction | ts.FunctionExpression;
+export const isWrittenFunction = (node: ts.Node): node is WrittenFunction =>
+  ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+
+/** Whether a node is a choice between two values with `&&`, `||` or `??` */
+export const isLogical = (node: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) &&
+  (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+    node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+    node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken);
+
+/** The expression inside any number of parentheses: `(({ … }))` gives the object literal */
+export const unwrapParens = (node: ts.Expression): ts.Expression => {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  return node;
 };
 
 // ============================================================================
@@ -123,10 +160,6 @@ export const isDefineComponentCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.DEFINE_COMPONENT) || isDefinePageCall(node);
 };
 
-/** The function a definition is written with, for a message: `defineComponent` or `definePage` */
-export const definitionName = (call: ts.CallExpression): string =>
-  isDefinePageCall(call) ? FN.DEFINE_PAGE : FN.DEFINE_COMPONENT;
-
 /**
  * Convert PascalCase to kebab-case for auto-derived selectors.
  * Example: 'MyCounter' → 'my-counter', 'TodoItem' → 'todo-item'
@@ -178,11 +211,8 @@ export const rawText = (part: ts.TemplateLiteralLikeNode | ts.NoSubstitutionTemp
   ts.isNoSubstitutionTemplateLiteral(part) ? part.getText().slice(1, -1) : part.rawText;
 
 /** The names a declaration's name declares: one, or those a pattern takes out of a value */
-const namesOf = (name: ts.BindingName, into: string[] = []): string[] => {
-  if (ts.isIdentifier(name)) into.push(name.text);
-  else for (const element of name.elements) if (element.name) namesOf(element.name, into);
-  return into;
-};
+export const boundNames = (name: ts.BindingName): ts.Identifier[] =>
+  ts.isIdentifier(name) ? [name] : name.elements.flatMap((element) => (element.name ? boundNames(element.name) : []));
 
 /**
  * The first values of the signals a template can name, where they are literals: those the statements of a
@@ -200,7 +230,7 @@ export const findSignalInitializers = (
   parameters: Iterable<ts.ParameterDeclaration> = [],
 ): Map<string, string | number | boolean> => {
   const initializers = new Map(outer);
-  for (const parameter of parameters) for (const name of namesOf(parameter.name)) initializers.delete(name);
+  for (const parameter of parameters) for (const name of boundNames(parameter.name)) initializers.delete(name.text);
 
   for (const statement of statements) {
     if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name) {
@@ -208,7 +238,7 @@ export const findSignalInitializers = (
     }
     if (!ts.isVariableStatement(statement)) continue;
     for (const { name, initializer } of statement.declarationList.declarations) {
-      for (const declared of namesOf(name)) initializers.delete(declared);
+      for (const declared of boundNames(name)) initializers.delete(declared.text);
       if (!ts.isIdentifier(name) || !initializer || !ts.isCallExpression(initializer)) continue;
       const first = isSignalCall(initializer) ? initializer.arguments[0] : undefined;
       const value = first ? extractStaticValue(first) : null;
@@ -224,10 +254,6 @@ export const findSignalInitializers = (
 
 export const isHtmlTemplate = (node: ts.TaggedTemplateExpression): boolean => {
   return ts.isIdentifier(node.tag) && node.tag.text === FN.HTML;
-};
-
-export const hasHtmlTemplates = (source: string): boolean => {
-  return source.includes('html`');
 };
 
 // ============================================================================
@@ -370,8 +396,7 @@ export const toCamelCase = (str: string): string => {
 export const replaceReferences = (expr: string, name: string, replacement: string, read?: string): string => {
   const sf = parseExpression(expr);
   const edits: [start: number, end: number, text: string][] = [];
-  const binds = (n: ts.BindingName): boolean =>
-    ts.isIdentifier(n) ? n.text === name : n.elements.some((e) => !!e.name && binds(e.name));
+  const binds = (n: ts.BindingName): boolean => boundNames(n).some((bound) => bound.text === name);
   const isPropertyName = (node: ts.Identifier): boolean => {
     const p = node.parent;
     return (

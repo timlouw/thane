@@ -21,56 +21,31 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter, declaredSignal } from './lint-utils.js';
-import { bare, functionGivenTo, isAsync, namedComputed, type FunctionWritten } from './async-utils.js';
+import { bare } from '../../../utils/ast-utils.js';
+import { lintRule } from './lint-utils.js';
+import { asyncDerivationIn, madeWith } from './async-utils.js';
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED, 'error');
-  const text = (node: ts.Node): string => node.getText(sourceFile);
-
-  const isAsyncComputed = (callee: ts.Expression): boolean => {
-    const kind = types.kindAt(filePath, callee.getStart(sourceFile), callee.end);
-    if (kind !== 'unknown') return kind === 'async-computed';
-    const called = bare(callee);
-    return ts.isIdentifier(called) && declaredSignal(called) === 'async-computed';
-  };
-
-  const checkFunction = (fn: FunctionWritten): void => {
+export const plainReadInAsyncComputed = lintRule(
+  ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
+  'error',
+  ({ sourceFile, text, kindOf, report }) => {
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && node.arguments.length === 0 && isAsyncComputed(node.expression)) {
-        const read = snippet(text(bare(node.expression)), 20);
-        report(
-          node,
-          `\`${read}()\` in ${namedComputed(fn)} does not wait for \`${read}\`: it is \`undefined\` until that has loaded.`,
-          `Wait for it: \`await ${read}.load()\`, which gives its value, and fails when \`${read}\` fails.`,
-        );
-      }
+      const fn = asyncDerivationIn(node, { kindOf });
+      const visitRun = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && node.arguments.length === 0 && kindOf(node.expression) === 'async-computed') {
+          const read = snippet(text(bare(node.expression)), 20);
+          report(
+            node,
+            `\`${read}()\` in ${madeWith(fn!, 24, 'async computed')} does not wait for \`${read}\`: it is \`undefined\` until that has loaded.`,
+            `Wait for it: \`await ${read}.load()\`, which gives its value, and fails when \`${read}\` fails.`,
+          );
+        }
+        node.forEachChild(visitRun);
+      };
+      if (fn) visitRun(fn.body);
       node.forEachChild(visit);
     };
-    visit(fn.body);
-  };
-
-  const visit = (node: ts.Node): void => {
-    const fn = functionGivenTo(node, 'computed');
-    if (fn && (isAsync(fn) || types.kindAt(filePath, node.getStart(sourceFile), node.end) === 'async-computed')) {
-      checkFunction(fn);
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return diagnostics;
-};
-
-export const plainReadInAsyncComputed: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
-    name: 'plain-read-in-async-computed',
-    severity: 'error',
-    description: 'One async computed reads another with await other.load(), which waits for it.',
+    visit(sourceFile);
   },
-  check,
-};
+);

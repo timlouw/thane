@@ -21,80 +21,55 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
+import { isLogical } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { TEMPLATE_TAGS, createReporter, isTaggedWith } from './lint-utils.js';
+import { TEMPLATE_TAGS, lintRule, isTaggedWith } from './lint-utils.js';
 
-/**
- * Recursively check whether a node contains an html`` or css`` tagged template.
- */
-const containsTemplateTag = (node: ts.Node, tags: readonly string[] = TEMPLATE_TAGS): boolean => {
-  if (isTaggedWith(node, tags)) return true;
-  let found = false;
-  node.forEachChild((child) => {
-    if (!found) found = containsTemplateTag(child, tags);
-  });
-  return found;
-};
+/** Whether a template with one of `tags` is written anywhere in `node` */
+const holdsTemplate = (node: ts.Node, tags = TEMPLATE_TAGS): boolean =>
+  isTaggedWith(node, tags) || !!node.forEachChild((child) => holdsTemplate(child, tags) || undefined);
 
 /** What to write in place of a stylesheet chosen when the code runs */
 const ONE_STYLESHEET =
   'Write one stylesheet with both sets of rules, and choose on the element: `class:name=${condition}`.';
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT, 'error');
+export const noConditionalTemplateInit = lintRule(
+  ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT,
+  'error',
+  ({ sourceFile, text, report }) => {
+    const visit = (node: ts.Node) => {
+      if (ts.isVariableDeclaration(node) && node.initializer) {
+        const init = node.initializer;
 
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableDeclaration(node) && node.initializer) {
-      const init = node.initializer;
-
-      // Ternary: const tpl = cond ? html`a` : html`b`
-      if (ts.isConditionalExpression(init)) {
-        if (containsTemplateTag(init.whenTrue) || containsTemplateTag(init.whenFalse)) {
-          report(
-            node,
-            `\`${node.name.getText(sourceFile)}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
-            containsTemplateTag(init, [FN.HTML])
-              ? 'Choose in the template that uses it: `${when(condition, html`…`, html`…`)}`.'
-              : ONE_STYLESHEET,
-          );
+        // Ternary: const tpl = cond ? html`a` : html`b`
+        if (ts.isConditionalExpression(init)) {
+          if (holdsTemplate(init.whenTrue) || holdsTemplate(init.whenFalse)) {
+            report(
+              node,
+              `\`${text(node.name)}\` is one of two templates, chosen by a ternary when the code runs, and the compiler reads templates at build time.`,
+              holdsTemplate(init, [FN.HTML])
+                ? 'Choose in the template that uses it: `${when(condition, html`…`, html`…`)}`.'
+                : ONE_STYLESHEET,
+            );
+          }
         }
-      }
 
-      // Logical expressions: const tpl = show && html`a`  or  const tpl = a || html`b`
-      if (
-        ts.isBinaryExpression(init) &&
-        (init.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-          init.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-          init.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
-      ) {
-        if (containsTemplateTag(init.left) || containsTemplateTag(init.right)) {
+        // Logical expressions: const tpl = show && html`a`  or  const tpl = a || html`b`
+        if (isLogical(init) && (holdsTemplate(init.left) || holdsTemplate(init.right))) {
           report(
             node,
-            `\`${node.name.getText(sourceFile)}\` is a template or not, decided by \`${init.operatorToken.getText(sourceFile)}\` when the code runs, and the compiler reads templates at build time.`,
-            containsTemplateTag(init, [FN.HTML])
+            `\`${text(node.name)}\` is a template or not, decided by \`${text(init.operatorToken)}\` when the code runs, and the compiler reads templates at build time.`,
+            holdsTemplate(init, [FN.HTML])
               ? 'Decide in the template that uses it: `${when(condition, html`…`)}`.'
               : ONE_STYLESHEET,
           );
         }
       }
-    }
 
-    node.forEachChild(visit);
-  };
+      node.forEachChild(visit);
+    };
 
-  visit(sourceFile);
-  return diagnostics;
-};
-
-export const noConditionalTemplateInit: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_CONDITIONAL_TEMPLATE_INIT,
-    name: 'no-conditional-template-init',
-    severity: 'error',
-    description: 'Tagged templates must not use conditional/logical initializers.',
+    visit(sourceFile);
   },
-  check,
-};
+);

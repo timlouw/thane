@@ -17,24 +17,22 @@ import {
   type TempProject,
 } from '../../testing/build-project.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
-import {
-  asyncWriteOutsideAction,
-  fetchWithoutSignal,
-  plainReadInAsyncComputed,
-  staleWriteAfterAwait,
-  unhandledActionFailure,
-  unhandledAsyncFailure,
-  type LintRuleDefinition,
-} from './rules/index.js';
+import { asyncWriteOutsideAction } from './rules/async-write-outside-action.js';
+import { fetchWithoutSignal } from './rules/fetch-without-signal.js';
+import { plainReadInAsyncComputed } from './rules/plain-read-in-async-computed.js';
+import { staleWriteAfterAwait } from './rules/stale-write-after-await.js';
+import { unhandledActionFailure } from './rules/unhandled-action-failure.js';
+import { unhandledAsyncFailure } from './rules/unhandled-async-failure.js';
+import type { LintRule } from './rules/lint-utils.js';
 import { isAppSource } from './thane-linter.js';
 
 /** What a rule reports for a source: each diagnostic as its line and its two sentences */
-const lint = (rule: LintRuleDefinition, source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {
+const lint = (rule: LintRule, source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {
   const sourceFile = parse(path, source);
   const diagnostics = rule.check(sourceFile, path, types);
   for (const diagnostic of diagnostics) {
-    expect(diagnostic.code).toBe(rule.meta.code);
-    expect(diagnostic.severity).toBe(rule.meta.severity);
+    expect(diagnostic.code).toBe(rule.code);
+    expect(diagnostic.severity).toBe(rule.severity);
   }
   return diagnostics.map((diagnostic) => `${diagnostic.location?.line}: ${diagnostic.message} ${diagnostic.fix}`);
 };
@@ -326,15 +324,15 @@ describe('THANE421: a failure that is read', () => {
         `  const read = async () => ${CAUGHT};\n  const readAgain = async () => {\n    return await read();\n  };`,
       ),
     ).toEqual([]);
-    // Still reported: a function that may reject, one that another may take the place of, one whose name a second
-    // function has that may reject, and a parameter of that name
-    expect(waiting('  const readAgain = async () => {\n    return await api.load();\n  };')).toHaveLength(1);
-    expect(waiting(`  let readAgain = async () => ${CAUGHT};`)).toHaveLength(1);
+    // Another function of that name, in a scope the action does not read it from
     expect(
       waiting(
         `  const readAgain = async () => ${CAUGHT};\n  const other = () => {\n    const readAgain = async () => api.load();\n    return readAgain;\n  };`,
       ),
-    ).toHaveLength(1);
+    ).toEqual([]);
+    // Still reported: a function that may reject, one that another may take the place of, and a parameter of that name
+    expect(waiting('  const readAgain = async () => {\n    return await api.load();\n  };')).toHaveLength(1);
+    expect(waiting(`  let readAgain = async () => ${CAUGHT};`)).toHaveLength(1);
     expect(
       waiting(
         `  const readAgain = async () => ${CAUGHT};`,
@@ -838,7 +836,7 @@ use(computed(async () => fetch('/api/user')));
   });
 
   test('is a warning', () => {
-    expect(fetchWithoutSignal.meta.severity).toBe('warning');
+    expect(fetchWithoutSignal.severity).toBe('warning');
   });
 });
 
@@ -982,7 +980,7 @@ let project: TempProject;
 let types: CalleeKinds;
 let endBuild: () => void;
 
-const lintFile = (rule: LintRuleDefinition, file: string): string[] =>
+const lintFile = (rule: LintRule, file: string): string[] =>
   lint(rule, TYPED[`src/${file}`]!, join(project.srcDir, file), types);
 
 beforeAll(async () => {

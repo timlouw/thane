@@ -22,80 +22,23 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isAsyncComputedCall } from '../../../utils/ast-utils.js';
+import type { WrittenFunction } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter } from './lint-utils.js';
-import { bare, isThanes } from './async-utils.js';
-
-/** What is given a function that works out a value: a computed, and a linked signal */
-const DERIVING = new Set(['computed', FN.LINKED]);
+import { lintRule } from './lint-utils.js';
+import { derivationIn, isAsync, madeWith, readsThanes } from './async-utils.js';
 
 /** What a call of each makes, in a sentence */
 const MADE: Record<string, string> = {
-  signal: 'a signal',
-  computed: 'a computed',
+  [FN.SIGNAL]: 'a signal',
+  [FN.COMPUTED]: 'a computed',
   [FN.LINKED]: 'a linked signal',
-  effect: 'an effect',
+  [FN.EFFECT]: 'an effect',
 };
 
-/** The function `computed(…)` or `linked(…)` is given, when `node` is such a call and works out a value at once */
-const derivationOf = (node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined => {
-  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !DERIVING.has(node.expression.text)) {
-    return undefined;
-  }
-  if (isAsyncComputedCall(node)) return undefined;
-  const given = node.arguments[0] && bare(node.arguments[0]);
-  return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
-};
-
-/** The names a function declares inside it: its parameters, its variables and its functions, at any depth */
-const namesInside = (fn: ts.Node): Set<string> => {
-  const names = new Set<string>();
-  const add = (binding: ts.BindingName): void => {
-    if (ts.isIdentifier(binding)) {
-      names.add(binding.text);
-      return;
-    }
-    for (const element of binding.elements) if (element.name) add(element.name);
-  };
-  const visit = (node: ts.Node): void => {
-    if (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node)) add(node.name);
-    else if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name) names.add(node.name.text);
-    node.forEachChild(visit);
-  };
-  visit(fn);
-  return names;
-};
-
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_SIGNAL_IN_COMPUTED, 'error');
-  const text = (node: ts.Node): string => node.getText(sourceFile);
-  const thanes = new Map<string, boolean>();
-  const isThane = (name: string): boolean => {
-    let known = thanes.get(name);
-    if (known === undefined) thanes.set(name, (known = isThanes(sourceFile, name)));
-    return known;
-  };
-
-  /** What a computed or a linked signal is called in a sentence: by the name it is declared under, where it has one */
-  const named = (derivation: ts.Node): string => {
-    let call: ts.Node = derivation.parent;
-    while (!ts.isCallExpression(call)) call = call.parent;
-    const kind =
-      ((call as ts.CallExpression).expression as ts.Identifier).text === FN.LINKED ? 'linked signal' : 'computed';
-    const declaration = call.parent;
-    return (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) &&
-      ts.isIdentifier(declaration.name)
-      ? `the ${kind} \`${snippet(declaration.name.text, 20)}\``
-      : `a ${kind}`;
-  };
-
-  const visitDerivation = (derivation: ts.ArrowFunction | ts.FunctionExpression): void => {
-    const shadowed = namesInside(derivation);
-    const where = named(derivation);
+export const noSignalInComputed = lintRule(ErrorCode.NO_SIGNAL_IN_COMPUTED, 'error', ({ sourceFile, text, report }) => {
+  const visitDerivation = (derivation: WrittenFunction): void => {
+    const where = madeWith(derivation, 20);
     const visit = (node: ts.Node): void => {
       // A function that is not called here makes what it makes when it is called
       if (
@@ -107,9 +50,9 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         const maker = node.expression.text;
         const made = MADE[maker];
-        if (made && !shadowed.has(maker) && isThane(maker)) {
+        if (made && readsThanes(node.expression)) {
           const lost =
-            maker === 'signal' || maker === FN.LINKED
+            maker === FN.SIGNAL || maker === FN.LINKED
               ? 'each run makes it anew, and what was written to it is lost'
               : 'each run makes one more, and the ones before are not disposed';
           report(
@@ -127,22 +70,10 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   };
 
   const visit = (node: ts.Node): void => {
-    const derivation = derivationOf(node);
-    if (derivation) visitDerivation(derivation);
+    const derivation = derivationIn(node);
+    if (derivation && !isAsync(derivation)) visitDerivation(derivation);
     node.forEachChild(visit);
   };
 
   visit(sourceFile);
-  return diagnostics;
-};
-
-export const noSignalInComputed: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_SIGNAL_IN_COMPUTED,
-    name: 'no-signal-in-computed',
-    severity: 'error',
-    description:
-      'A computed can run again without a change in what it reads: a signal, computed or effect made in it is made again.',
-  },
-  check,
-};
+});

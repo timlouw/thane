@@ -30,50 +30,23 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
-import { calledFunctions, signalWrites } from './async-utils.js';
-import { FN } from '../../../utils/constants.js';
+import type { WrittenFunction } from '../../../utils/ast-utils.js';
+import { lintRule } from './lint-utils.js';
+import { calledFunctions, derivationIn, madeWith } from './async-utils.js';
 
-/** What is given a function that works out a value: a computed, and a linked signal */
-const DERIVING = new Set(['computed', FN.LINKED]);
-
-/** The function `computed(…)` or `linked(…)` is given, when `node` is such a call */
-const derivationOf = (node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined => {
-  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !DERIVING.has(node.expression.text)) {
-    return undefined;
-  }
-  const given = node.arguments[0];
-  return given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) ? given : undefined;
-};
-
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_WRITE_IN_COMPUTED, 'error');
-  const writesSignal = signalWrites(sourceFile, filePath, types);
-  const { writeOf } = calledFunctions(sourceFile, filePath, types);
-  const text = (node: ts.Node): string => node.getText();
-
-  /** What a computed or a linked signal is called in a sentence: by the name it is declared under, where it has one */
-  const named = (derivation: ts.Node): string => {
-    const call = derivation.parent as ts.CallExpression;
-    const kind = (call.expression as ts.Identifier).text === FN.LINKED ? 'linked signal' : 'computed';
-    const declaration = call.parent;
-    return (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) &&
-      ts.isIdentifier(declaration.name)
-      ? `the ${kind} \`${snippet(declaration.name.text, 32)}\``
-      : `a ${kind}`;
-  };
+export const noWriteInComputed = lintRule(ErrorCode.NO_WRITE_IN_COMPUTED, 'error', ({ report, ...file }) => {
+  const { sourceFile, text, kindOf } = file;
+  const { writeOf } = calledFunctions(file);
 
   const fix = (signal: ts.Expression): string =>
     `Make \`${snippet(text(signal), 24)}\` a \`computed\`, or a \`linked()\` signal when a handler writes it too, or write it where the change is made.`;
 
-  const visitDerivation = (derivation: ts.ArrowFunction | ts.FunctionExpression): void => {
+  const visitDerivation = (derivation: WrittenFunction): void => {
+    const where = madeWith(derivation, 32);
     const visit = (node: ts.Node): void => {
       // A computed inside is visited on its own
-      if (derivationOf(node)) return;
+      if (derivationIn(node)) return;
       // A function that is not called here writes when it is called
       if (
         ts.isFunctionLike(node) &&
@@ -81,10 +54,10 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       ) {
         return;
       }
-      if (ts.isCallExpression(node) && node.arguments.length > 0 && writesSignal(node.expression)) {
+      if (ts.isCallExpression(node) && node.arguments.length > 0 && kindOf(node.expression) === 'signal') {
         report(
           node,
-          `\`${snippet(text(node), 40)}\` writes a signal inside ${named(derivation)}, which only works out its value.`,
+          `\`${snippet(text(node), 40)}\` writes a signal inside ${where}, which only works out its value.`,
           fix(node.expression),
         );
       } else if (ts.isCallExpression(node)) {
@@ -94,7 +67,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
           report(
             node,
             `\`${snippet(text(node.expression), 20)}()\` writes \`${snippet(text(written.expression), 24)}\` inside ` +
-              `${named(derivation)}, which only works out its value.`,
+              `${where}, which only works out its value.`,
             fix(written.expression),
           );
         }
@@ -105,21 +78,10 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   };
 
   const visit = (node: ts.Node): void => {
-    const derivation = derivationOf(node);
+    const derivation = derivationIn(node);
     if (derivation) visitDerivation(derivation);
     node.forEachChild(visit);
   };
 
   visit(sourceFile);
-  return diagnostics;
-};
-
-export const noWriteInComputed: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_WRITE_IN_COMPUTED,
-    name: 'no-write-in-computed',
-    severity: 'error',
-    description: 'A computed works out a value, and so does the function of a linked signal: neither writes a signal.',
-  },
-  check,
-};
+});

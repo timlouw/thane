@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
-import { valueAsText } from './rules/index.js';
+import { valueAsText } from './rules/value-as-text.js';
 
 /** What the rule reports for a template of a component: each diagnostic as its column and its two sentences */
 const lint = (template: string): string[] => {

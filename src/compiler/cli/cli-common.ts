@@ -188,7 +188,7 @@ const LINT_SEVERITIES: ReadonlySet<string> = new Set(['off', 'warning', 'error']
  * code is read by nothing: the compiler's own errors stay errors.
  */
 const LINT_CODES: readonly string[] = [
-  ...new Set([...allRules.map((rule) => rule.meta.code), ErrorCode.NO_WRITE_TO_COMPUTED]),
+  ...new Set([...allRules.map((rule) => rule.code), ErrorCode.NO_WRITE_TO_COMPUTED]),
 ].sort();
 
 /** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE436` */

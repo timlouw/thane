@@ -22,12 +22,10 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
-import { bare, functionGivenTo, isAsync, namedComputed, type FunctionWritten } from './async-utils.js';
+import { bare, propertyName } from '../../../utils/ast-utils.js';
+import { lintRule } from './lint-utils.js';
+import { asyncDerivationIn, madeWith } from './async-utils.js';
 
 /** What `fetch` is a member of where it is not called by its own name */
 const GLOBALS = new Set(['window', 'globalThis', 'self']);
@@ -48,50 +46,28 @@ const withoutSignal = (call: ts.CallExpression): boolean => {
   const options = call.arguments[1] && bare(call.arguments[1]);
   if (!options) return call.arguments.length === 1;
   if (!ts.isObjectLiteralExpression(options)) return false;
-  return !options.properties.some(
-    (property) =>
-      ts.isSpreadAssignment(property) ||
-      (!!property.name &&
-        (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) &&
-        property.name.text === 'signal'),
-  );
+  return !options.properties.some((property) => ts.isSpreadAssignment(property) || propertyName(property) === 'signal');
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.FETCH_WITHOUT_SIGNAL, 'warning');
-  const text = (node: ts.Node): string => node.getText(sourceFile);
-
-  const checkFunction = (fn: FunctionWritten): void => {
+export const fetchWithoutSignal = lintRule(
+  ErrorCode.FETCH_WITHOUT_SIGNAL,
+  'warning',
+  ({ sourceFile, text, kindOf, report }) => {
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && isFetch(node.expression) && withoutSignal(node)) {
-        report(
-          node,
-          `\`${snippet(text(node), 36)}\` in ${namedComputed(fn)} is not given the run's \`signal\`: an overtaken run's request goes on.`,
-          'Take the signal and pass it on: `computed(async (signal) => … fetch(url, { signal }) …)`.',
-        );
-      }
+      const fn = asyncDerivationIn(node, { kindOf });
+      const visitRun = (node: ts.Node): void => {
+        if (ts.isCallExpression(node) && isFetch(node.expression) && withoutSignal(node)) {
+          report(
+            node,
+            `\`${snippet(text(node), 36)}\` in ${madeWith(fn!, 24, 'async computed')} is not given the run's \`signal\`: an overtaken run's request goes on.`,
+            'Take the signal and pass it on: `computed(async (signal) => … fetch(url, { signal }) …)`.',
+          );
+        }
+        node.forEachChild(visitRun);
+      };
+      if (fn) visitRun(fn.body);
       node.forEachChild(visit);
     };
-    visit(fn.body);
-  };
-
-  const visit = (node: ts.Node): void => {
-    const fn = functionGivenTo(node, 'computed');
-    if (fn && (isAsync(fn) || types.kindAt(filePath, node.getStart(sourceFile), node.end) === 'async-computed')) {
-      checkFunction(fn);
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return diagnostics;
-};
-
-export const fetchWithoutSignal: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.FETCH_WITHOUT_SIGNAL,
-    name: 'fetch-without-signal',
-    severity: 'warning',
-    description: "A fetch in an async computed is given the run's signal, so an overtaken run's request is cancelled.",
+    visit(sourceFile);
   },
-  check,
-};
+);

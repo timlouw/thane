@@ -43,13 +43,13 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, isReadonlyKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import { bare, isFunctionCall, isWrittenFunction } from '../../../utils/ast-utils.js';
+import { isReadonlyKind } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { constValue, createReporter } from './lint-utils.js';
-import { bare, declaredBy, isThanes, ownNodes, usesOf, waits, type FunctionWritten } from './async-utils.js';
+import { constValue, declarationOf } from '../../../utils/scope.js';
+import { lintRule } from './lint-utils.js';
+import { declaredBy, isThanes, ownNodes, usesOf, waits } from './async-utils.js';
 
 /** Whether a block has a `throw` of its own: not in a function written inside it */
 const throwsIn = (block: ts.Block | undefined): boolean => {
@@ -95,39 +95,16 @@ const guarded = (node: ts.Node, fn: ts.Node): boolean => {
   return false;
 };
 
-type Written = FunctionWritten | ts.FunctionDeclaration;
-
-/** Whether a function declares `name` itself, as a parameter or a variable: the name is then not the file's */
-const declares = (fn: Written, name: string): boolean => {
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (
-      (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) &&
-      node.name &&
-      ts.isIdentifier(node.name)
-    ) {
-      if (node.name.text === name) found = true;
-    }
-    node.forEachChild(visit);
-  };
-  visit(fn);
-  return found;
-};
-
 /**
- * Whether `value` is a call, by its name, of a function of the file that never rejects: an action, as what it threw
- * is in that action's own `error()`, which this rule asks about where that action is declared, or a function that
- * catches its failures.
+ * Whether `value` is a call, by its name, of a function of the file that never rejects (`settling` has the name as
+ * its declaration writes it): an action, as what it threw is in that action's own `error()`, which this rule asks
+ * about where that action is declared, or a function that catches its failures.
  */
-const callsSettling = (value: ts.Expression, settling: ReadonlySet<string>, fn: Written): boolean => {
+const callsSettling = (value: ts.Expression, settling: ReadonlySet<ts.Identifier>): boolean => {
   const called = bare(value);
-  return (
-    ts.isCallExpression(called) &&
-    ts.isIdentifier(called.expression) &&
-    settling.has(called.expression.text) &&
-    !declares(fn, called.expression.text)
-  );
+  if (!ts.isCallExpression(called) || !ts.isIdentifier(called.expression)) return false;
+  const declared = declarationOf(called.expression);
+  return !!declared && settling.has(declared.name);
 };
 
 /** Whether a value is written as no promise: text, a number, `true`, `false`, `null`, `undefined`, or what was awaited */
@@ -147,20 +124,18 @@ const isPlain = (value: ts.Expression): boolean =>
  * has left it. A value that is written as no promise is returned anywhere (isPlain). A call of one of the file's `settling` functions cannot reject, and may be awaited or returned
  * anywhere.
  */
-const catchesItsFailures = (given: ts.Node | undefined, settling: ReadonlySet<string>): boolean => {
-  if (!given || !(ts.isArrowFunction(given) || ts.isFunctionExpression(given) || ts.isFunctionDeclaration(given))) {
-    return false;
-  }
+const catchesItsFailures = (given: ts.Node | undefined, settling: ReadonlySet<ts.Identifier>): boolean => {
+  if (!given || !(isWrittenFunction(given) || ts.isFunctionDeclaration(given))) return false;
   if (!given.body || !ts.isBlock(given.body)) return false;
   let waited = false;
   let open = false;
   ownNodes(given, (node) => {
     if (waits(node)) {
       waited = true;
-      const safe = ts.isAwaitExpression(node) && callsSettling(node.expression, settling, given);
+      const safe = ts.isAwaitExpression(node) && callsSettling(node.expression, settling);
       if (!safe && !guarded(node, given)) open = true;
     } else if (ts.isReturnStatement(node) && node.expression) {
-      if (callsSettling(node.expression, settling, given)) return;
+      if (callsSettling(node.expression, settling)) return;
       const value = bare(node.expression);
       if (isPlain(value)) return;
       const promised = ts.isCallExpression(value) || ts.isNewExpression(value);
@@ -171,26 +146,25 @@ const catchesItsFailures = (given: ts.Node | undefined, settling: ReadonlySet<st
 };
 
 /**
- * The names of a file's functions that never reject: its `actions`, and each `async function name()` or
- * `const name = async () => …` that catches its failures. A name that another function of the file has too, which
- * may reject, is left out.
+ * The names, as they are declared, of a file's functions that never reject: its `actions`, and each
+ * `async function name()` or `const name = async () => …` that catches its failures.
  */
-const settlingFunctions = (sourceFile: ts.SourceFile, actions: ReadonlySet<string>): ReadonlySet<string> => {
+const settlingFunctions = (
+  sourceFile: ts.SourceFile,
+  actions: readonly ts.Identifier[],
+): ReadonlySet<ts.Identifier> => {
   const settling = new Set(actions);
-  const open = new Set<string>();
   const visit = (node: ts.Node): void => {
-    const [name, fn, constant] = ts.isFunctionDeclaration(node)
-      ? [node.name, node, true]
-      : ts.isVariableDeclaration(node) && node.initializer
-        ? [node.name, bare(node.initializer), (node.parent.flags & ts.NodeFlags.Const) !== 0]
-        : [];
-    if (name && ts.isIdentifier(name) && fn && ts.isFunctionLike(fn)) {
-      (constant && catchesItsFailures(fn, settling) ? settling : open).add(name.text);
-    }
+    const fn = ts.isFunctionDeclaration(node)
+      ? node
+      : ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)
+        ? constValue(node.name)
+        : undefined;
+    const { name } = node as ts.FunctionDeclaration | ts.VariableDeclaration;
+    if (fn && catchesItsFailures(fn, settling)) settling.add(name as ts.Identifier);
     node.forEachChild(visit);
   };
   visit(sourceFile);
-  for (const name of open) settling.delete(name);
   return settling;
 };
 
@@ -249,9 +223,8 @@ const caughtCalls = (sourceFile: ts.SourceFile, isAction: (callee: ts.Expression
   return found;
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.UNHANDLED_ACTION_FAILURE, 'error');
-
+export const unhandledActionFailure = lintRule(ErrorCode.UNHANDLED_ACTION_FAILURE, 'error', ({ report, ...file }) => {
+  const { sourceFile, filePath, types, text } = file;
   /** Whether a callee is an action: by its type, which has `pending` and `error` to read, or as the file declares it */
   const isAction = (callee: ts.Expression): boolean => {
     const [start, end] = [callee.getStart(sourceFile), callee.end];
@@ -259,27 +232,26 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       return ['pending', 'error'].every((member) => isReadonlyKind(types.kindAt(filePath, start, end, [member])));
     }
     const value = ts.isIdentifier(callee) ? constValue(callee) : undefined;
-    return !!value && ts.isCallExpression(value) && value.expression.getText(sourceFile) === FN.ACTION;
+    return !!value && ts.isCallExpression(value) && isFunctionCall(value, FN.ACTION);
   };
   for (const call of caughtCalls(sourceFile, isAction)) {
-    const name = snippet(call.expression.getText(sourceFile), 20);
+    const name = snippet(text(call.expression), 20);
     report(
       call,
-      `\`${snippet(call.getText(sourceFile), 32)}\` never rejects, so this \`catch\` never runs, and what is after the call runs when it failed too.`,
+      `\`${snippet(text(call), 32)}\` never rejects, so this \`catch\` never runs, and what is after the call runs when it failed too.`,
       `Ask what it gives, \`true\` when it worked, \`if (await ${name}(…)) … else …\`, and show \`${name}.error()\`, which holds what it threw.`,
     );
   }
-  if (!isThanes(sourceFile, FN.ACTION)) return diagnostics;
+  if (!isThanes(sourceFile, FN.ACTION)) return;
 
-  const actions = declaredBy(
+  const actions = declaredBy(sourceFile, (call) => isFunctionCall(call, FN.ACTION) && call.arguments.length > 0);
+  const settling = settlingFunctions(
     sourceFile,
-    (call) => ts.isIdentifier(call.expression) && call.expression.text === FN.ACTION && call.arguments.length > 0,
+    actions.map(({ name }) => name),
   );
-
-  const settling = settlingFunctions(sourceFile, new Set(actions.map(({ name }) => name.text)));
   for (const { name, call } of actions) {
     if (catchesItsFailures(call.arguments[0] && bare(call.arguments[0]), settling)) continue;
-    const uses = usesOf(name, sourceFile, filePath, types);
+    const uses = usesOf(name, file);
     if (!uses || uses.has('error') || uses.has('passed')) continue;
     const written = snippet(name.text, 32);
     report(
@@ -288,15 +260,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       `Show it where the action is called: \`\${when(${written}.error(), html\`<p>Not saved</p>\`)}\`.`,
     );
   }
-  return diagnostics;
-};
-
-export const unhandledActionFailure: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.UNHANDLED_ACTION_FAILURE,
-    name: 'unhandled-action-failure',
-    severity: 'error',
-    description: 'What an action threw is in its error(), and nowhere else: something reads it.',
-  },
-  check,
-};
+});
