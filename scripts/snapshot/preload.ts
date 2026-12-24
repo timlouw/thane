@@ -28,7 +28,7 @@ mock.module(helperPath, () => ({
   ...original,
   buildAndReadJs: async (
     entrySource: string,
-    options: { extraFiles?: Record<string, string>; config?: Partial<BuildConfig> } = {},
+    options: { extraFiles?: Record<string, string | null>; config?: Partial<BuildConfig> } = {},
   ) => {
     const key = createHash('sha1')
       .update(JSON.stringify([entrySource, options.extraFiles ?? {}, options.config ?? {}]))
@@ -47,7 +47,8 @@ mock.module(helperPath, () => ({
     await mkdir(project.srcDir, { recursive: true });
     await writeFile(project.htmlPath, INDEX_HTML, 'utf8');
     await writeFile(project.entryPath, entrySource, 'utf8');
-    for (const [rel, contents] of Object.entries(options.extraFiles ?? {})) {
+    for (const [rel, contents] of Object.entries({ 'tsconfig.json': original.TEST_TSCONFIG, ...options.extraFiles })) {
+      if (contents === null) continue;
       await mkdir(join(root, rel, '..'), { recursive: true });
       await writeFile(join(root, rel), contents, 'utf8');
     }
