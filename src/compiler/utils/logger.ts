@@ -9,7 +9,7 @@ import { ansi } from './colors.js';
 /**
  * Logger class for structured output
  */
-export class Logger {
+class Logger {
   private level: LogLevel;
   private sink: ((diagnostic: Diagnostic) => void) | null = null;
 

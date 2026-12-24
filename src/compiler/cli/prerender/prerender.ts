@@ -53,7 +53,7 @@ const QUIET = 300;
  * shared worker live outside the page, where the build does not see their requests: a service worker's
  * registration never settles, and a shared worker never starts.
  */
-export const HELD_BACK = `(() => {
+const HELD_BACK = `(() => {
   class WebSocket extends EventTarget {
     constructor(url) {
       super();

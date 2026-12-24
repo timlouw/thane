@@ -58,7 +58,7 @@ import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
  * signals read: `<itemVar>$v` for a read of an item that is a signal (`row()`), `<itemVar>$` for the item
  * itself. None when the expression does not name the item.
  */
-export const itemRowSignals = (expr: string, itemVar: string): { expression: string; signals: string[] } => {
+const itemRowSignals = (expr: string, itemVar: string): { expression: string; signals: string[] } => {
   const item = `${itemVar}$()`;
   const value = `${itemVar}$v()`;
   const expression = replaceReferences(expr, itemVar, item, value);

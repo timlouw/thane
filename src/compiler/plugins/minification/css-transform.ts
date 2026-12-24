@@ -77,7 +77,7 @@ const rewrite = (
  * and the check that decides whether a rename is safe both walk the text with this one
  * function: what is counted as renameable is exactly what gets renamed.
  */
-export const forEachCssClass = (css: string, visit: (name: string, start: number, end: number) => void): void => {
+const forEachCssClass = (css: string, visit: (name: string, start: number, end: number) => void): void => {
   const length = css.length;
   for (let i = 0; i < length; i++) {
     const ch = css[i]!;

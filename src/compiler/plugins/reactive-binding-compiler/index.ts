@@ -71,7 +71,7 @@ const importRank = (helper: string): number => {
  * The import declaration that imports `defineComponent` or `definePage`, or else `html` (a module of fragments
  * only): the compiler's helpers are imported next to it.
  */
-export const findServicesImport = (sourceFile: ts.SourceFile): ImportInfo | null =>
+const findServicesImport = (sourceFile: ts.SourceFile): ImportInfo | null =>
   importOf(sourceFile, FN.DEFINE_COMPONENT) ?? importOf(sourceFile, FN.DEFINE_PAGE) ?? importOf(sourceFile, FN.HTML);
 
 const importOf = (sourceFile: ts.SourceFile, name: string): ImportInfo | null => {

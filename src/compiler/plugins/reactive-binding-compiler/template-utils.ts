@@ -32,7 +32,7 @@ export const BOUND_MARK = 'data-thane-ref';
 export const anchorMark = (id: string, kind: '(' | '|' | ')' | '.'): string => `<!--${id}${kind}-->`;
 
 /** A template without its bound-element marks. */
-export const stripBoundMarks = (html: string): string => html.replace(/ data-thane-ref="[^"]*"/g, '');
+const stripBoundMarks = (html: string): string => html.replace(/ data-thane-ref="[^"]*"/g, '');
 
 /** A template without its compile-time marks: the HTML that is emitted, which holds no id. */
 export const stripMarks = (html: string): string => stripBoundMarks(html).replace(/<!--[ib]\d+[(|).]?-->/g, '<!---->');

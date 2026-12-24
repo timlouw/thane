@@ -16,7 +16,7 @@ import { lintRule, isDefineComponentExpr } from './lint-utils.js';
 import { bare, getSetupFunction, propertyName, valuesReturned } from '../../../utils/ast-utils.js';
 
 /** The keys of a setup's return object */
-export const COMPONENT_KEYS: readonly string[] = ['template', 'styles', 'onMount', 'onDestroy'];
+const COMPONENT_KEYS: readonly string[] = ['template', 'styles', 'onMount', 'onDestroy'];
 
 export const noUnknownComponentKey = lintRule(ErrorCode.NO_UNKNOWN_COMPONENT_KEY, 'error', ({ sourceFile, report }) => {
   const visit = (node: ts.Node) => {

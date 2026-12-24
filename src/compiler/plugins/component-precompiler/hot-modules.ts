@@ -280,7 +280,7 @@ export const pageLazyImports = (
 };
 
 /** Every binding a module may read of a package: its whole namespace (`import * as`, `export *`, `import()`) */
-export const WHOLE_PACKAGE = '*';
+const WHOLE_PACKAGE = '*';
 
 /**
  * The bindings a module reads of each package at run time, by specifier: the names its imports and re-exports

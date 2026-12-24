@@ -84,7 +84,7 @@ const errorCount = (errors: readonly { detail?: unknown }[]): number =>
  * import that does not resolve, a syntax error), which nothing has shown yet, and then one line that counts the
  * build's errors. It runs after every build of `thane dev` too.
  */
-export const ReportPlugin = (): Plugin => ({
+const ReportPlugin = (): Plugin => ({
   name: 'report',
   setup(build) {
     build.onEnd((result) => {

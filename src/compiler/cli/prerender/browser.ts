@@ -89,7 +89,7 @@ export interface Browser {
 const START_TIMEOUT = 20_000;
 
 /** How long the browser gets to answer a command: a page busy with a script that does not end answers none */
-export const ANSWER_TIMEOUT = 10_000;
+const ANSWER_TIMEOUT = 10_000;
 
 /** A command the browser did not answer in time */
 export class NoAnswer extends Error {}

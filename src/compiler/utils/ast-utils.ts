@@ -194,7 +194,7 @@ export const pascalToKebab = (name: string): string => {
  * Extract static value from an expression if possible
  * Used for signal initializers and compile-time evaluation
  */
-export const extractStaticValue = (arg: ts.Expression): string | number | boolean | null => {
+const extractStaticValue = (arg: ts.Expression): string | number | boolean | null => {
   if (ts.isStringLiteral(arg)) return arg.text;
   if (ts.isNumericLiteral(arg)) return Number(arg.text);
   if (arg.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -359,7 +359,7 @@ export const writtenSelector = (call: ts.CallExpression): ts.StringLiteralLikeNo
 };
 
 /** A name that derives a selector, when there is one: `ui-card` is derived from `UiCard` */
-export const nameForSelector = (selector: string): string | undefined => {
+const nameForSelector = (selector: string): string | undefined => {
   const name = selector
     .split('-')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

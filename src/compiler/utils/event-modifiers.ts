@@ -18,7 +18,7 @@ export const KEY_MODIFIERS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Modifiers that are options of the listener (`addEventListener(type, listener, { once: true })`) */
-export const LISTENER_OPTIONS: readonly string[] = ['once', 'passive', 'capture'];
+const LISTENER_OPTIONS: readonly string[] = ['once', 'passive', 'capture'];
 
 /** Every modifier: the guards (`prevent`, `stop`, `self`), the listener options and the keys */
 export const EVENT_MODIFIERS: readonly string[] = [
@@ -44,7 +44,7 @@ export const listenerOptions = (modifiers: readonly string[]): string => {
  * `mouseenter`, `scroll`, `toggle`, a media event) never reaches the container, and one the list does not know,
  * such as a custom event, may not.
  */
-export const DELEGATED_EVENTS: ReadonlySet<string> = new Set([
+const DELEGATED_EVENTS: ReadonlySet<string> = new Set([
   'click',
   'dblclick',
   'auxclick',

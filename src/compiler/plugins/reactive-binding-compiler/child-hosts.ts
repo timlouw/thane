@@ -33,7 +33,7 @@ export const hostTag = (selector: string): string => (HTML_ELEMENTS.has(selector
 const modelOf = (html: string, foreign?: ForeignRoot): DomModel => buildDomModel(cookTemplateText(html), foreign);
 
 /** A component that stands in an `<svg>` or a `<math>`: its element is one of HTML, which neither shows */
-export const childInForeign = (name: string, foreign: ForeignRoot): TemplateError =>
+const childInForeign = (name: string, foreign: ForeignRoot): TemplateError =>
   new TemplateError(
     ErrorCode.TEMPLATE_STRUCTURE,
     `\`${snippet(name, 40)}\` stands in ${foreign === 'svg' ? 'an `<svg>`' : 'a `<math>`'}, which does not show a component: its element is one of HTML.`,

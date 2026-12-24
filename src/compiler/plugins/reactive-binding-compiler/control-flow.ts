@@ -95,7 +95,7 @@ export interface ControlFlow {
  * components. The call is built from the expression as it is written, so it is the text to put in its place: the
  * control flow in the templates it holds is rewritten with it.
  */
-export const desugar = (expr: ts.Expression, kinds: BranchKinds): ControlFlow | null => {
+const desugar = (expr: ts.Expression, kinds: BranchKinds): ControlFlow | null => {
   /** A node as it is written, with the control flow in the content of each html template in it rewritten */
   const source = (node: ts.Node): string => {
     const start = node.getStart();
