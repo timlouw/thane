@@ -50,6 +50,7 @@ import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
 import {
+  isHtmlTemplate,
   bare,
   isDefineComponentCall,
   isNameOnly,
@@ -59,7 +60,7 @@ import {
 } from '../../../utils/ast-utils.js';
 import { isSignalKind } from '../../../utils/callee-kinds.js';
 import { constValue, declarationOf, keywordOf, type Declared } from '../../../utils/scope.js';
-import { assignedBy, declaredFunction, eventOfSlot, isTaggedWith, lintRule, slotsOf } from './lint-utils.js';
+import { assignedBy, declaredFunction, eventOfSlot, lintRule, slotsOf } from './lint-utils.js';
 import { functionGivenTo, isThanes } from './async-utils.js';
 
 /** A variable that holds what was read once */
@@ -82,12 +83,12 @@ interface Held {
 
 /** Whether an html template is written anywhere in `node`: a branch of a ternary, or an argument of `when()` */
 const holdsTemplate = (node: ts.Node): boolean =>
-  isTaggedWith(node, [FN.HTML]) || !!node.forEachChild((child) => holdsTemplate(child) || undefined);
+  isHtmlTemplate(node) || !!node.forEachChild((child) => holdsTemplate(child) || undefined);
 
 /** Whether `node` is written in as many html templates, one in another */
 const inTemplateOf = (node: ts.Node, depth: number): boolean => {
   for (let outer = node.parent; outer; outer = outer.parent) {
-    if (isTaggedWith(outer, [FN.HTML]) && --depth === 0) return true;
+    if (isHtmlTemplate(outer) && --depth === 0) return true;
   }
   return false;
 };
@@ -335,7 +336,7 @@ export const noSnapshotInTemplate = lintRule(
       seen: Set<ts.Node>,
     ): { variable: ts.Identifier; snapshot: Snapshot } | undefined => {
       const visit = (node: ts.Node): { variable: ts.Identifier; snapshot: Snapshot } | undefined => {
-        if (ts.isTypeNode(node) || isTaggedWith(node, [FN.HTML])) return undefined;
+        if (ts.isTypeNode(node) || isHtmlTemplate(node)) return undefined;
         if (ts.isIdentifier(node)) {
           const snapshot = isNameOnly(node) ? undefined : snapshotAt(node);
           return snapshot && !callsThrough(node) ? { variable: node, snapshot } : undefined;
@@ -404,7 +405,7 @@ export const noSnapshotInTemplate = lintRule(
     /** A read in a template: what the template evaluates each time it is rendered or updated */
     const visitRead = (node: ts.Node): void => {
       // A template inside is visited on its own
-      if (ts.isTypeNode(node) || isTaggedWith(node, [FN.HTML])) return;
+      if (ts.isTypeNode(node) || isHtmlTemplate(node)) return;
       // A function that is not called here (a handler handed to a child) reads when it runs
       if (
         ts.isFunctionLike(node) &&
@@ -548,7 +549,7 @@ export const noSnapshotInTemplate = lintRule(
         const given = functionGivenTo(node, name);
         if (given && isThanes(sourceFile, name)) visitReactive(given, name);
       }
-      if (isTaggedWith(node, [FN.HTML])) {
+      if (isHtmlTemplate(node)) {
         for (const slot of slotsOf(node)) {
           // A handler reads what it reads when the event comes
           if (!eventOfSlot(slot)) visitRead(slot.expression);

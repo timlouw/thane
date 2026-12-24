@@ -20,10 +20,9 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, boundNames } from '../../../utils/ast-utils.js';
-import { FN } from '../../../utils/constants.js';
+import { isHtmlTemplate, bare, boundNames } from '../../../utils/ast-utils.js';
 import { MarkupReader } from '../../../utils/template-markup.js';
-import { declaredSignal, isTaggedWith, lintRule } from './lint-utils.js';
+import { declaredSignal, lintRule } from './lint-utils.js';
 
 /** The elements whose text is shown as written, or is no text of the page */
 const VERBATIM = /<(\/?)(code|pre|script|style|textarea|kbd|samp)\b/gi;
@@ -157,7 +156,7 @@ export const valueAsText = lintRule(ErrorCode.VALUE_AS_TEXT, 'error', ({ sourceF
   };
 
   const visit = (node: ts.Node): void => {
-    if (isTaggedWith(node, [FN.HTML])) checkTemplate(node.template);
+    if (isHtmlTemplate(node)) checkTemplate(node.template);
     node.forEachChild(visit);
   };
   visit(sourceFile);

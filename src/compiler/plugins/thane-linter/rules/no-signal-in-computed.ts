@@ -23,10 +23,10 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import type { WrittenFunction } from '../../../utils/ast-utils.js';
+import { isAsync, type WrittenFunction } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { lintRule } from './lint-utils.js';
-import { derivationIn, isAsync, madeWith, readsThanes } from './async-utils.js';
+import { derivationIn, madeWith, readsThanes } from './async-utils.js';
 
 /** What a call of each makes, in a sentence */
 const MADE: Record<string, string> = {

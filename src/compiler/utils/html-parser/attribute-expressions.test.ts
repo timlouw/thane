@@ -42,17 +42,10 @@ describe('attribute values with expressions', () => {
 });
 
 describe('a missing space after the tag name', () => {
-  test('<button@click=…>: reported, and the attribute is read', () => {
-    const parsed = parseHtmlTemplate('<button@click=${go}>x</button>');
-    const button = parsed.roots[0]!;
-    expect(button.tagName).toBe('button');
-    expect([...button.attributes.keys()]).toEqual(['@click']);
-    expect(parsed.diagnostics.map((d) => [d.severity, d.message])).toEqual([
-      [
-        'error',
-        'Missing space after <button: "@" cannot be part of a tag name, and is read as the start of an attribute',
-      ],
-    ]);
+  test('<button@click=…>: an error that says where the space goes', () => {
+    expect(() => parseHtmlTemplate('<button@click=${go}>x</button>')).toThrow(
+      'THANE009: `<button` has no space after it: `@` cannot be part of a tag name. Write `<button @…`.',
+    );
   });
 
   test('<div${when(…)}>: read as a value alone in the tag, where a when() does not go', () => {

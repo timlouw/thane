@@ -24,10 +24,10 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isNameOnly, wrapped, type WrittenFunction } from '../../../utils/ast-utils.js';
+import { isAsync, isNameOnly, wrapped, type WrittenFunction } from '../../../utils/ast-utils.js';
 import { declarationOf, keywordOf } from '../../../utils/scope.js';
 import { lintRule } from './lint-utils.js';
-import { derivationIn, isAsync, madeWith, runsNow } from './async-utils.js';
+import { derivationIn, madeWith, runsNow } from './async-utils.js';
 
 /** Whether `node` runs as `scope` runs: no function is written between them */
 const runsWith = (node: ts.Node, scope: ts.Node): boolean => {

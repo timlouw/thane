@@ -23,10 +23,10 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, type WrittenFunction } from '../../../utils/ast-utils.js';
+import { bare, isAsync, type WrittenFunction } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { lintRule } from './lint-utils.js';
-import { functionGivenTo, isAsync, isThanes, ownNodes } from './async-utils.js';
+import { functionGivenTo, isThanes, ownNodes } from './async-utils.js';
 
 /** The methods of an array that give a new one, and that a text does not have */
 const GIVES_NEW_ARRAY = new Set(['map', 'filter', 'flatMap', 'flat', 'toSorted', 'toReversed', 'toSpliced']);

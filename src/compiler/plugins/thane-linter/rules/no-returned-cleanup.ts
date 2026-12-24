@@ -29,7 +29,14 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, isFunctionCall, isLogical, isWrittenFunction, type WrittenFunction } from '../../../utils/ast-utils.js';
+import {
+  bare,
+  isFunctionCall,
+  isLogical,
+  isWrittenFunction,
+  valuesReturned,
+  type WrittenFunction,
+} from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { assignedBy, isDefineComponentExpr, lintRule } from './lint-utils.js';
 
@@ -44,20 +51,6 @@ const givesWrittenFunction = (node: ts.Expression): boolean => {
   // What `&&` gives is its right side, when that is a function
   const either = value.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken;
   return givesWrittenFunction(value.right) || (either && givesWrittenFunction(value.left));
-};
-
-/** What a function returns, as it is written: its body, or the value of each `return` of its own */
-const returnedBy = (fn: WrittenFunction | ts.MethodDeclaration): ts.Expression[] => {
-  if (!fn.body) return [];
-  if (!ts.isBlock(fn.body)) return [fn.body];
-  const found: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
-    if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
-    node.forEachChild(visit);
-  };
-  fn.body.forEachChild(visit);
-  return found;
 };
 
 /** The function a component's setup returns as its `onMount`, when `node` is that member of what it returns */
@@ -99,7 +92,7 @@ export const noReturnedCleanup = lintRule(
     /** Reports each function that `fn` returns, where nothing calls it: from an effect's function, or from `onMount` */
     const checkReturns = (fn: WrittenFunction | ts.MethodDeclaration, from: string, where: string): void => {
       const isBody = !!fn.body && !ts.isBlock(fn.body);
-      for (const returned of returnedBy(fn)) {
+      for (const returned of valuesReturned(fn)) {
         const value = bare(returned);
         if (isBody && writes(value)) continue;
         const written = givesWrittenFunction(value);
@@ -122,7 +115,7 @@ export const noReturnedCleanup = lintRule(
     const visit = (node: ts.Node): void => {
       const hook = mountHook(node);
       if (hook) checkReturns(hook, '`onMount`, and nothing calls what `onMount` returns', 'there');
-      if (ts.isCallExpression(node) && isFunctionCall(node, FN.EFFECT)) {
+      if (isFunctionCall(node, FN.EFFECT)) {
         const given = node.arguments[0] && bare(node.arguments[0]);
         if (given && isWrittenFunction(given)) {
           checkReturns(given, "an effect's function, and nothing calls what an effect returns", 'in the run');

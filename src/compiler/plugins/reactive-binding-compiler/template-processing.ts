@@ -1,473 +1,196 @@
 /**
- * Template processing for reactive binding compiler
- *
- * Handles processing of HTML templates with conditionals, including
- * evaluation of conditional expressions, element HTML processing,
- * and sub-template nesting.
+ * A template as its code binds it: its bindings, events and directives, each with the id its place is marked by,
+ * and its markup with those marks in it. A component's template and a branch of a `when()` are read here; a row of
+ * a `repeat()`, which writes its item's values itself, in repeat-analysis.ts.
  */
 
-import * as ts from 'typescript/ast';
-import type { ConditionalBlock, WhenElseBlock, RepeatBlock, BindingInfo, EventBinding } from './types.js';
-import { processItemTemplate } from './repeat-analysis.js';
-import { logger, PLUGIN_NAME } from '../../utils/index.js';
+import type { ConditionalBlock, Directives, FirstValues, RepeatBlock, TemplatePart, WhenElseBlock } from './types.js';
+import { checkWritten, processList, type RowReferences, type ThroughRow } from './repeat-analysis.js';
+import { applyEdits, type SourceEdit } from '../../utils/index.js';
 import {
-  parseHtmlTemplate,
   attributeDomProperty,
+  foreignContent,
   initialValueMarkup,
-  type BindingDetectionOptions,
+  parseHtmlTemplate,
   type HtmlElement,
   type ParsedTemplate,
   type BindingInfo as ParsedBindingInfo,
 } from '../../utils/html-parser/index.js';
+import { safeEvaluateCondition } from './conditions.js';
 import {
-  collectWhenElseBlocks,
-  collectDirectiveRanges,
-  isNestedInsideAny,
-  buildConditionalEdits,
-  buildWhenElseEdits,
-  buildSignalReplacementEdits,
-  buildBoundMarkEdits,
   anchorMark,
+  createBoundElements,
   isPreformatted,
+  nextId,
+  replaceBinding,
+  reportParseDiagnostics,
   writtenAsProperties,
-  applyTemplateEdits,
-  toRepeatBlock,
-  type IdState,
-  type SubTemplateProcessor,
-  type TemplateEdit,
+  type Ids,
 } from './template-utils.js';
 import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
-import { parseExpression } from '../../typescript.js';
+import { TemplateError } from '../../errors.js';
 
 /** `domProperty` for an attribute binding when a cheaper DOM property write applies (see attributeDomProperty). */
-const domPropertyFor = (binding: ParsedBindingInfo): { domProperty?: string | undefined } => {
+export const domPropertyFor = (binding: ParsedBindingInfo): { domProperty?: string | undefined } => {
   const domProperty =
     binding.type === 'attr' && binding.property ? attributeDomProperty(binding.property, binding.element) : undefined;
   return domProperty ? { domProperty } : {};
 };
 
-const NAME = PLUGIN_NAME.REACTIVE;
-
-// ============================================================================
-// Conditions read at build time
-// ============================================================================
-
-/** What a condition's value is when the compiler does not work it out: the branch is chosen as the component mounts */
-const UNKNOWN = Symbol('unknown');
-
-/** A value a condition can have at build time */
-type Known = string | number | boolean | null | undefined;
+/**
+ * The signals a directive follows: the ones its expression names, and where a row rewrote it (`through`), the row's
+ * in place of its item (`item`)
+ */
+export const signalsFollowed = (
+  { signalNames, signalName }: ParsedBindingInfo,
+  through?: ThroughRow,
+  item?: string,
+): string[] => [
+  ...new Set([
+    ...(signalNames ?? [signalName]).filter((name) => name !== '' && name !== item),
+    ...(through?.signals ?? []),
+  ]),
+];
 
 /**
- * The value of an expression made of constants, signals' first values and operators on them, or UNKNOWN. It is
- * read from the syntax tree, one operator at a time, so nothing of the project runs in the build: a call that
- * is not a signal's read, a property, any other name and a template with a `${…}` are not worked out.
+ * The directives of a template, each with its own templates processed, and the edits that put its anchors in its
+ * place. The branch that is known to show first is written between them, and the runtime chooses where the
+ * compiler cannot tell. `row` is given in the row of a list: a directive reads the row through its signals.
  */
-const valueOf = (node: ts.Expression, signals: ReadonlyMap<string, Known>): Known | typeof UNKNOWN => {
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isNonNullExpression(node)
-  ) {
-    return valueOf(node.expression, signals);
-  }
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
-  if (ts.isNumericLiteral(node)) return Number(node.text);
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
-  if (node.kind === ts.SyntaxKind.NullKeyword) return null;
-  if (ts.isIdentifier(node)) {
-    if (node.text === 'undefined') return undefined;
-    return node.text === 'NaN' ? NaN : node.text === 'Infinity' ? Infinity : UNKNOWN;
-  }
-  // A signal's read, `open()`: its first value
-  if (ts.isCallExpression(node)) {
-    const callee = node.expression;
-    return node.arguments.length === 0 && ts.isIdentifier(callee) && signals.has(callee.text)
-      ? signals.get(callee.text)
-      : UNKNOWN;
-  }
-  if (ts.isTypeOfExpression(node)) {
-    const operand = valueOf(node.expression, signals);
-    return operand === UNKNOWN ? UNKNOWN : typeof operand;
-  }
-  if (ts.isPrefixUnaryExpression(node)) {
-    const operand = valueOf(node.operand, signals);
-    if (operand === UNKNOWN) return UNKNOWN;
-    if (node.operator === ts.SyntaxKind.ExclamationToken) return !operand;
-    // JavaScript's own operators, whatever the two values are: the casts are for the type check alone
-    if (node.operator === ts.SyntaxKind.MinusToken) return -(operand as number);
-    return node.operator === ts.SyntaxKind.PlusToken ? +(operand as number) : UNKNOWN;
-  }
-  if (ts.isConditionalExpression(node)) {
-    const condition = valueOf(node.condition, signals);
-    return condition === UNKNOWN ? UNKNOWN : valueOf(condition ? node.whenTrue : node.whenFalse, signals);
-  }
-  if (!ts.isBinaryExpression(node)) return UNKNOWN;
-
-  const left = valueOf(node.left, signals);
-  if (left === UNKNOWN) return UNKNOWN;
-  const operator = node.operatorToken.kind;
-  // The three that do not always read their right side
-  if (operator === ts.SyntaxKind.AmpersandAmpersandToken) return left ? valueOf(node.right, signals) : left;
-  if (operator === ts.SyntaxKind.BarBarToken) return left ? left : valueOf(node.right, signals);
-  if (operator === ts.SyntaxKind.QuestionQuestionToken) return left ?? valueOf(node.right, signals);
-  const right = valueOf(node.right, signals);
-  if (right === UNKNOWN) return UNKNOWN;
-  const a = left as number;
-  const b = right as number;
-  switch (operator) {
-    case ts.SyntaxKind.EqualsEqualsEqualsToken:
-      return left === right;
-    case ts.SyntaxKind.ExclamationEqualsEqualsToken:
-      return left !== right;
-    case ts.SyntaxKind.EqualsEqualsToken:
-      return left == right;
-    case ts.SyntaxKind.ExclamationEqualsToken:
-      return left != right;
-    case ts.SyntaxKind.LessThanToken:
-      return a < b;
-    case ts.SyntaxKind.LessThanEqualsToken:
-      return a <= b;
-    case ts.SyntaxKind.GreaterThanToken:
-      return a > b;
-    case ts.SyntaxKind.GreaterThanEqualsToken:
-      return a >= b;
-    case ts.SyntaxKind.PlusToken:
-      return a + b;
-    case ts.SyntaxKind.MinusToken:
-      return a - b;
-    case ts.SyntaxKind.AsteriskToken:
-      return a * b;
-    case ts.SyntaxKind.SlashToken:
-      return a / b;
-    case ts.SyntaxKind.PercentToken:
-      return a % b;
-    default:
-      return UNKNOWN;
-  }
-};
-
-/**
- * What a `when()` condition is as the component first shows, when the compiler can tell: its branch is then
- * written into the template, and the page shows it without a step of its own.
- *
- * The condition is read as it is written (valueOf): constants, the first values of the signals it reads, and
- * the operators `!`, `&&`, `||`, `??`, the comparisons, arithmetic, `typeof` and `? :`. It is not run.
- *
- * @param jsExpression - The condition as written, e.g. "!loading()" or "a() && b()"
- * @param signalNames - The signals the condition reads
- * @param signalInitializers - Signal name → first value
- * @returns The condition's truth, or undefined when it is not known at build time
- */
-export const safeEvaluateCondition = (
-  jsExpression: string,
-  signalNames: string[],
-  signalInitializers: Map<string, string | number | boolean>,
-): boolean | undefined => {
-  const signals = new Map<string, Known>();
-  for (const name of signalNames) {
-    if (!signalInitializers.has(name)) return undefined;
-    signals.set(name, signalInitializers.get(name));
-  }
-  const parsed = parseExpression(jsExpression);
-  const statement = parsed.statements[0];
-  if (parsed.statements.length !== 1 || !statement || !ts.isExpressionStatement(statement)) return undefined;
-  const value = valueOf(statement.expression, signals);
-  return value === UNKNOWN ? undefined : Boolean(value);
-};
-
-const isInsideRepeatRange = (start: number, end: number, repeatBlocks: RepeatBlock[]): boolean => {
-  return repeatBlocks.some((rep) => start >= rep.startIndex && end <= rep.endIndex);
-};
-
-interface ProcessedTemplate {
-  processedContent: string;
-  bindings: BindingInfo[];
-  conditionals: ConditionalBlock[];
-  whenElseBlocks: WhenElseBlock[];
-  repeatBlocks: RepeatBlock[];
-  eventBindings: EventBinding[];
-  nextId: number;
-}
-
-/**
- * Show a template's parse diagnostics to the developer: an error as a warning, a warning as info.
- * Every template string is reported where it is parsed first: the component template, a when()
- * branch and a row template.
- */
-export const reportParseDiagnostics = (parsed: ParsedTemplate): void => {
-  for (const diag of parsed.diagnostics) {
-    const message = `Template parse ${diag.severity}: ${diag.message} (at position ${diag.position})`;
-    if (diag.severity === 'error') logger.warn(NAME, message);
-    else logger.info(NAME, message);
-  }
-};
-
-/**
- * Process a template: the component template (`parentId` null) or a branch of a when() (`parentId` its
- * id), whose bindings are owned by that directive's initializer.
- */
-const processTemplate = (
-  templateContent: string,
-  signalInitializers: Map<string, string | number | boolean>,
-  startingId: number,
-  parentId: string | null,
-  options: BindingDetectionOptions | undefined,
-  eventIdCounter: { value: number },
-): ProcessedTemplate => {
-  const parsed = parseHtmlTemplate(templateContent, options);
-  reportParseDiagnostics(parsed);
-
-  const bindings: BindingInfo[] = [];
-  const repeatBlocks: RepeatBlock[] = [];
-  const eventBindings: EventBinding[] = [];
-  const elementIdMap = new Map<HtmlElement, string>();
-  // Share the caller's event id counter so ids stay unique across nesting levels
-  const state: IdState = { idCounter: startingId, eventIdCounter, elementIdMap };
-  const scope =
-    parentId === null ? { isInsideConditional: false } : { isInsideConditional: true, conditionalId: parentId };
-
-  const processSubTemplate: SubTemplateProcessor = (template, id, element) =>
-    processTemplate(
-      template,
-      signalInitializers,
-      state.idCounter,
-      id,
-      { ...options, within: element },
-      state.eventIdCounter,
-    );
-
-  // ── Directive ownership: a when() or repeat() nested inside a list's row or another when()'s
-  //    branch belongs to that directive's recursive processing ──
-  const ranges = collectDirectiveRanges(parsed);
-  const isOwnedByNestedProcessing = (start: number, end: number): boolean =>
-    isNestedInsideAny(start, end, ranges.repeat) || isNestedInsideAny(start, end, ranges.whenElse);
-
-  // ── Conditionals: each branch is processed as a sub-template, and its bindings are owned by the
-  //    conditional's initializer ──
-  const filteredForWhenElse = {
-    ...parsed,
-    bindings: parsed.bindings.filter(
-      (b) => b.type !== 'whenElse' || !isOwnedByNestedProcessing(b.expressionStart, b.expressionEnd),
-    ),
-  };
-  const branches = collectWhenElseBlocks(filteredForWhenElse, signalInitializers, state, processSubTemplate);
-  const whenElseBlocks = branches.whenElseBlocks;
-  const conditionals = branches.conditionals;
-
-  // ── Repeats ──
-  for (const binding of parsed.bindings) {
-    if (binding.type !== 'repeat') continue;
-    if (!binding.itemsExpression || !binding.itemVar || !binding.itemTemplate) continue;
-    if (isOwnedByNestedProcessing(binding.expressionStart, binding.expressionEnd)) continue;
-
-    const signalNames = binding.signalNames || [binding.signalName];
-    const repeatId = `b${state.idCounter++}`;
-    const itemTemplateProcessed = processItemTemplate(
-      binding.itemTemplate,
-      binding.itemVar,
-      binding.indexVar,
-      signalInitializers,
-      state.idCounter,
-      binding.element,
-    );
-    state.idCounter = itemTemplateProcessed.nextId;
-    repeatBlocks.push(toRepeatBlock(binding, repeatId, itemTemplateProcessed, binding.itemsExpression, signalNames));
-  }
-
-  // ── Remaining bindings: text, attributes, styles, events and refs ──
-  const textBindingSpans = new Map<number, { spanId: string; exprEnd: number; signalName: string }>();
-  /** Expression text bindings that need special handling (full ${expr} replacement) */
-  const expressionBindingSpans = new Map<number, { spanId: string; exprEnd: number }>();
-  /** Non-text expression bindings (${...} in attr/style) that must be neutralized in static template HTML */
-  const inlineExpressionReplacements = new Map<number, { exprEnd: number; replacement: string }>();
-  // An event attribute's listener, or an element ref (`<input ${input}>`), which assigns the element to the ref
-  const pushEvent = (binding: ParsedBindingInfo, elementId: string): void => {
-    eventBindings.push({
-      id: `e${state.eventIdCounter.value++}`,
-      eventName: binding.eventName ?? '',
-      modifiers: binding.eventModifiers || [],
-      handlerExpression: binding.handlerExpression!,
-      elementId,
-      startIndex: binding.expressionStart,
-      endIndex: binding.expressionEnd,
-      ...(binding.type === 'ref' ? { ref: true } : {}),
-    });
-  };
-  const componentEvents: ParsedBindingInfo[] = [];
-  for (const binding of parsed.bindings) {
-    if (binding.type === 'whenElse' || binding.type === 'repeat') continue;
-    // The component template binds its events after every other binding (id allocation order)
-    if ((binding.type === 'event' || binding.type === 'ref') && parentId === null) {
-      componentEvents.push(binding);
-      continue;
-    }
-
-    if (binding.type === 'text') {
-      // Text bindings use comment markers — assign a dedicated ID
-      const spanId = `b${state.idCounter++}`;
-      textBindingSpans.set(binding.expressionStart, {
-        spanId,
-        exprEnd: binding.expressionEnd,
-        signalName: binding.signalName,
-      });
-
-      // Expression text binding (e.g. ${count() + 1} or ${product.title}) vs bare signal (e.g. ${count()})
-      const isExpressionBinding = binding.jsExpression !== undefined;
-      if (isExpressionBinding) {
-        expressionBindingSpans.set(binding.expressionStart, {
-          spanId,
-          exprEnd: binding.expressionEnd,
-        });
-      }
-
-      bindings.push(
-        isExpressionBinding
-          ? {
-              id: spanId,
-              signalNames: binding.signalNames || [],
-              expression: binding.jsExpression!,
-              type: 'text' as const,
-              ...scope,
-            }
-          : {
-              id: spanId,
-              signalName: binding.signalName,
-              type: 'text' as const,
-              ...scope,
-            },
-      );
-      continue;
-    }
-
-    // A bound element is marked with a binding id of its own; a developer's id is left alone
-    if (!elementIdMap.has(binding.element)) elementIdMap.set(binding.element, `b${state.idCounter++}`);
-    const elementId = elementIdMap.get(binding.element)!;
-
-    if (binding.type === 'event' || binding.type === 'ref') {
-      if (binding.handlerExpression && (binding.eventName || binding.type === 'ref')) pushEvent(binding, elementId);
-      continue;
-    }
-
-    if (binding.type !== 'style' && binding.type !== 'attr') {
-      continue;
-    }
-    const isExpressionBinding = binding.jsExpression !== undefined;
-    // Check if the expression is a bare (unquoted) attribute value: attr=${...}
-    // In that case the replacement must be quoted to prevent the browser's HTML parser
-    // from swallowing the next attribute as this attribute's value.
-    const isUnquotedAttrValue = binding.expressionStart > 0 && templateContent[binding.expressionStart - 1] === '=';
-    if (isExpressionBinding) {
-      inlineExpressionReplacements.set(binding.expressionStart, {
-        exprEnd: binding.expressionEnd,
-        replacement: isUnquotedAttrValue ? '""' : '',
-      });
-    } else {
-      const initialValue = signalInitializers.get(binding.signalName);
-      const raw = (initialValue !== undefined && initialValueMarkup(initialValue, true)) || '';
-      inlineExpressionReplacements.set(binding.expressionStart, {
-        exprEnd: binding.expressionEnd,
-        replacement: isUnquotedAttrValue ? `"${raw}"` : raw,
-      });
-    }
-    bindings.push(
-      isExpressionBinding
-        ? {
-            id: elementId,
-            signalNames: binding.signalNames || [],
-            expression: binding.jsExpression!,
-            type: binding.type,
-            ...(binding.property ? { property: binding.property } : {}),
-            ...domPropertyFor(binding),
-            ...scope,
-          }
-        : {
-            id: elementId,
-            signalName: binding.signalName,
-            type: binding.type,
-            ...(binding.property ? { property: binding.property } : {}),
-            ...domPropertyFor(binding),
-            ...scope,
-          },
-    );
-  }
-  for (const binding of componentEvents) {
-    if (!binding.handlerExpression || (!binding.eventName && binding.type !== 'ref')) continue;
-    if (!elementIdMap.has(binding.element)) {
-      elementIdMap.set(binding.element, `b${state.idCounter++}`);
-    }
-    pushEvent(binding, elementIdMap.get(binding.element)!);
-  }
-
-  const rootConditionals = conditionals.filter((c) => !isInsideRepeatRange(c.startIndex, c.endIndex, repeatBlocks));
-  const rootWhenElseBlocks = whenElseBlocks.filter((w) => !isInsideRepeatRange(w.startIndex, w.endIndex, repeatBlocks));
-
-  // ── Build edits and apply ──
-  const allRanges = [
-    ...rootConditionals.map((c) => ({ start: c.startIndex, end: c.endIndex })),
-    ...rootWhenElseBlocks.map((w) => ({ start: w.startIndex, end: w.endIndex })),
-    ...repeatBlocks.map((r) => ({ start: r.startIndex, end: r.endIndex })),
-  ];
-  const edits: TemplateEdit[] = [
-    ...buildConditionalEdits(rootConditionals),
-    ...buildWhenElseEdits(rootWhenElseBlocks),
-    // A list's rows go before its anchor comment
-    ...repeatBlocks.map((rep) => ({ start: rep.startIndex, end: rep.endIndex, replacement: anchorMark(rep.id, '.') })),
-    ...buildSignalReplacementEdits(
-      signalInitializers,
-      allRanges,
-      textBindingSpans,
-      expressionBindingSpans,
-      inlineExpressionReplacements,
-    ),
-    ...buildBoundMarkEdits(elementIdMap, allRanges),
-    // A branch stands in a line of the template around it
-    ...(isPreformatted(options?.within) ? [] : whitespaceEdits(templateContent, parentId === null ? 'trim' : 'layout')),
-  ];
-
-  // Strip @event attributes from processed HTML (they'll be bound via addEventListener at runtime)
-  for (const evt of eventBindings) {
-    edits.push({ start: evt.startIndex, end: evt.endIndex, replacement: '' });
-  }
-
-  return {
-    processedContent: staticMarkup(applyTemplateEdits(templateContent, edits), writtenAsProperties(bindings)),
-    bindings,
-    conditionals,
-    whenElseBlocks,
-    repeatBlocks,
-    eventBindings,
-    nextId: state.idCounter,
-  };
-};
-
-/**
- * Process the main HTML template with all conditional directives
- */
-export const processHtmlTemplateWithConditionals = (
-  templateContent: string,
-  signalInitializers: Map<string, string | number | boolean>,
-  startingId: number,
-  within?: HtmlElement,
-): ProcessedTemplate =>
-  processTemplate(
-    templateContent,
-    signalInitializers,
-    startingId,
-    null,
-    { detectNonSignalBindings: true, within },
-    { value: 0 },
+export const processDirectives = (
+  parsed: ParsedTemplate,
+  values: FirstValues,
+  ids: Ids,
+  row?: RowReferences,
+): Directives & { edits: SourceEdit[] } => {
+  const conditionals: ConditionalBlock[] = [];
+  const whenElse: WhenElseBlock[] = [];
+  const repeats: RepeatBlock[] = [];
+  const edits: SourceEdit[] = [];
+  const all = parsed.bindings.filter(({ type }) => type === 'whenElse' || type === 'repeat');
+  // The parser also finds the lists in the templates of another directive, and those are that directive's
+  const own = all.filter(
+    (inner) =>
+      !all.some((outer) => outer.expressionStart < inner.expressionStart && inner.expressionEnd < outer.expressionEnd),
   );
+  const branch = (id: string, template: string, element: HtmlElement): TemplatePart =>
+    processPart(id, row ? row.template(template) : template, values, ids, element);
 
-/** Process a branch of a when(), with the conditionals and lists it holds */
-export const processSubTemplateWithNesting = (
-  templateContent: string,
-  signalInitializers: Map<string, string | number | boolean>,
-  startingId: number,
-  parentId: string,
-  options?: BindingDetectionOptions,
-  eventIdCounter?: { value: number },
-): ProcessedTemplate =>
-  processTemplate(templateContent, signalInitializers, startingId, parentId, options, eventIdCounter ?? { value: 0 });
+  for (const binding of own) {
+    if (binding.type !== 'whenElse') continue;
+    const through = row?.expression(binding.jsExpression!);
+    const jsExpression = through?.expression ?? binding.jsExpression!;
+    const signalNames = signalsFollowed(binding, through, row?.itemVar);
+    const initialValue = safeEvaluateCondition(jsExpression, signalNames, values);
+    const thenId = nextId(ids);
+    // An else-branch that is left out, or empty, shows nothing
+    const elseId = binding.elseTemplate!.trim() === '' ? undefined : nextId(ids);
+    const then = branch(thenId, binding.thenTemplate!, binding.element);
+    const condition = { signalNames, jsExpression, initialValue, then, foreign: foreignContent(binding.element) };
+    let content = initialValue === true ? then.template : '';
+    if (elseId === undefined) conditionals.push(condition);
+    else {
+      const otherwise = branch(elseId, binding.elseTemplate!, binding.element);
+      whenElse.push({ ...condition, else: otherwise });
+      content += anchorMark(thenId, '|') + (initialValue === false ? otherwise.template : '');
+    }
+    edits.push(replaceBinding(binding, anchorMark(thenId, '(') + content + anchorMark(thenId, ')')));
+  }
+  for (const binding of own) {
+    if (binding.type !== 'repeat') continue;
+    const list = processList(binding, parsed.html, values, ids, row);
+    repeats.push(list);
+    // A list's rows go before its anchor comment
+    edits.push(replaceBinding(binding, anchorMark(list.id, '.')));
+  }
+  return { conditionals, whenElse, repeats, edits };
+};
+
+/** A component's template (`id` ''), or the branch `id` of a `when()`, which stands in the content of `within` */
+const processPart = (
+  id: string,
+  template: string,
+  values: FirstValues,
+  ids: Ids,
+  within: HtmlElement | undefined,
+): TemplatePart => {
+  const parsed = parseHtmlTemplate(template, { detectNonSignalBindings: true, within });
+  reportParseDiagnostics(parsed);
+  const { edits, ...directives } = processDirectives(parsed, values, ids);
+  const bindings: TemplatePart['bindings'] = [];
+  const events: TemplatePart['events'] = [];
+  const elements = createBoundElements();
+  const isEvent = ({ type }: ParsedBindingInfo): boolean => type === 'event' || type === 'ref';
+  const own = parsed.bindings.filter(({ type }) => type !== 'whenElse' && type !== 'repeat');
+  // The ids of a component's template go to its events after all its other bindings
+  for (const binding of id ? own : [...own.filter((b) => !isEvent(b)), ...own.filter(isEvent)]) {
+    const { type, element, property, jsExpression, signalName } = binding;
+    // An event attribute's listener, or an element ref (`<input ${input}>`), which assigns the element to the ref
+    if (type === 'event' || type === 'ref') {
+      events.push({
+        elementId: elements.idOf(element, () => nextId(ids)),
+        eventName: binding.eventName ?? '',
+        modifiers: binding.eventModifiers ?? [],
+        handlerExpression: binding.handlerExpression!,
+        ...(type === 'ref' ? { ref: true } : {}),
+      });
+      edits.push(replaceBinding(binding, ''));
+      continue;
+    }
+    if (type !== 'text' && type !== 'style' && type !== 'attr') continue;
+
+    // A signal alone (`${count()}`) has its first value in the markup, an expression (`${count() + 1}`) none
+    const reads =
+      jsExpression === undefined
+        ? { signalName }
+        : { signalNames: binding.signalNames ?? [], expression: jsExpression };
+    const first = jsExpression === undefined ? values.get(signalName) : undefined;
+    const markup = (first !== undefined && initialValueMarkup(first, type !== 'text')) || '';
+    if (type === 'text') {
+      const marker = nextId(ids);
+      bindings.push({ id: marker, type, ...reads });
+      // The marker, the text, and a comment that ends it: static text after it would otherwise be one with it. The
+      // binding writes a text node, so there is always one, of a space where there is no text
+      edits.push(replaceBinding(binding, `<!--${marker}-->${markup || ' '}<!---->`));
+      continue;
+    }
+    bindings.push({
+      id: elements.idOf(element, () => nextId(ids)),
+      type,
+      ...reads,
+      ...(property ? { property } : {}),
+      ...domPropertyFor(binding),
+    });
+    // A value without quotes gets them, or an empty one would take the next attribute as its value
+    edits.push(replaceBinding(binding, template[binding.expressionStart - 1] === '=' ? `"${markup}"` : markup));
+  }
+  edits.push(...elements.marks());
+  // A branch stands in a line of the template around it
+  if (!isPreformatted(within)) edits.push(...whitespaceEdits(template, id ? 'layout' : 'trim'));
+  return {
+    id,
+    template: staticMarkup(applyEdits(template, edits), writtenAsProperties(bindings)),
+    bindings,
+    events,
+    ...directives,
+  };
+};
+
+/**
+ * The template of a component, of a fragment or of a slot, which stands in the content of `within`. A mistake in a
+ * template inside a list's row is found in the row's rewritten text, so the source is read for it again: the error
+ * quotes what the developer wrote, and is found where it stands.
+ */
+export const processTemplate = (
+  template: string,
+  values: FirstValues,
+  ids: Ids,
+  within?: HtmlElement,
+): TemplatePart => {
+  try {
+    return processPart('', template, values, ids, within);
+  } catch (error) {
+    if (error instanceof TemplateError) checkWritten(template, within);
+    throw error;
+  }
+};

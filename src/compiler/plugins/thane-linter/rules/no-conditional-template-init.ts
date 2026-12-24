@@ -22,9 +22,9 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode } from '../../../errors.js';
-import { isLogical } from '../../../utils/ast-utils.js';
+import { isTaggedWith, isLogical } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { TEMPLATE_TAGS, lintRule, isTaggedWith } from './lint-utils.js';
+import { TEMPLATE_TAGS, lintRule } from './lint-utils.js';
 
 /** Whether a template with one of `tags` is written anywhere in `node` */
 const holdsTemplate = (node: ts.Node, tags = TEMPLATE_TAGS): boolean =>

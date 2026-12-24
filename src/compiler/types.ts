@@ -3,8 +3,6 @@
  * These types are used internally by the compiler.
  */
 
-import type * as ts from 'typescript/ast';
-
 /**
  * Log level for compiler output
  */
@@ -60,15 +58,6 @@ export interface FragmentDefinition {
   exported: true;
   /** Its markup, as written, when it has no `${}`: a template that uses it inlines it */
   staticText: string | null;
-}
-
-/**
- * Template info from AST analysis
- */
-export interface TemplateInfo {
-  node: ts.TaggedTemplateExpression;
-  templateStart: number;
-  templateEnd: number;
 }
 
 /** A start/end character range for source positions and overlap checking. */

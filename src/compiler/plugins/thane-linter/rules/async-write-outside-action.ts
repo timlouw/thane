@@ -48,7 +48,7 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, isWrittenFunction } from '../../../utils/ast-utils.js';
+import { bare, isAsync, isWrittenFunction } from '../../../utils/ast-utils.js';
 import type { DeclaredFunction } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
 import { lintRule } from './lint-utils.js';
@@ -57,7 +57,6 @@ import {
   callAround,
   calledFunctions,
   functionAround,
-  isAsync,
   isThanes,
   names,
   ownNodes,

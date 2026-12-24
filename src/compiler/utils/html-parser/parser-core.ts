@@ -322,12 +322,18 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
           pos++;
         } else {
           // A character that cannot continue a tag name, most likely after a missing space
-          // (`<button@click=…>`): it is reported, and read again as the start of the attributes
-          diagnostics.push({
-            message: `Missing space after <${tagName}: "${char}" cannot be part of a tag name, and is read as the start of an attribute`,
-            position: pos,
-            severity: 'error',
-          });
+          // (`<button@click=…>`). What follows is read as the attributes, for the mistakes in those: a `when()`
+          // there has an error of its own, which says where it goes
+          if (!html.startsWith('${when(', pos)) {
+            errors.push(
+              new TemplateError(
+                ErrorCode.TEMPLATE_STRUCTURE,
+                `\`<${snippet(tagName, 30)}\` has no space after it: \`${char}\` cannot be part of a tag name.`,
+                `Write \`<${snippet(tagName, 30)} ${char}…\`.`,
+                firstLine(html.slice(tagStart)),
+              ),
+            );
+          }
           currentElement = createEmptyElement(tagName, tagStart, pos);
           state = PARSER_STATE.TAG_SPACE;
           continue;

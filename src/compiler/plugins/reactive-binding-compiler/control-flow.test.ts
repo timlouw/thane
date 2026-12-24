@@ -33,7 +33,7 @@ export const App = defineComponent(() => {
   const out = transformDefineComponentSource(source, `/virtual/control-flow-${fileId++}.ts`, NAMES);
   if (out === null) throw new Error('not compiled');
   // The file name and ids differ between two compiles of the same code; an inlined fragment leaves its name
-  return out.replace(/control-flow-\d+/g, '').replace(/\n  const \w+ = html``;/g, '');
+  return out.replace(/control-flow-\d+/g, '').replace(/\n  const \w+ = ``;/g, '');
 };
 
 /** The two templates compile to the same code; `fragments` are declared in the setup for the second */

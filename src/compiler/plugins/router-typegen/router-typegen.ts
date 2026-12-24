@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as ts from 'typescript/ast';
+import { bare, isFunctionCall, isWrittenFunction, propertyName } from '../../utils/ast-utils.js';
 import { collectFilesRecursively, refuseLinks, sourceCache } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import { readRouteTableHeads } from './route-head.js';
@@ -11,13 +12,6 @@ const GENERATED_ROOT_DIR = '.thane';
 const GENERATED_TYPES_DIR = 'types';
 const GENERATED_ROUTER_DIR = 'router';
 const GENERATED_CLIENT_FILE_NAME = 'client.d.ts';
-
-const getPropertyNameText = (name: ts.PropertyName | ts.PrivateIdentifier): string | null => {
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
-    return name.text;
-  }
-  return null;
-};
 
 const escapeTypeLiteral = (value: string): string => {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -31,8 +25,7 @@ type SearchTypes = Array<[pattern: string, fields: Array<[key: string, type: str
  * function's from its return type annotation, `unknown` otherwise.
  */
 const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): string => {
-  let node = parser;
-  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) node = node.expression;
+  const node = bare(parser);
   if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
     const [first, second] = node.arguments;
     const optional = (type: string, fallback: ts.Expression | undefined) => (fallback ? type : `${type} | undefined`);
@@ -44,8 +37,7 @@ const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): stri
       case 'searchFlag':
         return 'boolean';
       case 'searchOneOf': {
-        let list = first;
-        while (list && (ts.isAsExpression(list) || ts.isParenthesizedExpression(list))) list = list.expression;
+        const list = first && bare(first);
         const values =
           list && ts.isArrayLiteralExpression(list) && list.elements.every(ts.isStringLiteral)
             ? list.elements.map((element) => `'${escapeTypeLiteral((element as ts.StringLiteral).text)}'`).join(' | ')
@@ -54,7 +46,7 @@ const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): stri
       }
     }
   }
-  if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && node.type) return node.type.getText(sourceFile);
+  if (isWrittenFunction(node) && node.type) return node.type.getText(sourceFile);
   return 'unknown';
 };
 
@@ -196,14 +188,14 @@ const collectRouteTyping = async (
   let foundRoutes = false;
 
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'defineRoutes') {
+    if (isFunctionCall(node, 'defineRoutes')) {
       const [firstArg] = node.arguments;
       if (firstArg && ts.isObjectLiteralExpression(firstArg)) {
         foundRoutes = true;
 
         for (const property of firstArg.properties) {
           if (!ts.isPropertyAssignment(property)) continue;
-          const routeKey = getPropertyNameText(property.name);
+          const routeKey = propertyName(property);
           if (!routeKey) continue;
 
           if (routeKey !== 'notFound' && routeKey !== 'error') {
@@ -216,11 +208,11 @@ const collectRouteTyping = async (
 
           for (const routeProp of property.initializer.properties) {
             if (!ts.isPropertyAssignment(routeProp)) continue;
-            const routePropName = getPropertyNameText(routeProp.name);
+            const routePropName = propertyName(routeProp);
             if (routePropName === 'search' && ts.isObjectLiteralExpression(routeProp.initializer)) {
               const fields: Array<[string, string]> = [];
               for (const field of routeProp.initializer.properties) {
-                const key = ts.isPropertyAssignment(field) ? getPropertyNameText(field.name) : null;
+                const key = ts.isPropertyAssignment(field) ? propertyName(field) : undefined;
                 if (key)
                   fields.push([key, searchValueType((field as ts.PropertyAssignment).initializer, cached.sourceFile)]);
               }

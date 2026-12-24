@@ -31,9 +31,9 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, boundNames, shorthandName } from '../../../utils/ast-utils.js';
+import { bare, boundNames, isAsync, shorthandName } from '../../../utils/ast-utils.js';
 import { lintRule } from './lint-utils.js';
-import { between, isAsync, isMemberName, names, ownNodes, waits } from './async-utils.js';
+import { between, isMemberName, names, ownNodes, waits } from './async-utils.js';
 
 /** A `const` of a function, with the signals its value was read from */
 interface Read {

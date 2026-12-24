@@ -33,7 +33,7 @@ import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
 import type { TemplateNames } from '../plugins/reactive-binding-compiler/types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
-import { findComponentDeclarations, pascalToKebab } from '../utils/ast-utils.js';
+import { findComponentDeclarations, isHtmlTemplate, pascalToKebab } from '../utils/ast-utils.js';
 import { ENTRIES, exportsOf } from './package-entries.js';
 
 const repoRoot = process.cwd();
@@ -129,8 +129,19 @@ interface Found {
 const isCallTo = (node: ts.Node, name: string): node is ts.CallExpression =>
   ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
 
-const isHtmlTemplate = (node: ts.Node): node is ts.TaggedTemplateExpression =>
-  ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === 'html';
+/** A block that shows two files is one file here: an import of what the block declares itself is taken out */
+const asOneFile = (source: string): string => {
+  const { statements } = parsed(source);
+  const declared = statements.flatMap((statement) =>
+    ts.isVariableStatement(statement) ? statement.declarationList.declarations.map(({ name }) => name.getText()) : [],
+  );
+  return statements
+    .filter(ts.isImportDeclaration)
+    .filter(({ importClause }) =>
+      declared.some((name) => importClause?.namedBindings?.getText().match(/\w+/g)?.includes(name)),
+    )
+    .reduce((text, statement) => text.replace(statement.getText(), ''), source);
+};
 
 /**
  * What a source's templates can call: the components it declares, and the ones it must have imported. A build
@@ -163,7 +174,8 @@ const namesOf = (file: ts.SourceFile): TemplateNames => {
 let virtualFile = 0;
 
 /** What the lint rules and the template compiler report for a source text. */
-const checksOf = (source: string): Found[] => {
+const checksOf = (block: string): Found[] => {
+  const source = asOneFile(block);
   const file = parsed(source);
   const found: Found[] = [];
   const add = (code: string, message: string): void => {

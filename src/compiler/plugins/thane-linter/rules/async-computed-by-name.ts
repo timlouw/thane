@@ -31,7 +31,7 @@ export const asyncComputedByName = lintRule(
   'warning',
   ({ sourceFile, text, kindOf, report }) => {
     const visit = (node: ts.Node): void => {
-      if (ts.isCallExpression(node) && isFunctionCall(node, FN.COMPUTED) && kindOf(node) === 'async-computed') {
+      if (isFunctionCall(node, FN.COMPUTED) && kindOf(node) === 'async-computed') {
         const given = node.arguments[0] && bare(node.arguments[0]);
         if (given && !isWrittenFunction(given)) {
           report(

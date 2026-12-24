@@ -11,11 +11,9 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { getSetupFunction } from '../../../utils/component-ast.js';
 import { closestName } from '../../../utils/closest-name.js';
-import { findReturnObjects } from '../../reactive-binding-compiler/index.js';
 import { lintRule, isDefineComponentExpr } from './lint-utils.js';
-import { propertyName } from '../../../utils/ast-utils.js';
+import { bare, getSetupFunction, propertyName, valuesReturned } from '../../../utils/ast-utils.js';
 
 /** The keys of a setup's return object */
 export const COMPONENT_KEYS: readonly string[] = ['template', 'styles', 'onMount', 'onDestroy'];
@@ -23,8 +21,8 @@ export const COMPONENT_KEYS: readonly string[] = ['template', 'styles', 'onMount
 export const noUnknownComponentKey = lintRule(ErrorCode.NO_UNKNOWN_COMPONENT_KEY, 'error', ({ sourceFile, report }) => {
   const visit = (node: ts.Node) => {
     const setup = isDefineComponentExpr(node) ? getSetupFunction(node) : undefined;
-    for (const returned of setup ? findReturnObjects(setup) : []) {
-      for (const property of returned.properties) {
+    for (const returned of setup ? valuesReturned(setup).map(bare) : []) {
+      for (const property of ts.isObjectLiteralExpression(returned) ? returned.properties : []) {
         const key = propertyName(property);
         if (key === undefined || COMPONENT_KEYS.includes(key)) continue;
         const near = closestName(key, COMPONENT_KEYS);

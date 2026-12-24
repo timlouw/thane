@@ -11,7 +11,8 @@ import * as ts from 'typescript/ast';
 import { collectModuleGraph, createModuleResolver } from '../../utils/module-graph.js';
 import { sourceCache } from '../../utils/cache.js';
 import { repeatKeyFunction } from '../../utils/html-parser/binding-detection.js';
-import { propertyName, shorthandName } from '../../utils/ast-utils.js';
+import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } from '../../utils/ast-utils.js';
+import { FN } from '../../utils/constants.js';
 
 export interface ListFeatures {
   /** A row reads its index: the reconciler keeps each row's position, and updates the rows that move */
@@ -37,12 +38,9 @@ const SIMPLE_KEY = /^\s*\(?\s*(\w+)\s*\)?\s*=>\s*\1\.(\w+)\s*$/;
  */
 export const keyProperty = (trackByFn: string): string | null => SIMPLE_KEY.exec(trackByFn)?.[2] ?? null;
 
-const unwrap = (node: ts.Expression): ts.Expression =>
-  ts.isParenthesizedExpression(node) ? unwrap(node.expression) : node;
-
 /** The `key` option of a `repeat()` call's options as written, undefined when it has none, or null when unsure. */
 const keyOption = (options: ts.Expression): ts.Expression | undefined | null => {
-  const object = unwrap(options);
+  const object = bare(options);
   if (!ts.isObjectLiteralExpression(object)) return null;
   let key: ts.Expression | undefined;
   for (const property of object.properties) {
@@ -65,10 +63,8 @@ export const readLists = (file: ts.SourceFile, features: ListFeatures): void => 
       return;
     }
     // A row with an index parameter may read it; the compiler passes the flag only when a binding does
-    const fn = row && unwrap(row);
-    if (!fn || !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) || fn.parameters.length > 1) {
-      features.rowIndex = true;
-    }
+    const fn = row && bare(row);
+    if (!fn || !isWrittenFunction(fn) || fn.parameters.length > 1) features.rowIndex = true;
     // Without a key, rows are keyed by their position, a function
     const key = options ? keyOption(options) : undefined;
     const trackBy = key ? repeatKeyFunction(key, file) : undefined;
@@ -77,9 +73,7 @@ export const readLists = (file: ts.SourceFile, features: ListFeatures): void => 
   const visit = (node: ts.Node): void => {
     if (features.rowIndex && features.keyFunctions) return;
     // Every call of a function named `repeat`: the compiler reads each one in a template, whatever its import
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'repeat') {
-      read(node);
-    }
+    if (isFunctionCall(node, FN.REPEAT)) read(node);
     node.forEachChild(visit);
   };
   visit(file);

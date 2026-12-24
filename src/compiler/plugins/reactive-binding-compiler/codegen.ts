@@ -7,19 +7,23 @@
 
 import { KEY_MODIFIERS, keyModifiers, listenerOptions, needsOwnListener } from '../../utils/event-modifiers.js';
 import type {
-  ConditionalBlock,
-  WhenElseBlock,
-  RepeatBlock,
   BindingInfo,
-  SimpleBinding,
-  EventBinding,
-  ItemEventBinding,
+  ChildCall,
+  ChildMount,
+  ConditionalBlock,
   EmitOptions,
+  EventBinding,
+  ExpressionBinding,
+  ItemEventBinding,
+  LiveProp,
+  RepeatBlock,
+  SimpleBinding,
   StaticTemplateInfo,
+  TemplatePart,
+  WhenElseBlock,
 } from './types.js';
 import { isExpressionBinding, isSimpleBinding } from './types.js';
 import { generateStaticRepeatTemplate } from './repeat-analysis.js';
-import { walkDirectives } from './directive-tree.js';
 import {
   toCamelCase,
   BIND_FN,
@@ -37,7 +41,6 @@ import { hostTag } from './child-hosts.js';
 import { ErrorCode, REPORT_IT, TemplateError } from '../../errors.js';
 import { keyProperty } from './list-features.js';
 import type { ImportInfo } from '../../types.js';
-import type { ChildMountInfo, LiveProp } from './types.js';
 import type { GeneratedInitBindingsArtifact, RuntimeHelperName } from '../../../contracts/index.js';
 import {
   DOM_RUNTIME_SPECIFIER,
@@ -472,21 +475,6 @@ const guardedWrite = (
  */
 const recordField = (local: string): string => `_m.${local.slice(1)}`;
 
-/** Allocates guard variable names for one row factory. */
-const createGuardAllocator = (prefix: string) => {
-  const vars: string[] = [];
-  return {
-    vars,
-    next: (): string => {
-      const name = `${prefix}${vars.length}`;
-      vars.push(name);
-      return name;
-    },
-    /** `let` declaration for every guard allocated so far, or '' when none. */
-    declaration: (): string => (vars.length > 0 ? `let ${vars.join(', ')};` : ''),
-  };
-};
-
 // ============================================================================
 // Selection bindings: one subscription per list instead of one per row
 // ============================================================================
@@ -543,7 +531,7 @@ const buildSelectionSubscription = (
   write: (target: string, value: string) => string,
   cleanups: string,
 ): string => {
-  const nav = (managed: string) => (path.length === 0 ? `${managed}.el` : pathToSiblingNav(`${managed}.el`, path));
+  const nav = (managed: string) => pathToSiblingNav(`${managed}.el`, path);
   const prev = `_sel_${repId}_${index}`;
   const rc = `_rc_${repId}`;
   return (
@@ -564,24 +552,27 @@ const buildSelectionSubscription = (
  * an outer one exactly as the source's scoping does. Names that start with `_` are the compiler's own
  * in row code (the event parameter `_e`, `_el`, `_ref`, guards), so such an item is called `_item` there.
  */
-const rowItemName = (rep: RepeatBlock): string => (rep.itemVar && !rep.itemVar.startsWith('_') ? rep.itemVar : '_item');
+const rowItemName = (rep: RepeatBlock): string => (rep.itemVar.startsWith('_') ? '_item' : rep.itemVar);
 
-/** A child a directive's code mounts: its index in the file names its variables (see OwnMount in index.ts) */
-interface RowChildMount {
-  cm: ChildMountInfo;
-  globalIndex: number;
-  follows?: string[] | undefined;
+/** The code that mounts children: its statements, the expressions that mount each and give what ends it */
+interface MountedChildren {
+  setup: string[];
+  cleanups: string[];
+  /** In a row: the statements that give the children whose props read the row the props for its new item */
+  updates: string[];
+  /** Whether one of those reads the row's index */
+  readsIndex: boolean;
 }
 
 /** Whether an expression of a row reads the row's item or its index; undefined when it reads neither */
 const rowReads = (rep: RepeatBlock, expr: string): { index: boolean } | undefined => {
   const index = !!rep.indexVar && expressionReferencesIdentifier(expr, rep.indexVar);
-  return index || (!!rep.itemVar && expressionReferencesIdentifier(expr, rep.itemVar)) ? { index } : undefined;
+  return index || expressionReferencesIdentifier(expr, rep.itemVar) ? { index } : undefined;
 };
 
 /** A row expression as the row factory reads it: the item under the factory's name for it */
 const inRow = (rep: RepeatBlock, expr: string): string =>
-  rep.itemVar && rep.itemVar !== rowItemName(rep) ? replaceReferences(expr, rep.itemVar, rowItemName(rep)) : expr;
+  rep.itemVar === rowItemName(rep) ? expr : replaceReferences(expr, rep.itemVar, rowItemName(rep));
 
 // ============================================================================
 // Event Delegation Types & Helpers
@@ -601,100 +592,72 @@ interface DelegatedEvent {
 const isWithin = (outer: number[], inner: number[]): boolean =>
   outer.length <= inner.length && outer.every((step, i) => inner[i] === step);
 
-/** Result of partitioning item events into delegatable vs non-delegatable */
-interface PartitionedEvents {
-  delegatedByType: Map<string, DelegatedEvent[]>;
-  nonDelegatable: ItemEventBinding[];
-}
-
 /**
  * Turn a row event attribute's expression into statements for the row listener body, where
  * the event is `_e`. An arrow function is inlined (its parameter declared as `_e`); a function
  * expression or a plain reference is called with the event; any other expression, such as the call
- * `select(item.id)`, runs as written.
+ * `select(item.id)`, runs as written. An arrow is called too where it cannot be part of the listener: an async one,
+ * and one that declares a name the listener has (`names`, the row's item and index).
  */
-const inlineRowHandler = (handlerExpr: string): string => {
+const inlineRowHandler = (handlerExpr: string, names: readonly string[]): string => {
+  const call = `(${handlerExpr})(_e)`;
   const arrow = parseArrowFunction(handlerExpr);
   if (arrow) {
+    if (arrow.isAsync || names.some((name) => arrow.declares.has(name))) return call;
     const body = arrow.isBlockBody ? arrow.body.slice(1, -1).trim() : arrow.body;
-    const param = arrow.params.replace(/^\(|\)$/g, '').trim();
+    const param = arrow.params.trim();
     if (param === '') return body;
     // A parameter that has the listener's own name is the event already: `const _e = _e` reads itself before it
     // is set. The listener of a `bind:value` is written with that name.
     if (param === '_e') return `{ ${body}; }`;
-    if (/^[A-Za-z_$][\w$]*$/.test(param)) return `{ const ${param} = _e; ${body}; }`;
-    return `(${handlerExpr})(_e)`;
+    return /^[A-Za-z_$][\w$]*$/.test(param) ? `{ const ${param} = _e; ${body}; }` : call;
   }
-  if (isFunctionExpressionText(handlerExpr)) return `(${handlerExpr})(_e)`;
+  if (isFunctionExpressionText(handlerExpr)) return call;
   const trimmed = handlerExpr.trim();
-  if (/^[A-Za-z_$][\w$.]*$/.test(trimmed)) return `${trimmed}(_e)`;
-  return handlerExpr;
+  return /^[A-Za-z_$][\w$.]*$/.test(trimmed) ? `${trimmed}(_e)` : handlerExpr;
 };
 
-/**
- * Partition item events into delegatable (container-level listener) and
- * non-delegatable (a modifier that needs the element's own listener, or a missing path) groups.
- */
-const partitionItemEvents = (
-  itemEvents: ItemEventBinding[],
-  eventElementPaths: Map<string, number[]> | undefined,
-  rep: RepeatBlock,
-  indexVar: string,
-): PartitionedEvents => {
-  const delegatedByType = new Map<string, DelegatedEvent[]>();
-  const nonDelegatable: ItemEventBinding[] = [];
+/** A row's events: those the list's container listens for, by event, and those that need a listener on their element */
+interface RowEvents {
+  delegated: Map<string, DelegatedEvent[]>;
+  own: (Omit<DelegatedEvent, 'handlerCall'> & { eventName: string })[];
+}
 
-  if (!eventElementPaths) return { delegatedByType, nonDelegatable };
+/** Which of a row's events the list's container can listen for. `paths` says where their elements are. */
+const rowEvents = (rep: RepeatBlock, paths: ReadonlyMap<string, number[]>): RowEvents => {
+  const events: RowEvents = { delegated: new Map(), own: [] };
+  const names = [rowItemName(rep), ...(rep.indexVar ? [rep.indexVar] : [])];
+  // An event the list does not delegate, .self and .stop, and once, passive and capture, which are options of an
+  // element's own listener
+  const needsOwn = (evt: ItemEventBinding): boolean => needsOwnListener(evt.eventName, evt.modifiers);
+  const owners = rep.itemEvents.filter(needsOwn);
 
-  // The elements that have a listener of their own, per event: an event the list does not delegate, .self and
-  // .stop, and once, passive and capture, which are options of an element's own listener
-  const ownListenerPaths = new Map<string, number[][]>();
-  for (const evt of itemEvents) {
-    const evtPath = eventElementPaths.get(evt.elementId);
-    if (!evtPath || !needsOwnListener(evt.eventName, evt.modifiers)) continue;
-    if (!ownListenerPaths.has(evt.eventName)) ownListenerPaths.set(evt.eventName, []);
-    ownListenerPaths.get(evt.eventName)!.push(evtPath);
-  }
-
-  for (const evt of itemEvents) {
-    const evtPath = eventElementPaths.get(evt.elementId);
-    if (!evtPath) {
-      nonDelegatable.push(evt);
-      continue;
-    }
-
+  for (const evt of rep.itemEvents) {
+    const { eventName, modifiers } = evt;
+    const path = paths.get(evt.elementId)!;
+    const handler = inRow(rep, evt.handlerExpression);
+    const handlerExpr = inlineRowHandler(handler, names);
     // A handler on or inside an element that has a listener of its own for the event is a listener too: the
     // element's listener runs as the event passes it, which is before the event reaches the list's listener,
     // and with .stop the event never gets there
     if (
-      needsOwnListener(evt.eventName, evt.modifiers) ||
-      (ownListenerPaths.get(evt.eventName) ?? []).some((own) => isWithin(own, evtPath))
+      needsOwn(evt) ||
+      owners.some((other) => other.eventName === eventName && isWithin(paths.get(other.elementId)!, path))
     ) {
-      nonDelegatable.push(evt);
+      events.own.push({ eventName, path, modifiers, handlerExpr });
       continue;
     }
-
-    let handlerExpr = evt.handlerExpression;
-    handlerExpr = inRow(rep, handlerExpr);
-    if (rep.indexVar) {
-      handlerExpr = replaceReferences(handlerExpr, rep.indexVar, indexVar);
-    }
-    // An arrow function with a block body may return, which would leave the listener: where other handlers
-    // follow it, it is called
-    const blockBody = parseArrowFunction(handlerExpr)?.isBlockBody === true;
-
-    if (!delegatedByType.has(evt.eventName)) {
-      delegatedByType.set(evt.eventName, []);
-    }
-    delegatedByType.get(evt.eventName)!.push({
-      path: evtPath,
-      handlerExpr: inlineRowHandler(handlerExpr),
-      handlerCall: blockBody ? `(${handlerExpr})(_e)` : inlineRowHandler(handlerExpr),
-      modifiers: evt.modifiers,
+    if (!events.delegated.has(eventName)) events.delegated.set(eventName, []);
+    events.delegated.get(eventName)!.push({
+      path,
+      modifiers,
+      handlerExpr,
+      // An arrow function with a block body may return, which would leave the listener: where other handlers
+      // follow it, it is called
+      handlerCall: parseArrowFunction(handler)?.isBlockBody ? `(${handler})(_e)` : handlerExpr,
     });
   }
-
-  return { delegatedByType, nonDelegatable };
+  return events;
 };
 
 /**
@@ -778,71 +741,6 @@ const buildDelegatedListenerStatements = (
   return statements;
 };
 
-/**
- * Build per-item addEventListener statements for non-delegatable events.
- * Returns { navStatements, addStatements } for insertion into createItem.
- */
-const buildNonDelegatableEventStatements = (
-  nonDelegatableEvents: ItemEventBinding[],
-  eventElementPaths: Map<string, number[]> | undefined,
-  elementBindings: { path: number[] }[],
-  navVarNames: string[],
-  rep: RepeatBlock,
-  indexVar: string,
-): { navStatements: string[]; addStatements: string[] } => {
-  const navStatements: string[] = [];
-  const addStatements: string[] = [];
-
-  if (nonDelegatableEvents.length === 0 || !eventElementPaths) {
-    return { navStatements, addStatements };
-  }
-
-  const pathToBindingVar = new Map<string, string>();
-  for (let i = 0; i < elementBindings.length; i++) {
-    const eb = elementBindings[i]!;
-    pathToBindingVar.set(JSON.stringify(eb.path), navVarNames[i]!);
-  }
-
-  const eventElVarMap = new Map<string, string>();
-  let eventElIdx = 0;
-
-  for (const evt of nonDelegatableEvents) {
-    if (!eventElVarMap.has(evt.elementId)) {
-      const evtPath = eventElementPaths.get(evt.elementId);
-      if (evtPath) {
-        const existingVar = pathToBindingVar.get(JSON.stringify(evtPath));
-        if (existingVar) {
-          eventElVarMap.set(evt.elementId, existingVar);
-        } else {
-          const varName = `_ev${eventElIdx++}`;
-          eventElVarMap.set(evt.elementId, varName);
-          if (evtPath.length === 0) {
-            navStatements.push(`const ${varName} = _el`);
-          } else {
-            navStatements.push(`const ${varName} = ${pathToSiblingNav('_el', evtPath)}`);
-          }
-        }
-      }
-    }
-  }
-
-  for (const evt of nonDelegatableEvents) {
-    const elVar = eventElVarMap.get(evt.elementId);
-    if (!elVar) continue;
-    let handlerExpr = evt.handlerExpression;
-    handlerExpr = inRow(rep, handlerExpr);
-    if (rep.indexVar) {
-      handlerExpr = replaceReferences(handlerExpr, rep.indexVar, indexVar);
-    }
-    handlerExpr = inlineRowHandler(handlerExpr);
-    addStatements.push(
-      `${elVar}.addEventListener('${evt.eventName}', ${listenerWithModifiers(evt.eventName, evt.modifiers, handlerExpr)})`,
-    );
-  }
-
-  return { navStatements, addStatements };
-};
-
 // ============================================================================
 // Key Map & Code Generation
 // ============================================================================
@@ -885,32 +783,13 @@ const simpleWrite = (binding: SimpleBinding, value: string): string => {
   return `${elRef}.data = ${value} ?? ''`;
 };
 
-/** Generate binding update code for a single simple binding. */
-const generateBindingUpdateCode = (binding: SimpleBinding): string => simpleWrite(binding, 'v');
-
-/**
- * The DOM write for an expression binding, as a function of the value expression, keyed on
- * the binding's element/marker variable. Returns undefined for binding kinds with no write.
- */
-const expressionWrite = (binding: {
-  id: string;
-  type: SimpleBinding['type'];
-  property?: string | undefined;
-  domProperty?: string | undefined;
-  expression?: string | undefined;
-}): ((value: string) => string) | undefined => {
+/** The DOM write of an expression binding, as a function of the value expression. */
+const expressionWrite = (binding: ExpressionBinding): ((value: string) => string) => {
   const node = nodeVar(binding.id);
   if (binding.type === 'text') return (v) => `${node}.data = (${v}) ?? ''`;
-  if (binding.type === 'attr' && binding.property) return (v) => attributeWrite(node, binding, v);
-  if (binding.type === 'style' && binding.property)
-    return (v) => `${node}.style.setProperty('${binding.property}', ${v})`;
-  return undefined;
+  if (binding.type === 'attr') return (v) => attributeWrite(node, binding, v);
+  return (v) => `${node}.style.setProperty('${binding.property}', ${v})`;
 };
-
-/**
- * Generate initial value assignment code for a simple binding
- */
-const generateInitialValueCode = (binding: SimpleBinding): string => simpleWrite(binding, `${binding.signalName}()`);
 
 /**
  * Whether the static template holds a simple binding's first value where the binding writes it: as its text, or
@@ -939,11 +818,8 @@ const groupBindingsBySignal = (bindings: SimpleBinding[]): Map<string, SimpleBin
  * Generate a consolidated subscription for multiple bindings of the same signal
  */
 const generateConsolidatedSubscription = (signalName: string, bindings: SimpleBinding[]): string => {
-  if (bindings.length === 1) {
-    const update = generateBindingUpdateCode(bindings[0]!);
-    return `${signalName}.subscribe(v => { ${update}; }, true)`;
-  }
-  const updates = bindings.map((b) => `      ${generateBindingUpdateCode(b)};`).join('\n');
+  if (bindings.length === 1) return `${signalName}.subscribe(v => { ${simpleWrite(bindings[0]!, 'v')}; }, true)`;
+  const updates = bindings.map((b) => `      ${simpleWrite(b, 'v')};`).join('\n');
   return `${signalName}.subscribe(v => {\n${updates}\n    }, true)`;
 };
 
@@ -992,35 +868,46 @@ const listenerWithModifiers = (eventName: string, modifiers: readonly string[], 
 
 /** A when() condition that is a bare signal read (`show()`): bound by `__bindIf` on the signal itself. */
 const isSimpleConditional = (cond: ConditionalBlock): boolean =>
-  cond.signalNames.length === 1 && cond.jsExpression === `${cond.signalName}()`;
+  cond.signalNames.length === 1 && cond.jsExpression === `${cond.signalNames[0]}()`;
+
+/** What a component's binding code is made from */
+export interface BindingsInput {
+  /** Its template, with its children's hosts in their places */
+  part: TemplatePart;
+  emit: EmitOptions;
+  /** The children that each directive mounts, by the id of the directive's branch or list; under '' the template's own */
+  mounts: ReadonlyMap<string, readonly ChildMount[]>;
+  /** The children whose host element is in the template (see child-hosts.ts), by the ids of their placeholders */
+  childHosts: ReadonlySet<string>;
+  /**
+   * An exported fragment: its code binds a copy of the template that is not in the page yet. It reaches the nodes it
+   * binds, then puts the copy in its place (`_ctx.place()`), then binds
+   */
+  fragment?: boolean;
+  /** The signals whose first value the template holds and which still hold it when this code runs (see held-signals.ts) */
+  held?: ReadonlySet<string> | undefined;
+  /** The template stands in an `<svg>` or a `<math>` */
+  foreign?: ForeignRoot | undefined;
+}
 
 /**
  * Generate the body of the component's binding function (`__b`) and the static templates.
  * Child components are mounted where their anchor is: the top-level ones by the body itself,
  * the others by the directive that contains them. `helpers` holds every runtime helper the
- * generated code calls, so that the component imports exactly those. For an exported fragment
- * (`fragment`), the body binds a copy of the template that is not in the page yet: it reaches the
- * nodes it binds, then puts the copy in its place (`_ctx.place()`), then binds. `held` names the signals
- * whose first value the template holds and which still hold it when this code runs (see held-signals.ts).
+ * generated code calls, so that the component imports exactly those.
  */
-export const generateInitBindingsFunction = (
-  bindings: BindingInfo[],
-  conditionals: ConditionalBlock[],
-  whenElseBlocks: WhenElseBlock[] = [],
-  repeatBlocks: RepeatBlock[] = [],
-  eventBindings: EventBinding[] = [],
-  emit: EmitOptions,
-  childMountsByDirective?: Map<string, RowChildMount[]>,
-  topLevelChildMounts: RowChildMount[] = [],
-  componentTemplate = '',
-  childHosts: ReadonlySet<string> = new Set(),
+export const generateInitBindingsFunction = ({
+  part,
+  emit,
+  mounts,
+  childHosts,
   fragment = false,
-  held: ReadonlySet<string> = new Set(),
-  foreign?: ForeignRoot,
-): GeneratedInitBindingsArtifact => {
+  held = new Set(),
+  foreign,
+}: BindingsInput): GeneratedInitBindingsArtifact => {
   const lines: string[] = [];
   // The component template's elements, by position
-  const top = componentScope(modelOf(componentTemplate, foreign));
+  const top = componentScope(modelOf(part.template, foreign));
   const staticTemplates: string[] = []; // Collect static templates for repeat optimizations
   const helpers = new Set<RuntimeHelperName>();
   /** A runtime helper's name, recorded as used where the call to it is emitted. */
@@ -1028,9 +915,6 @@ export const generateInitBindingsFunction = (
     helpers.add(helper);
     return helper;
   };
-  // A child's props, as written, in the row factory that mounts it: the factory's parameters have the
-  // source's names (rowItemName), so the props read the row's item, and an outer row's, as written.
-  const rowProps = (props: string, rep: RepeatBlock | undefined): string => (rep ? inRow(rep, props) : props);
 
   // A child component, mounted where its placeholder was: into its host element when the host
   // is in the template (see child-hosts.ts), otherwise into a new host that replaces its anchor
@@ -1073,42 +957,30 @@ export const generateInitBindingsFunction = (
       `${signal}.subscribe(() => ${child}.u(${signal}()), true)`,
     ],
   });
-  const mountChild = (
-    { cm, globalIndex, follows = [] }: RowChildMount,
+  /** Mounts a child into `host`: `key` ends the names of its variables, and `hostSetup` makes the host */
+  const mountInto = (
+    child: ChildCall,
+    host: string,
+    key: string,
     indent: string,
-    scope: NavScope,
     rep?: RepeatBlock,
-  ): { setup: string[]; cleanups: string[]; update?: string; readsIndex?: boolean } => {
-    const varName = `_cm${globalIndex}`;
-    // An imported fragment: its nodes go before its placeholder
-    if (cm.fragment) {
-      const anchor = scope.at(`${cm.anchorId}.`, `_cma${globalIndex}`);
-      return { setup: [], cleanups: [`${use(BIND_FN.MOUNT_FRAGMENT)}(${anchor}, ${cm.componentName})`] };
+    hostSetup: string[] = [],
+  ): MountedChildren => {
+    // In a row factory, whose parameters have the source's names (rowItemName), the props read the row's item, and
+    // an outer row's, as written
+    const props = rep ? inRow(rep, child.propsExpression) : child.propsExpression;
+    const live = liveProps(child.live, indent);
+    const setup = [...live.setup, ...hostSetup];
+    const reads = rep && rowReads(rep, child.propsExpression);
+    const follows = child.follows ?? [];
+    if (!reads && follows.length === 0 && !child.remounts) {
+      const mounted = `${use(BIND_FN.DESTROY_CHILD)}(${child.componentName}.__f(${host}, ${props}))`;
+      return { setup, cleanups: [...live.cleanups, mounted], updates: [], readsIndex: false };
     }
-    const props = rowProps(cm.propsExpression, rep);
-    const live = liveProps(cm.live, indent);
-    const setup: string[] = [...live.setup];
-    let host: string;
-    if (childHosts.has(cm.anchorId)) host = scope.at(cm.anchorId, varName);
-    else {
-      const anchor = scope.at(`${cm.anchorId}.`, `_cma${globalIndex}`);
-      setup.push(
-        `${indent}const ${varName} = document.createElement('${hostTag(emit.selector(cm.selector))}');`,
-        `${indent}${anchor}.replaceWith(${varName});`,
-      );
-      host = varName;
-    }
-    const reads = rep && rowReads(rep, cm.propsExpression);
-    if (!reads && follows.length === 0 && !cm.remounts) {
-      return {
-        setup,
-        cleanups: [...live.cleanups, `${use(BIND_FN.DESTROY_CHILD)}(${cm.componentName}.__f(${host}, ${props}))`],
-      };
-    }
-    const name = `_cd${globalIndex}`;
+    const name = `_cd${key}`;
     const update = `${name}.u(${props})`;
-    setup.push(`${indent}const ${name} = ${use(BIND_FN.ROW_CHILD)}(${cm.componentName}, ${host}, ${props});`);
-    const spread = cm.remounts ? respread(name, `_cp${globalIndex}`, props, indent) : undefined;
+    setup.push(`${indent}const ${name} = ${use(BIND_FN.ROW_CHILD)}(${child.componentName}, ${host}, ${props});`);
+    const spread = child.remounts ? respread(name, `_cp${key}`, props, indent) : undefined;
     if (spread) setup.push(spread.setup);
     return {
       setup,
@@ -1118,31 +990,36 @@ export const generateInitBindingsFunction = (
         ...follows.map((signal) => `${signal}.subscribe(() => ${update}, true)`),
         ...(spread?.cleanups ?? []),
       ],
-      ...(reads ? { update, readsIndex: reads.index } : {}),
+      updates: reads ? [update] : [],
+      readsIndex: !!reads?.index,
     };
   };
-  /**
-   * The children inside one directive's template (a branch or a row), mounted by its code; in a row,
-   * `updates` gives the children whose props read the row the props for its new item.
-   */
-  const generateMountInfo = (
-    directiveId: string,
-    indent: string,
-    scope: NavScope,
-    rep?: RepeatBlock,
-  ): { setupLines: string[]; cleanupExprs: string[]; updates: string[]; readsIndex: boolean } => {
-    const setupLines: string[] = [];
-    const cleanupExprs: string[] = [];
-    const updates: string[] = [];
-    let readsIndex = false;
-    for (const mount of childMountsByDirective?.get(directiveId) ?? []) {
-      const child = mountChild(mount, indent, scope, rep);
-      setupLines.push(...child.setup);
-      cleanupExprs.push(...child.cleanups);
-      if (child.update) updates.push(child.update);
-      readsIndex ||= !!child.readsIndex;
+  const mountChild = (child: ChildMount, indent: string, scope: NavScope, rep?: RepeatBlock): MountedChildren => {
+    const { anchorId, index } = child;
+    const anchor = () => scope.at(`${anchorId}.`, `_cma${index}`);
+    // An imported fragment: its nodes go before its placeholder
+    if (child.fragment) {
+      const mounted = `${use(BIND_FN.MOUNT_FRAGMENT)}(${anchor()}, ${child.componentName})`;
+      return { setup: [], cleanups: [mounted], updates: [], readsIndex: false };
     }
-    return { setupLines, cleanupExprs, updates, readsIndex };
+    const varName = `_cm${index}`;
+    if (childHosts.has(anchorId)) return mountInto(child, scope.at(anchorId, varName), `${index}`, indent, rep);
+    return mountInto(child, varName, `${index}`, indent, rep, [
+      `${indent}const ${varName} = document.createElement('${hostTag(emit.selector(child.selector))}');`,
+      `${indent}${anchor()}.replaceWith(${varName});`,
+    ]);
+  };
+  /** The children in one template (the component's, a branch's or a row's), mounted by its code */
+  const mountChildren = (id: string, indent: string, scope: NavScope, rep?: RepeatBlock): MountedChildren => {
+    const all: MountedChildren = { setup: [], cleanups: [], updates: [], readsIndex: false };
+    for (const mount of mounts.get(id) ?? []) {
+      const child = mountChild(mount, indent, scope, rep);
+      all.setup.push(...child.setup);
+      all.cleanups.push(...child.cleanups);
+      all.updates.push(...child.updates);
+      all.readsIndex ||= child.readsIndex;
+    }
+    return all;
   };
 
   const buildEventListenerStatements = (events: EventBinding[], scope: NavScope): string[] =>
@@ -1152,18 +1029,6 @@ export const generateInitBindingsFunction = (
         ? `${evt.handlerExpression}.el = ${el};`
         : `${el}.addEventListener('${evt.eventName}', ${compileEventHandler(evt)});`;
     });
-  // Events inside when() content (and whenElse branches nested in it) are bound by the branch
-  // initializer, not at the top level. Row events belong to the row generator.
-  const conditionalEventIds = new Set<string>();
-  const addEventIds = (events: EventBinding[]) => events.forEach((evt) => conditionalEventIds.add(evt.id));
-  walkDirectives(
-    { conditionals },
-    {
-      cond: (cond) => addEventIds(cond.nestedEventBindings),
-      whenElse: (we) => addEventIds([...we.thenEventBindings, ...we.elseEventBindings]),
-      repeat: () => false,
-    },
-  );
   // Collect top-level subscription unsubscribe handles for cleanup on destroy
   lines.push(`    const _subs = [];`);
 
@@ -1172,23 +1037,15 @@ export const generateInitBindingsFunction = (
   // reads. The content's initializer is the branch initializer at every level, a row's too.
   // Callers add their wrapper.
   const whenCall = (cond: ConditionalBlock, scope: NavScope): string => {
-    const initCode = generateNestedInitializer(
-      cond.nestedBindings,
-      cond.nestedConditionals,
-      cond.nestedWhenElse,
-      cond.nestedRepeats,
-      cond.id,
-      cond.nestedEventBindings,
-      cond.templateContent,
-      cond.foreign,
-    );
-    const template = markupIn(cond.templateContent, cond.foreign);
-    const range = `${scope.at(`${cond.id}(`, `_ws_${cond.id}`)}, ${scope.at(`${cond.id})`, `_we_${cond.id}`)}`;
+    const { id } = cond.then;
+    const initCode = generateNestedInitializer(cond.then, cond.foreign);
+    const template = markupIn(cond.then.template, cond.foreign);
+    const range = `${scope.at(`${id}(`, `_ws_${id}`)}, ${scope.at(`${id})`, `_we_${id}`)}`;
     if (cond.signalNames.includes(TRACKED)) {
       return trackedWhen(cond.jsExpression, [`${use(BIND_FN.IF)}(${range}, _tv, \`${template}\`, ${initCode})`]);
     }
     if (isSimpleConditional(cond)) {
-      return `${use(BIND_FN.IF)}(${range}, ${cond.signalName}, \`${template}\`, ${initCode})`;
+      return `${use(BIND_FN.IF)}(${range}, ${cond.signalNames[0]}, \`${template}\`, ${initCode})`;
     }
     const signals = cond.signalNames.join(', ');
     return `${use(BIND_FN.IF_EXPR)}(${range}, [${signals}], () => ${cond.jsExpression}, \`${template}\`, ${initCode})`;
@@ -1204,57 +1061,41 @@ export const generateInitBindingsFunction = (
   // branch between the first two on the condition, the else branch between the last two on its
   // negation. Callers add their wrapper.
   const whenElseCalls = (we: WhenElseBlock, scope: NavScope): string[] => {
-    const thenInit = generateNestedInitializer(
-      we.thenBindings,
-      we.thenConditionals,
-      we.thenWhenElse,
-      we.thenRepeats,
-      we.thenId,
-      we.thenEventBindings ?? [],
-      we.thenTemplate,
-      we.foreign,
-    );
-    const elseInit = generateNestedInitializer(
-      we.elseBindings,
-      we.elseConditionals,
-      we.elseWhenElse,
-      we.elseRepeats,
-      we.elseId,
-      we.elseEventBindings ?? [],
-      we.elseTemplate,
-      we.foreign,
-    );
     const signals = we.signalNames.join(', ');
     const [start, middle, end] = (['(', '|', ')'] as const).map((kind, i) =>
-      scope.at(`${we.thenId}${kind}`, `_w${'sme'[i]}_${we.thenId}`),
+      scope.at(`${we.then.id}${kind}`, `_w${'sme'[i]}_${we.then.id}`),
     );
-    const call = (range: string, condition: string, template: string, init: string, sources = signals) =>
+    const thenInit = generateNestedInitializer(we.then, we.foreign);
+    const elseInit = generateNestedInitializer(we.else, we.foreign);
+    const call = (range: string, condition: string, { template }: TemplatePart, init: string, sources = signals) =>
       `${use(BIND_FN.IF_EXPR)}(${range}, [${sources}], () => ${condition}, \`${markupIn(template, we.foreign)}\`, ${init})`;
     if (we.signalNames.includes(TRACKED)) {
       return [
         trackedWhen(we.jsExpression, [
-          call(`${start}, ${middle}`, '_tv()', we.thenTemplate, thenInit, '_tv'),
-          call(`${middle}, ${end}`, '!_tv()', we.elseTemplate, elseInit, '_tv'),
+          call(`${start}, ${middle}`, '_tv()', we.then, thenInit, '_tv'),
+          call(`${middle}, ${end}`, '!_tv()', we.else, elseInit, '_tv'),
         ]),
       ];
     }
     return [
-      call(`${start}, ${middle}`, we.jsExpression, we.thenTemplate, thenInit),
-      call(`${middle}, ${end}`, `!(${we.jsExpression})`, we.elseTemplate, elseInit),
+      call(`${start}, ${middle}`, we.jsExpression, we.then, thenInit),
+      call(`${middle}, ${end}`, `!(${we.jsExpression})`, we.else, elseInit),
     ];
   };
+
+  /** The variables of a list: its anchor, the anchor's parent, its reconciler and its row's element to clone */
+  const listVars = ({ id }: RepeatBlock) => ({
+    anchorVar: `_a_${id}`,
+    containerVar: `_ct_${id}`,
+    reconcilerVar: `_rc_${id}`,
+    rowVar: `_tc_${id}`,
+  });
 
   // A list's source, after its reconciler: the `_items_` thunk, the optional empty-template
   // sync, the initial reconcile, one subscription per source signal into `cleanups`, and the
   // reconciler's clearAll.
-  const emitListSource = (
-    rep: RepeatBlock,
-    reconcilerVar: string,
-    containerVar: string,
-    anchorVar: string,
-    lines: string[],
-    cleanups: string,
-  ): void => {
+  const emitListSource = (rep: RepeatBlock, lines: string[], cleanups: string): void => {
+    const { anchorVar, containerVar, reconcilerVar } = listVars(rep);
     const itemsVar = `_items_${rep.id}`;
     const emptyVar = `_empty_${rep.id}`;
     const syncVar = `_syncEmpty_${rep.id}`;
@@ -1293,38 +1134,36 @@ export const generateInitBindingsFunction = (
   // are reached by element path from `_el`; a text binding's text node (`_stN`) through the row's
   // scope, which declares it in its head.
   const emitRowSignalBindings = (
-    staticInfo: StaticTemplateInfo,
+    { signalElementBindings, signalCommentBindings }: StaticTemplateInfo,
     nodes: NavScope,
   ): { nav: string[]; fill: string[]; subscriptions: string[] } => {
     const nav: string[] = [];
     const fill: string[] = [];
     const subscriptions: string[] = [];
-    const bind = (write: string, signalNames: string[] | undefined, signalName: string) => {
+    const bind = (binding: SimpleBinding, writeOf: (value: string) => string) => {
+      const write = writeOf(binding.expression ?? `${binding.signalName}()`);
       // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
-      if (signalNames?.includes(TRACKED)) {
+      if (binding.signalNames?.includes(TRACKED)) {
         subscriptions.push(`_cleanups.push(${use(BIND_FN.TRACK)}(() => { ${write}; }))`);
         return;
       }
       fill.push(write);
-      for (const s of signalNames ?? [signalName]) {
+      for (const s of binding.signalNames ?? [binding.signalName]) {
         subscriptions.push(`_cleanups.push(${s}.subscribe(() => { ${write}; }, true))`);
       }
     };
-    (staticInfo.signalElementBindings ?? []).forEach((sb, i) => {
-      const varName = `_s${i}`;
-      nav.push(`const ${varName} = ${sb.path.length === 0 ? '_el' : pathToSiblingNav('_el', sb.path)}`);
-      const signalCall = sb.expression ?? `${sb.signalName}()`;
-      // Only attr/style — text bindings use signalCommentBindings
-      if (sb.type === 'attr' && sb.property) {
-        bind(attributeWrite(varName, sb, signalCall), sb.signalNames, sb.signalName);
-      } else if (sb.type === 'style' && sb.property) {
-        bind(`${varName}.style.setProperty('${sb.property}', ${signalCall})`, sb.signalNames, sb.signalName);
-      }
+    signalElementBindings.forEach((binding, i) => {
+      const element = `_s${i}`;
+      nav.push(`const ${element} = ${pathToSiblingNav('_el', binding.path)}`);
+      bind(binding, (value) =>
+        binding.type === 'attr'
+          ? attributeWrite(element, binding, value)
+          : `${element}.style.setProperty('${binding.property}', ${value})`,
+      );
     });
-    (staticInfo.signalCommentBindings ?? []).forEach((scb, i) => {
-      const text = nodes.text(scb.commentId, `_st${i}`);
-      const signalCall = scb.expression ?? `${scb.signalName}()`;
-      bind(`${text}.data = (${signalCall}) ?? ''`, scb.signalNames, scb.signalName);
+    signalCommentBindings.forEach((binding, i) => {
+      const text = nodes.text(binding.id, `_st${i}`);
+      bind(binding, (value) => `${text}.data = (${value}) ?? ''`);
     });
     return { nav, fill, subscriptions };
   };
@@ -1348,19 +1187,23 @@ export const generateInitBindingsFunction = (
     cleanups = '_subs',
     hoist?: { lines: string[]; outerNames: string[] },
   ): void => {
-    // The list's anchor comment, reached through the scope, which declares it in its head
-    const anchorLine = (anchorVar: string): void => void scope.at(`${rep.id}.`, anchorVar);
+    const { anchorVar, containerVar, reconcilerVar, rowVar } = listVars(rep);
     const indexVar = rep.indexVar || '_idx';
     const itemName = rowItemName(rep);
-    const hasNestedRepeats = rep.nestedRepeats.length > 0;
-    const hasNestedConditionals = rep.nestedConditionals.length > 0;
-    const hasItemEvents = rep.itemEvents.length > 0;
+    /** Statements of the row, one to a line, and several on one line */
+    const inRowCode = (statements: readonly string[]): void =>
+      void lines.push(...statements.map((statement) => `        ${statement};`));
+    const onOneLine = (statements: readonly string[]): void =>
+      statements.length > 0 ? inRowCode([statements.join('; ')]) : undefined;
     /** Whether a row's update (`parts`) calls the row's item: the row then follows the item (see rowUpdate). */
     const followsItem = (parts: string[]): boolean => codeCalls(parts, itemName);
     // What a signal of the row holds. `<item>$v` holds the value of an item that is a signal: writing it calls
     // the item, so the row follows the item (see rowUpdate)
     const rowSignalValue = (v: string): string =>
       v === `${rep.itemVar}$` ? itemName : v === `${rep.itemVar}$v` ? `${itemName}()` : indexVar;
+    const rowSignals = rep.rowSignalVars.map((v) => `const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)})`);
+    const rowSignalUpdates = rep.rowSignalVars.map((v) => `${v}(${rowSignalValue(v)})`);
+    const readsIndexSignal = rep.rowSignalVars.includes(`${indexVar}$`);
     /**
      * The row's update function, of the row's new item (and index, with `usesIndex`), running `parts`. The code
      * the row keeps after it is created (`kept`: its listeners, subscriptions and directives) reads the row's
@@ -1406,635 +1249,389 @@ export const generateInitBindingsFunction = (
       };
     };
 
+    // The list's anchor comment, reached through the scope, which declares it in its head
+    const anchor = (): void => {
+      scope.at(`${rep.id}.`, anchorVar);
+      lines.push(`    const ${containerVar} = ${anchorVar}.parentNode;`);
+    };
+    /** A row that writes nothing itself: `element` makes its element, and `children` are mounted in it */
+    const emitPlainRow = (element: string, head: readonly string[], children: MountedChildren): void => {
+      const usesIndex = children.readsIndex || readsIndexSignal;
+      lines.push(
+        `    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`,
+        `      (${itemName}, ${indexVar}, _ref) => {`,
+        `        const _el = ${element};`,
+        ...head,
+      );
+      inRowCode([`_insertBefore.call(${containerVar}, _el, _ref)`, ...rowSignals]);
+      lines.push(...children.setup);
+      const { update, follow } = rowUpdate([...children.updates, ...rowSignalUpdates], usesIndex, children.cleanups);
+      lines.push(...(follow?.lines ?? []).map((line) => `        ${line}`));
+      const rowCleanups = [...children.cleanups, ...(follow ? [follow.cleanup] : [])].join(', ');
+      lines.push(
+        `        return { el: _el, cleanups: [${rowCleanups}], value: ${itemName}, update: ${update} };`,
+        `      },`,
+        `    ${reconcilerArgs(rep, usesIndex, emit)});`,
+      );
+      emitListSource(rep, lines, cleanups);
+    };
+
     // A row that is a child component call (`(item) => Card({ item })`) has no markup of its
     // own: each row mounts the component into a host element.
-    const directRepeatComponent = childMountsByDirective?.get(rep.id) ? null : rep.componentRow;
-    if (directRepeatComponent) {
-      const anchorVar = `_a_${rep.id}`;
-      const containerVar = `_ct_${rep.id}`;
-      const reconcilerVar = `_rc_${rep.id}`;
-      const propsExpr = rowProps(directRepeatComponent.propsExpression, rep);
-      // One whose props read the row's item or index gets the props for the row's new item (see __rc)
-      const reads = rowReads(rep, directRepeatComponent.propsExpression);
-      const follows = directRepeatComponent.follows ?? [];
-      // The row's signals: its props that are followed as they run read its item and index through them
-      const rowSignals = rep.rowSignalVars ?? [];
-      const usesIndex = !!reads?.index || rowSignals.includes(`${indexVar}$`);
-
-      anchorLine(anchorVar);
-      lines.push(`    const ${containerVar} = ${anchorVar}.parentNode;`);
-      lines.push(`    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`);
-      lines.push(`      (${itemName}, ${indexVar}, _ref) => {`);
-      lines.push(`        const _el = document.createElement('div');`);
-      lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
-      for (const v of rowSignals) {
-        lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
-      }
-      const live = liveProps(directRepeatComponent.live, '        ');
-      lines.push(...live.setup);
-      // What the row keeps after it is created that reads its item or index (see rowUpdate)
-      const kept: string[] = [];
-      const rowCleanups = [...live.cleanups];
-      if (reads || follows.length > 0 || directRepeatComponent.remounts) {
-        lines.push(
-          `        const _cd = ${use(BIND_FN.ROW_CHILD)}(${directRepeatComponent.componentName}, _el, ${propsExpr});`,
-        );
-        const spread = directRepeatComponent.remounts ? respread('_cd', '_cp', propsExpr, '        ') : undefined;
-        if (spread) lines.push(spread.setup);
-        kept.push(
-          ...follows.map((signal) => `${signal}.subscribe(() => _cd.u(${propsExpr}), true)`),
-          ...(spread?.cleanups ?? []),
-        );
-        rowCleanups.push('_cd.d', ...kept);
-      } else {
-        rowCleanups.push(
-          `${use(BIND_FN.DESTROY_CHILD)}(${directRepeatComponent.componentName}.__f(_el, ${propsExpr}))`,
-        );
-      }
-      const { update, follow } = rowUpdate(
-        [...(reads ? [`_cd.u(${propsExpr})`] : []), ...rowSignals.map((v) => `${v}(${rowSignalValue(v)})`)],
-        usesIndex,
-        kept,
-      );
-      for (const line of follow?.lines ?? []) lines.push(`        ${line}`);
-      if (follow) rowCleanups.push(follow.cleanup);
-      lines.push(
-        `        return { el: _el, cleanups: [${rowCleanups.join(', ')}], value: ${itemName}, update: ${update} };`,
-      );
-      lines.push(`      },`);
-      lines.push(`    ${reconcilerArgs(rep, usesIndex, emit)});`);
-      emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
+    if (rep.componentRow) {
+      anchor();
+      emitPlainRow(`document.createElement('div')`, [], mountInto(rep.componentRow, '_el', '', '        ', rep));
       return;
     }
 
-    {
-      // Use optimized template-based approach
-      const staticInfo = generateStaticRepeatTemplate(
-        rep.itemTemplate,
-        rep.itemBindings,
-        rep.itemEvents,
-        rep.signalBindings,
-        rep.foreign,
-      );
-      // The row's text nodes, directive and list anchors and child hosts, reached from `_el` by
-      // path in the row template as emitted. Every one is declared (the scope's head)
-      // before the row's first write.
-      const rowModel = modelOf(staticInfo.staticHtml, rep.foreign);
-      const rowScope = createScope(rowModel, '        ', [{ node: rowModel.roots[0]!, expr: '_el', cost: 2 }]);
+    const staticInfo = generateStaticRepeatTemplate(rep);
+    // The row's text nodes, directive and list anchors and child hosts, reached from `_el` by
+    // path in the row template as emitted. Every one is declared (the scope's head)
+    // before the row's first write.
+    const rowModel = modelOf(staticInfo.staticHtml, rep.foreign);
+    const rowScope = createScope(rowModel, '        ', [{ node: rowModel.roots[0]!, expr: '_el', cost: 2 }]);
+    const templateId = `__tpl_${rep.id}`;
+    staticTemplates.push(`  const ${templateId} = ${templateCall(staticInfo.staticHtml, rep.foreign, use)};`);
+    const rowLine = lines.length;
+    lines.push(`    const ${rowVar} = ${templateId}.content.firstElementChild;`);
+    anchor();
 
-      const hasCommentBindings = rep.itemBindings.some(
-        (b) => b.type === 'text' && b.textBindingMode === 'commentMarker',
-      );
-      const hasSignalCommentBindings = (staticInfo.signalCommentBindings?.length ?? 0) > 0;
-      const hasAnyBindings =
-        staticInfo.elementBindings.length > 0 ||
-        hasCommentBindings ||
-        hasSignalCommentBindings ||
-        (staticInfo.signalElementBindings?.length ?? 0) > 0 ||
-        (staticInfo.mixedSignalItemBindings?.length ?? 0) > 0 ||
-        hasItemEvents ||
-        hasNestedConditionals ||
-        hasNestedRepeats ||
-        rep.nestedWhenElse.length > 0;
+    // What a row shows and hides, and its own lists
+    const hasRanges = rep.conditionals.length > 0 || rep.whenElse.length > 0 || rep.repeats.length > 0;
+    if (!hasRanges && rep.itemBindings.length + rep.signalBindings.length + rep.itemEvents.length === 0) {
+      const children = mountChildren(rep.id, '        ', rowScope, rep);
+      emitPlainRow(`_cloneNode.call(${rowVar}, true)`, rowScope.head, children);
+      return;
+    }
 
-      if (hasAnyBindings) {
-        // Generate static template identifier
-        const templateId = `__tpl_${rep.id}`;
+    // Navigation to each element the item is written to: from the one before it where its path starts there
+    // (_e0 = _el.firstElementChild, _e1 = _e0.nextElementSibling), which saves the steps to it in every row
+    const navExprs = staticInfo.elementBindings.map(({ path }) => pathToSiblingNav('_el', path));
+    const navStatements = navExprs.map((expr, j) => {
+      const from = navExprs.findLastIndex((other, i) => i < j && expr.startsWith(`${other}.`));
+      return `const _e${j} = ${from === -1 ? expr : `_e${from}${expr.slice(navExprs[from]!.length)}`}`;
+    });
+    /** The variable that holds the element at a path, by the path */
+    const navVars = new Map(staticInfo.elementBindings.map(({ path }, i) => [path.join(), `_e${i}`]));
 
-        // Generate static template IIFE
-        staticTemplates.push(`  const ${templateId} = ${templateCall(staticInfo.staticHtml, rep.foreign, use)};`);
+    // Fill statements. Every write is redundancy-guarded: the row keeps the last value written per
+    // binding and skips writes that would not change the DOM (see guardedWrite).
+    const guardVars: string[] = [];
+    const nextGuard = (): string => {
+      guardVars.push(`_p${guardVars.length}`);
+      return guardVars[guardVars.length - 1]!;
+    };
+    const fillStatements: string[] = [];
+    // The same writes for lean rows, which declare no text node variable: theirs is a field of the record
+    const leanFillStatements: string[] = [];
+    // The writes of a `value` whose limits read signals: they come after those (see isLimit)
+    const lateFillStatements: string[] = [];
+    const lateUpdateStatements: string[] = [];
+    const limitedPaths = new Set(
+      [...staticInfo.signalElementBindings, ...staticInfo.mixedBindings]
+        .filter((b) => isLimit(b.property))
+        .map((b) => b.path.join()),
+    );
+    const updateStatements: string[] = [];
+    // Lean rows keep guard state on the managed record and share one update function;
+    // these are the same updates written against the record, plus the record's fields.
+    const leanUpdateStatements: string[] = [];
+    const leanCommentUpdateStatements: string[] = [];
+    const textVars: string[] = [];
+    const commentVars: string[] = [];
+    staticInfo.elementBindings.forEach(({ path, bindings }, i) => {
+      const element = `_e${i}`;
+      for (const binding of bindings) {
+        const expr = inRow(rep, binding.expression);
+        const guard = nextGuard();
+        if (binding.type === 'text') {
+          // Sole-content text bindings: the element is empty in the static template and the
+          // fill writes textContent, the cheapest way to create the Text node. The first
+          // guarded update resolves that node lazily (`??=`) and every update writes its
+          // nodeValue: a string store on an existing node instead of textContent discarding
+          // the child and allocating a new one per write. Rows that never update never pay
+          // the read; an empty value leaves no node, so the update falls back to textContent
+          // and resolves again next time.
+          const textVar = `_t${textVars.length}`;
+          textVars.push(textVar);
+          const textUpdate = (g: string, t: string, target: string): string =>
+            `if (${g} !== (${g} = ${expr})) (${t} ??= ${target}.firstChild) ? (${t}.nodeValue = ${g} ?? '') : (${target}.textContent = ${g} ?? '')`;
+          const fill = `${element}.textContent = (${guard} = ${expr}) ?? ''`;
+          fillStatements.push(`${fill}; let ${textVar}`);
+          leanFillStatements.push(fill);
+          updateStatements.push(textUpdate(guard, textVar, element));
+          // The shared update navigates only when a binding actually changes, and the text
+          // node cache on the record makes that a one-time cost per row
+          leanUpdateStatements.push(textUpdate(recordField(guard), recordField(textVar), navExprs[i]!));
+          continue;
+        }
+        const written = (target: string, updateGuard?: string): GuardedWrite =>
+          guardedWrite(guard, (v) => attributeWrite(target, binding, v), expr, binding.staticValue, updateGuard);
+        const { fill, update } = written(element);
+        const late = binding.property === 'value' && limitedPaths.has(path.join());
+        (late ? lateFillStatements : fillStatements).push(fill);
+        leanFillStatements.push(fill);
+        (late ? lateUpdateStatements : updateStatements).push(update);
+        leanUpdateStatements.push(written(navExprs[i]!, recordField(guard)).update);
+      }
+    });
 
-        // Fully inlined repeat — inline navigation code, no runtime navigatePath
-        // Generate inlined navigation code for each bound element
-        const navVarNames: string[] = [];
-        const navStatements: string[] = [];
-        const navExprs: string[] = [];
-        for (let i = 0; i < staticInfo.elementBindings.length; i++) {
-          const eb = staticInfo.elementBindings[i]!;
-          const varName = `_e${i}`;
-          navVarNames.push(varName);
-          const expr = eb.path.length === 0 ? '_el' : pathToSiblingNav('_el', eb.path);
-          navExprs.push(expr);
-          navStatements.push(`const ${varName} = ${expr}`);
-        }
-        // Optimize: reuse earlier navigation variables for shared path prefixes
-        // e.g., _e0 = _el.firstElementChild, _e1 = _el.firstElementChild.nextElementSibling.firstElementChild
-        // becomes _e1 = _e0.nextElementSibling.firstElementChild (saves one DOM property access per row)
-        for (let j = 1; j < navExprs.length; j++) {
-          for (let i = j - 1; i >= 0; i--) {
-            const prefix = navExprs[i]!;
-            if (navExprs[j]!.startsWith(prefix + '.')) {
-              const suffix = navExprs[j]!.substring(prefix.length);
-              navStatements[j] = `const ${navVarNames[j]} = ${navVarNames[i]}${suffix}`;
-              break;
-            }
-          }
-        }
+    // Texts of the item beside other content, each at its marker
+    const commentFillStatements: string[] = [];
+    const commentUpdateStatements: string[] = [];
+    // A text that reads a signal of the component beside the item follows that signal too
+    const commentSubscriptions: string[] = [];
+    for (const binding of rep.itemBindings) {
+      if (binding.textBindingMode !== 'commentMarker') continue;
+      const expr = inRow(rep, binding.expression);
+      // The text node after the marker, reached by path once per row; fill and update write to it
+      const textVar = rowScope.text(binding.elementId, `_c${commentVars.length}`);
+      commentVars.push(textVar);
+      const guard = nextGuard();
+      const written = (target: string, updateGuard?: string): GuardedWrite =>
+        guardedWrite(guard, (v) => `${target}.data = (${v}) ?? ''`, expr, undefined, updateGuard);
+      const { fill, update } = written(textVar);
+      commentFillStatements.push(fill);
+      commentUpdateStatements.push(update);
+      for (const signal of binding.outerSignalNames ?? []) {
+        commentSubscriptions.push(`_cleanups.push(${signal}.subscribe(() => { ${update}; }, true))`);
+      }
+      leanCommentUpdateStatements.push(written(recordField(textVar), recordField(guard)).update);
+    }
 
-        // Generate fill statements using inlined var names. Every write is redundancy-guarded:
-        // the row keeps the last value written per binding and skips writes that would not
-        // change the DOM (see guardedWrite).
-        const guards = createGuardAllocator('_p');
-        const fillStatements: string[] = [];
-        // The same writes for lean rows, which declare no text node variable: theirs is a field of the record
-        const leanFillStatements: string[] = [];
-        // The writes of a `value` whose limits read signals: they come after those (see isLimit)
-        const lateFillStatements: string[] = [];
-        const lateUpdateStatements: string[] = [];
-        const limitedPaths = new Set(
-          [...(staticInfo.signalElementBindings ?? []), ...(staticInfo.mixedSignalItemBindings ?? [])]
-            .filter((b) => isLimit(b.property))
-            .map((b) => b.path.join()),
-        );
-        const updateStatements: string[] = [];
-        // Lean rows keep guard state on the managed record and share one update function;
-        // these are the same updates written against the record, plus the record's fields.
-        const leanUpdateStatements: string[] = [];
-        const leanCommentUpdateStatements: string[] = [];
-        const textVars: string[] = [];
-        const commentVars: string[] = [];
-        let textNodeCount = 0;
-        for (let i = 0; i < staticInfo.elementBindings.length; i++) {
-          const eb = staticInfo.elementBindings[i]!;
-          const varName = navVarNames[i]!;
-          for (const binding of eb.bindings) {
-            const expr = inRow(rep, binding.expression);
-            let gw: GuardedWrite | undefined;
-            let leanFill: string | undefined;
-            if (binding.type === 'text') {
-              // Sole-content text bindings: the element is empty in the static template and the
-              // fill writes textContent, the cheapest way to create the Text node. The first
-              // guarded update resolves that node lazily (`??=`) and every update writes its
-              // nodeValue: a string store on an existing node instead of textContent discarding
-              // the child and allocating a new one per write. Rows that never update never pay
-              // the read; an empty value leaves no node, so the update falls back to textContent
-              // and resolves again next time.
-              const textVar = `_t${textNodeCount++}`;
-              textVars.push(textVar);
-              const guard = guards.next();
-              const textUpdate = (g: string, t: string, target: string): string =>
-                `if (${g} !== (${g} = ${expr})) (${t} ??= ${target}.firstChild) ? (${t}.nodeValue = ${g} ?? '') : (${target}.textContent = ${g} ?? '')`;
-              leanFill = `${varName}.textContent = (${guard} = ${expr}) ?? ''`;
-              gw = { fill: `${leanFill}; let ${textVar}`, update: textUpdate(guard, textVar, varName) };
-              // The shared update navigates only when a binding actually changes, and the text
-              // node cache on the record makes that a one-time cost per row
-              leanUpdateStatements.push(textUpdate(recordField(guard), recordField(textVar), navExprs[i]!));
-            } else if (binding.type === 'attr' && binding.property) {
-              const guard = guards.next();
-              const write = (v: string) => attributeWrite(varName, binding, v);
-              gw = guardedWrite(guard, write, expr, binding.staticValue);
-              const leanWrite = (v: string) => attributeWrite(navExprs[i]!, binding, v);
-              leanUpdateStatements.push(
-                guardedWrite(guard, leanWrite, expr, binding.staticValue, recordField(guard)).update,
-              );
-            }
-            if (gw) {
-              const late = binding.type === 'attr' && binding.property === 'value' && limitedPaths.has(eb.path.join());
-              (late ? lateFillStatements : fillStatements).push(gw.fill);
-              leanFillStatements.push(leanFill ?? gw.fill);
-              (late ? lateUpdateStatements : updateStatements).push(gw.update);
-            }
-          }
-        }
+    const {
+      nav: signalNavStatements,
+      fill: signalFillStatements,
+      subscriptions: signalSubscriptions,
+    } = emitRowSignalBindings(staticInfo, rowScope);
+    signalSubscriptions.push(...commentSubscriptions);
 
-        // Comment-marker item bindings (mixed-content text bindings)
-        const commentBindings = rep.itemBindings.filter(
-          (b) => b.type === 'text' && b.textBindingMode === 'commentMarker',
-        );
-        const commentFillStatements: string[] = [];
-        const commentUpdateStatements: string[] = [];
-        // A text that reads a signal of the component beside the item follows that signal too
-        const commentSubscriptions: string[] = [];
-        commentBindings.forEach((cb, i) => {
-          const expr = inRow(rep, cb.expression);
-          // The text node after the marker, reached by path once per row; fill and update write to it
-          const textVar = rowScope.text(cb.elementId, `_c${i}`);
-          commentVars.push(textVar);
-          const guard = guards.next();
-          const gw = guardedWrite(guard, (v) => `${textVar}.data = (${v}) ?? ''`, expr);
-          commentFillStatements.push(gw.fill);
-          commentUpdateStatements.push(gw.update);
-          for (const sigName of cb.outerSignalNames ?? []) {
-            commentSubscriptions.push(`_cleanups.push(${sigName}.subscribe(() => { ${gw.update}; }, true))`);
-          }
-          const rec = recordField(textVar);
-          leanCommentUpdateStatements.push(
-            guardedWrite(guard, (v) => `${rec}.data = (${v}) ?? ''`, expr, undefined, recordField(guard)).update,
-          );
-        });
-
-        // Signal binding navigation and fill (Step 13), and signal text bindings (Step 13b)
-        const {
-          nav: signalNavStatements,
-          fill: signalFillStatements,
-          subscriptions: signalSubscriptions,
-        } = emitRowSignalBindings(staticInfo, rowScope);
-        signalSubscriptions.push(...commentSubscriptions);
-
-        // Mixed signal+item binding navigation, fill, subscription & update (Step 13c)
-        const mixedNavStatements: string[] = [];
-        const mixedFillStatements: string[] = [];
-        const mixedUpdateStatements: string[] = [];
-        // Selection bindings are lifted out of the row: one subscription per list (emitted after
-        // the reconciler exists) instead of one per row
-        const selectionSubscriptions: string[] = [];
-        // In a row whose when()/whenElse() content or inner list rows come and go, positions are only
-        // known when the row is created: selection bindings, which a list-level subscription reaches
-        // later by position, stay per row there
-        const rowHasRanges = hasNestedConditionals || rep.nestedWhenElse.length > 0 || hasNestedRepeats;
-        const mixedKeyProp = rep.trackByFn && !rowHasRanges ? keyProperty(rep.trackByFn) : null;
-        if (staticInfo.mixedSignalItemBindings && staticInfo.mixedSignalItemBindings.length > 0) {
-          for (let i = 0; i < staticInfo.mixedSignalItemBindings.length; i++) {
-            const mb = staticInfo.mixedSignalItemBindings[i]!;
-            const varName = `_m${i}`;
-            // Navigation — check if an existing nav var points to the same path
-            const pathKey = JSON.stringify(mb.path);
-            let reuseVar: string | undefined;
-            for (let j = 0; j < staticInfo.elementBindings.length; j++) {
-              if (JSON.stringify(staticInfo.elementBindings[j]!.path) === pathKey) {
-                reuseVar = navVarNames[j];
-                break;
-              }
-            }
-            if (reuseVar) {
-              mixedNavStatements.push(`const ${varName} = ${reuseVar}`);
-            } else if (mb.path.length === 0) {
-              mixedNavStatements.push(`const ${varName} = _el`);
-            } else {
-              mixedNavStatements.push(`const ${varName} = ${pathToSiblingNav('_el', mb.path)}`);
-            }
-            const expr = inRow(rep, mb.expression);
-            const selection =
-              mb.type === 'attr' && mb.property
-                ? matchSelectionBinding(expr, mb.outerSignalNames, mixedKeyProp, itemName)
-                : null;
-            if (selection) {
-              // Fill on creation only (guarded, so an empty class skips the write); the list-level
-              // subscription owns every later change, and a data update cannot change the value
-              // because the row's key is constant
-              mixedFillStatements.push(
-                guardedWrite(guards.next(), (v) => attributeWrite(varName, mb, v), expr, mb.staticValue).fill,
-              );
-              selectionSubscriptions.push(
-                buildSelectionSubscription(
-                  rep.id,
-                  i,
-                  selection,
-                  mb.path,
-                  (target, value) => attributeWrite(target, mb, value),
-                  cleanups,
-                ),
-              );
-              continue;
-            }
-            let gw: GuardedWrite | undefined;
-            if (mb.type === 'attr' && mb.property) {
-              gw = guardedWrite(guards.next(), (v) => attributeWrite(varName, mb, v), expr, mb.staticValue);
-            } else if (mb.type === 'text') {
-              gw = guardedWrite(guards.next(), (v) => `${varName}.textContent = (${v}) ?? ''`, expr);
-            } else if (mb.type === 'style' && mb.property) {
-              gw = guardedWrite(guards.next(), (v) => `${varName}.style.setProperty('${mb.property}', ${v})`, expr);
-            }
-            if (gw) {
-              mixedFillStatements.push(gw.fill);
-              mixedUpdateStatements.push(gw.update);
-              // Per-item subscription: re-evaluate the expression when an outer signal changes.
-              // The row's item is captured by the row factory's closure: the per-row value. The guard
-              // means a signal change that leaves this row's value alone costs no DOM write.
-              for (const sigName of mb.outerSignalNames) {
-                signalSubscriptions.push(`_cleanups.push(${sigName}.subscribe(() => { ${gw.update}; }, true))`);
-              }
-            }
-          }
-        }
-
-        // Key function and empty template are handled inline below
-
-        // Generate the inlined repeat setup
-        const tplContentVar = `_tc_${rep.id}`;
-        const anchorVar = `_a_${rep.id}`;
-        const containerVar = `_ct_${rep.id}`;
-        const reconcilerVar = `_rc_${rep.id}`;
-
-        const tplContentLine = lines.length;
-        lines.push(`    const ${tplContentVar} = ${templateId}.content.firstElementChild;`);
-        anchorLine(anchorVar);
-        lines.push(`    const ${containerVar} = ${anchorVar}.parentNode;`);
-        // Partition item events into delegated (container listener) vs non-delegatable (per-item)
-        const { delegatedByType: delegatedEventsByType, nonDelegatable: nonDelegatableEvents } = hasItemEvents
-          ? partitionItemEvents(rep.itemEvents, staticInfo.eventElementPaths, rep, indexVar)
-          : { delegatedByType: new Map<string, DelegatedEvent[]>(), nonDelegatable: [] as ItemEventBinding[] };
-
-        // A row with ranges keeps each delegated element on the row (`_el.__eN`, set at creation),
-        // because the delegated listener cannot find it by position later
-        const capturedEvents = new Map<DelegatedEvent, string>();
-        if (rowHasRanges) {
-          for (const events of delegatedEventsByType.values()) {
-            for (const evt of events) if (evt.path.length > 0) capturedEvents.set(evt, `__e${capturedEvents.size}`);
-          }
-        }
-        // Build delegated listener code (emitted AFTER reconciler creation)
-        const delegatedListenerStatements = buildDelegatedListenerStatements(
-          delegatedEventsByType,
-          containerVar,
-          itemName,
-          indexVar,
-          capturedEvents,
-        );
-        // The row element holds its index for a delegated handler that reads it
-        const delegatedReadsIndex = [...delegatedEventsByType.values()].some((events) =>
-          events.some((evt) => expressionReferencesIdentifier(evt.handlerExpr, indexVar)),
-        );
-
-        // Handle non-delegatable events (e.g., .self modifier) with per-item listeners
-        const { navStatements: eventNavStatements, addStatements: eventAddStatements } =
-          buildNonDelegatableEventStatements(
-            nonDelegatableEvents,
-            staticInfo.eventElementPaths,
-            staticInfo.elementBindings,
-            navVarNames,
-            rep,
-            indexVar,
-          );
-
-        // Determine if we need to store item data on the element for delegation
-        const useDelegation = delegatedEventsByType.size > 0;
-
-        const repMountInfo = generateMountInfo(rep.id, '        ', rowScope, rep);
-        const hasRepMounts = repMountInfo.cleanupExprs.length > 0;
-        const hasSignalSubs = signalSubscriptions.length > 0;
-
-        const updateParts = [
-          ...updateStatements,
-          ...commentUpdateStatements,
-          ...mixedUpdateStatements,
-          ...lateUpdateStatements,
-        ];
-        if (useDelegation) {
-          updateParts.push(`_el.__d = ${itemName}`);
-        }
-        if (delegatedReadsIndex) updateParts.push(`_el.__i = ${indexVar}`);
-        // Row-scoped signals for nested directives (see createRowRefRewriter in repeat-analysis)
-        const rowSignalVars = rep.rowSignalVars ?? [];
-        const hasIndexSignal = rowSignalVars.includes(`${indexVar}$`);
-        // A list whose bindings read the index asks the reconciler to refresh rows that move
-        const usesIndex =
-          hasIndexSignal ||
-          repMountInfo.readsIndex ||
-          delegatedReadsIndex ||
-          rep.itemEvents.some((e) => expressionReferencesIdentifier(e.handlerExpression, indexVar)) ||
-          (!!rep.indexVar && rep.itemBindings.some((b) => expressionReferencesIdentifier(b.expression, rep.indexVar!)));
-        // Children whose props read the row get the props for its new item
-        updateParts.push(...repMountInfo.updates);
-        for (const v of rowSignalVars) {
-          updateParts.push(`${v}(${rowSignalValue(v)})`);
-        }
-
-        // A row that follows its item (see rowUpdate) has that subscription to end
-        const needsCleanups =
-          hasSignalSubs ||
-          hasNestedConditionals ||
-          hasNestedRepeats ||
-          rep.nestedWhenElse.length > 0 ||
-          hasRepMounts ||
-          followsItem(updateParts);
-
-        // Rows that need no cleanups (no per-row subscriptions, nested directives or child mounts)
-        // are bound by a standalone function, so the reconciler can clone them in batches of
-        // ROW_BATCH_SIZE and bind each cloned row; the single-row factory clones, binds and inserts.
-        const batchRows = !needsCleanups;
-        // Statements hoisted out of nested lists go before this row's factory
-        const factoryStart = lines.length;
-        const hoisted: string[] = [];
-        // Rows with no cleanups inside a list inside a row, reading nothing of the outer row: the bind and
-        // update functions, the template root and the batch helper are created once for every outer row
-        const hoistRows =
-          !!hoist &&
-          batchRows &&
-          !hoist.outerNames.some(
-            (name) =>
-              rep.itemBindings.some((b) => expressionReferencesIdentifier(b.expression, name)) ||
-              rep.itemEvents.some((e) => expressionReferencesIdentifier(e.handlerExpression, name)),
-          );
-        const bindStart = lines.length;
-        if (batchRows) {
-          lines.push(`    const _bind_${rep.id} = (_el, ${itemName}, ${indexVar}) => {`);
-        } else {
-          lines.push(`    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`);
-          lines.push(`      (${itemName}, ${indexVar}, _ref) => {`);
-          lines.push(`        const _el = _cloneNode.call(${tplContentVar}, true);`);
-        }
-        if (useDelegation) {
-          lines.push(`        _el.__d = ${itemName};`);
-        }
-        if (delegatedReadsIndex) lines.push(`        _el.__i = ${indexVar};`);
-        for (const [evt, prop] of capturedEvents)
-          lines.push(`        _el.${prop} = ${pathToSiblingNav('_el', evt.path)};`);
-        for (const v of rowSignalVars) {
-          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
-        }
-        for (const navStmt of navStatements) {
-          lines.push(`        ${navStmt};`);
-        }
-        // Nested conditionals (Step 14) and lists (Step 15): the row reaches each one's anchors from
-        // `_el`. A directive that shows changes the row, so they are declared with the rest. Their
-        // content is bound by the branch initializer, as at component level.
-        const directiveCalls: string[] = [];
-        for (const cond of rep.nestedConditionals) {
-          directiveCalls.push(`        _cleanups.push(${whenCall(cond, rowScope)});`);
-        }
-        for (const we of rep.nestedWhenElse) {
-          for (const call of whenElseCalls(we, rowScope)) directiveCalls.push(`        _cleanups.push(${call});`);
-        }
-        // A list inside the row is generated like any other list, its unsubscribes in the row's
-        // cleanups
-        const outerNames = [rep.itemVar, itemName, rep.indexVar, ...rowSignalVars].filter((n): n is string => !!n);
-        for (const nr of rep.nestedRepeats) {
-          const listLines: string[] = [];
-          emitRepeat(nr, listLines, rowScope, '_cleanups', { lines: hoisted, outerNames });
-          directiveCalls.push(...listLines.map((line) => `    ${line}`));
-        }
-        // The directives read the item and index through the row signals, except where they read the
-        // item variable itself: a child's props, and an item that is a signal (`row()`, the
-        // Signal<Signal<T>[]> pattern). That is the row factory's parameter, unless the source's name
-        // is one the compiler keeps for itself (rowItemName): then it is declared under that name.
-        if (rep.itemVar && rep.itemVar !== itemName && codeReferences(directiveCalls, rep.itemVar)) {
-          lines.push(`        const ${rep.itemVar} = ${itemName};`);
-        }
-        lines.push(...rowScope.head);
-        for (const navStmt of signalNavStatements) {
-          lines.push(`        ${navStmt};`);
-        }
-        for (const navStmt of eventNavStatements) {
-          lines.push(`        ${navStmt};`);
-        }
-        for (const navStmt of mixedNavStatements) {
-          lines.push(`        ${navStmt};`);
-        }
-        if (guards.vars.length > 0) {
-          lines.push(`        ${guards.declaration()}`);
-        }
-        const fillLine = lines.length;
-        lines.push(`        ${fillStatements.join('; ')};`);
-        if (commentFillStatements.length > 0) {
-          lines.push(`        ${commentFillStatements.join('; ')};`);
-        }
-        if (signalFillStatements.length > 0) {
-          lines.push(`        ${signalFillStatements.join('; ')};`);
-        }
-        if (mixedFillStatements.length > 0) {
-          lines.push(`        ${mixedFillStatements.join('; ')};`);
-        }
-        if (lateFillStatements.length > 0) lines.push(`        ${lateFillStatements.join('; ')};`);
-        if (eventAddStatements.length > 0) {
-          lines.push(`        ${eventAddStatements.join('; ')};`);
-        }
-        if (!batchRows) {
-          lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
-        }
-        for (const sl of repMountInfo.setupLines) {
-          lines.push(sl);
-        }
-        if (needsCleanups) {
-          lines.push(`        const _cleanups = [];`);
-          for (const ce of repMountInfo.cleanupExprs) {
-            lines.push(`        _cleanups.push(${ce});`);
-          }
-          for (const sub of signalSubscriptions) {
-            lines.push(`        ${sub};`);
-          }
-        }
-        lines.push(...directiveCalls);
-        // The code the row keeps after it is created (its listeners, subscriptions and directives) reads the
-        // row's item and index as they are now: the row's update assigns the new ones to the factory's
-        // variables (and to the item's copy under the source's name), and the code reads those
-        const kept = [...eventAddStatements, ...signalSubscriptions, ...repMountInfo.cleanupExprs, ...directiveCalls];
-        const copy =
-          rep.itemVar && rep.itemVar !== itemName && codeReferences(directiveCalls, rep.itemVar)
-            ? rep.itemVar
-            : undefined;
-        const { update: rowUpdateFn, keeps, follow } = rowUpdate(updateParts, usesIndex, kept, copy);
-        if (follow) {
-          for (const line of follow.lines) lines.push(`        ${line}`);
-          lines.push(`        _cleanups.push(${follow.cleanup});`);
-        }
-        if (copy) {
-          const at = lines.indexOf(`        const ${copy} = ${itemName};`);
-          if (at !== -1) lines[at] = `        let ${copy} = ${itemName};`;
-        }
-        // Lean rows: no per-row update closure. Guard state and lazily resolved text nodes live
-        // on the managed record, and one update function per list re-navigates from the row
-        // element. Rows with a mixed signal+item binding that is not lifted keep their closure, and so
-        // do rows whose listeners read the item or index.
-        const leanRows = batchRows && mixedUpdateStatements.length === 0 && !keeps;
-        if (leanRows) {
-          lines[fillLine] = `        ${leanFillStatements.join('; ')};`;
-          const leanParts = [...leanUpdateStatements, ...leanCommentUpdateStatements];
-          const usedByUpdate = (v: string): boolean => leanParts.some((s) => s.includes(recordField(v)));
-          const fields = [
-            ...guards.vars.filter(usedByUpdate).map((v) => `${v.slice(1)}: ${v}`),
-            ...textVars.map((v) => `${v.slice(1)}: undefined`),
-            ...commentVars.map((v) => `${v.slice(1)}: ${v}`),
-          ];
-          lines.push(
-            `        return { el: _el, cleanups: ${use(BIND_FN.NO_CLEANUPS)}, value: ${itemName}, key: undefined${fields.length > 0 ? ', ' + fields.join(', ') : ''} };`,
-          );
-          lines.push(`    };`);
-          if (useDelegation) leanParts.push(`_el.__d = ${itemName}`);
-          if (delegatedReadsIndex) leanParts.push(`_el.__i = ${indexVar}`);
-          lines.push(`    const _update_${rep.id} = (_m, ${itemName}, ${indexVar}) => {`);
-          lines.push(`      const _el = _m.el;`);
-          lines.push(`      ${leanParts.join('; ')};`);
-          lines.push(`    };`);
-        } else {
-          lines.push(
-            `        return { el: _el, cleanups: ${needsCleanups ? '_cleanups' : use(BIND_FN.NO_CLEANUPS)}, value: ${itemName},`,
-          );
-          lines.push(`          update: ${rowUpdateFn} };`);
-        }
-        if (batchRows) {
-          if (!leanRows) lines.push(`    };`);
-          const batchHelper = `${use(BIND_FN.BATCH_ROWS)}(${ROW_BATCH_SIZE}, ${tplContentVar}, _bind_${rep.id}${leanRows ? `, _update_${rep.id}` : ''})`;
-          if (hoistRows) {
-            // The template root, bind and update functions and batch helper move out of the outer row
-            const bindLines = lines.splice(bindStart, lines.length - bindStart);
-            const [tplLine] = lines.splice(tplContentLine, 1);
-            hoist!.lines.push(tplLine!, ...bindLines, `    const _br_${rep.id} = ${batchHelper};`);
-          }
-          lines.push(`    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`);
-          lines.push(
-            `      (${itemName}, ${indexVar}, _ref) => { const _el = _cloneNode.call(${tplContentVar}, true); const _m = _bind_${rep.id}(_el, ${itemName}, ${indexVar}); _insertBefore.call(${containerVar}, _el, _ref); return _m; },`,
-          );
-          lines.push(`    ${reconcilerArgs(rep, usesIndex, emit, hoistRows ? `_br_${rep.id}` : batchHelper)});`);
-        } else {
-          lines.push(`      },`);
-          lines.push(`    ${reconcilerArgs(rep, usesIndex, emit)});`);
-        }
-        if (hoisted.length > 0) lines.splice(factoryStart, 0, ...hoisted);
-        for (const sub of selectionSubscriptions) {
-          lines.push(`    ${sub}`);
-        }
-
-        // Empty template handling (inlined by compiler — not in reconciler)
-        emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
-        // Emit delegated event listeners on the container (after reconciler is ready)
-        for (const stmt of delegatedListenerStatements) {
-          lines.push(`    ${stmt}`);
-        }
-
-        return;
-      } else {
-        // No-bindings path: template clone with no fill/update
-
-        const templateId = `__tpl_${rep.id}`;
-        staticTemplates.push(`  const ${templateId} = ${templateCall(staticInfo.staticHtml, rep.foreign, use)};`);
-
-        const tplContentVar = `_tc_${rep.id}`;
-        const anchorVar = `_a_${rep.id}`;
-        const containerVar = `_ct_${rep.id}`;
-        const reconcilerVar = `_rc_${rep.id}`;
-
-        lines.push(`    const ${tplContentVar} = ${templateId}.content.firstElementChild;`);
-        anchorLine(anchorVar);
-        lines.push(`    const ${containerVar} = ${anchorVar}.parentNode;`);
-
-        lines.push(`    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`);
-        lines.push(`      (${itemName}, ${indexVar}, _ref) => {`);
-        lines.push(`        const _el = _cloneNode.call(${tplContentVar}, true);`);
-        // Child component mounts inside repeat items (Step 7 + Step 10)
-        const fbRepMountInfo = generateMountInfo(rep.id, '        ', rowScope, rep);
-        // The row's signals: its children's props that are followed as they run read the row through them
-        const fbRowSignals = rep.rowSignalVars ?? [];
-        const fbUsesIndex = fbRepMountInfo.readsIndex || fbRowSignals.includes(`${indexVar}$`);
-        lines.push(...rowScope.head);
-        lines.push(`        _insertBefore.call(${containerVar}, _el, _ref);`);
-        for (const v of fbRowSignals) {
-          lines.push(`        const ${v} = ${use(BIND_FN.SIGNAL)}(${rowSignalValue(v)});`);
-        }
-        for (const sl of fbRepMountInfo.setupLines) {
-          lines.push(sl);
-        }
-        const { update: fbUpdate, follow: fbFollow } = rowUpdate(
-          [...fbRepMountInfo.updates, ...fbRowSignals.map((v) => `${v}(${rowSignalValue(v)})`)],
-          fbUsesIndex,
-          fbRepMountInfo.cleanupExprs,
-        );
-        for (const line of fbFollow?.lines ?? []) lines.push(`        ${line}`);
-        const fbCleanups = [...fbRepMountInfo.cleanupExprs, ...(fbFollow ? [fbFollow.cleanup] : [])];
-        lines.push(
-          `        return { el: _el, cleanups: [${fbCleanups.join(', ')}], value: ${itemName}, update: ${fbUpdate} };`,
-        );
-        lines.push(`      },`);
-        lines.push(`    ${reconcilerArgs(rep, fbUsesIndex, emit)});`);
-
-        // Empty template handling (inlined)
-        emitListSource(rep, reconcilerVar, containerVar, anchorVar, lines, cleanups);
+    // The bindings that read the item and signals of the component
+    const mixedNavStatements: string[] = [];
+    const mixedFillStatements: string[] = [];
+    const mixedUpdateStatements: string[] = [];
+    // Selection bindings are lifted out of the row: one subscription per list (emitted after
+    // the reconciler exists) instead of one per row
+    const selectionSubscriptions: string[] = [];
+    // In a row whose when() content or inner list rows come and go, positions are only
+    // known when the row is created: selection bindings, which a list-level subscription reaches
+    // later by position, stay per row there
+    const keyProp = rep.trackByFn && !hasRanges ? keyProperty(rep.trackByFn) : null;
+    staticInfo.mixedBindings.forEach((binding, i) => {
+      const element = `_m${i}`;
+      const { path, outerSignalNames = [] } = binding;
+      mixedNavStatements.push(`const ${element} = ${navVars.get(path.join()) ?? pathToSiblingNav('_el', path)}`);
+      const expr = inRow(rep, binding.expression);
+      const isText = binding.type === 'text';
+      const write = (v: string) =>
+        isText ? `${element}.textContent = (${v}) ?? ''` : attributeWrite(element, binding, v);
+      const { fill, update } = guardedWrite(nextGuard(), write, expr, binding.staticValue);
+      mixedFillStatements.push(fill);
+      const selection = isText ? null : matchSelectionBinding(expr, outerSignalNames, keyProp, itemName);
+      if (selection) {
+        // Fill on creation only (guarded, so an empty class skips the write); the list-level
+        // subscription owns every later change, and a data update cannot change the value
+        // because the row's key is constant
+        const writeTo = (target: string, value: string) => attributeWrite(target, binding, value);
+        selectionSubscriptions.push(buildSelectionSubscription(rep.id, i, selection, path, writeTo, cleanups));
         return;
       }
+      mixedUpdateStatements.push(update);
+      // Per-item subscription: re-evaluate the expression when an outer signal changes.
+      // The row's item is captured by the row factory's closure: the per-row value. The guard
+      // means a signal change that leaves this row's value alone costs no DOM write.
+      for (const signal of outerSignalNames) {
+        signalSubscriptions.push(`_cleanups.push(${signal}.subscribe(() => { ${update}; }, true))`);
+      }
+    });
+
+    const events = rowEvents(rep, staticInfo.eventPaths);
+    const delegated = [...events.delegated.values()].flat();
+    // A row with ranges keeps each delegated element on the row (`_el.__eN`, set at creation),
+    // because the delegated listener cannot find it by position later
+    const capturedEvents = new Map(
+      hasRanges ? delegated.filter(({ path }) => path.length > 0).map((evt, i) => [evt, `__e${i}`]) : [],
+    );
+    // Emitted after the reconciler
+    const delegatedListenerStatements = buildDelegatedListenerStatements(
+      events.delegated,
+      containerVar,
+      itemName,
+      indexVar,
+      capturedEvents,
+    );
+    // What the row's element holds for them: the item, and the index when one reads it
+    const delegatedReadsIndex = delegated.some((evt) => expressionReferencesIdentifier(evt.handlerExpr, indexVar));
+    const heldOnRow = [
+      ...(delegated.length > 0 ? [`_el.__d = ${itemName}`] : []),
+      ...(delegatedReadsIndex ? [`_el.__i = ${indexVar}`] : []),
+    ];
+
+    // The listeners of the row's own elements
+    const eventNavStatements: string[] = [];
+    const eventAddStatements = events.own.map(({ eventName, modifiers, path, handlerExpr }) => {
+      const place = path.join();
+      let element = navVars.get(place);
+      if (!element) {
+        element = `_ev${eventNavStatements.length}`;
+        navVars.set(place, element);
+        eventNavStatements.push(`const ${element} = ${pathToSiblingNav('_el', path)}`);
+      }
+      return `${element}.addEventListener('${eventName}', ${listenerWithModifiers(eventName, modifiers, handlerExpr)})`;
+    });
+
+    const children = mountChildren(rep.id, '        ', rowScope, rep);
+    const updateParts = [
+      ...updateStatements,
+      ...commentUpdateStatements,
+      ...mixedUpdateStatements,
+      ...lateUpdateStatements,
+      ...heldOnRow,
+      // Children whose props read the row get the props for its new item
+      ...children.updates,
+      ...rowSignalUpdates,
+    ];
+    // A list whose bindings read the index asks the reconciler to refresh rows that move
+    const usesIndex =
+      readsIndexSignal ||
+      children.readsIndex ||
+      delegatedReadsIndex ||
+      rep.itemEvents.some((e) => expressionReferencesIdentifier(e.handlerExpression, indexVar)) ||
+      (!!rep.indexVar && rep.itemBindings.some((b) => expressionReferencesIdentifier(b.expression, rep.indexVar!)));
+
+    // A row that follows its item (see rowUpdate) has that subscription to end
+    const needsCleanups =
+      signalSubscriptions.length > 0 || hasRanges || children.cleanups.length > 0 || followsItem(updateParts);
+
+    // Rows that need no cleanups (no per-row subscriptions, nested directives or child mounts)
+    // are bound by a standalone function, so the reconciler can clone them in batches of
+    // ROW_BATCH_SIZE and bind each cloned row; the single-row factory clones, binds and inserts.
+    const batchRows = !needsCleanups;
+    // Statements hoisted out of nested lists go before this row's factory
+    const factoryStart = lines.length;
+    const hoisted: string[] = [];
+    // Rows with no cleanups inside a list inside a row, reading nothing of the outer row: the bind and
+    // update functions, the template root and the batch helper are created once for every outer row
+    const hoistRows =
+      !!hoist &&
+      batchRows &&
+      !hoist.outerNames.some(
+        (name) =>
+          rep.itemBindings.some((b) => expressionReferencesIdentifier(b.expression, name)) ||
+          rep.itemEvents.some((e) => expressionReferencesIdentifier(e.handlerExpression, name)),
+      );
+    if (batchRows) {
+      lines.push(`    const _bind_${rep.id} = (_el, ${itemName}, ${indexVar}) => {`);
+    } else {
+      lines.push(
+        `    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`,
+        `      (${itemName}, ${indexVar}, _ref) => {`,
+        `        const _el = _cloneNode.call(${rowVar}, true);`,
+      );
     }
+    inRowCode([
+      ...heldOnRow,
+      ...[...capturedEvents].map(([evt, prop]) => `_el.${prop} = ${pathToSiblingNav('_el', evt.path)}`),
+      ...rowSignals,
+      ...navStatements,
+    ]);
+    // The row's directives: the row reaches each one's anchors from `_el`. A directive that shows changes the row,
+    // so they are declared with the rest. Their content is bound by the branch initializer, as at component level.
+    const directiveCalls = [
+      ...rep.conditionals.map((cond) => whenCall(cond, rowScope)),
+      ...rep.whenElse.flatMap((we) => whenElseCalls(we, rowScope)),
+    ].map((call) => `        _cleanups.push(${call});`);
+    // A list inside the row is generated like any other list, its unsubscribes in the row's
+    // cleanups
+    const outerNames = [rep.itemVar, itemName, ...(rep.indexVar ? [rep.indexVar] : []), ...rep.rowSignalVars];
+    for (const inner of rep.repeats) {
+      const listLines: string[] = [];
+      emitRepeat(inner, listLines, rowScope, '_cleanups', { lines: hoisted, outerNames });
+      directiveCalls.push(...listLines.map((line) => `    ${line}`));
+    }
+    // The directives read the item and index through the row signals, except where they read the
+    // item variable itself: a child's props, and an item that is a signal (`row()`, the
+    // Signal<Signal<T>[]> pattern). That is the row factory's parameter, unless the source's name
+    // is one the compiler keeps for itself (rowItemName): then it is declared under that name.
+    const copy = rep.itemVar !== itemName && codeReferences(directiveCalls, rep.itemVar) ? rep.itemVar : undefined;
+    if (copy) inRowCode([`let ${copy} = ${itemName}`]);
+    lines.push(...rowScope.head);
+    inRowCode([...signalNavStatements, ...eventNavStatements, ...mixedNavStatements]);
+    if (guardVars.length > 0) inRowCode([`let ${guardVars.join(', ')}`]);
+    const fillLine = lines.length;
+    inRowCode([fillStatements.join('; ')]);
+    onOneLine(commentFillStatements);
+    onOneLine(signalFillStatements);
+    onOneLine(mixedFillStatements);
+    onOneLine(lateFillStatements);
+    onOneLine(eventAddStatements);
+    if (!batchRows) inRowCode([`_insertBefore.call(${containerVar}, _el, _ref)`]);
+    lines.push(...children.setup);
+    if (needsCleanups) {
+      inRowCode([
+        `const _cleanups = []`,
+        ...children.cleanups.map((cleanup) => `_cleanups.push(${cleanup})`),
+        ...signalSubscriptions,
+      ]);
+    }
+    lines.push(...directiveCalls);
+    // The code the row keeps after it is created (its listeners, subscriptions and directives) reads the
+    // row's item and index as they are now: the row's update assigns the new ones to the factory's
+    // variables (and to the item's copy under the source's name), and the code reads those
+    const kept = [...eventAddStatements, ...signalSubscriptions, ...children.cleanups, ...directiveCalls];
+    const { update, keeps, follow } = rowUpdate(updateParts, usesIndex, kept, copy);
+    if (follow) {
+      lines.push(...follow.lines.map((line) => `        ${line}`), `        _cleanups.push(${follow.cleanup});`);
+    }
+    // Lean rows: no per-row update closure. Guard state and lazily resolved text nodes live
+    // on the managed record, and one update function per list re-navigates from the row
+    // element. Rows with a mixed signal+item binding that is not lifted keep their closure, and so
+    // do rows whose listeners read the item or index.
+    const leanRows = batchRows && mixedUpdateStatements.length === 0 && !keeps;
+    if (leanRows) {
+      lines[fillLine] = `        ${leanFillStatements.join('; ')};`;
+      const leanParts = [...leanUpdateStatements, ...leanCommentUpdateStatements];
+      const usedByUpdate = (v: string): boolean => leanParts.some((part) => part.includes(recordField(v)));
+      const fields = [
+        ...guardVars.filter(usedByUpdate).map((v) => `, ${v.slice(1)}: ${v}`),
+        ...textVars.map((v) => `, ${v.slice(1)}: undefined`),
+        ...commentVars.map((v) => `, ${v.slice(1)}: ${v}`),
+      ].join('');
+      lines.push(
+        `        return { el: _el, cleanups: ${use(BIND_FN.NO_CLEANUPS)}, value: ${itemName}, key: undefined${fields} };`,
+        `    };`,
+        `    const _update_${rep.id} = (_m, ${itemName}, ${indexVar}) => {`,
+        `      const _el = _m.el;`,
+        `      ${[...leanParts, ...heldOnRow].join('; ')};`,
+        `    };`,
+      );
+    } else {
+      lines.push(
+        `        return { el: _el, cleanups: ${needsCleanups ? '_cleanups' : use(BIND_FN.NO_CLEANUPS)}, value: ${itemName},`,
+        `          update: ${update} };`,
+        ...(batchRows ? [`    };`] : []),
+      );
+    }
+    if (batchRows) {
+      const batchHelper = `${use(BIND_FN.BATCH_ROWS)}(${ROW_BATCH_SIZE}, ${rowVar}, _bind_${rep.id}${leanRows ? `, _update_${rep.id}` : ''})`;
+      if (hoistRows) {
+        // The template root, bind and update functions and batch helper move out of the outer row
+        const bindLines = lines.splice(factoryStart);
+        hoist.lines.push(...lines.splice(rowLine, 1), ...bindLines, `    const _br_${rep.id} = ${batchHelper};`);
+      }
+      lines.push(
+        `    const ${reconcilerVar} = ${use(BIND_FN.KEYED_RECONCILER)}(${containerVar}, ${anchorVar},`,
+        `      (${itemName}, ${indexVar}, _ref) => { const _el = _cloneNode.call(${rowVar}, true); const _m = _bind_${rep.id}(_el, ${itemName}, ${indexVar}); _insertBefore.call(${containerVar}, _el, _ref); return _m; },`,
+        `    ${reconcilerArgs(rep, usesIndex, emit, hoistRows ? `_br_${rep.id}` : batchHelper)});`,
+      );
+    } else lines.push(`      },`, `    ${reconcilerArgs(rep, usesIndex, emit)});`);
+    lines.splice(factoryStart, 0, ...hoisted);
+    lines.push(...selectionSubscriptions.map((subscription) => `    ${subscription}`));
+    emitListSource(rep, lines, cleanups);
+    // The container's listeners, once the reconciler is ready
+    lines.push(...delegatedListenerStatements.map((statement) => `    ${statement}`));
   };
 
-  // Nested initializer shared by when() content and whenElse branches
   /**
    * Where one level's binding code goes: the component's body, which pushes each cleanup into `_subs`, or
    * a branch initializer, which returns them. `statement` takes a line without its indent.
@@ -2050,18 +1647,7 @@ export const generateInitBindingsFunction = (
    * component and for every branch: each bound node reached through `scope` before any code changes the
    * DOM, then the writes, subscriptions and directives in one order.
    */
-  const emitBindings = (
-    parts: {
-      bindings: BindingInfo[];
-      conditionals: ConditionalBlock[];
-      whenElse: WhenElseBlock[];
-      repeats: RepeatBlock[];
-      events: EventBinding[];
-      mounts: { cm: ChildMountInfo; globalIndex: number }[];
-    },
-    scope: NavScope,
-    sink: BindingSink,
-  ): void => {
+  const emitBindings = (parts: TemplatePart, scope: NavScope, sink: BindingSink): void => {
     const ids = [...new Set(parts.bindings.map((b) => b.id))];
     const isText = (id: string) => parts.bindings.some((b) => b.id === id && b.type === 'text');
     // Elements first: a text node's path can then start from one of them. An element the scope reaches
@@ -2081,7 +1667,7 @@ export const generateInitBindingsFunction = (
     const writeSimple = (bindings: SimpleBinding[]): void => {
       for (const binding of bindings) {
         if (scope === top && held.has(binding.signalName) && isInTemplate(binding)) continue;
-        sink.statement(`${generateInitialValueCode(binding)};`);
+        sink.statement(`${simpleWrite(binding, `${binding.signalName}()`)};`);
       }
       for (const [signalName, signalBindings] of groupBindingsBySignal(bindings)) {
         sink.cleanup(generateConsolidatedSubscription(signalName, signalBindings));
@@ -2091,11 +1677,9 @@ export const generateInitBindingsFunction = (
     // Expression bindings re-run whenever any of their signals change; the guard skips the DOM write when
     // the result is unchanged. They run once first: subscribe(…, true) skips the initial notification.
     parts.bindings.filter(isExpressionBinding).forEach((binding, idx) => {
-      const write = expressionWrite({ ...binding, id: binding.id });
-      if (!write) return;
       const updFn = `_upd_${binding.id}_${idx}`;
       const guard = `_pv_${binding.id}_${idx}`;
-      const update = `() => { ${guardedWrite(guard, write, binding.expression).update}; }`;
+      const update = `() => { ${guardedWrite(guard, expressionWrite(binding), binding.expression).update}; }`;
       // An attribute that can be left out is in the template as the empty text, which its guard starts as: a
       // first value of undefined is then a change, and takes the attribute out
       const first = canLeaveOut(binding) ? `${guard} = ''` : guard;
@@ -2120,100 +1704,51 @@ export const generateInitBindingsFunction = (
     if (scope !== top)
       for (const evt of parts.events) if (evt.ref) sink.cleanup(`() => { ${evt.handlerExpression}.el = null; }`);
     // Child components: mounted once, destroyed with the template around them
-    for (const mount of parts.mounts) {
-      const { setup, cleanups } = mountChild(mount, '', scope);
-      for (const line of setup) sink.statement(line);
-      for (const cleanup of cleanups) sink.cleanup(cleanup);
+    for (const child of mounts.get(parts.id) ?? []) {
+      const { setup, cleanups } = mountChild(child, '', scope);
+      setup.forEach(sink.statement);
+      cleanups.forEach(sink.cleanup);
     }
   };
 
-  const generateNestedInitializer = (
-    bindings: BindingInfo[],
-    nestedConds: ConditionalBlock[],
-    nestedWE: WhenElseBlock[],
-    nestedReps: RepeatBlock[],
-    directiveId: string | undefined,
-    nestedEvents: EventBinding[],
-    template: string,
-    foreign: ForeignRoot | undefined,
-  ): string => {
+  /** The function that binds a branch once it is in the page, and gives its cleanups */
+  const generateNestedInitializer = (part: TemplatePart, foreign: ForeignRoot | undefined): string => {
     const initializer = (code: string): string =>
-      foreign && hasElement(template) ? `${use(BIND_FN.FOREIGN_BRANCH)}(${code})` : code;
-    const mounts = (directiveId && childMountsByDirective?.get(directiveId)) || [];
-    if (
-      bindings.length === 0 &&
-      nestedConds.length === 0 &&
-      nestedWE.length === 0 &&
-      nestedReps.length === 0 &&
-      nestedEvents.length === 0 &&
-      mounts.length === 0
-    ) {
+      foreign && hasElement(part.template) ? `${use(BIND_FN.FOREIGN_BRANCH)}(${code})` : code;
+    const { bindings, conditionals, whenElse, repeats, events } = part;
+    if ([bindings, conditionals, whenElse, repeats, events, mounts.get(part.id) ?? []].every((of) => of.length === 0)) {
       return initializer('() => []');
     }
 
     // Every node the branch binds is reached from the branch's first node, before any of the branch's
     // code changes the DOM
-    const scope = branchScope(modelOf(template, foreign), '      ');
+    const scope = branchScope(modelOf(part.template, foreign), '      ');
     const statements: string[] = [];
     const cleanups: string[] = [];
-    emitBindings(
-      {
-        bindings,
-        conditionals: nestedConds,
-        whenElse: nestedWE,
-        repeats: nestedReps,
-        events: nestedEvents,
-        mounts,
+    emitBindings(part, scope, {
+      statement: (line) => statements.push(`      ${line}`),
+      cleanup: (expr) => cleanups.push(`        ${expr},`),
+      // A list's cleanups are its own, released by one entry
+      repeat: (rep) => {
+        const repLines: string[] = [];
+        emitRepeat(rep, repLines, scope);
+        statements.push(`      const _rsubs_${rep.id} = [];`, `      { const _subs = _rsubs_${rep.id};`);
+        for (const line of repLines) statements.push(`  ${line}`);
+        statements.push('      }');
+        cleanups.push(`        () => { for (let i = 0; i < _rsubs_${rep.id}.length; i++) _rsubs_${rep.id}[i](); },`);
       },
-      scope,
-      {
-        statement: (line) => statements.push(`      ${line}`),
-        cleanup: (expr) => cleanups.push(`        ${expr},`),
-        // A list's cleanups are its own, released by one entry
-        repeat: (rep) => {
-          const repLines: string[] = [];
-          emitRepeat(rep, repLines, scope);
-          statements.push(`      const _rsubs_${rep.id} = [];`, `      { const _subs = _rsubs_${rep.id};`);
-          for (const line of repLines) statements.push(`  ${line}`);
-          statements.push('      }');
-          cleanups.push(`        () => { for (let i = 0; i < _rsubs_${rep.id}.length; i++) _rsubs_${rep.id}[i](); },`);
-        },
-      },
-    );
+    });
     return initializer(
       ['(_c) => {', ...scope.head, ...statements, '      return [', ...cleanups, '      ];', '    }'].join('\n'),
     );
   };
-  // Cached prototype methods for repeat block hot paths (avoids prototype chain lookup per call).
-  // Lists inside when()/whenElse() branches use them too, so any list at any depth counts.
-  let hasAnyRepeat = false;
-  walkDirectives(
-    { conditionals, whenElse: whenElseBlocks, repeats: repeatBlocks },
-    {
-      repeat: () => {
-        hasAnyRepeat = true;
-        return false;
-      },
-    },
-  );
 
   // The component's own bindings, branches, lists, events and children
-  emitBindings(
-    {
-      bindings: bindings.filter((b) => !b.isInsideConditional),
-      conditionals,
-      whenElse: whenElseBlocks,
-      repeats: repeatBlocks,
-      events: eventBindings.filter((evt) => !conditionalEventIds.has(evt.id)),
-      mounts: topLevelChildMounts,
-    },
-    top,
-    {
-      statement: (line) => lines.push(`    ${line}`),
-      cleanup: (expr) => lines.push(`    _subs.push(${expr});`),
-      repeat: (rep) => emitRepeat(rep, lines, top),
-    },
-  );
+  emitBindings(part, top, {
+    statement: (line) => lines.push(`    ${line}`),
+    cleanup: (expr) => lines.push(`    _subs.push(${expr});`),
+    repeat: (rep) => emitRepeat(rep, lines, top),
+  });
 
   // Return cleanup function that unsubscribes all top-level subscriptions
   lines.push(`    return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };`);
@@ -2225,7 +1760,7 @@ export const generateInitBindingsFunction = (
   const code = lines.join('\n');
   // attributeWrite's calls of the attribute helper
   for (const helper of [BIND_FN.ATTRIBUTE, BIND_FN.SELECT_VALUE]) if (code.includes(`${helper}(`)) helpers.add(helper);
-  return { code, staticTemplates, helpers, elementList: top.used(), domPrototype: hasAnyRepeat };
+  return { code, staticTemplates, helpers, elementList: top.used() };
 };
 
 /** Generate the static template declaration `name` for pre-compiled HTML; `helpers` gets the runtime helper it calls */

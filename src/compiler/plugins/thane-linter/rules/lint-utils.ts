@@ -183,10 +183,3 @@ export const definitionWords = (call: ts.CallExpression): { kind: string; fn: st
   isDefinePageCall(call)
     ? { kind: 'page', fn: 'definePage', example: 'UserPage' }
     : { kind: 'component', fn: 'defineComponent', example: 'MyComponent' };
-
-/** A tagged template whose tag is a plain identifier in `names` (html`…`, not lib.html`…`). */
-export const isTaggedWith = (
-  node: ts.Node,
-  names: readonly string[],
-): node is ts.TaggedTemplateExpression & { readonly tag: ts.Identifier } =>
-  ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && names.includes(node.tag.text);

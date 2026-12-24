@@ -63,8 +63,7 @@ export const duplicateMountTarget = lintRule(ErrorCode.DUPLICATE_MOUNT_TARGET, '
       ts.isMethodDeclaration(node);
     if (isScopeBoundary) scopeStack.push(new Map());
 
-    const targetKey =
-      ts.isCallExpression(node) && isFunctionCall(node, 'mount') ? getTargetKey(node, sourceFile) : null;
+    const targetKey = isFunctionCall(node, 'mount') ? getTargetKey(node, sourceFile) : null;
     if (targetKey !== null) {
       const scope = scopeStack[scopeStack.length - 1]!;
       const existing = scope.get(targetKey);

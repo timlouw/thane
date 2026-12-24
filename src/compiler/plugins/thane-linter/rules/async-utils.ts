@@ -6,6 +6,8 @@ import { snippet } from '../../../errors.js';
 import type { CalleeKinds, DeclaredFunction } from '../../../utils/callee-kinds.js';
 import {
   bare,
+  isAsync,
+  isHtmlTemplate,
   isWrittenFunction,
   propertyName,
   underOwnLoading,
@@ -14,12 +16,7 @@ import {
 } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { declarationOf, declaredIn, importedFrom, type Declared } from '../../../utils/scope.js';
-import { declaredFunction, eventOfSlot, isTaggedWith, slotsOf, type LintedFile } from './lint-utils.js';
-
-export const isAsync = (fn: ts.Node): boolean =>
-  ts.isFunctionLike(fn) &&
-  ts.canHaveModifiers(fn) &&
-  !!fn.getModifiers()?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+import { declaredFunction, eventOfSlot, slotsOf, type LintedFile } from './lint-utils.js';
 
 /**
  * Whether `name`, called in the file, is thane's: the file imports it from `thane`, or does not say where it is
@@ -265,7 +262,7 @@ export type Use =
 
 const inTemplate = (node: ts.Node): boolean => {
   for (let outer = node.parent; outer; outer = outer.parent) {
-    if (isTaggedWith(outer, [FN.HTML])) return true;
+    if (isHtmlTemplate(outer)) return true;
   }
   return false;
 };
@@ -274,7 +271,7 @@ const inTemplate = (node: ts.Node): boolean => {
 const inHandler = (node: ts.Node): boolean => {
   for (let outer = node.parent; outer; outer = outer.parent) {
     if (
-      isTaggedWith(outer, [FN.HTML]) &&
+      isHtmlTemplate(outer) &&
       slotsOf(outer).some((slot) => within(node, slot.expression) && eventOfSlot(slot) !== undefined)
     ) {
       return true;
@@ -326,7 +323,7 @@ const useOf = (id: ts.Identifier): Use | undefined => {
         !!options &&
         ts.isObjectLiteralExpression(options) &&
         options.properties.some((property) => propertyName(property) === 'failed');
-      return failed ? (underOwnLoading(parent, parent.getSourceFile()) ? 'failed' : 'kept') : undefined;
+      return failed ? (underOwnLoading(parent) ? 'failed' : 'kept') : undefined;
     }
     return 'passed';
   }

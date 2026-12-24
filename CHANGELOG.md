@@ -421,7 +421,11 @@ The simplification and hardening round fixed these defects in valid code:
 - The mount-call optimiser leaves an entry alone when it also uses `mount` as a value (`const m = mount`, `export { mount }`); it removed the import, and the file broke.
 - `thane serve --prod` answers a request that fails with a plain 500. It started Bun's server without `development: false`, so a failing request showed Bun's development error page with the stack trace.
 - Template parse warnings, such as an unclosed tag, are reported for `when()` branches and `repeat()` rows too, once each; only the component template's were.
-- A missing space after a tag name, `<button@click=${go}>` or `<input${field}>`, is reported, and the rest of the tag is read as its attributes. The character was dropped and the name went on, so the example became a `<buttonclick>` element with no handler.
+- A missing space after a tag name, `<button@click=${go}>` or `<input${field}>`, is a build error (THANE009). The character was dropped and the name went on, so the example became a `<buttonclick>` element with no handler.
+- An `@` without an event, `<button @=${go}>`, is a build error (THANE015). It was taken out of the template, and the handler was never called.
+- A mistake in the template of a list row is reported as the source writes it, at the list or the directive it is in. The message quoted the row as the compiler had rewritten it (`item$().name`), and was placed at the start of the component's template.
+- A `repeat()` in a row, or in a branch of a row, whose own row holds nothing is a build error (THANE007), as it is outside one. It built, and its rows never showed.
+- A handler in a list row that is `async`, or that declares a variable with the name of the row's item or index, builds. Its body was written into the row's listener, which cannot `await`, and which has those names already.
 - A config file key that nothing reads, such as a misspelled `outdir`, prints a warning with the key it most likely means; so do an unknown command in `commands` and a section that is not an object. They were ignored silently.
 - Lint rules:
   - THANE411 no longer warns about a duplicate target for `mount({ target })` (shorthand) or `mount({ 'target': el })`. It read both as the default target, document.body. It also treats `target: document.body` as the default target, and `el!` or `(el)` as `el`. It no longer analyses the old `mount(App, target)` form.
@@ -430,7 +434,11 @@ The simplification and hardening round fixed these defects in valid code:
   - route parameters are decoded (`%20` is a space); a malformed escape is kept as written. See Changed;
   - `scrollRestoration: null` counts as the default. It threw, and left the router stuck as "already started";
   - a shell without its outlet is destroyed again before the error, instead of staying mounted;
-  - `navigate()` pushes no scroll state when scroll restoration is off.
+  - `navigate()` pushes no scroll state when scroll restoration is off;
+  - an empty segment is no value of a parameter: `/users//posts` was an address of `/users/:id/posts`, with an empty `id`;
+  - an address that writes a route's pattern itself (`/users/:id`) has its parameter, `:id`, as any other value;
+  - a second way back within 100 ms of the first leaves the page where its own position is, and not at the first one's;
+  - a restored scroll position is written again on a page that grows as it loads. The router took its own first write for the reader's scrolling, and left the page short of the position.
 - Deleting a folder under the assets folder while `thane dev` runs removes it from the output. On Windows the emptied folder could stay: its last event could be a `change`, which was ignored, and removing the folder and its file at the same moment could fail.
 - A production build's short selector names depend only on the components its entry points reach. Every component under the project was planned, so adding one anywhere (another app, a test fixture) renamed the selectors of an app that never used it. Selectors named in the project's other sources, such as its e2e tests, still keep their names.
 - A shorthand property that names a row's item, such as `{ row }` in a handler inside a row's `when()` branch, compiles to `{ row: … }`. It failed the build. Row expressions are also rewritten without being printed again, so a template inside keeps its `html` tag as written.

@@ -81,6 +81,8 @@ export interface BindingInfo {
   itemVar?: string | undefined;
   indexVar?: string | undefined;
   itemTemplate?: string | undefined;
+  /** A row that is a component call, `(item) => Card({ item })`: the component and its props as written */
+  componentRow?: { componentName: string; propsExpression: string } | undefined;
   emptyTemplate?: string | undefined;
   trackByFn?: string | undefined;
   eventName?: string | undefined;

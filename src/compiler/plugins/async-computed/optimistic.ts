@@ -34,21 +34,20 @@ import {
   RUNTIME_HELPER,
 } from '../../../contracts/index.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
-import { isAsyncComputedCall } from '../../utils/ast-utils.js';
+import {
+  bare,
+  isAsyncComputedCall,
+  isFunctionCall,
+  isWrittenFunction,
+  wrapped,
+  type WrittenFunction,
+} from '../../utils/ast-utils.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 import type { SourceEdit } from '../../utils/source-editor.js';
 import { importsFromThane } from './async-computed.js';
 
 /** A source that may hold an `optimistic(…)` call: asked before the file is parsed */
 export const MAY_HOLD_OPTIMISTIC = new RegExp(`\\.\\s*${OPTIMISTIC_MEMBER}\\s*(?:\\?\\.\\s*)?\\(`);
-
-type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
-
-/** Through the parentheses around what a call is given */
-const bare = (node: ts.Expression): ts.Expression => {
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return node;
-};
 
 /** A name for a call's optimistic values that the file does not write: `_o`, or `_o1`, `_o2`… */
 const valuesName = (text: string): string => {
@@ -104,27 +103,18 @@ export const optimisticEdits = (
   };
 
   /** The function of an action that `node` is written in: the nearest one, through the functions inside it */
-  const actionAround = (node: ts.Node): FunctionWritten | undefined => {
+  const actionAround = (node: ts.Node): WrittenFunction | undefined => {
     for (let inner: ts.Node = node, outer = node.parent; outer; inner = outer, outer = outer.parent) {
-      if (!ts.isArrowFunction(inner) && !ts.isFunctionExpression(inner)) continue;
-      let given: ts.Node = inner;
-      while (ts.isParenthesizedExpression(given.parent)) given = given.parent;
+      if (!isWrittenFunction(inner)) continue;
+      const given = wrapped(inner);
       const call = given.parent;
-      if (
-        actions &&
-        ts.isCallExpression(call) &&
-        call.arguments[0] === given &&
-        ts.isIdentifier(call.expression) &&
-        call.expression.text === FRAMEWORK_FN.ACTION
-      ) {
-        return inner;
-      }
+      if (actions && isFunctionCall(call, FRAMEWORK_FN.ACTION) && call.arguments[0] === given) return inner;
     }
     return undefined;
   };
 
   // The functions that take their call's optimistic values, in the order their first `optimistic()` is met
-  const takers = new Set<FunctionWritten>();
+  const takers = new Set<WrittenFunction>();
 
   const visit = (node: ts.Node): void => {
     node.forEachChild(visit);

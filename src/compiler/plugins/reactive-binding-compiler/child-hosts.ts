@@ -14,10 +14,9 @@
  * in only when it fits in every one.
  */
 
-import type { EmitOptions } from './types.js';
-import type { ChildMountInfo } from './types.js';
+import type { ChildMount, EmitOptions, TemplatePart } from './types.js';
 import { buildDomModel, cookTemplateText, type DomModel, type DomNode } from './dom-model.js';
-import { walkDirectives, type DirectiveRoots } from './directive-tree.js';
+import { isRow, templatesOf } from './directive-tree.js';
 import { anchorMark, BOUND_MARK } from './template-utils.js';
 import { HTML_ELEMENTS } from '../../utils/html-parser/types.js';
 import { holdsHtml, type ForeignRoot } from '../../utils/html-parser/index.js';
@@ -94,52 +93,29 @@ const hostFits = (html: string, foreign: ForeignRoot | undefined, id: string, na
 
 /**
  * Put each child's host into the templates in place of its placeholder where it fits (see above),
- * changing the component template and the directive blocks' templates in place. Returns the ids of
+ * changing the component's template and those of its directives in place. Returns the ids of
  * the children whose host is in the template; the others keep their comment anchor.
  */
 export const placeChildHosts = (
-  mounts: readonly ChildMountInfo[],
-  component: { template: string },
-  directives: DirectiveRoots,
+  mounts: readonly ChildMount[],
+  component: TemplatePart,
   emit: EmitOptions,
   foreign?: ForeignRoot,
 ): Set<string> => {
   const hosts = new Set<string>();
-  // Every template of the component: its own, and each branch's and row's
-  const slots: { get: () => string; set: (html: string) => void; foreign: ForeignRoot | undefined }[] = [
-    { get: () => component.template, set: (html) => (component.template = html), foreign },
-  ];
-  walkDirectives(directives, {
-    cond: (c) =>
-      void slots.push({
-        get: () => c.templateContent,
-        set: (html) => (c.templateContent = html),
-        foreign: c.foreign,
-      }),
-    whenElse: (we) =>
-      void slots.push(
-        { get: () => we.thenTemplate, set: (html) => (we.thenTemplate = html), foreign: we.foreign },
-        { get: () => we.elseTemplate, set: (html) => (we.elseTemplate = html), foreign: we.foreign },
-      ),
-    repeat: (rep) => {
-      if (rep.componentRow && rep.foreign) throw childInForeign(rep.componentRow.componentName, rep.foreign);
-      slots.push({ get: () => rep.itemTemplate, set: (html) => (rep.itemTemplate = html), foreign: rep.foreign });
-    },
-  });
-  for (const cm of mounts) {
+  const templates = templatesOf(component, foreign);
+  for (const { of, foreign } of templates)
+    if (foreign && isRow(of) && of.componentRow) throw childInForeign(of.componentRow.componentName, foreign);
+  for (const { anchorId, componentName, selector, fragment } of mounts) {
     // A fragment is mounted before its placeholder
-    if (cm.fragment) continue;
-    const mark = anchorMark(cm.anchorId, '.');
-    const tag = hostTag(emit.selector(cm.selector));
-    const host = `<${tag} ${BOUND_MARK}="${cm.anchorId}"></${tag}>`;
-    const holders = slots.filter((slot) => slot.get().includes(mark));
-    if (
-      holders.length === 0 ||
-      !holders.every((slot) => hostFits(slot.get(), slot.foreign, cm.anchorId, cm.componentName, host))
-    )
-      continue;
-    for (const slot of holders) slot.set(slot.get().replace(mark, host));
-    hosts.add(cm.anchorId);
+    if (fragment) continue;
+    const mark = anchorMark(anchorId, '.');
+    const tag = hostTag(emit.selector(selector));
+    const host = `<${tag} ${BOUND_MARK}="${anchorId}"></${tag}>`;
+    const holders = templates.filter(({ of }) => of.template.includes(mark));
+    if (!holders.every(({ of, foreign }) => hostFits(of.template, foreign, anchorId, componentName, host))) continue;
+    for (const { of } of holders) of.template = of.template.replace(mark, host);
+    hosts.add(anchorId);
   }
   return hosts;
 };

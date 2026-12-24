@@ -35,9 +35,9 @@
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
-import { unwrapParens } from '../../../utils/ast-utils.js';
+import { isHtmlTemplate, unwrapParens } from '../../../utils/ast-utils.js';
 import { isSignalKind, type CalleeKind } from '../../../utils/callee-kinds.js';
-import { declaredSignal, eventOfSlot, isTaggedWith, lintRule, slotsOf } from './lint-utils.js';
+import { declaredSignal, eventOfSlot, lintRule, slotsOf } from './lint-utils.js';
 
 /** A name or a member that may be a signal: `count`, `cart.count`, `props.label` */
 type Named = ts.Identifier | ts.PropertyAccessExpression;
@@ -185,7 +185,7 @@ export const uncalledSignals = (
   const visit = (node: ts.Node): void => {
     if (ts.isTypeNode(node)) return;
     if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) visitName(node);
-    if (isTaggedWith(node, [FN.HTML])) {
+    if (isHtmlTemplate(node)) {
       for (const slot of slotsOf(node)) {
         // A two-way binding takes the signal itself: bind:value=${name}, and a bind: there is not is the
         // compiler's to report (THANE017). A `${…}` alone in a tag is the place of an element ref, and the

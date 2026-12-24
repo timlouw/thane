@@ -27,10 +27,11 @@
 
 import * as ts from 'typescript/ast';
 import { parseExpression } from '../../typescript.js';
-import { BIND_FN, replaceReferences, type SourceEdit, applyEdits } from '../../utils/index.js';
+import { BIND_FN, type SourceEdit, applyEdits } from '../../utils/index.js';
+import { bare } from '../../utils/ast-utils.js';
 import { extractSignalsFromExpression, TRACKED } from '../../utils/html-parser/index.js';
 import type { RuntimeHelperName } from '../../../contracts/index.js';
-import { itemRowSignals } from './repeat-analysis.js';
+import { throughRow, type ThroughRow } from './repeat-analysis.js';
 import type { LiveProp, RepeatBlock } from './types.js';
 
 /** A child's props as its parent passes them */
@@ -45,19 +46,6 @@ export interface ChildProps {
   helpers: RuntimeHelperName[];
 }
 
-/** Through what changes nothing of a value: parentheses, `!`, `as` and `satisfies` */
-const bare = (node: ts.Expression): ts.Expression => {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node)
-  ) {
-    node = node.expression;
-  }
-  return node;
-};
-
 const holdsTemplate = (node: ts.Node): boolean =>
   ts.isTaggedTemplateExpression(node) || !!node.forEachChild((child) => holdsTemplate(child) || undefined);
 
@@ -65,31 +53,22 @@ const holdsTemplate = (node: ts.Node): boolean =>
  * An expression that is followed as it runs, reading the item and index of the list rows around it (`rows`,
  * outermost first) through the rows' signals, each added to its list's row signals: `item$()` for the item,
  * `item$v()` for the value of an item that is a signal (`item()`), `index$()`. A name of an inner list shadows
- * the same name of an outer one. The expression itself where it reads no row.
+ * the same name of an outer one. The expression itself where it reads no row. What reads the row `own` is given
+ * the row's new item otherwise, and stays.
  */
-const throughRows = (expression: string, rows: readonly RepeatBlock[]): string => {
+export const throughRows = (expression: string, rows: readonly RepeatBlock[], own?: unknown): ThroughRow => {
   const shadowed = new Set<string | undefined>();
-  let out = expression;
-  for (let k = rows.length - 1; k >= 0; k--) {
-    const row = rows[k]!;
-    const signals: string[] = [];
-    if (!shadowed.has(row.itemVar)) {
-      const item = itemRowSignals(out, row.itemVar);
-      out = item.expression;
-      signals.push(...item.signals);
-    }
-    if (row.indexVar && !shadowed.has(row.indexVar)) {
-      const renamed = replaceReferences(out, row.indexVar, `${row.indexVar}$()`);
-      if (renamed !== out) signals.push(`${row.indexVar}$`);
-      out = renamed;
-    }
-    for (const signal of signals) {
-      row.rowSignalVars ??= [];
-      if (!row.rowSignalVars.includes(signal)) row.rowSignalVars.push(signal);
+  const signals: string[] = [];
+  for (const row of [...rows].reverse()) {
+    if (row !== own) {
+      const through = throughRow(expression, row.itemVar, row.indexVar, shadowed);
+      expression = through.expression;
+      signals.push(...through.signals);
+      for (const signal of through.signals) if (!row.rowSignalVars.includes(signal)) row.rowSignalVars.push(signal);
     }
     shadowed.add(row.itemVar).add(row.indexVar);
   }
-  return out;
+  return { expression, signals };
 };
 
 /**
@@ -153,7 +132,7 @@ export const childProps = (
     const signals = extractSignalsFromExpression(read);
     if (signals.length === 0) return;
     const key = text(property.name);
-    const through = throughRows(value, rows);
+    const through = throughRows(value, rows).expression;
     if (signals.includes(TRACKED) || through !== value) {
       const signal = `${name}_${live.length}`;
       live.push({ name: signal, expression: through });

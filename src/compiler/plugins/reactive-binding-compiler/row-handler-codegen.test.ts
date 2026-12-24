@@ -82,3 +82,30 @@ mount(App);
     expect(js).toMatch(/addEventListener\("click", function\(ev\) \{\s*pick\(ev, bump\);\s*\}\)/);
   });
 });
+
+describe('A handler that cannot be part of the listener is called by it', () => {
+  test('an async arrow, which may await', async () => {
+    for (const attribute of ['@click', '@click.stop']) {
+      const block = await buildAndReadJs(
+        app(`<li ${attribute}=\${async () => { await pick(item.id); }}>\${item.label}</li>`),
+      );
+      expect(block).toMatch(/\(async \(\) => \{\s*await pick\(item\.id\);\s*\}\)\(_e\);/);
+      const concise = await buildAndReadJs(
+        app(`<li ${attribute}=\${async (e) => await pick(e.target)}>\${item.label}</li>`),
+      );
+      expect(concise).toMatch(/\(async \(e\) => await pick\(e\.target\)\)\(_e\);/);
+    }
+  });
+
+  test("an arrow with a variable of the row's names", async () => {
+    const own = await buildAndReadJs(
+      app('<li><b @click=${() => { const item = nav; pick(item); }}>${item.label}</b></li>'),
+    );
+    expect(own).toMatch(/\(\(\) => \{\s*const item\d* = nav;\s*pick\(item\d*\);\s*\}\)\(_e\);/);
+    const other = await buildAndReadJs(
+      app('<li><b @click=${() => { const one = item; pick(one); }}>${item.label}</b></li>'),
+    );
+    expect(other).toMatch(/const one = item;\s*pick\(one\);/);
+    expect(other).not.toContain(')(_e)');
+  });
+});

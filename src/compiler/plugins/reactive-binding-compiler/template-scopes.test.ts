@@ -1,11 +1,10 @@
 /**
  * Characterisation of the two template scopes: the component template
- * (`processHtmlTemplateWithConditionals`) and a when() branch (`processSubTemplateWithNesting`).
+ * and a when() branch, both read by `processTemplate`.
  *
  * The golden file stores each case's full result, raw ids included, so it pins id allocation
  * order as well as structure. The two scopes allocate differently: the component template binds
- * its events after every other binding, a sub-template in document order, and a sub-template's
- * first root element takes the parent's id. Degenerate markup (`id=""`, `@=${…}`) and a
+ * its events after every other binding, and a branch in document order. An empty id (`id=""`) and a
  * property-bound attribute in pre-rendered when() content are included: the golden file pins what
  * the compiler makes of them (a branch's bindings are its conditional's, so the component template
  * lists none of them).
@@ -18,12 +17,12 @@
 import { expect, test } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { processHtmlTemplateWithConditionals, processSubTemplateWithNesting } from './template-processing.js';
+import { processTemplate } from './template-processing.js';
 
 const GOLDEN = join(import.meta.dir, 'template-scopes.golden.json');
 
 type Inits = Array<[string, string | number | boolean]>;
-type Case = { scope: 'component' | 'sub'; template: string; inits?: Inits };
+type Case = { scope: 'component' | 'branch'; template: string; inits?: Inits };
 
 const cases: Record<string, Case> = {
   'component: events come before other bindings in the markup': {
@@ -34,10 +33,6 @@ const cases: Record<string, Case> = {
   'component: event on an element with its own id, and with an empty id': {
     scope: 'component',
     template: '<button id="save" @click=${s}>S</button><button id="" @click=${d}>D</button><p>${n()}</p>',
-  },
-  'component: an event attribute without a name': {
-    scope: 'component',
-    template: '<button @=${f}>x</button><i>${n()}</i>',
   },
   'component: pre-rendered when() with property-bound attributes, on a void element and inside': {
     scope: 'component',
@@ -74,20 +69,16 @@ const cases: Record<string, Case> = {
     template:
       '<a href=${url()} class="x ${k()}" style="width: ${w()}px" @click=${go}>${n() + 1}</a><img src=${p.src} alt="">',
   },
-  'sub: the first root element takes the parent id': {
-    scope: 'sub',
+  'branch: events in document order': {
+    scope: 'branch',
     template: '<div @click=${a}><span>${n()}</span><b title=${t()} @click=${b}>x</b></div>',
   },
-  'sub: first root with its own id, events in document order': {
-    scope: 'sub',
+  'branch: a root with its own id, and an empty id': {
+    scope: 'branch',
     template: '<div id="own" title=${t()}><button @click=${a}>A</button><button id="" @click=${b}>B</button></div>',
   },
-  'sub: an event attribute without a name': {
-    scope: 'sub',
-    template: '<div><i @=${f}>x</i>${n()}</div>',
-  },
-  'sub: nested whenElse and when() with events': {
-    scope: 'sub',
+  'branch: nested whenElse and when() with events': {
+    scope: 'branch',
     template:
       '<div>${when(f(), html`<p @click=${a}>${n()}</p>`, html`<p>${m()}</p>`)}${when(g(), html`<em @click=${z}>${m()}</em>`)}<u @click=${y}>u</u></div>',
     inits: [
@@ -99,11 +90,8 @@ const cases: Record<string, Case> = {
 
 const run = (c: Case): unknown => {
   const inits = new Map(c.inits ?? []);
-  const result =
-    c.scope === 'component'
-      ? processHtmlTemplateWithConditionals(c.template, inits, 0)
-      : processSubTemplateWithNesting(c.template, inits, 0, 'parent', { detectNonSignalBindings: true }, { value: 0 });
-  return JSON.parse(JSON.stringify(result));
+  const template = c.scope === 'component' ? c.template : `\${when(shown(), html\`${c.template}\`)}`;
+  return JSON.parse(JSON.stringify(processTemplate(template, inits, { next: 0 })));
 };
 
 test('both template scopes match the golden results', () => {

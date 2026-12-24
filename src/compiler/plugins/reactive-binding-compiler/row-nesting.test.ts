@@ -17,7 +17,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as ts from 'typescript/ast';
 import { parse } from '../../typescript.js';
-import { processHtmlTemplateWithConditionals } from './template-processing.js';
+import { processTemplate } from './template-processing.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
 
 const DEV = { config: { strictTypeCheck: false } };
@@ -28,13 +28,13 @@ const rowTemplate = (js: string, id: string): string | undefined =>
 
 /** The analysis of a component template whose only list is `row` over `rows()`, keyed by id. */
 const analyseRow = (row: string, initializers: [string, boolean][] = [['show', true]]) => {
-  const result = processHtmlTemplateWithConditionals(
+  const result = processTemplate(
     '<ul>${repeat(rows(), (r) => html`' + row + '`, { key: "id" })}</ul>',
     new Map(initializers),
-    0,
+    { next: 0 },
   );
-  expect(result.repeatBlocks).toHaveLength(1);
-  return result.repeatBlocks[0]!;
+  expect(result.repeats).toHaveLength(1);
+  return result.repeats[0]!;
 };
 
 describe('a row collects only its own directives', () => {
@@ -42,59 +42,57 @@ describe('a row collects only its own directives', () => {
     const rep = analyseRow(
       '<li>${when(show(), html`<div class="w"><ol>${repeat(r.tags, (t) => html`<li>${t}</li>`)}</ol></div>`)}</li>',
     );
-    expect(rep.nestedRepeats).toHaveLength(0);
-    expect(rep.nestedConditionals).toHaveLength(1);
-    expect(rep.nestedConditionals[0]!.nestedRepeats).toHaveLength(1);
+    expect(rep.repeats).toHaveLength(0);
+    expect(rep.conditionals).toHaveLength(1);
+    expect(rep.conditionals[0]!.then.repeats).toHaveLength(1);
     // The row template is whole: the when() is pre-rendered between its anchors, the list's anchor in it
-    expect(rep.itemTemplate).toMatch(
-      /^<li><!--b\d+\(--><div class="w"><ol><!--b\d+\.--><\/ol><\/div><!--b\d+\)--><\/li>$/,
-    );
+    expect(rep.template).toMatch(/^<li><!--b\d+\(--><div class="w"><ol><!--b\d+\.--><\/ol><\/div><!--b\d+\)--><\/li>$/);
   });
 
   test('a when() inside a row when() belongs to the when()', () => {
     const rep = analyseRow(
       '<li>${when(show(), html`<div>${when(r.on, html`<b>y</b>`, html`<i>n</i>`)}</div>`)}<s>${r.name}</s></li>',
     );
-    expect(rep.nestedWhenElse).toHaveLength(0);
-    expect(rep.nestedConditionals[0]!.nestedWhenElse).toHaveLength(1);
-    expect(rep.itemTemplate).toMatch(/<\/div><!--b\d+\)--><s data-thane-ref="i\d+">\$\{r\.name\}<\/s><\/li>$/);
+    expect(rep.whenElse).toHaveLength(0);
+    expect(rep.conditionals[0]!.then.whenElse).toHaveLength(1);
+    expect(rep.template).toMatch(/<\/div><!--b\d+\)--><s data-thane-ref="i\d+">\$\{r\.name\}<\/s><\/li>$/);
   });
 
   test('a repeat() inside a row when() branch belongs to the branch', () => {
     const rep = analyseRow(
       '<li>${when(r.on, html`<ol>${repeat(r.tags, (t) => html`<li>${t}</li>`)}</ol>`, html`<i>n</i>`)}</li>',
     );
-    expect(rep.nestedRepeats).toHaveLength(0);
-    expect(rep.nestedWhenElse).toHaveLength(1);
-    expect(rep.nestedWhenElse[0]!.thenRepeats).toHaveLength(1);
-    expect(rep.itemTemplate).toMatch(/^<li><!--b\d+\(--><!--b\d+\|--><!--b\d+\)--><\/li>$/);
+    expect(rep.repeats).toHaveLength(0);
+    expect(rep.whenElse).toHaveLength(1);
+    expect(rep.whenElse[0]!.then.repeats).toHaveLength(1);
+    expect(rep.template).toMatch(/^<li><!--b\d+\(--><!--b\d+\|--><!--b\d+\)--><\/li>$/);
   });
 
   test('a when() inside a row when() branch belongs to the branch', () => {
     const rep = analyseRow(
       '<li>${when(r.on, html`<p>${when(r.x, html`<b>1</b>`, html`<b>2</b>`)}</p>`, html`<i>n</i>`)}</li>',
     );
-    expect(rep.nestedWhenElse).toHaveLength(1);
-    expect(rep.nestedWhenElse[0]!.thenWhenElse).toHaveLength(1);
+    expect(rep.whenElse).toHaveLength(1);
+    expect(rep.whenElse[0]!.then.whenElse).toHaveLength(1);
   });
 
   test("a when() inside a nested list's rows belongs to that list", () => {
     const rep = analyseRow(
       '<li><ol>${repeat(r.tags, (t) => html`<li>${when(t.on, html`<b>y</b>`, html`<i>n</i>`)}</li>`)}</ol></li>',
     );
-    expect(rep.nestedWhenElse).toHaveLength(0);
-    expect(rep.nestedRepeats).toHaveLength(1);
-    expect(rep.nestedRepeats[0]!.nestedWhenElse).toHaveLength(1);
-    expect(rep.itemTemplate).toMatch(/^<li><ol><!--b\d+\.--><\/ol><\/li>$/);
+    expect(rep.whenElse).toHaveLength(0);
+    expect(rep.repeats).toHaveLength(1);
+    expect(rep.repeats[0]!.whenElse).toHaveLength(1);
+    expect(rep.template).toMatch(/^<li><ol><!--b\d+\.--><\/ol><\/li>$/);
   });
 
   test("a repeat() inside a nested list's rows belongs to that list", () => {
     const rep = analyseRow(
       '<li><ol>${repeat(r.tags, (t) => html`<li><i>${repeat(t.subs, (s) => html`<u>${s}</u>`)}</i></li>`)}</ol></li>',
     );
-    expect(rep.nestedRepeats).toHaveLength(1);
-    expect(rep.nestedRepeats[0]!.nestedRepeats).toHaveLength(1);
-    expect(rep.itemTemplate).toMatch(/^<li><ol><!--b\d+\.--><\/ol><\/li>$/);
+    expect(rep.repeats).toHaveLength(1);
+    expect(rep.repeats[0]!.repeats).toHaveLength(1);
+    expect(rep.template).toMatch(/^<li><ol><!--b\d+\.--><\/ol><\/li>$/);
   });
 
   test('the row template of a repeat() inside a when() inside a row is emitted whole', async () => {

@@ -524,6 +524,8 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, (a, b) => html\`<p>\${${LONG_CALL}}</p>\`)}</div>`, ASYNC],
   [ErrorCode.EVENT_MODIFIER, '<a @click.prevnet=${go}>x</a>'],
   [ErrorCode.EVENT_MODIFIER, '<a @click.=${go}>x</a>'],
+  [ErrorCode.EVENT_MODIFIER, '<a @=${go}>x</a>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<button@click=${go}>x</button>'],
   [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
   [ErrorCode.TAG_VALUE, `<input \${${LONG_CALL}} />`],
   [ErrorCode.TAG_VALUE, '<ul>${repeat(items(), (item) => html`<li ${input}>${item.id}</li>`)}</ul>'],

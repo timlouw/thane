@@ -874,7 +874,7 @@ export const Glossary = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:7:10 - error THANE007: A `repeat()` row has 2 root elements, and a row is one element, which the list clones and keeps track of.
+src/main.ts:7:19 - error THANE007: A `repeat()` row has 2 root elements, and a row is one element, which the list clones and keeps track of.
   fix: Wrap the row's content in one element.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane007
 ```

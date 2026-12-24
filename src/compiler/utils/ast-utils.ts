@@ -39,6 +39,25 @@ export type WrittenFunction = ts.ArrowFunction | ts.FunctionExpression;
 export const isWrittenFunction = (node: ts.Node): node is WrittenFunction =>
   ts.isArrowFunction(node) || ts.isFunctionExpression(node);
 
+export const isAsync = (fn: ts.Node): boolean =>
+  ts.isFunctionLike(fn) &&
+  ts.canHaveModifiers(fn) &&
+  !!fn.getModifiers()?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+
+/** What a function gives, as it is written: its body, or the value of each of its own `return`s, in source order */
+export const valuesReturned = ({ body }: WrittenFunction | ts.MethodDeclaration): ts.Expression[] => {
+  if (!body) return [];
+  if (!ts.isBlock(body)) return [body];
+  const found: ts.Expression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
+    node.forEachChild(visit);
+  };
+  body.forEachChild(visit);
+  return found;
+};
+
 /** Whether a node is a choice between two values with `&&`, `||` or `??` */
 export const isLogical = (node: ts.Node): node is ts.BinaryExpression =>
   ts.isBinaryExpression(node) &&
@@ -56,9 +75,9 @@ export const unwrapParens = (node: ts.Expression): ts.Expression => {
 // Function Call Detection
 // ============================================================================
 
-export const isFunctionCall = (node: ts.CallExpression, functionName: string): boolean => {
-  return ts.isIdentifier(node.expression) && node.expression.text === functionName;
-};
+/** Whether a node is a call of a function by its name: `when(…)` */
+export const isFunctionCall = (node: ts.Node | undefined, name: string): node is ts.CallExpression =>
+  !!node && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
 
 export const isSignalCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.SIGNAL);
@@ -69,13 +88,9 @@ export const isSignalCall = (node: ts.CallExpression): boolean => {
  * call. What the syntax says, for where there is no type to ask.
  */
 export const isAsyncComputedCall = (node: ts.Expression | undefined): boolean => {
-  if (!node || !ts.isCallExpression(node) || !isFunctionCall(node, 'computed')) return false;
-  const fn = node.arguments[0];
-  return (
-    !!fn &&
-    (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) &&
-    !!fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)
-  );
+  const given = isFunctionCall(node, FN.COMPUTED) ? node.arguments[0] : undefined;
+  const fn = given && bare(given);
+  return !!fn && isWrittenFunction(fn) && isAsync(fn);
 };
 
 /**
@@ -85,10 +100,10 @@ export const isAsyncComputedCall = (node: ts.Expression | undefined): boolean =>
  * and shows `failed` whatever it read. Anywhere else `ready` stays through the run, and through one that read
  * the same thing again and failed: in `when(user.loading() && !user(), A, …)` too, which is A on the first run only.
  */
-export const underOwnLoading = (call: ts.CallExpression, sourceFile: ts.SourceFile): boolean => {
+export const underOwnLoading = (call: ts.CallExpression): boolean => {
   const value = call.arguments[0];
   if (!value) return false;
-  const compact = (node: ts.Node): string => node.getText(sourceFile).replace(/\s+/g, '');
+  const compact = (node: ts.Node): string => node.getText().replace(/\s+/g, '');
   const loading = `${compact(value)}.loading()`;
   /** What a condition is while `loading()` is true, whatever else it reads; undefined where the rest decides */
   const during = (condition: ts.Expression): boolean | undefined => {
@@ -196,10 +211,24 @@ export const extractStaticValue = (arg: ts.Expression): string | number | boolea
   return null;
 };
 
-/** The name of a property of an object literal, written as an identifier or a string; undefined for any other */
+/**
+ * The setup function of a `defineComponent(…)` or `definePage(…)` call: the first argument of a component
+ * (`defineComponent(() => …)`), and the second of a page, after its route's pattern
+ * (`definePage('/users/:id', () => …)`). The second also where a component's call starts with a selector, which
+ * a lint rule reports (THANE409): the rest of the file is still read. Undefined when that argument is missing or
+ * is not an arrow function or function expression.
+ */
+export const getSetupFunction = (call: ts.CallExpression): WrittenFunction | undefined => {
+  const arg = call.arguments[isDefinePageCall(call) || writtenSelector(call) ? 1 : 0];
+  return arg && isWrittenFunction(arg) ? arg : undefined;
+};
+
+/** The name of a property of an object literal, as the source writes it; undefined for a computed one and a spread */
 export const propertyName = (property: ts.ObjectLiteralElementLike): string | undefined => {
   const name = ts.isSpreadAssignment(property) ? undefined : property.name;
-  return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
+  return name && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name))
+    ? name.text
+    : undefined;
 };
 
 /** The name in `{ name }`, which is always an identifier: TypeScript types it as any property's name */
@@ -213,6 +242,18 @@ export const rawText = (part: ts.TemplateLiteralLikeNode | ts.NoSubstitutionTemp
 /** The names a declaration's name declares: one, or those a pattern takes out of a value */
 export const boundNames = (name: ts.BindingName): ts.Identifier[] =>
   ts.isIdentifier(name) ? [name] : name.elements.flatMap((element) => (element.name ? boundNames(element.name) : []));
+
+/** The names that code declares, at any depth */
+const namesDeclared = (node: ts.Node): Set<string> => {
+  const names = new Set<string>();
+  const visit = (at: ts.Node): void => {
+    if (ts.isVariableDeclaration(at)) for (const { text } of boundNames(at.name)) names.add(text);
+    if ((ts.isFunctionDeclaration(at) || ts.isClassDeclaration(at)) && at.name) names.add(at.name.text);
+    at.forEachChild(visit);
+  };
+  visit(node);
+  return names;
+};
 
 /**
  * The first values of the signals a template can name, where they are literals: those the statements of a
@@ -252,9 +293,15 @@ export const findSignalInitializers = (
 // Template Detection
 // ============================================================================
 
-export const isHtmlTemplate = (node: ts.TaggedTemplateExpression): boolean => {
-  return ts.isIdentifier(node.tag) && node.tag.text === FN.HTML;
-};
+/** Whether a node is a template literal with one of these tags: `css`…`` */
+export const isTaggedWith = (
+  node: ts.Node,
+  tags: readonly string[],
+): node is ts.TaggedTemplateExpression & { readonly tag: ts.Identifier } =>
+  ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && tags.includes(node.tag.text);
+
+export const isHtmlTemplate = (node: ts.Node | undefined): node is ts.TaggedTemplateExpression =>
+  !!node && isTaggedWith(node, [FN.HTML]);
 
 // ============================================================================
 // Component Registration
@@ -355,7 +402,7 @@ export const findExportedFragments = (sourceFile: ts.SourceFile): FragmentDeclar
     if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const decl of statement.declarationList.declarations) {
       const init = decl.initializer;
-      if (ts.isIdentifier(decl.name) && init && ts.isTaggedTemplateExpression(init) && isHtmlTemplate(init)) {
+      if (ts.isIdentifier(decl.name) && init && isHtmlTemplate(init)) {
         fragments.push({ name: decl.name.text, template: init, statement });
       }
     }
@@ -463,8 +510,7 @@ export const expressionCallsIdentifier = (expression: string, name: string): boo
   const visit = (node: ts.Node): void => {
     if (found) return;
     if (ts.isCallExpression(node)) {
-      let callee: ts.Expression = node.expression;
-      while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
+      const callee = unwrapParens(node.expression);
       found = ts.isIdentifier(callee) && callee.text === name;
     }
     if (!found) node.forEachChild(visit);
@@ -501,9 +547,7 @@ const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts
   const sf = parseExpression(expression);
   const statement = sf.statements.length === 1 ? sf.statements[0] : undefined;
   if (!statement || !ts.isExpressionStatement(statement)) return null;
-  let node = statement.expression;
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return { node, sf };
+  return { node: unwrapParens(statement.expression), sf };
 };
 
 /** A parameter of an arrow function, as written */
@@ -528,6 +572,9 @@ export const parseArrowFunction = (
   parameters: ArrowParameter[];
   body: string;
   isBlockBody: boolean;
+  isAsync: boolean;
+  /** The names that its body declares */
+  declares: ReadonlySet<string>;
 } | null => {
   const parsed = parseWholeExpression(expression);
   if (!parsed || !ts.isArrowFunction(parsed.node)) return null;
@@ -547,6 +594,8 @@ export const parseArrowFunction = (
     parameters,
     body: node.body.getText(sf),
     isBlockBody: ts.isBlock(node.body),
+    isAsync: !!node.modifiers?.length,
+    declares: namesDeclared(node.body),
   };
 };
 

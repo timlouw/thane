@@ -18,7 +18,7 @@ import {
 } from '../../utils/index.js';
 import { createComponentResolver, type ComponentResolver } from '../../utils/component-resolver.js';
 import { transformDefineComponentSource } from '../reactive-binding-compiler/index.js';
-import type { CompileOptions } from '../reactive-binding-compiler/index.js';
+import type { CompileOptions } from '../reactive-binding-compiler/types.js';
 import type { TemplateNames } from '../reactive-binding-compiler/types.js';
 import {
   compileCssTemplate,
@@ -51,7 +51,7 @@ import type { SourceEdit } from '../../utils/source-editor.js';
 import { MAY_HOLD_COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
 import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from '../async-computed/optimistic.js';
 import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
-import { propertyName } from '../../utils/ast-utils.js';
+import { isFunctionCall, isHtmlTemplate, propertyName } from '../../utils/ast-utils.js';
 
 const NAME = PLUGIN_NAME.COMPONENT;
 
@@ -112,7 +112,7 @@ export const ComponentPrecompilerPlugin = (
     let placed = new Map<string, string>();
     const checkPlacedByTag = (sourceFile: ts.SourceFile, file: string): void => {
       const visit = (node: ts.Node): void => {
-        if (ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && node.tag.text === FN.HTML) {
+        if (isHtmlTemplate(node)) {
           const { template } = node;
           const texts = ts.isTemplateExpression(template)
             ? [template.head, ...template.templateSpans.map((span) => span.literal)]
@@ -184,7 +184,7 @@ export const ComponentPrecompilerPlugin = (
       // Any other reference (`const m = mount`, `export { mount }`) still needs the import
       let otherReferences = 0;
       const findMount = (node: ts.Node): void => {
-        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'mount') {
+        if (isFunctionCall(node, 'mount')) {
           mountCalls.push(node);
           node.arguments.forEach(findMount);
           return;

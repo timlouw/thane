@@ -9,17 +9,17 @@
  * mode. Rows marked "defect" show today's behaviour where it is wrong.
  */
 import { describe, expect, test } from 'bun:test';
-import { processHtmlTemplateWithConditionals } from './template-processing.js';
+import { processTemplate } from './template-processing.js';
 
 const analyseRow = (row: string) => {
-  const result = processHtmlTemplateWithConditionals(
+  const result = processTemplate(
     '<ul>${repeat(items(), (item) => html`' + row + '`)}</ul>',
     new Map([['items', '[]']]),
-    0,
+    { next: 0 },
   );
-  const repeat = result.repeatBlocks[0]!;
+  const repeat = result.repeats[0]!;
   return {
-    template: repeat.itemTemplate,
+    template: repeat.template,
     bindings: repeat.itemBindings.map((b) => [b.elementId, b.type, b.expression, b.textBindingMode ?? null]),
   };
 };

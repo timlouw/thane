@@ -37,10 +37,17 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, boundNames, isWrittenFunction, wrapped, type WrittenFunction } from '../../../utils/ast-utils.js';
+import {
+  isHtmlTemplate,
+  bare,
+  boundNames,
+  isWrittenFunction,
+  wrapped,
+  type WrittenFunction,
+} from '../../../utils/ast-utils.js';
 import type { CalleeKinds } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { declaredFunction, isDefineComponentExpr, isTaggedWith, lintRule } from './lint-utils.js';
+import { declaredFunction, isDefineComponentExpr, lintRule } from './lint-utils.js';
 import {
   awaitIn,
   declaredBy,
@@ -158,7 +165,7 @@ const startAt = (reference: ts.Identifier, types: CalleeKinds, seen: Set<ts.Iden
   let outer: ts.Node = call.parent;
   for (; !ts.isSourceFile(outer); outer = outer.parent) {
     // The handler of an event is written in the template as the call it makes: `@click=${load()}`
-    if (isTaggedWith(outer, [FN.HTML])) return undefined;
+    if (isHtmlTemplate(outer)) return undefined;
     if (!ts.isFunctionLike(outer) || runsNow(outer)) continue;
     const value = ts.isMethodDeclaration(outer) ? outer : wrapped(outer as WrittenFunction);
     if (isMountHook(value)) return 'from `onMount`';

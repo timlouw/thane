@@ -28,9 +28,16 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isDefineComponentCall, isLogical, isWrittenFunction, wrapped } from '../../../utils/ast-utils.js';
+import {
+  isTaggedWith,
+  isHtmlTemplate,
+  isDefineComponentCall,
+  isLogical,
+  isWrittenFunction,
+  wrapped,
+} from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { TEMPLATE_TAGS, isTaggedWith, lintRule, reassignable } from './lint-utils.js';
+import { TEMPLATE_TAGS, lintRule, reassignable } from './lint-utils.js';
 
 /** A choice between values that is made when the code runs: a ternary, `&&`, `||`, `??` */
 const isChoice = (node: ts.Node): node is ts.Expression => ts.isConditionalExpression(node) || isLogical(node);
@@ -101,7 +108,7 @@ export const requireConstTaggedTemplates = lintRule(
         }
       }
 
-      if (isTaggedWith(node, [FN.HTML])) {
+      if (isHtmlTemplate(node)) {
         if (!isCompiledWhereItStands(node)) {
           const directive = directiveAround(node);
           report(

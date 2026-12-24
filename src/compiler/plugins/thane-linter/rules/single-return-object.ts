@@ -23,8 +23,13 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { getSetupFunction } from '../../../utils/component-ast.js';
-import { bare, isHtmlTemplate, type WrittenFunction } from '../../../utils/ast-utils.js';
+import {
+  bare,
+  getSetupFunction,
+  isHtmlTemplate,
+  valuesReturned,
+  type WrittenFunction,
+} from '../../../utils/ast-utils.js';
 import { lintRule, isDefineComponentExpr } from './lint-utils.js';
 
 const MESSAGE =
@@ -37,27 +42,15 @@ const UNREAD_FIX =
 /** Whether a return writes what the compiler reads: an object, or a template alone */
 const isRead = (returned: ts.Expression): boolean => {
   const value = bare(returned);
-  return ts.isObjectLiteralExpression(value) || (ts.isTaggedTemplateExpression(value) && isHtmlTemplate(value));
-};
-
-/** The returns of a value in a setup's body, outside nested functions, in source order (one of none is a type error) */
-const returnsOf = (body: ts.Block): ts.ReturnStatement[] => {
-  const returns: ts.ReturnStatement[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node)) return;
-    if (ts.isReturnStatement(node) && node.expression) returns.push(node);
-    node.forEachChild(visit);
-  };
-  body.forEachChild(visit);
-  return returns;
+  return ts.isObjectLiteralExpression(value) || isHtmlTemplate(value);
 };
 
 export const singleReturnObject = lintRule(ErrorCode.SINGLE_RETURN_OBJECT, 'error', ({ sourceFile, text, report }) => {
   const checkSetup = (setup: WrittenFunction): void => {
-    const returns = ts.isBlock(setup.body) ? returnsOf(setup.body) : [];
+    const returned = valuesReturned(setup);
     // Every return but the last, reported at its `return`
-    for (const returned of returns.slice(0, -1)) report(returned, MESSAGE, FIX);
-    const last = ts.isBlock(setup.body) ? returns.at(-1)?.expression : setup.body;
+    for (const value of returned.slice(0, -1)) report(value.parent, MESSAGE, FIX);
+    const last = returned.at(-1);
     if (last && !isRead(last)) {
       report(
         last,

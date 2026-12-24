@@ -27,6 +27,7 @@ import {
   type Type,
 } from 'typescript/sync';
 import { canonicalName, createModuleResolver, slashes } from '../typescript.js';
+import { bare, isWrittenFunction } from './ast-utils.js';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
@@ -340,14 +341,11 @@ export const createTypeSource = (): TypeSource => {
 
   /** The value that a variable or a member is declared with */
   const heldBy = (declaration: ts.Node | undefined): ts.Expression | undefined => {
-    let held =
+    const held =
       declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
         ? declaration.initializer
         : undefined;
-    while (held && (ts.isParenthesizedExpression(held) || ts.isAsExpression(held) || ts.isSatisfiesExpression(held))) {
-      held = held.expression;
-    }
-    return held;
+    return held && bare(held);
   };
 
   /** Whether a source is the project's own: no declaration, no package's, and none of thane's */
@@ -468,7 +466,7 @@ export const createTypeSource = (): TypeSource => {
       const fn =
         declaration && (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration))
           ? declaration
-          : held && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
+          : held && isWrittenFunction(held)
             ? held
             : undefined;
       return fn?.body && isOwn(fn.getSourceFile()) ? fn : undefined;

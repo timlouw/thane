@@ -39,7 +39,7 @@
 
 import * as ts from 'typescript/ast';
 import { parse } from '../../typescript.js';
-import { rawText } from '../../utils/ast-utils.js';
+import { isFunctionCall, isWrittenFunction, rawText, unwrapParens } from '../../utils/ast-utils.js';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
 import { BIND_ATTRIBUTE, MarkupReader } from '../../utils/template-markup.js';
@@ -109,9 +109,7 @@ const EVENT_ATTRIBUTE = /\s@([A-Za-z][\w-]*)((?:\.[\w-]+)*)=(["']?)$/;
 
 /** What the compiler registers as the listener itself: a function, or a plain or member reference. */
 const isListenerValue = (expression: ts.Expression, sourceFile: ts.SourceFile): boolean => {
-  let node = expression;
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) return true;
+  if (isWrittenFunction(unwrapParens(expression))) return true;
   return /^[A-Za-z_$][\w$.]*$/.test(expression.getText(sourceFile));
 };
 
@@ -128,9 +126,7 @@ const FLAG_ATTRIBUTE =
 const isInRow = (node: ts.Node): boolean => {
   for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
     const call: ts.Node | undefined = at.parent;
-    if (!(ts.isArrowFunction(at) || ts.isFunctionExpression(at)) || !call || !ts.isCallExpression(call)) continue;
-    const callee = call.expression;
-    if (ts.isIdentifier(callee) && callee.text === FN.REPEAT && call.arguments[1] === at) return true;
+    if (isWrittenFunction(at) && isFunctionCall(call, FN.REPEAT) && call.arguments[1] === at) return true;
   }
   return false;
 };

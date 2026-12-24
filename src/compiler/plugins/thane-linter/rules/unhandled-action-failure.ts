@@ -232,7 +232,7 @@ export const unhandledActionFailure = lintRule(ErrorCode.UNHANDLED_ACTION_FAILUR
       return ['pending', 'error'].every((member) => isReadonlyKind(types.kindAt(filePath, start, end, [member])));
     }
     const value = ts.isIdentifier(callee) ? constValue(callee) : undefined;
-    return !!value && ts.isCallExpression(value) && isFunctionCall(value, FN.ACTION);
+    return !!value && isFunctionCall(value, FN.ACTION);
   };
   for (const call of caughtCalls(sourceFile, isAction)) {
     const name = snippet(text(call.expression), 20);

@@ -25,7 +25,7 @@ import {
   type CustomMetaFields,
   type HeadTag,
 } from '../../../runtime/router-head.js';
-import { shorthandName } from '../../utils/ast-utils.js';
+import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } from '../../utils/ast-utils.js';
 
 /** A value the source does not give statically */
 const UNKNOWN: unique symbol = Symbol('unknown');
@@ -61,27 +61,6 @@ export interface RouteTableHead {
 
 const HELPERS = new Set(['metaName', 'metaProperty', 'linkTag']);
 const MAX_DEPTH = 8;
-
-const propertyName = (name: ts.PropertyName): string | null =>
-  ts.isIdentifier(name) ||
-  ts.isStringLiteral(name) ||
-  ts.isNumericLiteral(name) ||
-  ts.isNoSubstitutionTemplateLiteral(name)
-    ? name.text
-    : null;
-
-const unwrap = (node: ts.Expression): ts.Expression => {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isTypeAssertion(node) ||
-    ts.isNonNullExpression(node)
-  ) {
-    node = node.expression;
-  }
-  return node;
-};
 
 /** Imports of a file: local name to module specifier and imported name (`default` for a default import) */
 const importsOf = (sourceFile: ts.SourceFile): Map<string, { specifier: string; name: string }> => {
@@ -134,7 +113,7 @@ class StaticReader {
   /** The value of `node` in `file`, or UNKNOWN */
   async value(node: ts.Expression, file: ts.SourceFile, depth = 0): Promise<Value | typeof UNKNOWN> {
     if (depth > MAX_DEPTH) return UNKNOWN;
-    node = unwrap(node);
+    node = bare(node);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
     if (ts.isNumericLiteral(node)) return Number(node.text);
     if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -203,7 +182,7 @@ class StaticReader {
         else unknownKeys?.push('...');
         continue;
       }
-      const name = property.name && propertyName(property.name as ts.PropertyName);
+      const name = propertyName(property);
       if (!name) {
         unknownKeys?.push('[computed]');
         continue;
@@ -302,9 +281,6 @@ const importedModule = (node: ts.Node): string | null => {
   return node.forEachChild((child) => importedModule(child) ?? undefined) ?? null;
 };
 
-const isDefineRoutesCall = (node: ts.Node): node is ts.CallExpression =>
-  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'defineRoutes';
-
 /** The custom fields of `customMeta: { … }` */
 const readCustomFields = async (
   node: ts.Expression,
@@ -314,16 +290,16 @@ const readCustomFields = async (
   notes: string[],
 ): Promise<Record<string, CustomFieldSource>> => {
   const out: Record<string, CustomFieldSource> = {};
-  node = unwrap(node);
+  node = bare(node);
   if (!ts.isObjectLiteralExpression(node)) {
     notes.push('customMeta is not an object literal: its fields are typed as unknown in setMeta()');
     return out;
   }
   for (const property of node.properties) {
     if (!ts.isPropertyAssignment(property)) continue;
-    const key = propertyName(property.name);
+    const key = propertyName(property);
     if (!key) continue;
-    const init = unwrap(property.initializer);
+    const init = bare(property.initializer);
     if (ts.isCallExpression(init) && ts.isIdentifier(init.expression) && HELPERS.has(init.expression.text)) {
       const args: unknown[] = [];
       for (const arg of init.arguments) args.push(await reader.value(arg, file));
@@ -339,7 +315,7 @@ const readCustomFields = async (
       } else {
         out[key] = { kind: init.expression.text === 'metaName' ? 'name' : 'property', id: first };
       }
-    } else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+    } else if (isWrittenFunction(init)) {
       const parameter = init.parameters[0];
       const type = parameter?.type ? typeText(parameter.type, file, generatedFile) : 'unknown';
       if (type === null)
@@ -367,7 +343,7 @@ export const readRouteTableHeads = async (
   const reader = new StaticReader(resolve);
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node): void => {
-    if (isDefineRoutesCall(node)) calls.push(node);
+    if (isFunctionCall(node, 'defineRoutes')) calls.push(node);
     node.forEachChild(visit);
   };
   visit(sourceFile);
@@ -381,14 +357,14 @@ export const readRouteTableHeads = async (
     let usesSearch = false;
     let site: Record<string, unknown> = {};
     let custom: Record<string, CustomFieldSource> = {};
-    const options = optionsArg && unwrap(optionsArg);
+    const options = optionsArg && bare(optionsArg);
     if (options && ts.isObjectLiteralExpression(options)) {
       for (const property of options.properties) {
         if (!ts.isPropertyAssignment(property)) continue;
-        const key = propertyName(property.name);
+        const key = propertyName(property);
         if (key === 'meta') {
           const unknownKeys: string[] = [];
-          const init = unwrap(property.initializer);
+          const init = bare(property.initializer);
           const value = ts.isObjectLiteralExpression(init)
             ? await reader.object(init, sourceFile, 0, unknownKeys)
             : await reader.value(init, sourceFile);
@@ -408,7 +384,7 @@ export const readRouteTableHeads = async (
     }
 
     const routes: RouteTableHead['routes'] = [];
-    const table = routesArg && unwrap(routesArg);
+    const table = routesArg && bare(routesArg);
     if (!table || !ts.isObjectLiteralExpression(table)) {
       usesHead = true; // cannot tell
       tables.push({ file, site, custom, routes, usesHead, usesGuards: true, usesSearch: true, notes });
@@ -421,9 +397,9 @@ export const readRouteTableHeads = async (
         usesSearch = true;
         continue;
       }
-      const routePath = propertyName(property.name);
+      const routePath = propertyName(property);
       if (!routePath) continue;
-      const route = unwrap(property.initializer);
+      const route = bare(property.initializer);
       if (!ts.isObjectLiteralExpression(route)) {
         usesHead = true;
         usesGuards = true;
@@ -437,15 +413,15 @@ export const readRouteTableHeads = async (
       let component: string | null = null;
       for (const routeProperty of route.properties) {
         // A guard or a redirect, or a property that cannot be read (a spread): the router keeps its guard step
-        const name = ts.isSpreadAssignment(routeProperty) ? null : propertyName(routeProperty.name);
-        if (name === null || name === 'canEnter' || name === 'redirectTo') usesGuards = true;
-        if (name === null || name === 'search') usesSearch = true;
+        const name = propertyName(routeProperty);
+        if (name === undefined || name === 'canEnter' || name === 'redirectTo') usesGuards = true;
+        if (name === undefined || name === 'search') usesSearch = true;
         if (ts.isPropertyAssignment(routeProperty) && name === 'component') {
           const specifier = importedModule(routeProperty.initializer);
           component = specifier === null ? null : resolve(specifier, file);
         }
         if (!ts.isPropertyAssignment(routeProperty) || name !== 'meta') continue;
-        const init = unwrap(routeProperty.initializer);
+        const init = bare(routeProperty.initializer);
         if (ts.isObjectLiteralExpression(init)) {
           const unknownKeys: string[] = [];
           meta = await reader.object(init, sourceFile, 0, unknownKeys);
@@ -454,8 +430,7 @@ export const readRouteTableHeads = async (
           }
           if (unknownKeys.length > 0 || Object.keys(meta).some((k) => k !== 'title')) usesHead = true;
         } else {
-          const value =
-            ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? UNKNOWN : await reader.value(init, sourceFile);
+          const value = isWrittenFunction(init) ? UNKNOWN : await reader.value(init, sourceFile);
           usesHead = true;
           meta = value !== UNKNOWN && value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
           if (meta === null) notes.push(`${routePath}: its meta is computed, applied in the browser only`);

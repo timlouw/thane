@@ -46,7 +46,7 @@ import { closestName } from '../../utils/closest-name.js';
 import { FN } from '../../utils/constants.js';
 import { MarkupReader } from '../../utils/template-markup.js';
 import { WHEN_STATES } from '../../../contracts/index.js';
-import { rawText } from '../../utils/ast-utils.js';
+import { isFunctionCall, rawText, unwrapParens, type WrittenFunction } from '../../utils/ast-utils.js';
 
 /** What tells a template from a value, which the template inliner knows */
 export interface BranchKinds {
@@ -58,24 +58,12 @@ export interface BranchKinds {
   isSlot(node: ts.Expression): boolean;
 }
 
-const unwrap = (node: ts.Expression): ts.Expression => {
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return node;
-};
-
 /** `null`, `undefined`, `false` or an empty string: a branch that shows nothing */
 const isNothing = (node: ts.Expression): boolean =>
   node.kind === ts.SyntaxKind.NullKeyword ||
   node.kind === ts.SyntaxKind.FalseKeyword ||
   (ts.isIdentifier(node) && node.text === 'undefined') ||
   ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && node.text === '');
-
-const isHtml = (node: ts.Expression): node is ts.TaggedTemplateExpression =>
-  ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node);
-
-/** A call of `when()`, which goes where a template goes */
-const isWhen = (node: ts.Expression): node is ts.CallExpression =>
-  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === FN.WHEN;
 
 /** A `.map()` whose callback's concise body is a template or a call, which may be a child's */
 const mapCall = (node: ts.Expression): { items: ts.Expression; row: ts.ArrowFunction; body: ts.Expression } | null => {
@@ -84,8 +72,8 @@ const mapCall = (node: ts.Expression): { items: ts.Expression; row: ts.ArrowFunc
   const row = node.arguments[0]!;
   if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'map' || !ts.isArrowFunction(row)) return null;
   if (ts.isBlock(row.body)) return null;
-  const body = unwrap(row.body);
-  return isHtml(body) || ts.isCallExpression(body) ? { items: callee.expression, row, body } : null;
+  const body = unwrapParens(row.body);
+  return isHtmlTemplate(body) || ts.isCallExpression(body) ? { items: callee.expression, row, body } : null;
 };
 
 const isAnd = (node: ts.Expression): node is ts.BinaryExpression =>
@@ -107,10 +95,10 @@ export interface ControlFlow {
  * components. The call is built from the expression as it is written, so it is the text to put in its place: the
  * control flow in the templates it holds is rewritten with it.
  */
-export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: BranchKinds): ControlFlow | null => {
+export const desugar = (expr: ts.Expression, kinds: BranchKinds): ControlFlow | null => {
   /** A node as it is written, with the control flow in the content of each html template in it rewritten */
   const source = (node: ts.Node): string => {
-    const start = node.getStart(sourceFile);
+    const start = node.getStart();
     const edits: SourceEdit[] = [];
     const inTemplate = (literal: ts.TemplateLiteral): void => {
       if (!ts.isTemplateExpression(literal)) return;
@@ -119,11 +107,11 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
       for (const span of literal.templateSpans) {
         const { place } = markup;
         markup.read(rawText(span.literal));
-        const inner = unwrap(span.expression);
+        const inner = unwrapParens(span.expression);
         if (place !== 'content' || !formOf(inner)) visit(span.expression);
         else {
           edits.push({
-            start: span.expression.getStart(sourceFile) - start,
+            start: span.expression.getStart() - start,
             end: span.expression.getEnd() - start,
             replacement: build(inner),
           });
@@ -131,25 +119,25 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
       }
     };
     const visit = (child: ts.Node): void => {
-      if (ts.isTaggedTemplateExpression(child) && isHtmlTemplate(child)) inTemplate(child.template);
+      if (isHtmlTemplate(child)) inTemplate(child.template);
       else child.forEachChild(visit);
     };
     if (ts.isTemplateLiteral(node)) inTemplate(node);
     else visit(node);
-    return applyEdits(node.getText(sourceFile), edits);
+    return applyEdits(node.getText(), edits);
   };
 
   /** The list a `.map()` makes, when its rows are templates or child components */
   const listOf = (n: ts.Expression): ReturnType<typeof mapCall> => {
     const list = mapCall(n);
-    return list && (isHtml(list.body) || kinds.isComponent(list.body as ts.CallExpression)) ? list : null;
+    return list && (isHtmlTemplate(list.body) || kinds.isComponent(list.body as ts.CallExpression)) ? list : null;
   };
 
   /** What a branch is */
   const kindOf = (raw: ts.Expression): 'nothing' | 'template' | 'text' => {
-    const n = unwrap(raw);
+    const n = unwrapParens(raw);
     if (isNothing(n)) return 'nothing';
-    if (isHtml(n)) return 'template';
+    if (isHtmlTemplate(n)) return 'template';
     if (ts.isIdentifier(n)) return kinds.isFragment(n) ? 'template' : 'text';
     if (ts.isConditionalExpression(n) || isAnd(n) || listOf(n)) return formOf(n) ? 'template' : 'text';
     if (ts.isCallExpression(n)) return kinds.isComponent(n) ? 'template' : 'text';
@@ -173,12 +161,12 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
 
   /** A branch as a directive's template argument, or '' for nothing */
   const branch = (raw: ts.Expression, width?: number): string => {
-    const n = unwrap(raw);
+    const n = unwrapParens(raw);
     switch (kindOf(n)) {
       case 'nothing':
         return '';
       case 'template':
-        if (isHtml(n)) return template(n, width);
+        if (isHtmlTemplate(n)) return template(n, width);
         // A conditional in a branch is the when() it means, written as the branch; a list needs a template around it
         if (formOf(n) === 'map') return `html\`\${${build(n, width)}}\``;
         return formOf(n) ? build(n, width) : source(n);
@@ -204,11 +192,11 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
     const list = listOf(n)!;
     const params = list.row.parameters.map(source).join(', ');
     // A row that is a child component call stays one: repeat() mounts the component for each item
-    const row = isHtml(list.body) ? template(list.body, width) : source(list.body);
+    const row = isHtmlTemplate(list.body) ? template(list.body, width) : source(list.body);
     return `${FN.REPEAT}(${source(list.items)}, (${params}) => ${row})`;
   };
 
-  const node = unwrap(expr);
+  const node = unwrapParens(expr);
   const form = formOf(node);
   return form ? { form, directive: (width) => build(node, width) } : null;
 };
@@ -217,22 +205,22 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
  * THANE404 for `${open() && 'Open'}` in content, text written after `&&`: while the condition is not truthy the
  * page shows the condition's own value, and that is the text `false` or `0`. Null for any other expression.
  */
-const textAfterAnd = (expr: ts.Expression, sourceFile: ts.SourceFile): TemplateError | null => {
-  const node = unwrap(expr);
+const textAfterAnd = (expr: ts.Expression): TemplateError | null => {
+  const node = unwrapParens(expr);
   if (!isAnd(node)) return null;
-  const right = unwrap(node.right);
+  const right = unwrapParens(node.right);
   if (!ts.isStringLiteralLikeNode(right) && !ts.isTemplateExpression(right)) return null;
-  const condition = node.left.getText(sourceFile);
-  const text = right.getText(sourceFile);
+  const condition = node.left.getText();
+  const text = right.getText();
   const fix = `\${${condition} ? ${text} : ''}`;
   return new TemplateError(
     ErrorCode.NO_NESTED_HTML_TAGS,
-    `\`\${${snippet(expr.getText(sourceFile), 60)}}\` shows the left side of its \`&&\` while that is not truthy: the text \`false\`, or \`0\`.`,
+    `\`\${${snippet(expr.getText(), 60)}}\` shows the left side of its \`&&\` while that is not truthy: the text \`false\`, or \`0\`.`,
     fix.length <= LINE_MAX
       ? `Write \`${fix}\`.`
       : "Write it as a ternary that gives '' otherwise: `${open() ? 'Open' : ''}`.",
-    expr.getText(sourceFile),
-  ).at(expr.getStart(sourceFile));
+    expr.getText(),
+  ).at(expr.getStart());
 };
 
 /** The longest line a fix sentence prints: `Write \`…\`.` around it stays within a sentence's length */
@@ -242,14 +230,10 @@ const LINE_MAX = 150;
  * THANE404 for JavaScript control flow of templates in content, or null for any other expression. The fix is the
  * directive to write in its place: whole when it fits a sentence, with its templates cut short when it does not.
  */
-export const controlFlowError = (
-  expr: ts.Expression,
-  sourceFile: ts.SourceFile,
-  kinds: BranchKinds,
-): TemplateError | null => {
-  const flow = desugar(expr, sourceFile, kinds);
-  if (!flow) return textAfterAnd(expr, sourceFile);
-  const written = expr.getText(sourceFile);
+export const controlFlowError = (expr: ts.Expression, kinds: BranchKinds): TemplateError | null => {
+  const flow = desugar(expr, kinds);
+  if (!flow) return textAfterAnd(expr);
+  const written = expr.getText();
   const line = [undefined, 48, 32, 20, 12]
     .map((width) => `\${${flow.directive(width).replace(/\s+/g, ' ')}}`)
     .find((text) => text.length <= LINE_MAX);
@@ -267,11 +251,11 @@ export const controlFlowError = (
         ? 'Write it with `repeat()`: `${repeat(items(), (item) => html`<li>${item.name}</li>`)}`.'
         : 'Write it with `when()`: `${when(open(), html`<p>Open</p>`, html`<p>Closed</p>`)}`.',
     written,
-  ).at(expr.getStart(sourceFile));
+  ).at(expr.getStart());
 };
 /** Whether `expr` can be repeated wherever it is read without parentheses: a name, a call, a member or an element of one */
 const isSimple = (expr: ts.Expression): boolean => {
-  const n = unwrap(expr);
+  const n = unwrapParens(expr);
   if (ts.isIdentifier(n)) return true;
   if (ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) return isSimple(n.expression);
   if (ts.isCallExpression(n)) return isSimple(n.expression);
@@ -279,24 +263,23 @@ const isSimple = (expr: ts.Expression): boolean => {
 };
 
 /** Whether a branch function gives a `when()`, or a template that holds one `when()` and nothing else */
-const holdsOneWhen = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean => {
+const holdsOneWhen = (fn: WrittenFunction): boolean => {
   if (!ts.isArrowFunction(fn) || ts.isBlock(fn.body)) return false;
-  const body = unwrap(fn.body);
-  if (isWhen(body)) return true;
-  if (!isHtml(body) || !ts.isTemplateExpression(body.template)) return false;
+  const body = unwrapParens(fn.body);
+  if (isFunctionCall(body, FN.WHEN)) return true;
+  if (!isHtmlTemplate(body) || !ts.isTemplateExpression(body.template)) return false;
   const { head, templateSpans } = body.template;
   const [span, ...others] = templateSpans;
   return (
     others.length === 0 &&
-    isWhen(unwrap(span!.expression)) &&
+    isFunctionCall(unwrapParens(span!.expression), FN.WHEN) &&
     head.text.trim() === '' &&
     span!.literal.text.trim() === ''
   );
 };
 
 /** Whether a function's body is a call, such as a component's: `(user) => Card({ user })` */
-const isCallBody = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean =>
-  !ts.isBlock(fn.body) && ts.isCallExpression(unwrap(fn.body));
+const isCallBody = (fn: WrittenFunction): boolean => !ts.isBlock(fn.body) && ts.isCallExpression(unwrapParens(fn.body));
 
 /**
  * The narrowing form's then-branch, `(value) => html\`…\``: the parameter's name, the text that reads the value
@@ -307,11 +290,10 @@ const isCallBody = (fn: ts.ArrowFunction | ts.FunctionExpression): boolean =>
  */
 export const narrowing = (
   call: ts.CallExpression,
-  fn: ts.ArrowFunction | ts.FunctionExpression,
-  sourceFile: ts.SourceFile,
+  fn: WrittenFunction,
   loaded = false,
 ): { param: string; value: string; body: ts.TaggedTemplateExpression | ts.CallExpression } => {
-  const written = call.getText(sourceFile);
+  const written = call.getText();
   const [param, ...rest] = fn.parameters;
   const fail = (what: string): never => {
     throw new TemplateError(
@@ -320,7 +302,7 @@ export const narrowing = (
       // A function that takes nothing reads nothing of the value: the template is what was meant, or the
       // `when()` that is all the template holds
       param && isCallBody(fn)
-        ? `Write what it calls in a template: \`(${snippet(param.getText(sourceFile), 16)}) => html\`\${${snippet(fn.body.getText(sourceFile), 40)}}\`\`.`
+        ? `Write what it calls in a template: \`(${snippet(param.getText(), 16)}) => html\`\${${snippet(fn.body.getText(), 40)}}\`\`.`
         : !param
           ? holdsOneWhen(fn)
             ? 'Write the `when()` itself as the branch, with no function and no template around it: `when(a(), when(b(), B, C))`.'
@@ -328,19 +310,19 @@ export const narrowing = (
           : loaded
             ? 'Write it `(value) => html`…``: it receives what the async computed has loaded.'
             : "Write it `(value) => html`…``: it receives the condition's value while it is truthy.",
-    ).at(call.getStart(sourceFile));
+    ).at(call.getStart());
   };
   if (!param) return fail('that takes no parameter');
   if (rest.length > 0 || !ts.isIdentifier(param.name)) return fail('that does not take one named parameter');
-  const body = ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrap(fn.body) : undefined;
-  if (!body || !(isHtml(body) || isWhen(body))) return fail('whose body is not an `html` template');
-  const read = again(call.arguments[0]!, sourceFile);
+  const body = ts.isArrowFunction(fn) && !ts.isBlock(fn.body) ? unwrapParens(fn.body) : undefined;
+  if (!body || !(isHtmlTemplate(body) || isFunctionCall(body, FN.WHEN)))
+    return fail('whose body is not an `html` template');
+  const read = again(call.arguments[0]!);
   return { param: (param.name as ts.Identifier).text, value: loaded ? `${read}()` : read, body };
 };
 
 /** The text that reads an expression again: as written, in parentheses unless it is a name, a call or a member of one */
-const again = (expr: ts.Expression, sourceFile: ts.SourceFile): string =>
-  isSimple(expr) ? expr.getText(sourceFile) : `(${expr.getText(sourceFile)})`;
+const again = (expr: ts.Expression): string => (isSimple(expr) ? expr.getText() : `(${expr.getText()})`);
 
 /** `when()`'s form for an async computed, as it is written */
 export interface AsyncWhen {
@@ -365,21 +347,17 @@ const STATES_FIX = 'Write `{ loading: html`…`, failed: html`…` }`: either ca
  * Throws THANE014 for options given with a condition, for a third argument of an async computed that is not its
  * options written in the call, and for an option `when()` does not have.
  */
-export const asyncWhen = (
-  call: ts.CallExpression,
-  sourceFile: ts.SourceFile,
-  async: boolean | undefined,
-): AsyncWhen | null => {
+export const asyncWhen = (call: ts.CallExpression, async: boolean | undefined): AsyncWhen | null => {
   const [computed, ready, third] = call.arguments;
   if (!computed || !ready || call.arguments.length > 3) return null;
-  const literal = third && unwrap(third);
+  const literal = third && unwrapParens(third);
   const options = literal && ts.isObjectLiteralExpression(literal) ? literal : undefined;
   if (!async && !options) return null;
 
-  const text = (node: ts.Node, max?: number): string => snippet(node.getText(sourceFile), max);
+  const text = (node: ts.Node, max?: number): string => snippet(node.getText(), max);
   const problem = (message: string, fix: string): TemplateError =>
     new TemplateError(ErrorCode.WHEN_ARGUMENTS, message, fix);
-  const at = (node: ts.Node): number => node.getStart(sourceFile);
+  const at = (node: ts.Node): number => node.getStart();
   if (async === false) {
     throw problem(
       `\`when()\` is given the options \`${text(third!, 44)}\` with \`${text(computed, 40)}\`, which is not an async computed.`,
@@ -416,7 +394,7 @@ export const asyncWhen = (
     }
     states[state] = ts.isPropertyAssignment(property) ? property.initializer : name;
   }
-  return { value: again(computed, sourceFile), ready, ...states };
+  return { value: again(computed), ready, ...states };
 };
 /** A template's text with each read of `name` in its expressions replaced by `value` (nested templates included) */
 export const substituteInTemplate = (template: string, name: string, value: string): string => {

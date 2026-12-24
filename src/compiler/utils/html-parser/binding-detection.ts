@@ -8,7 +8,7 @@ import type { AttributeInfo, HtmlElement, BindingInfo } from './types.js';
 import * as ts from 'typescript/ast';
 import { parseExpression } from '../../typescript.js';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
-import { parseArrowFunction, propertyName, shorthandName } from '../ast-utils.js';
+import { bare, isWrittenFunction, parseArrowFunction, propertyName, shorthandName } from '../ast-utils.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { BIND_PROPERTIES } from '../../../contracts/index.js';
 import { closestName } from '../closest-name.js';
@@ -546,7 +546,7 @@ export const repeatKeyFunction = (value: ts.Expression, file: ts.SourceFile): st
       ? `(_k) => _k.${value.text}`
       : `(_k) => _k[${JSON.stringify(value.text)}]`;
   }
-  if (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isIdentifier(value)) return value.getText(file);
+  if (isWrittenFunction(value) || ts.isIdentifier(value)) return value.getText(file);
   return undefined;
 };
 
@@ -560,8 +560,7 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
   };
   const file = parseExpression(options);
   const statement = file.statements[0];
-  let object = statement && ts.isExpressionStatement(statement) ? statement.expression : undefined;
-  while (object && ts.isParenthesizedExpression(object)) object = object.expression;
+  const object = statement && ts.isExpressionStatement(statement) ? bare(statement.expression) : undefined;
   if (!object || !ts.isObjectLiteralExpression(object) || file.statements.length !== 1) {
     return fail(
       `\`repeat()\`'s third argument, \`${snippet(options)}\`, is not an object of options.`,
@@ -616,6 +615,7 @@ function parseRepeatExpression(
   itemVar: string;
   indexVar?: string | undefined;
   itemTemplate: string;
+  componentRow: BindingInfo['componentRow'];
   emptyTemplate?: string | undefined;
   trackByFn?: string | undefined;
   signals: string[];
@@ -647,8 +647,9 @@ function parseRepeatExpression(
   const itemsExpression = filteredArgs[0]!;
   const { itemVar, indexVar, body } = parseRepeatRow(filteredArgs[1]!, written);
 
-  // A row that is a template, or a child component call (read as one: `(item) => Card({ item })`)
-  const itemTemplate = templateContent(body) ?? body;
+  // A row is a template, or a child component call: `(item) => Card({ item })`
+  const template = templateContent(body);
+  const call = template === null ? /^\s*([A-Za-z_$][\w$]*)\((.*)\)\s*$/s.exec(body) : null;
 
   const { emptyTemplate, trackByFn } = filteredArgs[2]
     ? parseRepeatOptions(filteredArgs[2], written)
@@ -661,7 +662,8 @@ function parseRepeatExpression(
     itemsExpression,
     itemVar,
     indexVar,
-    itemTemplate,
+    itemTemplate: template ?? body,
+    componentRow: call ? { componentName: call[1]!, propsExpression: call[2]!.trim() || '{}' } : undefined,
     emptyTemplate,
     trackByFn,
     signals,
@@ -709,6 +711,7 @@ export function findBindingsInText(
         itemVar: parsed.itemVar,
         indexVar: parsed.indexVar,
         itemTemplate: parsed.itemTemplate,
+        componentRow: parsed.componentRow,
         emptyTemplate: parsed.emptyTemplate,
         trackByFn: parsed.trackByFn,
       });
@@ -1062,12 +1065,20 @@ export function findBindingsInAttributes(
       const eventParts = name.slice(1).split('.');
       const eventName = eventParts[0];
       const modifiers = eventParts.slice(1);
+      if (!eventName) {
+        throw new TemplateError(
+          ErrorCode.EVENT_MODIFIER,
+          `\`${snippet(name, 40)}\` names no event, so its handler is never called.`,
+          `Write the event after it: \`@${['click', ...modifiers].join('.')}=\${handler}\`.`,
+          name,
+        );
+      }
       checkModifiers(name, modifiers);
-      const meant = domEventMeant(eventName!);
+      const meant = domEventMeant(eventName);
       if (meant && !element.tagName.includes('-')) {
         throw new TemplateError(
           ErrorCode.EVENT_MODIFIER,
-          `\`@${snippet(eventName!, 40)}\` names no event of the browser, so its handler is never called.`,
+          `\`@${snippet(eventName, 40)}\` names no event of the browser, so its handler is never called.`,
           `Write \`@${[meant, ...modifiers].join('.')}\`.`,
           name,
         );
