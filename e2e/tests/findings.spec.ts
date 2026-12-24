@@ -203,6 +203,28 @@ test.describe('reactivity findings', () => {
     expect(probe.pageErrors).toEqual([]);
   });
 
+  test('a list that fills leaves the focus, an open popover and a custom element as they were', async ({ page }) => {
+    const probe = await mountProbe(page, 'listFillsInPlace');
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>('.focus-rows')!.focus();
+      document.querySelector<HTMLElement>('.popover-rows')!.showPopover();
+    });
+    for (const rows of [[1, 2, 3], [], Array.from({ length: 120 }, (_, i) => i)]) {
+      await setLocal(page, 'listFillsInPlace', 'rows', rows);
+      for (const list of ['.focus-rows li', '.popover-rows p', '.tray-rows p']) {
+        expect(await page.locator(list).allTextContents()).toEqual(rows.map(String));
+      }
+      expect(
+        await page.evaluate(() => [
+          document.activeElement?.className,
+          document.querySelector('.popover-rows')!.matches(':popover-open'),
+        ]),
+      ).toEqual(['focus-rows', true]);
+    }
+    expect(await counts(page, 'tray')).toEqual({ connected: 1 });
+    expect(probe.pageErrors).toEqual([]);
+  });
+
   test('a when() branch goes before its value does when the next load starts', async ({ page }) => {
     const probe = await mountProbe(page, 'branchOfLoad');
     await setLocal(page, 'branchOfLoad', 'selected', 1);

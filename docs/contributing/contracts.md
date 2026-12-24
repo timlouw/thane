@@ -82,7 +82,9 @@ components must be rebuilt with the matching version.
   a `mount()` in the same file finds the styles on.
 - A component's `onMount` runs when its factory has bound the copy. A row goes into the document before the
   components in it are mounted, and a list's container stays there while its rows are created, so an `onMount` finds
-  its element in the document.
+  its element in the document. A container that holds nothing but an empty list is moved onto its own place with
+  `moveBefore` before a hundred rows or more go in: the browser then lays the rows out faster, and the focus, an open
+  dialog and a running animation stay. It is never taken out with `remove()`, which ends all three.
 - `__track(fn) → dispose`: the update of a binding that is followed as it runs: one whose expression calls a
   function the compiler cannot read (one of another module, a function prop, a value the setup was given), or
   reads a signal through a value that changes. It is an `effect` that no setup and no running effect owns: `fn`
