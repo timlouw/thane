@@ -22,7 +22,7 @@
  * An async computed starts when it is first read, and is left alone.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -56,7 +56,7 @@ const RUNS_CALLBACK = new Set([
 const bound = (binding: ts.BindingName, name: string): ts.Identifier | undefined => {
   if (ts.isIdentifier(binding)) return binding.text === name ? binding : undefined;
   for (const element of binding.elements) {
-    const found = ts.isOmittedExpression(element) ? undefined : bound(element.name, name);
+    const found = element.name && bound(element.name, name);
     if (found) return found;
   }
   return undefined;
@@ -98,7 +98,7 @@ const declaredIn = (statements: readonly ts.Statement[], name: string, scope: ts
 const resolve = (id: ts.Identifier): Resolved | undefined => {
   const name = id.text;
   for (let node: ts.Node = id.parent; ; node = node.parent) {
-    if (ts.isFunctionLike(node)) {
+    if (ts.isSignatureDeclaration(node)) {
       if (node.parameters.some((parameter) => bound(parameter.name, name))) return { kind: 'other' };
       // A function expression's own name
       if (ts.isFunctionExpression(node) && node.name?.text === name) return { kind: 'other' };
@@ -125,7 +125,7 @@ const resolve = (id: ts.Identifier): Resolved | undefined => {
 /** Whether `node` runs as `scope` runs: no function is written between them */
 const runsWith = (node: ts.Node, scope: ts.Node): boolean => {
   for (let outer = node.parent; outer && outer !== scope; outer = outer.parent) {
-    if (ts.isFunctionLike(outer) || ts.isClassLike(outer)) return false;
+    if (ts.isFunctionLike(outer) || ts.isClassLikeDeclaration(outer)) return false;
   }
   return true;
 };
@@ -193,7 +193,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         }
         return;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(fn.body);
   };
@@ -208,7 +208,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       const given = node.arguments[0] && bare(node.arguments[0]);
       if (given && (ts.isArrowFunction(given) || ts.isFunctionExpression(given))) visitDerivation(node, given);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

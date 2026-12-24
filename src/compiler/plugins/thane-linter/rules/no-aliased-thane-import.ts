@@ -12,7 +12,7 @@
  *   thane.html`<p>…</p>`;                                   // ❌ THANE413
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
@@ -64,7 +64,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           `Import it by name: \`import { ${node.name.text} } from '${module}'\`.`,
         );
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(sourceFile);
   }

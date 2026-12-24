@@ -1,6 +1,6 @@
 /** Reactive binding compiler — source transformation and template processing. */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { ImportInfo, TemplateInfo } from '../../types.js';
 import {
   findSignalInitializers,
@@ -79,10 +79,6 @@ const isEmptyHook = (node: ts.Node): boolean =>
   ts.isBlock(node.body) &&
   node.body.statements.length === 0;
 
-/** The name of a return object's property, written as an identifier or a string; null for any other */
-const propertyName = (prop: ts.ObjectLiteralElementLike): string | null =>
-  prop.name && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) ? prop.name.text : null;
-
 /**
  * The setup function's return objects, in source order: every `return {…}` in its body,
  * at any depth, but not inside a nested function-like (arrow, function expression or
@@ -99,9 +95,9 @@ export const findReturnObjects = (setup: ts.ArrowFunction | ts.FunctionExpressio
     if (ts.isFunctionLike(node)) return;
     const value = ts.isReturnStatement(node) && node.expression ? writtenValue(node.expression) : undefined;
     if (value && ts.isObjectLiteralExpression(value)) objects.push(value);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(setup.body, visit);
+  setup.body.forEachChild(visit);
   return objects;
 };
 
@@ -121,9 +117,9 @@ export const findReturnedTemplate = (
   const visit = (node: ts.Node): void => {
     if (ts.isFunctionLike(node)) return;
     if (ts.isReturnStatement(node) && node.expression) found = templateOf(node.expression) ?? found;
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  ts.forEachChild(setup.body, visit);
+  setup.body.forEachChild(visit);
   return found;
 };
 
@@ -171,9 +167,9 @@ const createsOwned = (setup: ts.FunctionLikeDeclaration): boolean => {
       }
     }
     const runsNow = running && !ts.isFunctionLike(node);
-    ts.forEachChild(node, (child) => visit(child, runsNow));
+    node.forEachChild((child) => visit(child, runsNow));
   };
-  if (setup.body) ts.forEachChild(setup.body, (child) => visit(child, true));
+  if (setup.body) setup.body.forEachChild((child) => visit(child, true));
   return found;
 };
 
@@ -256,6 +252,7 @@ const deadPropertyRemovals = (
   return removals;
 };
 import { generateInitBindingsFunction, generateStaticTemplate, generateUpdatedImport } from './codegen.js';
+import { propertyName, rawText, shorthandName } from '../../utils/ast-utils.js';
 
 /** The order a compiled component imports runtime helpers in; a helper not listed here goes last. */
 const HELPER_IMPORT_ORDER: readonly string[] = [
@@ -317,8 +314,8 @@ export const templateArguments = (call: ts.CallExpression): ts.Expression[] => {
   return options.properties.flatMap((p) =>
     ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'empty'
       ? [p.initializer]
-      : ts.isShorthandPropertyAssignment(p) && p.name.text === 'empty'
-        ? [p.name]
+      : ts.isShorthandPropertyAssignment(p) && shorthandName(p).text === 'empty'
+        ? [shorthandName(p)]
         : [],
   );
 };
@@ -449,7 +446,9 @@ const withSlots = (props: ts.Expression, scope: InlineScope, slots: number[]): s
     edits.push({
       start: at.getStart(sourceFile) - start,
       end: at.getEnd() - start,
-      replacement: ts.isShorthandPropertyAssignment(property) ? `${property.name.text}: ${compiled}` : compiled,
+      replacement: ts.isShorthandPropertyAssignment(property)
+        ? `${shorthandName(property).text}: ${compiled}`
+        : compiled,
     });
   }
   return applyEdits(text, edits);
@@ -471,7 +470,7 @@ const slotPropsOf = (call: ts.CallExpression, sourceFile: ts.SourceFile): Set<st
     if (!type) return;
     if (ts.isTypeLiteralNode(type)) {
       for (const member of type.members) {
-        if (ts.isPropertySignature(member) && ts.isIdentifier(member.name) && isFragmentType(member.type)) {
+        if (ts.isPropertySignatureDeclaration(member) && ts.isIdentifier(member.name) && isFragmentType(member.type)) {
           slots.add(member.name.text);
         }
       }
@@ -575,7 +574,7 @@ const extractAndInlineFragment = (
   const { sourceFile } = scope;
   const templateLiteral = tplNode.template;
 
-  if (ts.isNoSubstitutionTemplateLiteral(templateLiteral)) return withoutComments(templateLiteral.rawText!);
+  if (ts.isNoSubstitutionTemplateLiteral(templateLiteral)) return withoutComments(rawText(templateLiteral));
 
   if (!ts.isTemplateExpression(templateLiteral)) return '';
 
@@ -596,7 +595,7 @@ const extractAndInlineFragment = (
     isSlot: (node) => isSlotRead(node, scope),
   };
   const markup = new MarkupReader();
-  let content = markup.read(templateLiteral.head.rawText!);
+  let content = markup.read(rawText(templateLiteral.head));
   for (const span of templateLiteral.templateSpans) {
     const expr = span.expression;
     const { place, tag } = markup;
@@ -604,10 +603,10 @@ const extractAndInlineFragment = (
     // Commented-out markup is not in the page, and neither is what it holds
     if (place === 'comment') {
       markup.skip(`\${${expr.getText(sourceFile)}}`);
-      content += markup.read(span.literal.rawText!);
+      content += markup.read(rawText(span.literal));
       continue;
     }
-    const literal = markup.read(span.literal.rawText!);
+    const literal = markup.read(rawText(span.literal));
     // bind:value=${name} / bind:checked=${on}: the property's binding, and the listener that writes the signal
     const bound = inTag ? BIND_ATTRIBUTE.exec(content) : null;
     if (bound) {
@@ -870,7 +869,7 @@ const inlineInExpression = (
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(expr);
   return applyEdits(expr.getText(sourceFile), edits);
@@ -890,7 +889,7 @@ const referencesOf = (sourceFile: ts.SourceFile, name: ts.Identifier): ts.Identi
         (ts.isMethodDeclaration(parent) && parent.name === node);
       if (!isPropertyName) found.push(node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return found;
@@ -1117,7 +1116,7 @@ const transformComponent = (
       });
       return; // a css template nested in a substitution is compiled along with this one
     }
-    ts.forEachChild(node, visitCss);
+    node.forEachChild(visitCss);
   };
   visitCss(sourceFile);
 
@@ -1206,7 +1205,7 @@ const transformComponent = (
       if (!edits.some((edit) => edit.start < end && start < edit.end)) edits.push({ start, end, replacement: '``' });
       return;
     }
-    ts.forEachChild(node, emptyTemplates);
+    node.forEachChild(emptyTemplates);
   };
   emptyTemplates(sourceFile);
 

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from '../../typescript.js';
 import { createBundler } from '../../bundler.js';
 import { createBuildContext } from '../../utils/file-utils.js';
 import { ComponentPrecompilerPlugin } from './component-precompiler.js';
@@ -14,6 +15,8 @@ let root = '';
 const originalCwd = process.cwd();
 
 beforeAll(() => {
+  // Windows holds the folder a process was started in, and the compiler is one: it starts here, not in a folder of a test
+  parse('start.ts', '');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'thane-watch-rescan-')));
   mkdirSync(join(root, 'src'));
 });

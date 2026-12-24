@@ -20,7 +20,7 @@
  * for an async computed by its type, from the build's type check: without one nothing is reported.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -47,7 +47,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         );
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

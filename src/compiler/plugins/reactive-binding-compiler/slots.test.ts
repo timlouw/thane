@@ -5,7 +5,7 @@
  * left out mounts nothing. The browser tests are in e2e/tests/hardening.spec.ts ("slots").
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { transformDefineComponentSource } from './index.js';
 import { noNestedHtmlTags } from '../thane-linter/rules/index.js';
 
@@ -113,8 +113,7 @@ describe('the child mounts a prop typed Fragment where its template reads it', (
 });
 
 describe('the lint rules know slots', () => {
-  const lint = (source: string, rule: typeof noNestedHtmlTags) =>
-    rule.check(ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS), 'x.ts');
+  const lint = (source: string, rule: typeof noNestedHtmlTags) => rule.check(parse('x.ts', source), 'x.ts');
   const source = `import { defineComponent, html, signal } from 'thane';
 export const App = defineComponent(() => {
   const n = signal(0);

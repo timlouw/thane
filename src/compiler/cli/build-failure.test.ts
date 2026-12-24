@@ -135,6 +135,7 @@ describe('a failed build prints each thing once', () => {
       '',
       "3   const count = signal<number>('one');",
       '                                 ~~~~~',
+      '',
       "src/main.ts:4:9 - error TS2322: Type 'string' is not assignable to type 'number'.",
       '',
       "4   const label: number = 'two';",

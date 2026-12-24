@@ -1,5 +1,13 @@
-import ts from 'typescript';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { SourceFile } from 'typescript/ast';
+import {
+  flattenDiagnosticMessage,
+  formatDiagnosticsWithColorAndContext,
+  type Diagnostic as TypeDiagnostic,
+  type RawCompilerOptions,
+} from 'typescript/sync';
+import { createProgram, errorsOf, parseConfigFile, readConfigFile, slashes } from '../../typescript.js';
 import type { OnStartResult, Plugin } from '../../bundler.js';
 import { syncProjectTypes } from '../router-typegen/router-typegen.js';
 import { collectFilesRecursively, logger, PLUGIN_NAME, sourceCache, supportsColor } from '../../utils/index.js';
@@ -15,12 +23,15 @@ import {
 } from '../../errors.js';
 import type { Diagnostic } from '../../types.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
-import { createTypeSource, type TypeSource } from '../../utils/callee-kinds.js';
+import { createTypeSource, type CheckedProgram, type TypeSource } from '../../utils/callee-kinds.js';
 import { writeToComputed } from './computed-writes.js';
 import { withExportHint } from './missing-exports.js';
 import { uncalledSignalErrors } from './uncalled-signals.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
+
+/** TypeScript's code for a tsconfig.json that includes no file */
+const NO_INPUTS = 18003;
 
 /** What a type check of a project found */
 export interface TypeCheckResult {
@@ -39,7 +50,7 @@ export interface TypeCheckResult {
    * The type check's own diagnostics, located in the sources as written. The ones that are reported as THANE419
    * or THANE414 are left out.
    */
-  typeErrors: ts.Diagnostic[];
+  typeErrors: TypeDiagnostic[];
 }
 
 /**
@@ -56,16 +67,15 @@ const reportTypeCheck = ({ own, config, typeErrors }: TypeCheckResult, strict: b
   const ownErrors = own.filter((diagnostic) => diagnostic.severity === 'error').length;
   if (typeErrors.length === 0) return ownErrors;
 
-  const formatHost: ts.FormatDiagnosticsHost = {
-    getCanonicalFileName: (p) => p,
-    getCurrentDirectory: ts.sys.getCurrentDirectory,
-    getNewLine: () => ts.sys.newLine,
-  };
   if (strict) logger.error(NAME, 'Type check failed');
   else logger.warn(NAME, 'Type check found issues');
   console.error('---------------------------------------------------------------');
   // TypeScript's layout with the line of source under each error; its colours only where colours are shown
-  const shown = ts.formatDiagnosticsWithColorAndContext(typeErrors, formatHost);
+  const shown = formatDiagnosticsWithColorAndContext(typeErrors, {
+    getCanonicalFileName: (file) => file,
+    getCurrentDirectory: () => slashes(process.cwd()),
+    getNewLine: () => '\n',
+  });
   console.error(supportsColor ? shown : shown.replace(/\x1b\[[0-9;]*m/g, ''));
   console.error('---------------------------------------------------------------');
   return strict ? typeErrors.length + ownErrors : ownErrors;
@@ -85,7 +95,7 @@ async function checkProject(
   severities?: LintSeverities,
 ): Promise<TypeCheckResult> {
   const configPath = path.join(projectRoot, 'tsconfig.json');
-  if (!ts.sys.fileExists(configPath)) {
+  if (!existsSync(configPath)) {
     return {
       own: [],
       typeErrors: [],
@@ -100,9 +110,7 @@ async function checkProject(
 
   logger.info(NAME, 'Running TypeScript type check...');
 
-  // TypeScript names the file with forward slashes in a parse error, and fails an assertion when it was given
-  // the path with a backslash
-  const configFile = ts.readConfigFile(configPath.replaceAll('\\', '/'), ts.sys.readFile);
+  const configFile = readConfigFile(configPath);
   if (configFile.error) {
     return {
       own: [],
@@ -110,172 +118,141 @@ async function checkProject(
       config: createDiagnostic(
         'error',
         ErrorCode.FILE_NOT_FOUND,
-        `tsconfig.json could not be read: ${snippet(ts.flattenDiagnosticMessageText(configFile.error.messageText, ' '), 110)}`,
+        `tsconfig.json could not be read: ${snippet(flattenDiagnosticMessage(configFile.error, ' '), 110)}`,
         'Correct the file: it is JSON, and comments are allowed.',
         { file: configPath, line: 0, column: 0 },
       ),
     };
   }
 
-  const parsedConfig = ts.parseJsonConfigFileContent(configFile.config, ts.sys, path.dirname(configPath));
-  const generatedTypesRoot = path.join(path.dirname(configPath), '.thane', 'types');
+  const { fileNames, options, errors } = parseConfigFile(configPath);
+  // An `extends` that is not there, a misspelled option. A file it leaves out is THANE203, which names the file.
+  const configErrors = errors.filter(({ code }) => code !== NO_INPUTS);
+  const generatedTypesRoot = path.join(projectRoot, '.thane', 'types');
   const generatedTypeFiles = await collectFilesRecursively(generatedTypesRoot, (fileName) =>
     fileName.endsWith('.d.ts'),
   );
-  const options: ts.CompilerOptions = { ...parsedConfig.options, noEmit: true };
-  const {
-    host,
-    rootNames: templateTypesRoots,
-    mapDiagnostic,
-    toChecked,
-    ownFile,
-  } = templateTypedHost(options, generatedTypesRoot);
-  const rootNames = Array.from(new Set([...parsedConfig.fileNames, ...generatedTypeFiles, ...templateTypesRoots]));
-
-  const program = ts.createProgram({ rootNames, options, host });
-  types?.use({ program, toChecked });
+  const checked = typedProgram(
+    [...fileNames, ...generatedTypeFiles.map(slashes)],
+    { ...options, noEmit: true },
+    slashes(path.join(generatedTypesRoot, 'template-types.d.ts')),
+  );
   // The kinds the check asks itself: the build's, or its own where no build runs
   const kinds = types ?? createTypeSource();
-  if (!types) kinds.use({ program, toChecked });
-  const own: Diagnostic[] = [];
-  const uncalled = uncalledSignalErrors(kinds, severities);
-  // The declaration of the template types is the check's own: in a project where `thane` does not resolve, its
-  // `Fragment` is `any`, and nothing there is the project's to fix
-  const typeErrors = ts
-    .getPreEmitDiagnostics(program)
-    .filter((d) => d.file?.fileName !== ownFile)
-    .map(mapDiagnostic)
-    .filter((d) => {
-      // A computed called with an argument, and a signal a template is given without its call, are the build's
-      // to report, unless `lint` turns the code off
-      const ours = writeToComputed(d, kinds) ?? uncalled.at(d);
-      const configured = ours && withConfiguredSeverity(ours, severities);
-      if (configured) own.push(configured);
-      return !configured;
-    })
-    .filter((d) => !uncalled.follows(d))
-    .map(withExportHint);
-  return { own, typeErrors };
+  kinds.use(checked);
+  try {
+    const own: Diagnostic[] = [];
+    const uncalled = uncalledSignalErrors(kinds, checked.asWritten, severities);
+    const typeErrors = checked
+      .diagnostics()
+      .filter((d) => {
+        // A computed called with an argument, and a signal a template is given without its call, are the build's
+        // to report, unless `lint` turns the code off
+        const ours = writeToComputed(d, kinds, checked.asWritten) ?? uncalled.at(d);
+        const configured = ours && withConfiguredSeverity(ours, severities);
+        if (configured) own.push(configured);
+        return !configured;
+      })
+      .filter((d) => !uncalled.follows(d))
+      .map(withExportHint);
+    return { own, typeErrors: [...configErrors, ...typeErrors] };
+  } finally {
+    if (!types) kinds.use(null);
+  }
+}
+
+/** A TypeScript source that may hold templates: the project's own, and not a declaration or a package's */
+const isProjectSource = (fileName: string): boolean =>
+  fileName.endsWith('.ts') && !fileName.endsWith('.d.ts') && !fileName.includes('/node_modules/');
+
+/** The lines TypeScript shows of a span: all of it, or the first two and the last two when it is longer than four */
+const shownLines = (file: SourceFile, first: number, last: number): { line: number; text: string }[] => {
+  const lines = last - first >= 4 ? [first, first + 1, last - 1, last] : range(first, last);
+  const starts = file.getLineStarts();
+  return lines.map((line) => ({ line, text: file.text.slice(starts[line], starts[line + 1]) }));
+};
+const range = (first: number, last: number): number[] => Array.from({ length: last - first + 1 }, (_, i) => first + i);
+
+/** A program that a check has made, over sources whose template values are typed */
+interface TypedProgram extends CheckedProgram {
+  /** What the program finds wrong, each located in its source as written */
+  diagnostics: () => TypeDiagnostic[];
+  /** The parse of a project source as written, which is the build's own (sourceCache) */
+  asWritten: (fileName: string) => SourceFile | undefined;
 }
 
 /**
- * The compiler options that change how a file is parsed or bound, as TypeScript's language service lists them
- * when it shares one parse between programs, and `strict`, which sets `alwaysStrict`
+ * The program of the project, which reads each project source with its template values typed (template-types.ts),
+ * and the declaration of their types as one more file, `declarationFile`, which is not on disk. A diagnostic in
+ * such a source is moved back to the source as written. A program without the DOM library has no event types, so
+ * nothing is typed there.
  */
-const PARSE_OPTIONS = [
-  'target',
-  'module',
-  'moduleResolution',
-  'moduleDetection',
-  'jsx',
-  'jsxImportSource',
-  'importHelpers',
-  'strict',
-  'alwaysStrict',
-  'allowUnusedLabels',
-  'allowUnreachableCode',
-  'noFallthroughCasesInSwitch',
-] as const;
-
-/** One key for the options a program parses a file with: a parse is shared only between requests of one key */
-const parseKey = (options: ts.CompilerOptions, request: ts.ScriptTarget | ts.CreateSourceFileOptions): string => {
-  const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
-    typeof request === 'object'
-      ? request
-      : { languageVersion: request, impliedNodeFormat: undefined, jsDocParsingMode: undefined };
-  return JSON.stringify([
-    PARSE_OPTIONS.map((name) => options[name]),
-    languageVersion,
-    impliedNodeFormat,
-    jsDocParsingMode,
-  ]);
-};
-
-/**
- * The parses the type check keeps from one run to the next (`thane dev` checks again on every rebuild), by file:
- * the rewritten project sources, while their text is the same, and the declaration files (the libraries' and
- * the packages'), while they are unchanged on disk. A program given a parse from an earlier one reuses its
- * binding too. Project sources as written are kept in the build's source cache, which the build reads.
- */
-const kept = new Map<string, { key: string; version: string; sourceFile: ts.SourceFile }>();
-const keptParse = (fileName: string, key: string, version: string, parse: () => ts.SourceFile | undefined) => {
-  const known = kept.get(fileName);
-  if (known && known.key === key && known.version === version) return known.sourceFile;
-  const sourceFile = parse();
-  if (sourceFile) kept.set(fileName, { key, version, sourceFile });
-  else kept.delete(fileName);
-  return sourceFile;
-};
-
-/**
- * A compiler host that serves each project source with its template values typed (template-types.ts), the
- * declaration of their types as one more root file (`ownFile`), the way to map a diagnostic in a rewritten
- * source back to the source as written, and the way from a position in a source as written to the text that
- * was checked (`toChecked`). A program without the DOM library has no event types, so nothing is
- * rewritten. A project source as written is the build's parse when the options agree (sourceCache), so the
- * build does not parse it again; every other parse is kept for the next check (`kept`).
- */
-const templateTypedHost = (
-  options: ts.CompilerOptions,
-  generatedTypesRoot: string,
-): {
-  host: ts.CompilerHost;
-  rootNames: string[];
-  mapDiagnostic: (d: ts.Diagnostic) => ts.Diagnostic;
-  toChecked: (fileName: string, position: number) => number;
-  ownFile?: string;
-} => {
-  const host = ts.createCompilerHost(options);
+const typedProgram = (fileNames: string[], options: RawCompilerOptions, declarationFile: string): TypedProgram => {
   const hasDom = !options.lib || options.lib.some((lib) => lib.toLowerCase().includes('dom'));
-  const declarationFile = path.join(generatedTypesRoot, 'template-types.d.ts').replace(/\\/g, '/');
-  const rewritten = new Map<string, { rewrite: RewrittenSource; original: ts.SourceFile }>();
-  const getSourceFile = host.getSourceFile;
-  const fileExists = host.fileExists;
-  if (hasDom) host.fileExists = (fileName) => fileName === declarationFile || fileExists.call(host, fileName);
-  host.getSourceFile = (fileName, request, onError, shouldCreateNewSourceFile) => {
-    const key = parseKey(options, request);
-    if (hasDom && fileName === declarationFile) {
-      return keptParse(fileName, key, TEMPLATE_TYPES_DECLARATION, () =>
-        ts.createSourceFile(fileName, TEMPLATE_TYPES_DECLARATION, request),
-      );
-    }
-    if (fileName.endsWith('.ts') && !fileName.endsWith('.d.ts') && !fileName.includes('/node_modules/')) {
-      const shared = sourceCache.getSync(fileName, key, (text) =>
-        ts.createSourceFile(fileName, text, request, true, ts.ScriptKind.TS),
-      );
-      if (!shared) return getSourceFile.call(host, fileName, request, onError, shouldCreateNewSourceFile);
-      const rewrite = hasDom ? rewriteTemplates(fileName, shared.source, shared.sourceFile) : null;
-      if (!rewrite) return shared.sourceFile;
-      rewritten.set(fileName, { rewrite, original: shared.sourceFile });
-      return keptParse(fileName, key, rewrite.text, () => ts.createSourceFile(fileName, rewrite.text, request));
-    }
-    const modified = ts.sys.getModifiedTime?.(fileName)?.getTime();
-    if (modified === undefined) return getSourceFile.call(host, fileName, request, onError, shouldCreateNewSourceFile);
-    return keptParse(fileName, key, String(modified), () =>
-      getSourceFile.call(host, fileName, request, onError, shouldCreateNewSourceFile),
-    );
-  };
-  if (!hasDom) return { host, rootNames: [], mapDiagnostic: (d) => d, toChecked: (_fileName, position) => position };
+  const roots = [...new Set(hasDom ? [...fileNames, declarationFile] : fileNames)];
+  const files = new Map<string, string>(hasDom ? [[declarationFile, TEMPLATE_TYPES_DECLARATION]] : []);
+  const rewritten = new Map<string, RewrittenSource>();
+  const asWritten = (fileName: string): SourceFile | undefined => sourceCache.getSync(fileName)?.sourceFile;
 
-  /** A diagnostic's file and span, moved from a rewritten source to the source as written. */
-  const mapLocation = <
-    T extends { file: ts.SourceFile | undefined; start: number | undefined; length: number | undefined },
-  >(
-    located: T,
-  ): T => {
-    const entry = located.file && rewritten.get(located.file.fileName);
-    if (!entry || located.start === undefined) return located;
-    return { ...located, file: entry.original, ...entry.rewrite.toOriginal(located.start, located.length ?? 0) };
+  /** Type the templates of the sources that have not been read yet, and say whether one of them has any */
+  const read = new Set<string>();
+  const typeTemplates = (names: readonly string[]): boolean => {
+    let typed = false;
+    for (const name of names) {
+      if (!hasDom || read.has(name) || !isProjectSource(name)) continue;
+      read.add(name);
+      const written = sourceCache.getSync(name);
+      const rewrite = written && rewriteTemplates(name, written.source, written.sourceFile);
+      if (!rewrite) continue;
+      files.set(name, rewrite.text);
+      rewritten.set(name, rewrite);
+      typed = true;
+    }
+    return typed;
   };
-  const mapDiagnostic = (diagnostic: ts.Diagnostic): ts.Diagnostic => {
-    const mapped = mapLocation(diagnostic);
-    return diagnostic.relatedInformation
-      ? { ...mapped, relatedInformation: diagnostic.relatedInformation.map(mapLocation) }
-      : mapped;
+
+  typeTemplates(roots);
+  let held = createProgram(roots, options, files);
+  // A source that tsconfig.json does not include is known when another has imported it: with templates of its own,
+  // the program is made again
+  while (typeTemplates(held.program.getSourceFileNames())) {
+    held.end();
+    held = createProgram(roots, options, files);
+  }
+  const { program, end } = held;
+
+  /** A diagnostic of a source that was typed, moved to the source as written */
+  const toWritten = (d: TypeDiagnostic): TypeDiagnostic => {
+    const rewrite = d.fileName && rewritten.get(d.fileName);
+    const file = rewrite && asWritten(d.fileName!);
+    const relatedInformation = d.relatedInformation?.map(toWritten);
+    if (!file) return { ...d, relatedInformation };
+    const { start, length } = rewrite.toOriginal(d.pos, d.end - d.pos);
+    const startPosition = file.getLineAndCharacterOfPosition(start);
+    const endPosition = file.getLineAndCharacterOfPosition(start + length);
+    return {
+      ...d,
+      pos: start,
+      end: start + length,
+      startPosition,
+      endPosition,
+      sourceLines: shownLines(file, startPosition.line, endPosition.line),
+      relatedInformation,
+    };
   };
-  const toChecked = (fileName: string, position: number): number =>
-    rewritten.get(fileName)?.rewrite.toRewritten(position) ?? position;
-  return { host, rootNames: [declarationFile], mapDiagnostic, toChecked, ownFile: declarationFile };
+
+  return {
+    program,
+    end,
+    asWritten,
+    // The declaration of the template types is the check's own: in a project where `thane` does not resolve, its
+    // `Fragment` is `any`, and nothing there is the project's to fix
+    diagnostics: () =>
+      errorsOf(program)
+        .filter((d) => d.fileName !== declarationFile)
+        .map(toWritten),
+    toChecked: (fileName, position) => rewritten.get(fileName)?.toRewritten(position) ?? position,
+  };
 };
 
 export const TSCTypeCheckerPlugin = (options?: {
@@ -369,8 +346,8 @@ export const TSCTypeCheckerPlugin = (options?: {
 };
 
 /**
- * Lets go of a build's program when the build has ended, so that `thane dev` holds no program, and no checker,
- * from one build to the next. It is registered last: the bundler ends the plugins in their order, and the one
+ * Lets go of a build's program when the build has ended, so that the compiler holds none from one build of
+ * `thane dev` to the next. It is registered last: the bundler ends the plugins in their order, and the one
  * before it compiles the build's hot updates as it ends, which ask the types too.
  */
 export const TypesEndPlugin = (types: TypeSource): Plugin => ({

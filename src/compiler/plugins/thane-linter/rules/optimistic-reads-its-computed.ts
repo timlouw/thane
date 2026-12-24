@@ -19,7 +19,7 @@
  * `const likes = computed(async …)`.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -62,7 +62,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       ) {
         found.push(inner);
       }
-      ts.forEachChild(inner, visit);
+      inner.forEachChild(visit);
     };
     visit(node);
     return found;
@@ -91,7 +91,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         // A `const` that holds a function or a call of the runtime's (`signal(…)`) is no value worked out here
         if (value && (called || !(ts.isFunctionLike(value) || declaredSignal(inner))) && reads(value)) return inner;
       }
-      return ts.forEachChild(inner, visit);
+      return inner.forEachChild(visit);
     };
     return visit(node);
   };
@@ -151,7 +151,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         }
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

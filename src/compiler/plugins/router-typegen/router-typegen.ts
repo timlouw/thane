@@ -1,7 +1,8 @@
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { collectFilesRecursively, refuseLinks, sourceCache } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import { readRouteTableHeads } from './route-head.js';
@@ -123,7 +124,7 @@ const getProjectConfigPath = (filePath: string, projectRoot: string): string | n
   let dir = path.dirname(path.resolve(filePath));
   for (;;) {
     const candidate = path.join(dir, 'tsconfig.json');
-    if (ts.sys.fileExists(candidate)) return candidate;
+    if (existsSync(candidate)) return candidate;
     if (sameDir(dir, rootDir)) return null;
     const parent = path.dirname(dir);
     if (parent === dir) return null;
@@ -230,7 +231,7 @@ const collectRouteTyping = async (
       }
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(cached.sourceFile);

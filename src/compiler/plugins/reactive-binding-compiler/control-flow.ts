@@ -38,7 +38,7 @@
  * through the run, and the conditions are the plain ones: `ready` without a failure, `failed` with one
  * (underOwnLoading). An option that is left out is a conditional that is not written.
  */
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { findTemplateExpressions } from '../../utils/html-parser/index.js';
 import { applyEdits, isHtmlTemplate, replaceReferences, type SourceEdit } from '../../utils/index.js';
@@ -46,6 +46,7 @@ import { closestName } from '../../utils/closest-name.js';
 import { FN } from '../../utils/constants.js';
 import { MarkupReader } from '../../utils/template-markup.js';
 import { WHEN_STATES } from '../../../contracts/index.js';
+import { rawText } from '../../utils/ast-utils.js';
 
 /** What tells a template from a value, which the template inliner knows */
 export interface BranchKinds {
@@ -114,10 +115,10 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
     const inTemplate = (literal: ts.TemplateLiteral): void => {
       if (!ts.isTemplateExpression(literal)) return;
       const markup = new MarkupReader();
-      markup.read(literal.head.rawText ?? '');
+      markup.read(rawText(literal.head));
       for (const span of literal.templateSpans) {
         const { place } = markup;
-        markup.read(span.literal.rawText ?? '');
+        markup.read(rawText(span.literal));
         const inner = unwrap(span.expression);
         if (place !== 'content' || !formOf(inner)) visit(span.expression);
         else {
@@ -131,7 +132,7 @@ export const desugar = (expr: ts.Expression, sourceFile: ts.SourceFile, kinds: B
     };
     const visit = (child: ts.Node): void => {
       if (ts.isTaggedTemplateExpression(child) && isHtmlTemplate(child)) inTemplate(child.template);
-      else ts.forEachChild(child, visit);
+      else child.forEachChild(visit);
     };
     if (ts.isTemplateLiteral(node)) inTemplate(node);
     else visit(node);
@@ -220,7 +221,7 @@ const textAfterAnd = (expr: ts.Expression, sourceFile: ts.SourceFile): TemplateE
   const node = unwrap(expr);
   if (!isAnd(node)) return null;
   const right = unwrap(node.right);
-  if (!ts.isStringLiteralLike(right) && !ts.isTemplateExpression(right)) return null;
+  if (!ts.isStringLiteralLikeNode(right) && !ts.isTemplateExpression(right)) return null;
   const condition = node.left.getText(sourceFile);
   const text = right.getText(sourceFile);
   const fix = `\${${condition} ? ${text} : ''}`;

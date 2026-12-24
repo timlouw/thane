@@ -12,7 +12,7 @@
  * file or imported from the project's own files. Anything else is left to the browser.
  */
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { safeReadFile, sourceCache } from '../../utils/index.js';
 import { collectModuleGraph, createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import {
@@ -25,6 +25,7 @@ import {
   type CustomMetaFields,
   type HeadTag,
 } from '../../../runtime/router-head.js';
+import { shorthandName } from '../../utils/ast-utils.js';
 
 /** A value the source does not give statically */
 const UNKNOWN: unique symbol = Symbol('unknown');
@@ -74,7 +75,7 @@ const unwrap = (node: ts.Expression): ts.Expression => {
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node) ||
-    ts.isTypeAssertionExpression(node) ||
+    ts.isTypeAssertion(node) ||
     ts.isNonNullExpression(node)
   ) {
     node = node.expression;
@@ -210,7 +211,7 @@ class StaticReader {
       const initializer = ts.isPropertyAssignment(property)
         ? property.initializer
         : ts.isShorthandPropertyAssignment(property)
-          ? property.name
+          ? shorthandName(property)
           : null;
       const value = initializer ? await this.value(initializer, file, depth + 1) : UNKNOWN;
       if (value === UNKNOWN) unknownKeys?.push(name);
@@ -278,7 +279,7 @@ const typeText = (type: ts.TypeNode, file: ts.SourceFile, generatedFile: string)
       }
     }
     if (ts.isTypeQueryNode(node)) visible = false; // `typeof x` names a value the generated file cannot see
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(type);
   if (!visible) return null;
@@ -296,9 +297,9 @@ const leftmost = (name: ts.EntityName): ts.Identifier => (ts.isIdentifier(name) 
 const importedModule = (node: ts.Node): string | null => {
   if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
     const [specifier] = node.arguments;
-    return specifier && ts.isStringLiteralLike(specifier) ? specifier.text : null;
+    return specifier && ts.isStringLiteralLikeNode(specifier) ? specifier.text : null;
   }
-  return ts.forEachChild(node, (child) => importedModule(child) ?? undefined) ?? null;
+  return node.forEachChild((child) => importedModule(child) ?? undefined) ?? null;
 };
 
 const isDefineRoutesCall = (node: ts.Node): node is ts.CallExpression =>
@@ -367,7 +368,7 @@ export const readRouteTableHeads = async (
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node): void => {
     if (isDefineRoutesCall(node)) calls.push(node);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 

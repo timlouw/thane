@@ -19,7 +19,7 @@
  * child calls follow it to the component's own file.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
@@ -43,7 +43,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
         }
       }
     }
-    ts.forEachChild(node, collectComponentVars);
+    node.forEachChild(collectComponentVars);
   };
   collectComponentVars(sourceFile);
 

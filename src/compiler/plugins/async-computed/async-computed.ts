@@ -26,7 +26,7 @@
  *
  * The synchronous `computed` is not touched, and a file without an async computed gets no edit.
  */
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { INTERNAL_RUNTIME_SPECIFIER, PUBLIC_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
@@ -127,7 +127,7 @@ export const asyncComputedEdits = (
     const catches: ts.CatchClause[] = [];
     const visit = (node: ts.Node): void => {
       // An `await` of a function or a class inside is not this run's
-      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+      if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
       if (ts.isForOfStatement(node) && node.awaitModifier) {
         report(
           node,
@@ -142,7 +142,7 @@ export const asyncComputedEdits = (
           'Declare it with `const`, and release it in a `finally` with an `await` of its own.',
         );
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
       if (ts.isAwaitExpression(node)) awaits.push(node);
       if (ts.isCatchClause(node)) catches.push(node);
     };
@@ -187,7 +187,7 @@ export const asyncComputedEdits = (
         call(node, given, '()');
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 

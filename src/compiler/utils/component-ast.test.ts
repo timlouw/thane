@@ -1,14 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../typescript.js';
 import { constantOf, getSetupFunction, unwrapParens, writtenValue } from './component-ast.js';
 
 /** The first call expression in `source`. */
 const firstCall = (source: string): ts.CallExpression => {
-  const sf = ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true);
+  const sf = parse('x.ts', source);
   let found: ts.CallExpression | undefined;
   const visit = (node: ts.Node): void => {
     if (!found && ts.isCallExpression(node)) found = node;
-    if (!found) ts.forEachChild(node, visit);
+    if (!found) node.forEachChild(visit);
   };
   visit(sf);
   if (!found) throw new Error(`no call in ${source}`);
@@ -17,7 +18,7 @@ const firstCall = (source: string): ts.CallExpression => {
 
 /** The expression of the first expression statement in `source`. */
 const firstExpression = (source: string): ts.Expression => {
-  const sf = ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true);
+  const sf = parse('x.ts', source);
   const statement = sf.statements[0];
   if (!statement || !ts.isExpressionStatement(statement)) throw new Error(`no expression in ${source}`);
   return statement.expression;
@@ -107,11 +108,11 @@ describe('unwrapParens', () => {
 describe('constantOf', () => {
   /** What the `name` in `use(name)` is declared with */
   const constant = (source: string): string | undefined => {
-    const sf = ts.createSourceFile('x.ts', source, ts.ScriptTarget.Latest, true);
+    const sf = parse('x.ts', source);
     let read: ts.Identifier | undefined;
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node) && node.expression.getText() === 'use') read = node.arguments[0] as ts.Identifier;
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(sf);
     return constantOf(read!)?.getText();

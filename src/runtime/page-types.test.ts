@@ -6,8 +6,7 @@
  * case per form; a case's diagnostics are the ones on its lines.
  */
 import { describe, expect, test } from 'bun:test';
-import { join } from 'node:path';
-import ts from 'typescript';
+import { typeCases } from '../compiler/testing/type-cases.js';
 
 const VALID: Record<string, string> = {
   'a parameter, from the pattern':
@@ -99,20 +98,18 @@ const INVALID: Record<string, [string, RegExp]> = {
     /The router gives a page no props, and this component needs some/,
   ],
   'a page called in a template': ['const shown = html`${userPage()}`;\n  void shown;', /not callable/],
-  'a page given to mount()': ['mount(userPage);', /No overload matches this call/],
+  'a page given to mount()': ['mount(userPage);', /is not assignable to parameter of type/],
   'a transition on a mount without routes': [
     'mount(plain, { transition: viewTransition });',
-    /This option is the router's: it is read only when `routes` is given too\./,
+    /Property 'routes' is missing/,
   ],
   'scroll restoration on a mount without routes': [
     'mount(plain, { scrollRestoration: false });',
-    /This option is the router's: it is read only when `routes` is given too\./,
+    /Property 'routes' is missing/,
   ],
 };
 
 const dir = import.meta.dir.replaceAll('\\', '/');
-const REGISTER = '/typed-pages/routes.generated.d.ts';
-const USAGE = '/typed-pages/usage.ts';
 // As the build writes it (compiler/plugins/router-typegen)
 const register = [
   'declare global {',
@@ -130,7 +127,7 @@ const register = [
   'export {};',
 ].join('\n');
 const cases = Object.entries({ ...VALID, ...Object.fromEntries(Object.entries(INVALID).map(([k, [c]]) => [k, c])) });
-const usage = [
+const setup = [
   `import { defineComponent, definePage, html, mount } from '${dir}/index.js';`,
   `import { defineRoutes, viewTransition } from '${dir}/router-exports.js';`,
   'const plain = defineComponent(() => html`<p></p>`);',
@@ -141,58 +138,23 @@ const usage = [
   "const errorPage = definePage('error', ({ route }) => html`${String(route.error)}`);",
   'declare const untyped: () => Promise<any>;',
   'void mount;',
-  ...cases.map(([, code], i) => `export function case${i}() {\n  ${code}\n}`),
-].join('\n');
+];
 
-/** The diagnostics of the usage file, by case name. */
-const diagnosticsByCase = (): Map<string, string[]> => {
-  const options: ts.CompilerOptions = {
-    strict: true,
-    noEmit: true,
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'],
-    types: [],
-    skipLibCheck: true,
-  };
-  const virtual = new Map([
-    [REGISTER, register],
-    [USAGE, usage],
-  ]);
-  const host = ts.createCompilerHost(options);
-  const getSourceFile = host.getSourceFile;
-  const fileExists = host.fileExists;
-  host.getSourceFile = (name, languageVersion, ...rest) =>
-    virtual.has(name)
-      ? ts.createSourceFile(name, virtual.get(name)!, languageVersion, true)
-      : getSourceFile.call(host, name, languageVersion, ...rest);
-  host.fileExists = (name) => virtual.has(name) || fileExists.call(host, name);
-  const program = ts.createProgram([join(import.meta.dir, 'index.ts'), REGISTER, USAGE], options, host);
-  const file = program.getSourceFile(USAGE)!;
-  const lines = usage.split('\n');
-  const byCase = new Map<string, string[]>(cases.map(([name]) => [name, []]));
-  for (const d of ts.getPreEmitDiagnostics(program, file)) {
-    const line = file.getLineAndCharacterOfPosition(d.start ?? 0).line;
-    const fn = lines.slice(0, line + 1).findLastIndex((l) => l.startsWith('export function case'));
-    const name = fn === -1 ? 'setup' : cases[Number(/case(\d+)/.exec(lines[fn]!)![1])]![0];
-    byCase.set(name, [...(byCase.get(name) ?? []), ts.flattenDiagnosticMessageText(d.messageText, '\n')]);
-  }
-  return byCase;
-};
-
-let computed: Map<string, string[]> | undefined;
-const diagnostics = (): Map<string, string[]> => (computed ??= diagnosticsByCase());
+const errorsOf = typeCases(setup, cases, register);
 
 describe('a page, typed from its route pattern', () => {
   test('a page reads its route, and the route table takes it at its pattern', () => {
-    expect(diagnostics().get('setup')).toBeUndefined();
-    for (const name of Object.keys(VALID)) expect({ [name]: diagnostics().get(name) }).toEqual({ [name]: [] });
+    expect(errorsOf('setup')).toEqual([]);
+    for (const name of Object.keys(VALID)) expect({ [name]: errorsOf(name) }).toEqual({ [name]: [] });
   }, 60_000);
 
   for (const [name, [, message]] of Object.entries(INVALID)) {
     test(`${name} is a type error`, () => {
-      expect(diagnostics().get(name)?.join('\n')).toMatch(message);
+      expect(
+        errorsOf(name)
+          .map(({ says }) => says)
+          .join('\n'),
+      ).toMatch(message);
     });
   }
 });

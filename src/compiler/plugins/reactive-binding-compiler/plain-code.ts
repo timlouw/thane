@@ -5,7 +5,7 @@
  * is written.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { isHtmlTemplate } from '../../utils/ast-utils.js';
 import { unwrapParens } from '../../utils/component-ast.js';
 import { FN } from '../../utils/constants.js';
@@ -68,7 +68,7 @@ export const plainTemplates = (sourceFile: ts.SourceFile): string => {
       if (templateSpans.some((span) => /[/(]/.test(span.expression.getFullText(sourceFile)))) visitCode(node.template);
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
 

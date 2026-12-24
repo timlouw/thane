@@ -21,7 +21,7 @@
  * variable inside the computed's function stands for.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -59,12 +59,12 @@ const namesInside = (fn: ts.Node): Set<string> => {
       names.add(binding.text);
       return;
     }
-    for (const element of binding.elements) if (!ts.isOmittedExpression(element)) add(element.name);
+    for (const element of binding.elements) if (element.name) add(element.name);
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isParameter(node) || ts.isVariableDeclaration(node) || ts.isBindingElement(node)) add(node.name);
+    if (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node)) add(node.name);
     else if ((ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node)) && node.name) names.add(node.name.text);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(fn);
   return names;
@@ -121,7 +121,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
           return;
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(derivation.body);
   };
@@ -129,7 +129,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   const visit = (node: ts.Node): void => {
     const derivation = derivationOf(node);
     if (derivation) visitDerivation(derivation);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

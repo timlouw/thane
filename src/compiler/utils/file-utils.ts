@@ -4,7 +4,7 @@ import type { BuildContext, ComponentDefinition } from '../types.js';
 import { sourceCache } from './cache.js';
 import { extractComponentDefinitions } from './ast-utils.js';
 import { logger } from './logger.js';
-import type ts from 'typescript';
+import type * as ts from 'typescript/ast';
 
 /** The definitions found in a parsed file: the cache keeps a file's parse while it is unchanged, so a rescan reuses them */
 const definitionsByFile = new WeakMap<ts.SourceFile, ComponentDefinition[]>();

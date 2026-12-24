@@ -19,7 +19,7 @@
  *   export const make = () => defineComponent(() => { ... });        // ❌ THANE408: what a function returns
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
@@ -68,7 +68,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
       );
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

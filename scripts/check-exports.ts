@@ -11,6 +11,8 @@
  *    include `node_modules/thane/client.d.ts` by path);
  *  - every module the tarball ships has its source in src/: the build empties dist/ before it writes, so a
  *    module whose source was removed is not published from a folder that was built before;
+ *  - an editor finds the plugin `thane/ts-plugin` in the installed package: the server VS Code starts, of the
+ *    TypeScript 6 a project has of its own, types a handler's event through it;
  *  - the tarball ships the guide for agents under both its names, AGENTS.md and llms.txt, with one
  *    text, and `thane init` of the installed package writes that guide into a new project.
  *
@@ -20,7 +22,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import ts from 'typescript';
+import {
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+  flattenDiagnosticMessage,
+  type Diagnostic,
+} from 'typescript/sync';
+import { createProgram, errorsOf } from '../src/compiler/typescript.ts';
 
 const repoRoot = resolve(import.meta.dir, '..');
 const args = new Set(process.argv.slice(2));
@@ -213,6 +222,7 @@ try {
       private: true,
       type: 'module',
       dependencies: { thane: 'file:./thane.tgz' },
+      devDependencies: { typescript: '6.0.3' },
     }),
   );
   bun(['install'], project);
@@ -314,25 +324,24 @@ try {
   );
 
   const rootNames = [join(src, 'kept.ts'), join(src, 'client.ts'), ...expectedToFail.keys()];
-  const program = ts.createProgram({
-    rootNames,
-    options: {
-      target: ts.ScriptTarget.ESNext,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      strict: true,
-      noEmit: true,
-      skipLibCheck: false,
-      lib: ['lib.esnext.d.ts', 'lib.dom.d.ts'],
-      types: [],
-    },
+  const { program, end } = createProgram(rootNames, {
+    target: ScriptTarget.ESNext,
+    module: ModuleKind.ESNext,
+    moduleResolution: ModuleResolutionKind.Bundler,
+    strict: true,
+    noEmit: true,
+    skipLibCheck: false,
+    lib: ['lib.esnext.d.ts', 'lib.dom.d.ts'],
+    types: [],
   });
-  const byFile = new Map<string, ts.Diagnostic[]>();
-  for (const d of ts.getPreEmitDiagnostics(program)) {
-    const key = d.file ? resolve(d.file.fileName) : '(global)';
+  const errors = errorsOf(program);
+  end();
+  const byFile = new Map<string, Diagnostic[]>();
+  for (const d of errors) {
+    const key = d.fileName ? resolve(d.fileName) : '(global)';
     byFile.set(key, [...(byFile.get(key) ?? []), d]);
   }
-  const text = (d: ts.Diagnostic) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`;
+  const text = (d: Diagnostic) => `TS${d.code}: ${flattenDiagnosticMessage(d, ' ')}`;
   for (const [file, list] of byFile) {
     if (expectedToFail.has(file)) continue;
     for (const d of list) fail(`${file}: ${text(d)}`);
@@ -345,6 +354,28 @@ try {
     if (!list.some((d) => NOT_EXPORTED.has(d.code))) {
       fail(`${description} still type-checks${list.length ? ` (${list.map(text).join('; ')})` : ''}`);
     }
+  }
+
+  // The editor's plugin: tsserver reads one request a line, and ends with its input
+  writeFileSync(
+    join(project, 'tsconfig.json'),
+    '{ "extends": "thane/tsconfig.json", "include": ["editor.ts"], "exclude": [] }',
+  );
+  const edited = join(project, 'editor.ts').replaceAll('\\', '/');
+  const handler = "import { html } from 'thane';\nexport const a = html`<b @click=${(e) => e.clientX}></b>`;\n";
+  writeFileSync(edited, handler);
+  const requests = [
+    { command: 'open', arguments: { file: edited } },
+    { command: 'quickinfo', arguments: { file: edited, line: 2, offset: handler.split('\n')[1]!.indexOf('(e)') + 2 } },
+  ];
+  const editor = spawnSync(process.execPath, [join(project, 'node_modules', 'typescript', 'lib', 'tsserver.js')], {
+    cwd: project,
+    encoding: 'utf8',
+    input: requests.map((request, seq) => `${JSON.stringify({ seq, type: 'request', ...request })}\n`).join(''),
+  });
+  if (!editor.stdout.includes('(parameter) e: PointerEvent')) {
+    const shown = /"displayString":"[^"]*"/.exec(editor.stdout)?.[0] ?? editor.stdout.slice(-300);
+    fail(`the plugin thane/ts-plugin does not type a handler in an editor: ${shown}`);
   }
 
   const keptCount = Object.values(KEPT).reduce((s, e) => s + e.values.length + e.types.length, 0);

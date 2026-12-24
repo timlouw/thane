@@ -4,7 +4,7 @@
  * template text) is left alone, and the call itself is renamed however it is written.
  */
 import { describe, expect, spyOn, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { sourceCache } from '../../utils/index.js';
 import { transformDefineComponentSource } from './index.js';
 
@@ -147,20 +147,14 @@ describe("child placeholders come from the file's one parse", () => {
   ].join('\n');
 
   test('a parse given with the source is the only one: the file is not parsed again', () => {
-    const parse = spyOn(sourceCache, 'parse');
+    const parsed = parse('/virtual/one-parse.ts', source);
+    const parsedAgain = spyOn(sourceCache, 'parse');
     try {
-      const parsed = ts.createSourceFile(
-        '/virtual/one-parse.ts',
-        source,
-        ts.ScriptTarget.Latest,
-        true,
-        ts.ScriptKind.TS,
-      );
       const out = transformDefineComponentSource(source, '/virtual/one-parse.ts', NAMES, {}, parsed)!;
       expect(out).toContain('Card.__f(');
-      expect(parse).not.toHaveBeenCalled();
+      expect(parsedAgain).not.toHaveBeenCalled();
     } finally {
-      parse.mockRestore();
+      parsedAgain.mockRestore();
     }
   });
 

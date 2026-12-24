@@ -25,6 +25,8 @@ src/
     utils/                     # Shared compiler utilities (HTML parser, AST helpers, file scan, logger, what a called name is by its type)
     bundler.ts                 # The one module that calls Bun.build: a build's plugins, its messages, its metafile,
                                # the files it wrote, and the watch of `thane dev` and `thane serve`
+    typescript.ts              # The one module that runs the TypeScript compiler, a process of its own: parses, programs
+    typescript-transport.ts    # How it is reached under Bun on Linux and macOS
     errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE203, THANE400–THANE435)
     types.ts                   # The compiler's own types: the build context, a component's definition
   contracts/                   # Names shared by the compiler and the runtime's compiled-output contract
@@ -53,7 +55,7 @@ src/
     router-exports.ts          # 'thane/router': the router's functions
     internal.ts                # 'thane/runtime': the helpers compiled code imports
     hot-exports.ts             # 'thane/runtime/hot': the helpers only a thane dev build's compiled code imports
-  ts-plugin/                   # 'thane/ts-plugin': the editor plugin, which gives the editor the template types the build checks
+  ts-plugin/                   # 'thane/ts-plugin': the plugin of an editor that runs TypeScript 6, which gives it the template types the build checks
 
 e2e/                           # End-to-end Playwright browser tests
   contract-app/                # Test components exercising the compiler ↔ runtime contract

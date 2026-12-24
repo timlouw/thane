@@ -21,7 +21,7 @@
  * `text(text().trim())`), which may be the same one and is where an effect that corrects a signal comes to rest.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -69,7 +69,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   const readIn = (node: ts.Node, signal: string): ts.CallExpression | undefined => {
     if (ts.isFunctionLike(node)) return undefined;
     if (ts.isCallExpression(node) && node.arguments.length === 0 && text(node.expression) === signal) return node;
-    return ts.forEachChild(node, (inner) => readIn(inner, signal));
+    return node.forEachChild((inner) => readIn(inner, signal));
   };
 
   /** The read of `signal` that `value` is made from, where `value` is never what was read */
@@ -111,7 +111,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         );
       });
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return diagnostics;

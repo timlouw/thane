@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import {
   createHotState,
   hotRegistration,
@@ -25,9 +25,6 @@ import { buildHotUpdates } from '../../cli/hot-updates.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 import { createBuildContext } from '../../utils/index.js';
 import { createModuleResolver } from '../../utils/module-graph.js';
-
-const parse = (text: string): ts.SourceFile =>
-  ts.createSourceFile('/p/src/x.ts', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
 describe('the files the page can swap', () => {
   const cases: [string, string, boolean][] = [
@@ -49,7 +46,7 @@ describe('the files the page can swap', () => {
   ];
   for (const [name, text, swappable] of cases) {
     test(`${name}: ${swappable ? 'swapped' : 'run again with the modules that import it'}`, () =>
-      expect(isSwappable(parse(text))).toBe(swappable));
+      expect(isSwappable(parse('/p/src/x.ts', text))).toBe(swappable));
   }
 
   test('a file changes when it is built again with other text', () => {
@@ -126,25 +123,30 @@ describe('what a module imports at run time, and the modules a change runs again
     ].join('\n');
     const resolveImport = (specifier: string) =>
       specifier.startsWith('./') ? `/p/src/${specifier.slice(2, -3)}.ts` : null;
-    recordHotModule(hot, file, parse(text), resolveImport);
+    recordHotModule(hot, file, parse('/p/src/x.ts', text), resolveImport);
     expect(hot.imports.get(file)).toEqual(
       ['/p/src/store.ts', '/p/src/card.css', '/p/src/format.ts', '/p/src/lazy.ts'].map((f) => resolve(f)),
     );
     // It exports a helper too: the modules that import it run again with it
     expect(hot.boundaries.has(file)).toBe(false);
-    recordHotModule(hot, file, parse(text.replace("export { format } from './format.js';", '')), resolveImport);
+    recordHotModule(
+      hot,
+      file,
+      parse('/p/src/x.ts', text.replace("export { format } from './format.js';", '')),
+      resolveImport,
+    );
     expect(hot.boundaries.has(file)).toBe(true);
   });
 });
 
 test("a module the compiler leaves as it is keeps its top-level signals, by the module's key", () => {
   const text = "import { signal } from 'thane';\nexport const clicks = signal(0);\nlet other = signal(1);\n";
-  expect(keepModuleSignals(text, parse(text), 'src/store.ts')).toBe(
+  expect(keepModuleSignals(text, parse('/p/src/x.ts', text), 'src/store.ts')).toBe(
     "import { __hotSignal } from 'thane/runtime/hot';\nimport { signal } from 'thane';\n" +
       'export const clicks = __hotSignal(signal(0), "clicks", "src/store.ts");\nlet other = signal(1);\n',
   );
   const plain = 'export const step = 1;\n';
-  expect(keepModuleSignals(plain, parse(plain), 'src/step.ts')).toBe(plain);
+  expect(keepModuleSignals(plain, parse('/p/src/x.ts', plain), 'src/step.ts')).toBe(plain);
 });
 
 describe("a module's `registerGlobalStyles()` calls, given the module's key", () => {
@@ -210,7 +212,10 @@ describe('the package bindings a module reads, and registers in the page', () =>
     text;
   const read = (dynamic?: boolean) =>
     Object.fromEntries(
-      [...packageImports(parse(text), code, dynamic)].map(([specifier, names]) => [specifier, [...names]]),
+      [...packageImports(parse('/p/src/x.ts', text), code, dynamic)].map(([specifier, names]) => [
+        specifier,
+        [...names],
+      ]),
     );
 
   test('the names each import and re-export reads, a whole namespace as *, and no types', () => {
@@ -231,7 +236,7 @@ describe('the package bindings a module reads, and registers in the page', () =>
 
   test("the module registers its namespace, each binding into its package's, and a whole namespace marked", () => {
     const lazy = [{ specifier: './dialog.js', key: 'src/dialog.ts' }];
-    const lines = hotRegistration('/p/src/label.ts', code, parse(text), '/p', lazy).split('\n');
+    const lines = hotRegistration('/p/src/label.ts', code, parse('/p/src/x.ts', text), '/p', lazy).split('\n');
     expect(lines.slice(lines.indexOf('import * as __thane_hot_self from "./label.js";'))).toEqual([
       'import * as __thane_hot_self from "./label.js";',
       'import { defineComponent as __thane_hot_0, html as __thane_hot_1 } from "thane";',
@@ -277,8 +282,11 @@ describe('the package bindings a module reads, and registers in the page', () =>
     };
     const modules = new Map<string, unknown>();
     const of = (names: string) => `import { ${names} } from 'thane';\n`;
-    run(hotRegistration('/p/src/a.ts', of('signal, computed'), parse(of('signal, computed')), '/p'), modules);
-    run(hotRegistration('/p/src/b.ts', of('effect'), parse(of('effect')), '/p'), modules);
+    run(
+      hotRegistration('/p/src/a.ts', of('signal, computed'), parse('/p/src/x.ts', of('signal, computed')), '/p'),
+      modules,
+    );
+    run(hotRegistration('/p/src/b.ts', of('effect'), parse('/p/src/x.ts', of('effect')), '/p'), modules);
     expect(modules.get('pkg:thane')).toEqual({ signal: 'a', computed: 'b', effect: 'a' });
     expect([...modules.keys()]).toEqual(['src/a.ts', 'pkg:thane', 'src/b.ts']);
   });
@@ -296,7 +304,7 @@ describe("a module's imports of project modules with `import()`", () => {
   ].join('\n');
 
   test('are the ones the resolver knows as modules of the project, by key', () => {
-    const found = lazyImports(parse(text), '/p/src/shell.ts', resolveImport, '/p');
+    const found = lazyImports(parse('/p/src/x.ts', text), '/p/src/shell.ts', resolveImport, '/p');
     expect(found.map(({ specifier, key }) => [specifier, key])).toEqual([['./dialog.js', 'src/dialog.ts']]);
   });
 
@@ -381,7 +389,7 @@ describe('the updates of a change', () => {
     for (const [file, text] of Object.entries(FILES)) {
       if (!file.endsWith('.ts')) continue;
       const path = join(root, file);
-      recordHotModule(hot, path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true), resolveImport);
+      recordHotModule(hot, path, parse(path, text), resolveImport);
     }
     for (const file of changed) hot.changed.add(resolve(root, file));
     return buildHotUpdates({ buildContext, define: { __THANE_DEV__: 'true' } });

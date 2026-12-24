@@ -1,6 +1,6 @@
 /** AST helpers for `defineComponent(…)` and `definePage(…)` calls. */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { isDefinePageCall, writtenSelector } from './ast-utils.js';
 
 /**
@@ -33,7 +33,7 @@ const boundBy = (node: ts.VariableDeclaration | ts.ParameterDeclaration, name: s
   const binds = (target: ts.BindingName): boolean =>
     ts.isIdentifier(target)
       ? target.text === name
-      : target.elements.some((element) => !ts.isOmittedExpression(element) && binds(element.name));
+      : target.elements.some((element) => !!element.name && binds(element.name));
   return binds(node.name);
 };
 
@@ -67,7 +67,8 @@ export const constantOf = (read: ts.Identifier): ts.Expression | undefined => {
     if (ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at)) found = among(at.statements);
     else if (ts.isCaseBlock(at)) found = among(at.clauses.flatMap((clause) => [...clause.statements]));
     else if (ts.isFunctionLike(at)) {
-      if (at.parameters.some((parameter) => ts.isParameter(parameter) && boundBy(parameter, name))) return undefined;
+      if (at.parameters.some((parameter) => ts.isParameterDeclaration(parameter) && boundBy(parameter, name)))
+        return undefined;
     } else if (ts.isForStatement(at) || ts.isForOfStatement(at) || ts.isForInStatement(at)) {
       if (at.initializer && ts.isVariableDeclarationList(at.initializer)) found = variable(at.initializer);
     } else if (ts.isCatchClause(at) && at.variableDeclaration && boundBy(at.variableDeclaration, name)) {

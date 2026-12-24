@@ -5,7 +5,7 @@
  * The rule reads syntax alone. A whole build that the rule stops, and the lost write it stands for, are at the end.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
 import { computed, signal } from '../../../runtime/signal.js';
 import { checkFiles } from '../../testing/examples.js';
@@ -13,7 +13,7 @@ import { noSignalInComputed } from './rules/index.js';
 
 /** What the rule reports for a source: each diagnostic as its line and its two sentences */
 const lint = (source: string): string[] => {
-  const sourceFile = ts.createSourceFile('test.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse('test.ts', source);
   const diagnostics = noSignalInComputed.check(sourceFile, 'test.ts');
   for (const diagnostic of diagnostics) {
     expect(diagnostic.code).toBe(ErrorCode.NO_SIGNAL_IN_COMPUTED);

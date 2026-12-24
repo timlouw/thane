@@ -40,6 +40,23 @@ reaches users with a new version of Thane.
    with `bun run size --compare before.json`.
 5. Name the Bun in the changelog and in the prerequisites here and in [Getting Started](../getting-started.md).
 
+## Moving to Another TypeScript
+
+The compiler reads the sources, and checks their types, through the API of TypeScript 7, a native program that
+`src/compiler/typescript.ts` starts and asks. `package.json` pins one version, because
+`src/compiler/typescript-transport.ts` speaks that version's protocol: Bun gives a child process's streams no
+descriptor on Linux and macOS, which TypeScript's own way there needs.
+
+1. Take the output to compare with: `bun run snapshot:output --out before`.
+2. Write the new version in `package.json` and run `bun install`, then `bun run verify`. On Linux or macOS
+   `typescript.test.ts` asks the compiler through the transport, and fails when Bun has the descriptors: then
+   the transport goes.
+3. `bun run snapshot:output --out after`, then `bun run snapshot:compare before after`: a new TypeScript changes no
+   output.
+
+`typescript-6` among the development dependencies is the last TypeScript that loads editor plugins. Only the tests of
+`thane/ts-plugin` run it.
+
 ## Example Apps
 
 The Thane store example in `example-apps/store/thane` depends on the framework through a `bun link`, so it always uses your local checkout without copying it. Link the repository once per machine, then install inside the app:

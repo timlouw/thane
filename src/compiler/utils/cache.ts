@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../typescript.js';
 import { safeReadFile } from './file-utils.js';
 
 interface CachedFile {
@@ -8,8 +9,6 @@ interface CachedFile {
   sourceFile: ts.SourceFile;
   /** File modification time at the point of caching (ms since epoch) */
   mtimeMs: number;
-  /** The type check's parse options it was made with (see getSync), or undefined for the build's own parse */
-  key?: string | undefined;
 }
 
 /** Default maximum number of entries before the oldest is evicted. */
@@ -46,7 +45,7 @@ class SourceFileCache {
     this.cache.set(file, entry);
   }
 
-  /** A file's text and parse, whichever options it was parsed with */
+  /** A file's text and parse */
   async get(filePath: string): Promise<{ source: string; sourceFile: ts.SourceFile } | null> {
     const file = path.resolve(filePath);
     let mtimeMs: number;
@@ -65,33 +64,26 @@ class SourceFileCache {
     return { source, sourceFile };
   }
 
-  /**
-   * The type check's read of a file, synchronous as a compiler host's: the cached parse when it was made with
-   * the options `key` stands for, else `parse` of the text, which is cached for the build to read too.
-   */
-  getSync(
-    filePath: string,
-    key: string,
-    parse: (source: string) => ts.SourceFile,
-  ): { source: string; sourceFile: ts.SourceFile } | null {
+  /** The same for the type check, which cannot wait: null for a file that is not there */
+  getSync(filePath: string): { source: string; sourceFile: ts.SourceFile } | null {
     const file = path.resolve(filePath);
     let mtimeMs: number;
     let source: string;
     try {
       mtimeMs = fs.statSync(file).mtimeMs;
       const cached = this.fresh(file, mtimeMs);
-      if (cached?.key === key) return cached;
-      source = cached?.source ?? fs.readFileSync(file, 'utf8');
+      if (cached) return cached;
+      source = fs.readFileSync(file, 'utf8');
     } catch {
       return null;
     }
-    const sourceFile = parse(source);
-    this.store(file, { source, sourceFile, mtimeMs, key });
+    const sourceFile = this.parse(filePath, source);
+    this.store(file, { source, sourceFile, mtimeMs });
     return { source, sourceFile };
   }
 
   parse(filePath: string, source: string): ts.SourceFile {
-    return ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    return parse(filePath, source);
   }
 
   clear(): void {

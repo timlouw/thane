@@ -12,7 +12,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from './typescript.js';
 
 /** Where a message points. `line` counts from 1 and `column` from 0; a line of 0 is the file as a whole. */
 export interface MessageLocation {
@@ -209,12 +210,12 @@ const PROJECT_SCRIPT = /^(?!.*[\\/]node_modules[\\/]).*\.[cm]?[jt]sx?$/;
  */
 const macroImport = (file: string, source: string): PartialMessage | undefined => {
   if (!source.includes('macro')) return undefined;
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest);
+  const parsed = parse(file, source);
   const found = parsed.statements.find(
     (statement): statement is ts.ImportDeclaration =>
       ts.isImportDeclaration(statement) &&
       ((ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text.startsWith('macro:')) ||
-        !!statement.attributes?.elements.some(({ value }) => ts.isStringLiteral(value) && value.text === 'macro')),
+        !!statement.attributes?.attributes.some(({ value }) => ts.isStringLiteral(value) && value.text === 'macro')),
   );
   if (!found) return undefined;
   const start = found.getStart(parsed);
@@ -457,6 +458,12 @@ const SOURCE = /\.(?:[cm]?[jt]sx?|css|json)$/;
  * the module that imports it the copy's address: a stylesheet in another language would be a string of no use.
  */
 const NO_LOADER = /\.(?!(?:[cm]?[jt]sx?|css|json|txt)$)[^./\\]*$/;
+/**
+ * How far a file's time may lie before the moment it was written: Linux stamps it with the clock's last tick, which
+ * is up to 10 ms ago. It is less than a build waits after a change (REBUILD_DELAY_MS), so the change that started
+ * one is not taken for a change made while it ran.
+ */
+const FILE_TIME_LAG_MS = 20;
 /** After a change, the wait for the changes that come with it: an editor writes a file in steps */
 const REBUILD_DELAY_MS = 50;
 /**
@@ -652,12 +659,13 @@ export const createBundler = (options: BundleOptions): Bundler => {
       if (!stopped) packagesTimer = setTimeout(lookAtPackages, PACKAGES_MS);
     };
 
-    const build = async (): Promise<void> => {
+    /** `lag` is none for the first build, which waits for nothing: a file may have been written just before it */
+    const build = async (lag = FILE_TIME_LAG_MS): Promise<void> => {
       building = true;
       let late = false;
       do {
         again = false;
-        const started = Date.now();
+        const started = Date.now() - lag;
         // Before the build: what an install writes while it runs is not what it stands on
         const installed = await stateOf(installs);
         const result = await rebuild();
@@ -675,7 +683,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
             }
             inputs.set(keyOf(file), contentOf(file));
             inputFolders.add(path.dirname(file));
-            // In whole milliseconds, as `started` is: a file written just before the build began is not one
+            // In whole milliseconds, as `started` is
             written ||= Math.floor(fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) > started;
           }
         }
@@ -772,7 +780,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
       for (const watcher of watchers.values()) watcher.close();
       watchers.clear();
     };
-    running = build();
+    running = build(0);
     await running;
     void lookAtPackages();
   };

@@ -34,6 +34,7 @@
     "dist/contracts",
     "dist/runtime",
     "dist/ts-plugin/index.cjs",
+    "ts-plugin",
     "client.d.ts",
     "tsconfig.base.json",
     "AGENTS.md",
@@ -71,10 +72,6 @@
       "import": "./dist/runtime/hot-exports.js",
       "default": "./dist/runtime/hot-exports.js"
     },
-    "./ts-plugin": {
-      "require": "./dist/ts-plugin/index.cjs",
-      "default": "./dist/ts-plugin/index.cjs"
-    },
     "./tsconfig.json": "./tsconfig.base.json"
   },
   "scripts": {
@@ -102,12 +99,13 @@
     "verify": "bun run format:check && bun run build && bun run test:benchmark && bun run test:apps && bun run test && bun run e2e:test"
   },
   "dependencies": {
-    "typescript": "^6.0.3"
+    "typescript": "7.1.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/bun": "1.5.0",
     "@types/node": "^26.5.0",
-    "prettier": "^3.9.6"
+    "prettier": "^3.9.6",
+    "typescript-6": "npm:typescript@6.0.3"
   }
 }

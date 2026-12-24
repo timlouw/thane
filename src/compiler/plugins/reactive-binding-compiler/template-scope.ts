@@ -28,7 +28,7 @@
  * declares, `const save = action(…)`.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { isAsyncComputedCall, isNameOnly, propsNames } from '../../utils/ast-utils.js';
 import { isSignalKind, type CalleeKind } from '../../utils/callee-kinds.js';
 import { FN } from '../../utils/constants.js';
@@ -126,7 +126,7 @@ const declareFrom = (
 /** The names a declaration binds: one, or each one of a destructuring pattern */
 const addBinding = (name: ts.BindingName, names: Set<string>): void => {
   if (ts.isIdentifier(name)) names.add(name.text);
-  else for (const element of name.elements) if (!ts.isOmittedExpression(element)) addBinding(element.name, names);
+  else for (const element of name.elements) if (element.name) addBinding(element.name, names);
 };
 
 /** The names a list of statements takes out of a value by destructuring: `t` in `const { t } = useI18n()` */
@@ -151,7 +151,7 @@ const declarationSites = (
   const sites = new Map<string, ts.Identifier>();
   const bind = (name: ts.BindingName): void => {
     if (ts.isIdentifier(name)) sites.set(name.text, name);
-    else for (const element of name.elements) if (!ts.isOmittedExpression(element)) bind(element.name);
+    else for (const element of name.elements) if (element.name) bind(element.name);
   };
   const from = (statements: readonly ts.Statement[]): void => {
     for (const statement of statements) {
@@ -206,10 +206,10 @@ const localNames = (fn: ts.FunctionLikeDeclaration): Locals => {
   const all = new Set<string>();
   const parameters = new Set<string>();
   const visit = (node: ts.Node): void => {
-    if (ts.isParameter(node)) addBinding(node.name, parameters);
-    if (ts.isParameter(node) || ts.isVariableDeclaration(node)) addBinding(node.name, all);
+    if (ts.isParameterDeclaration(node)) addBinding(node.name, parameters);
+    if (ts.isParameterDeclaration(node) || ts.isVariableDeclaration(node)) addBinding(node.name, all);
     else if (ts.isFunctionDeclaration(node) && node.name) all.add(node.name.text);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   for (const parameter of fn.parameters) visit(parameter);
   if (fn.body) visit(fn.body);
@@ -287,7 +287,7 @@ export const templateScopeOf = (
           const key = node.expression.getText(sourceFile);
           spans.set(key, [...(spans.get(key) ?? []), [node.expression.getStart(sourceFile), node.expression.end]]);
         }
-        ts.forEachChild(node, visit);
+        node.forEachChild(visit);
       };
       visit(sourceFile);
       written = spans;
@@ -348,7 +348,7 @@ export const templateScopeOf = (
           const key = inner.getText(sourceFile);
           written.set(key, [...(written.get(key) ?? []), inner]);
         }
-        ts.forEachChild(inner, visit);
+        inner.forEachChild(visit);
       };
       visit(sourceFile);
       properties = written;
@@ -475,7 +475,7 @@ export const templateScopeOf = (
           found.add(`props.${callee.name.text}`);
         }
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     // A parameter's default is read when the call leaves it out
     for (const { initializer } of fn.parameters) if (initializer) visit(initializer);

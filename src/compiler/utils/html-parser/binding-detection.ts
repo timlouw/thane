@@ -5,9 +5,10 @@
  */
 
 import type { AttributeInfo, HtmlElement, BindingInfo } from './types.js';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
-import { parseArrowFunction } from '../ast-utils.js';
+import { parseArrowFunction, propertyName, shorthandName } from '../ast-utils.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 import { BIND_PROPERTIES } from '../../../contracts/index.js';
 import { closestName } from '../closest-name.js';
@@ -199,7 +200,7 @@ const testedForBeingThere = (root: ts.Node, read: ReadonlySet<string>): string |
       if (tested) found = node.getText();
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(root);
   return found;
@@ -213,13 +214,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
   const signals: string[] = [];
   // The signals read by a call of their own name (`label()`, `props.label()`), which the binding subscribes to
   const called = new Set<string>();
-  const sourceFile = ts.createSourceFile(
-    '__thane_expr.ts',
-    `(${expression})`,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const sourceFile = parse('__thane_expr.ts', `(${expression})`);
 
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && templateScope?.callsUnseen(node)) signals.push(TRACKED);
@@ -269,7 +264,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
       if (signalName != null && signalName === callee.getText()) called.add(signalName);
     }
 
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);
@@ -563,13 +558,7 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
   const fail = (problem: string, fix: string): never => {
     throw new TemplateError(ErrorCode.REPEAT_ARGUMENTS, problem, fix, written);
   };
-  const file = ts.createSourceFile(
-    '__repeat_options.ts',
-    `(${options})`,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TS,
-  );
+  const file = parse('__repeat_options.ts', `(${options})`);
   const statement = file.statements[0];
   let object = statement && ts.isExpressionStatement(statement) ? statement.expression : undefined;
   while (object && ts.isParenthesizedExpression(object)) object = object.expression;
@@ -581,15 +570,12 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
   }
   const result: { trackByFn?: string; emptyTemplate?: string } = {};
   for (const property of object.properties) {
-    const name =
-      property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
-        ? property.name.text
-        : undefined;
+    const name = propertyName(property);
     // `key: …`, or a shorthand `{ key }` of a variable holding it
     const value = ts.isPropertyAssignment(property)
       ? property.initializer
       : ts.isShorthandPropertyAssignment(property)
-        ? property.name
+        ? shorthandName(property)
         : undefined;
     if (!name || !value) {
       fail(

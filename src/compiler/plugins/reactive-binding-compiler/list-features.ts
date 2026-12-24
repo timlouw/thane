@@ -7,10 +7,11 @@
  * The read errs on the side of the code: a call it cannot read asks for both. The compiler checks each list it
  * compiles against the build's answer, and stops the build on one the read missed (codegen.ts, reconcilerArgs).
  */
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { collectModuleGraph, createModuleResolver } from '../../utils/module-graph.js';
 import { sourceCache } from '../../utils/cache.js';
 import { repeatKeyFunction } from '../../utils/html-parser/binding-detection.js';
+import { propertyName, shorthandName } from '../../utils/ast-utils.js';
 
 export interface ListFeatures {
   /** A row reads its index: the reconciler keeps each row's position, and updates the rows that move */
@@ -46,13 +47,9 @@ const keyOption = (options: ts.Expression): ts.Expression | undefined | null => 
   let key: ts.Expression | undefined;
   for (const property of object.properties) {
     if (ts.isSpreadAssignment(property)) return null;
-    const name =
-      property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
-        ? property.name.text
-        : undefined;
-    if (name !== 'key') continue;
+    if (propertyName(property) !== 'key') continue;
     if (ts.isPropertyAssignment(property)) key = property.initializer;
-    else if (ts.isShorthandPropertyAssignment(property)) key = property.name;
+    else if (ts.isShorthandPropertyAssignment(property)) key = shorthandName(property);
     else return null;
   }
   return key;
@@ -83,7 +80,7 @@ export const readLists = (file: ts.SourceFile, features: ListFeatures): void => 
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'repeat') {
       read(node);
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(file);
 };

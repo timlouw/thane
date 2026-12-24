@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
 import {
   compileCssTemplate,
@@ -21,7 +22,7 @@ const mapOf = (...selectors: string[]): SelectorMap => {
 
 /** Compile the first css`` template of a source text. */
 const compile = (source: string, options: Parameters<typeof compileCssTemplate>[2]): string => {
-  const sourceFile = ts.createSourceFile('test.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parse('test.ts', source);
   let found: ts.TaggedTemplateExpression | undefined;
   const visit = (node: ts.Node): void => {
     if (found) return;
@@ -29,7 +30,7 @@ const compile = (source: string, options: Parameters<typeof compileCssTemplate>[
       found = node;
       return;
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   if (!found) throw new Error('no css template in the fixture');
@@ -342,19 +343,18 @@ describe('statement at-rules never reach the runtime scoper', () => {
 });
 
 describe('declaresOwnCssTag', () => {
-  const parse = (source: string): ts.SourceFile =>
-    ts.createSourceFile('test.ts', source, ts.ScriptTarget.Latest, false);
+  const own = (source: string): boolean => declaresOwnCssTag(parse('test.ts', source));
 
   test('the global tag and the import from thane belong to Thane', () => {
-    expect(declaresOwnCssTag(parse('export const s = css`.a{}`;'))).toBe(false);
-    expect(declaresOwnCssTag(parse("import { css } from 'thane';\nexport const s = css`.a{}`;"))).toBe(false);
+    expect(own('export const s = css`.a{}`;')).toBe(false);
+    expect(own("import { css } from 'thane';\nexport const s = css`.a{}`;")).toBe(false);
   });
 
   test('a css tag from anywhere else is not', () => {
-    expect(declaresOwnCssTag(parse("import { css } from 'some-lib';"))).toBe(true);
-    expect(declaresOwnCssTag(parse("import { styled as css } from 'some-lib';"))).toBe(true);
-    expect(declaresOwnCssTag(parse("import css from 'some-lib';"))).toBe(true);
-    expect(declaresOwnCssTag(parse('const css = (s: TemplateStringsArray) => s.join("");'))).toBe(true);
-    expect(declaresOwnCssTag(parse('function css() {}'))).toBe(true);
+    expect(own("import { css } from 'some-lib';")).toBe(true);
+    expect(own("import { styled as css } from 'some-lib';")).toBe(true);
+    expect(own("import css from 'some-lib';")).toBe(true);
+    expect(own('const css = (s: TemplateStringsArray) => s.join("");')).toBe(true);
+    expect(own('function css() {}')).toBe(true);
   });
 });

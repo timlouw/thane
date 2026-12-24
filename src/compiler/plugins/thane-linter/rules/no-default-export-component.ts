@@ -8,7 +8,7 @@
  *   export default defineComponent(() => { ... });            // ❌ THANE400
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';

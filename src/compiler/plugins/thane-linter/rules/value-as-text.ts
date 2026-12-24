@@ -18,7 +18,7 @@
  * `<pre>`, a `<script>`, a `<style>` or a `<textarea>` is meant to be shown, or is no markup, and is left alone.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, createDiagnostic, snippet } from '../../../errors.js';
@@ -48,18 +48,18 @@ const declaredNames = (sourceFile: ts.SourceFile): Map<string, boolean> => {
   const add = (name: ts.BindingName | undefined, signal = false): void => {
     if (!name) return;
     if (ts.isIdentifier(name)) names.set(name.text, signal);
-    else for (const element of name.elements) if (!ts.isOmittedExpression(element)) add(element.name);
+    else for (const element of name.elements) if (element.name) add(element.name);
   };
   const visit = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node)) {
       const made = node.initializer && bare(node.initializer);
       const by = made && ts.isCallExpression(made) && ts.isIdentifier(made.expression) ? made.expression.text : '';
       add(node.name, by === 'signal' || by === 'computed' || by === FN.LINKED);
-    } else if (ts.isParameter(node)) add(node.name);
+    } else if (ts.isParameterDeclaration(node)) add(node.name);
     else if (ts.isImportSpecifier(node) || ts.isImportClause(node) || ts.isNamespaceImport(node)) add(node.name);
     else if (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isEnumDeclaration(node))
       add(node.name);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return names;
@@ -76,7 +76,7 @@ const stringsOf = (expression: ts.Expression): ts.Expression[] => {
     const row = name.text === 'map' && node.arguments[0] ? bare(node.arguments[0]) : undefined;
     return row && ts.isArrowFunction(row) && !ts.isBlock(row.body) ? stringsOf(row.body) : [];
   }
-  return ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) ? [node] : [];
+  return ts.isStringLiteralLikeNode(node) || ts.isTemplateExpression(node) ? [node] : [];
 };
 
 const MARKUP = /^\s*<([a-z][\w-]*)(?=[\s>/])[^]*>/i;
@@ -164,7 +164,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
 
   const visit = (node: ts.Node): void => {
     if (isTaggedWith(node, [FN.HTML])) checkTemplate(node.template);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
   visit(sourceFile);
   return diagnostics;

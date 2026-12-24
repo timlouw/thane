@@ -32,7 +32,7 @@
  * errors are turned off.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -96,7 +96,7 @@ const addsText = (node: ts.Expression): boolean => {
   const value = unwrap(node);
   return isPlus(value)
     ? addsText(value.left) || addsText(value.right)
-    : ts.isStringLiteralLike(value) || ts.isTemplateExpression(value);
+    : ts.isStringLiteralLikeNode(value) || ts.isTemplateExpression(value);
 };
 
 /** Whether an expression is a part of a text: a `${…}` of a plain template literal, or added to a string */
@@ -173,7 +173,7 @@ export const uncalledSignals = (
         });
       }
     }
-    ts.forEachChild(node, visitExpression);
+    node.forEachChild(visitExpression);
   };
 
   const visitName = (node: Named): void => {
@@ -235,7 +235,7 @@ export const uncalledSignals = (
         visitExpression(slot.expression);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

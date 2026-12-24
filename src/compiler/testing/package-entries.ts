@@ -4,7 +4,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../typescript.js';
 
 /** The entries an app imports from, and the file each one is */
 export const ENTRIES: Record<string, string> = {
@@ -20,12 +21,7 @@ export interface EntryExports {
 
 /** The names a package entry exports, by what they are. `entry` is the file's path from the repository root. */
 export const entryExports = (entry: string): EntryExports => {
-  const file = ts.createSourceFile(
-    entry,
-    readFileSync(join(process.cwd(), entry), 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const file = parse(entry, readFileSync(join(process.cwd(), entry), 'utf8'));
   const found: EntryExports = { values: new Set(), types: new Set() };
   for (const statement of file.statements) {
     if (ts.isExportDeclaration(statement)) {
@@ -37,7 +33,7 @@ export const entryExports = (entry: string): EntryExports => {
       }
     } else if (
       ts.canHaveModifiers(statement) &&
-      ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+      statement.getModifiers()?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
     ) {
       if (ts.isVariableStatement(statement)) {
         for (const declaration of statement.declarationList.declarations) {

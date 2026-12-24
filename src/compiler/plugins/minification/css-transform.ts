@@ -4,7 +4,7 @@
  * content, and no emitted JavaScript is ever involved.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import { minifyCSS } from './template-minifier.js';
 import type { SelectorMap } from './selector-minifier.js';
 import { logger } from '../../utils/logger.js';
@@ -285,7 +285,7 @@ export const compileCssTemplate = (
         nested.push(child);
         return;
       }
-      ts.forEachChild(child, find);
+      child.forEachChild(find);
     };
     find(expression);
     for (const inner of nested.reverse()) {

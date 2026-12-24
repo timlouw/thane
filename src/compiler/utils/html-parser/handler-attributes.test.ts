@@ -1,11 +1,13 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createProgram } from '../../typescript.js';
 import { HANDLER_EVENTS, boundHandlerEvent, handlerEvent } from './handler-attributes.js';
 
 test("the events are those TypeScript's DOM library declares a handler for", () => {
   // `onclick: ((this: GlobalEventHandlers, ev: PointerEvent) => any) | null;`
-  const lib = readFileSync(join(process.cwd(), 'node_modules', 'typescript', 'lib', 'lib.dom.d.ts'), 'utf8');
+  const { program, end } = createProgram(['a.ts'], { lib: ['lib.dom.d.ts'] }, new Map([['a.ts', '']]));
+  const file = program.getSourceFileNames().find((name) => name.endsWith('/lib.dom.d.ts'))!;
+  const lib = program.getSourceFile(file)!.text;
+  end();
   const declared = new Set<string>();
   for (const match of lib.matchAll(/^\s+(on[a-z]+)\??: \(\(this: /gm)) declared.add(match[1]!.slice(2));
   expect(declared.size).toBeGreaterThan(150);

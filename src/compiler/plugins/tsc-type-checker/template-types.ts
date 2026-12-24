@@ -37,7 +37,9 @@
  * mapped back to the source as written.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
+import { rawText } from '../../utils/ast-utils.js';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
 import { BIND_ATTRIBUTE, MarkupReader } from '../../utils/template-markup.js';
@@ -119,9 +121,6 @@ const isListenerValue = (expression: ts.Expression, sourceFile: ts.SourceFile): 
  */
 const FLAG_ATTRIBUTE =
   /\s(checked|selected|disabled|open|hidden|readonly|required|multiple|indeterminate|muted)=(["']?)$/i;
-
-/** The text of a template literal part, as written. */
-const rawText = (part: ts.TemplateLiteralLikeNode): string => part.rawText ?? part.text;
 
 /**
  * Whether a template is (inside) a list row: a function that is `repeat()`'s row argument holds it
@@ -205,7 +204,7 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         wrap(`__thaneTag<'${tag}'>()(`, ')');
       });
     }
-    ts.forEachChild(node, (child) => visit(child, isHtmlTemplate(node) ? depth + 1 : depth));
+    node.forEachChild((child) => visit(child, isHtmlTemplate(node) ? depth + 1 : depth));
   };
   visit(sourceFile, 0);
   // At one position, an outer substitution opens before an inner one and closes after it
@@ -219,10 +218,7 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
  */
 export const rewriteTemplates = (fileName: string, text: string, parsed?: ts.SourceFile): RewrittenSource | null => {
   if (!text.includes(`${FN.HTML}\``) || !text.includes('${')) return null;
-  const sourceFile =
-    parsed?.text === text
-      ? parsed
-      : ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = parsed?.text === text ? parsed : parse(fileName, text);
   const insertions = templateInsertions(sourceFile);
   if (insertions.length === 0) return null;
 

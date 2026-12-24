@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname, isAbsolute, resolve } from 'node:path';
-import ts from 'typescript';
+import { flattenDiagnosticMessage } from 'typescript/sync';
+import { readConfigFile } from '../typescript.js';
 import type { CLIOptions, BuildConfig, ThaneBuildOptions, ThaneConfigFile } from './types.js';
 import { runBuild } from './build.js';
 import { formatCheck, runCheck } from './check.js';
@@ -166,10 +167,9 @@ const loadConfigFile = (configPath?: string): { path: string; config: ThaneConfi
     return null;
   }
 
-  // With backslashes in the path, TypeScript fails an assertion on Windows when the JSON does not parse
-  const read = ts.readConfigFile(resolvedPath.replaceAll('\\', '/'), ts.sys.readFile);
+  const read = readConfigFile(resolvedPath);
   if (read.error) {
-    const message = ts.flattenDiagnosticMessageText(read.error.messageText, '\n');
+    const message = flattenDiagnosticMessage(read.error, '\n');
     throw new Error(`Invalid config file at ${resolvedPath}: ${message}`);
   }
 

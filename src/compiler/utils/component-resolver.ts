@@ -7,7 +7,8 @@
  * any other name is an ordinary expression, whatever components elsewhere in the project are called.
  */
 import path from 'node:path';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { canonicalName } from '../typescript.js';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
 import { extractComponentDefinitions, extractFragmentDefinitions } from './ast-utils.js';
 import { sourceCache } from './cache.js';
@@ -18,7 +19,7 @@ const MAX_REEXPORT_DEPTH = 16;
 
 const fileKey = (filePath: string): string => {
   const resolved = path.resolve(filePath);
-  return ts.sys.useCaseSensitiveFileNames ? resolved : resolved.toLowerCase();
+  return canonicalName(resolved);
 };
 
 export interface ComponentResolver {

@@ -15,7 +15,8 @@
  * real pipeline (development build, templates as written).
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
+import { parse } from '../../typescript.js';
 import { processHtmlTemplateWithConditionals } from './template-processing.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
 
@@ -149,9 +150,9 @@ const literals = (js: string): string[] => {
   const out: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) out.push(node.text);
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
-  visit(ts.createSourceFile('bundle.js', js, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS));
+  visit(parse('bundle.js', js));
   return out;
 };
 

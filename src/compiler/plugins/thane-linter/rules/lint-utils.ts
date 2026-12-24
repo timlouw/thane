@@ -1,6 +1,6 @@
 /** Helpers shared by the lint rules. */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic, DiagnosticSeverity } from '../../../types.js';
 import { createDiagnostic } from '../../../errors.js';
 import { isAsyncComputedCall, isDefineComponentCall, isDefinePageCall } from '../../../utils/ast-utils.js';
@@ -37,7 +37,7 @@ export const createReporter = (
 const bindsName = (binding: ts.BindingName, name: string): boolean =>
   ts.isIdentifier(binding)
     ? binding.text === name
-    : binding.elements.some((element) => !ts.isOmittedExpression(element) && bindsName(element.name, name));
+    : binding.elements.some((element) => !!element.name && bindsName(element.name, name));
 
 const unwrapInitializer = (node: ts.Expression | undefined): ts.Expression | undefined => {
   while (
@@ -100,7 +100,7 @@ const declaredIn = (statements: readonly ts.Statement[], name: string): Declared
 export const declaredSignal = (id: ts.Identifier): DeclaredSignal | undefined => {
   const name = id.text;
   for (let node: ts.Node = id.parent; ; node = node.parent) {
-    if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {
+    if (ts.isSignatureDeclaration(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {
       return undefined;
     }
     if (
@@ -133,7 +133,7 @@ export type DeclaredFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.Fu
 export const declarationOf = (id: ts.Identifier): ts.FunctionDeclaration | ts.VariableDeclaration | undefined => {
   const name = id.text;
   for (let node: ts.Node = id.parent; ; node = node.parent) {
-    if (ts.isFunctionLike(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {
+    if (ts.isSignatureDeclaration(node) && node.parameters.some((parameter) => bindsName(parameter.name, name))) {
       return undefined;
     }
     if (

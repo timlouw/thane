@@ -3,7 +3,16 @@
  * removes, and when a watched build runs again. The builds of an app go through it in every build-through test.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import {
@@ -526,6 +535,42 @@ describe('a watched build', () => {
     const before = builds();
     await Bun.sleep(2500);
     expect(builds()).toBe(before);
+  }, 30_000);
+
+  test('builds again when a file is written as a build ends, by a clock that runs behind', async () => {
+    for (const written of ['src/text.ts', 'node_modules/thane-probe-package/index.js']) {
+      const root = project({
+        ...SOURCES,
+        'src/main.ts':
+          "import { text } from './text.ts';\nimport { text as other } from 'thane-probe-package';\nconsole.log(text, other);\n",
+      });
+      install(root, 'index.js', 'first');
+      let started = 0;
+      let builds = 0;
+      const bundler = createBundler({
+        entryPoints: [join(root, 'src/main.ts')],
+        outdir: join(root, 'dist'),
+        plugins: [
+          {
+            name: 'writes',
+            setup: (build) => {
+              build.onStart(() => void (started = Date.now()));
+              // The build has read the file. Linux stamps one with its last tick, which is up to 10 ms ago
+              build.onEnd(() => {
+                if (++builds !== 2) return;
+                writeFileSync(join(root, written), "export const text = 'late';\n");
+                utimesSync(join(root, written), new Date(started - 8), new Date(started - 8));
+              });
+            },
+          },
+        ],
+      });
+      bundlers.push(bundler);
+      await bundler.watch({ root, ignored: [join(root, 'dist')] });
+      writeFileSync(join(root, 'src/text.ts'), "export const text = 'two';\n");
+      await until(() => output(root).includes('late'), `the build after ${written} was written`);
+      expect(builds).toBe(3);
+    }
   }, 30_000);
 
   test('stops when the bundler is disposed', async () => {

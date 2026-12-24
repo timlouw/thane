@@ -7,11 +7,11 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PluginBuild } from '../bundler.js';
-import ts from 'typescript';
 import { TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
 import type { LintRuleDefinition } from '../plugins/thane-linter/rules/types.js';
 import { createTempProject, removeTempProject, typeCheckHooks, type TempProject } from '../testing/build-project.js';
+import { createProgram } from '../typescript.js';
 import { UNTYPED, createTypeSource, type CalleeKind, type CalleeKinds } from './callee-kinds.js';
 
 const TSCONFIG = JSON.stringify({
@@ -321,7 +321,7 @@ describe('the program the answers come from', () => {
     const bare = await createTempProject(MAIN, { 'src/store.ts': STORE, 'tsconfig.json': null });
     try {
       const own = createTypeSource();
-      own.use({ program: ts.createProgram({ rootNames: [], options: {} }), toChecked: (_file, position) => position });
+      own.use({ ...createProgram([], {}), toChecked: (_file, position) => position });
       await typeCheck(bare.root, own).start();
       expect(own.kindAt(bare.entryPath, MAIN.indexOf('${count()}') + 2, MAIN.indexOf('${count()}') + 7)).toBe(
         'unknown',

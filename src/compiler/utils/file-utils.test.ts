@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { parse } from '../typescript.js';
 import { createBuildContext, getContentType, projectRootWarning, refreshBuildContext } from './file-utils.js';
 import { sourceCache } from './cache.js';
 
@@ -33,6 +34,8 @@ let root = '';
 const originalCwd = process.cwd();
 
 beforeAll(() => {
+  // Windows holds the folder a process was started in, and the compiler is one: it starts here, not in a folder of a test
+  parse('start.ts', '');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'thane-build-context-')));
   for (const [rel, text] of Object.entries(FILES)) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });

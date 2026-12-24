@@ -8,14 +8,13 @@
  * on the code next to it that it leaves alone, and a build shows what each does to the build.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import type { Diagnostic } from '../../types.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
 import { noUncalledSignal, noUnknownComponentKey } from './rules/index.js';
 import type { LintRuleDefinition } from './rules/index.js';
 
-const run = (rule: LintRuleDefinition, source: string): Diagnostic[] =>
-  rule.check(ts.createSourceFile('test.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS), 'test.ts');
+const run = (rule: LintRuleDefinition, source: string): Diagnostic[] => rule.check(parse('test.ts', source), 'test.ts');
 
 /** A component whose setup declares `count`, `query`, `show`, `items` and `total` (a computed) */
 const component = (

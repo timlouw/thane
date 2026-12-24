@@ -46,7 +46,7 @@
  * value that reads a signal and not the signal written.
  */
 
-import ts from 'typescript';
+import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
@@ -100,7 +100,7 @@ const bare = (node: ts.Expression): ts.Expression => {
 
 /** Whether an html template is written anywhere in `node`: a branch of a ternary, or an argument of `when()` */
 const holdsTemplate = (node: ts.Node): boolean =>
-  isTaggedWith(node, [FN.HTML]) || !!ts.forEachChild(node, (child) => holdsTemplate(child) || undefined);
+  isTaggedWith(node, [FN.HTML]) || !!node.forEachChild((child) => holdsTemplate(child) || undefined);
 
 /** Whether `node` is written in as many html templates, one in another */
 const inTemplateOf = (node: ts.Node, depth: number): boolean => {
@@ -123,7 +123,7 @@ const asSetup = (node: ts.Node): Setup | undefined =>
 const bindingOf = (binding: ts.BindingName, name: string): ts.Identifier | undefined => {
   if (ts.isIdentifier(binding)) return binding.text === name ? binding : undefined;
   for (const element of binding.elements) {
-    const found = ts.isOmittedExpression(element) ? undefined : bindingOf(element.name, name);
+    const found = element.name && bindingOf(element.name, name);
     if (found) return found;
   }
   return undefined;
@@ -133,13 +133,15 @@ const bindingOf = (binding: ts.BindingName, name: string): ts.Identifier | undef
 const takenFromProps = (parameter: ts.ParameterDeclaration, bound: ts.Identifier): boolean =>
   ts.isObjectBindingPattern(parameter.name) &&
   parameter.name.elements.some((element) => {
-    const key = element.propertyName ?? element.name;
+    const { name, propertyName: key = name } = element;
     return (
+      !!key &&
       ts.isIdentifier(key) &&
       key.text === 'props' &&
-      !ts.isIdentifier(element.name) &&
-      bound.pos >= element.name.pos &&
-      bound.end <= element.name.end
+      !!name &&
+      !ts.isIdentifier(name) &&
+      bound.pos >= name.pos &&
+      bound.end <= name.end
     );
   });
 
@@ -153,7 +155,7 @@ const resolve = (
   | undefined => {
   const name = id.text;
   for (let node: ts.Node = id.parent; ; node = node.parent) {
-    if (ts.isFunctionLike(node)) {
+    if (ts.isSignatureDeclaration(node)) {
       for (const parameter of node.parameters) {
         const bound = bindingOf(parameter.name, name);
         if (bound) return { parameter, name: bound, of: node };
@@ -204,7 +206,7 @@ const memberTaken = (name: ts.Identifier): string => {
     const key = node.propertyName ?? node.name;
     path = ts.isArrayBindingPattern(node.parent)
       ? `[${node.parent.elements.indexOf(node)}]${path}`
-      : `.${ts.isIdentifier(key) ? key.text : '…'}${path}`;
+      : `.${key && ts.isIdentifier(key) ? key.text : '…'}${path}`;
   }
   return path.slice(1);
 };
@@ -296,7 +298,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     let from: string | undefined;
     let through = false;
     const visit = (node: ts.Node): void => {
-      if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isTaggedTemplateExpression(node)) return;
+      if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node) || ts.isTaggedTemplateExpression(node)) return;
       if (ts.isTypeNode(node)) return;
       if (ts.isCallExpression(node) && node.arguments.length === 0 && readsSignal(node.expression, names)) {
         from ??= text(node);
@@ -314,7 +316,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         }
         return;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(expression);
     return { from, through };
@@ -346,7 +348,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     const from = operand(text(init), init);
     if (ts.isArrayBindingPattern(declaration.name)) return `${from}[${declaration.name.elements.indexOf(element)}]`;
     const key = element.propertyName ?? element.name;
-    return ts.isIdentifier(key) ? `${from}.${key.text}` : undefined;
+    return key && ts.isIdentifier(key) ? `${from}.${key.text}` : undefined;
   };
 
   const snapshotOf = ({ name, declaration, setup }: Declared): Snapshot | null => {
@@ -358,7 +360,8 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       return typed ? { from: prop, live: prop, by: 'parameter' } : null;
     }
     const init = declaration.initializer && bare(declaration.initializer);
-    if (!init || ts.isFunctionLike(init) || ts.isClassLike(init) || ts.isTaggedTemplateExpression(init)) return null;
+    if (!init || ts.isFunctionLike(init) || ts.isClassLikeDeclaration(init) || ts.isTaggedTemplateExpression(init))
+      return null;
     // A signal that starts from what another one holds is a signal: `signal(count())`
     if (thaneCall(init, FN.SIGNAL) || thaneCall(init, COMPUTED) || thaneCall(init, FN.LINKED)) return null;
     // A template that is chosen or made as the setup runs is THANE405's and THANE403's
@@ -426,7 +429,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
           if (found) return found;
         }
       }
-      return ts.forEachChild(node, visit);
+      return node.forEachChild(visit);
     };
     return fn.body ? visit(fn.body) : undefined;
   };
@@ -434,7 +437,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   /** Whether `node` reads `from` where it stands or in a function inside it: `count()`, `props.id` */
   const readsNow = (node: ts.Node, from: string): boolean =>
     ((ts.isCallExpression(node) || ts.isPropertyAccessExpression(node)) && text(node) === from) ||
-    !!ts.forEachChild(node, (child) => readsNow(child, from) || undefined);
+    !!node.forEachChild((child) => readsNow(child, from) || undefined);
 
   const reportedIn = new Set<ts.Identifier>();
   /** A snapshot in the function of a `computed()`, a `linked()` or an `effect()`, which runs again for what it reads */
@@ -479,7 +482,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
           if (of && 'variable' in of && of.variable.declaration === declaration) return true;
         }
         const deeper = inner || ts.isFunctionLike(node);
-        return !!ts.forEachChild(node, (child) => writes(child, deeper) || undefined);
+        return !!node.forEachChild((child) => writes(child, deeper) || undefined);
       };
       written = writes(found.scope, false);
       writtenLater.set(declaration, written);
@@ -540,7 +543,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         );
       }
     }
-    ts.forEachChild(node, visitRead);
+    node.forEachChild(visitRead);
   };
 
   /**
@@ -560,12 +563,12 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     let read: string | undefined;
     const visit = (node: ts.Node): void => {
       if (read !== undefined || ts.isTypeNode(node)) return;
-      if (ts.isFunctionLike(node) || ts.isClassLike(node) || ts.isTaggedTemplateExpression(node)) return;
+      if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node) || ts.isTaggedTemplateExpression(node)) return;
       if (ts.isCallExpression(node) && node.arguments.length === 0 && readsKnownSignal(node.expression)) {
         read = text(node);
         return;
       }
-      ts.forEachChild(node, visit);
+      node.forEachChild(visit);
     };
     visit(expression);
     return read;
@@ -618,7 +621,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     let readsTarget = false;
     const visit = (node: ts.Node): void => {
       if (ts.isIdentifier(node) && node.text === target.text && !isNameOnly(node)) readsTarget = true;
-      if (!readsTarget) ts.forEachChild(node, visit);
+      if (!readsTarget) node.forEachChild(visit);
     };
     visit(value);
     if (readsTarget || !signalReadIn(value)) return;
@@ -634,13 +637,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
   /** The statements a setup runs once: what is not inside a function of it */
   const visitSetup = (setup: Setup): void => {
     const walk = (node: ts.Node): void => {
-      if (ts.isFunctionLike(node) || ts.isClassLike(node)) return;
+      if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
       if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
         const callee = node.expression.text;
         if (callee === FN.SIGNAL && isThanes(sourceFile, FN.SIGNAL)) startsFrom(node);
         else if (callee === 'effect' && isThanes(sourceFile, 'effect')) copies(node, setup);
       }
-      ts.forEachChild(node, walk);
+      node.forEachChild(walk);
     };
     walk(setup.body);
   };
@@ -658,7 +661,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         if (!eventOfSlot(slot)) visitRead(slot.expression);
       }
     }
-    ts.forEachChild(node, visit);
+    node.forEachChild(visit);
   };
 
   visit(sourceFile);

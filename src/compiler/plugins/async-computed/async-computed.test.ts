@@ -5,7 +5,7 @@
  * src/runtime/async-computed.test.ts, and the browser's e2e/tests/findings.spec.ts.
  */
 import { describe, expect, test } from 'bun:test';
-import ts from 'typescript';
+import { parse } from '../../typescript.js';
 import { __ac } from '../../../runtime/async-computed.js';
 import { computed, signal } from '../../../runtime/signal.js';
 import { ErrorCode, TemplateError } from '../../errors.js';
@@ -19,7 +19,7 @@ const RUNTIME = "\nimport { __ac } from 'thane/runtime';\n";
 
 /** A module as the transform leaves it */
 const compile = (source: string): string => {
-  const sourceFile = ts.createSourceFile('store.ts', source, ts.ScriptTarget.Latest, true);
+  const sourceFile = parse('store.ts', source);
   return applyEdits(source, asyncComputedEdits(sourceFile, 'store.ts'));
 };
 
@@ -56,7 +56,7 @@ const run = <T extends Record<string, unknown>>(
   scope: Record<string, unknown> = {},
 ): T => {
   const out = compiled(statements);
-  const js = ts.transpileModule(out, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+  const js = new Bun.Transpiler({ loader: 'ts' }).transformSync(out);
   const given = { computed, signal, __ac, ...scope };
   return new Function(...Object.keys(given), `${js}\nreturn { ${names.join(', ')} };`)(...Object.values(given)) as T;
 };
@@ -179,9 +179,7 @@ describe('what the transform leaves alone', () => {
       'const total = computed(() => price() * count());\nconst label = computed(function () { return name(); });';
     expect(compiled(sync)).toBe(sync);
     expect(compile(sync)).toBe(sync);
-    expect(
-      asyncComputedEdits(ts.createSourceFile('a.ts', 'export const a = 1;', ts.ScriptTarget.Latest, true), 'a.ts'),
-    ).toEqual([]);
+    expect(asyncComputedEdits(parse('a.ts', 'export const a = 1;'), 'a.ts')).toEqual([]);
   });
 
   test('a `computed` that is not thane’s', () => {
