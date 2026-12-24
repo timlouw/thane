@@ -83,34 +83,38 @@ export const recursivelyCopyAssetsIntoDist = async (
   return problems;
 };
 
-/**
- * Debounce timer map for filesystem watcher events.
- * Cleaned up on process exit to avoid resource leaks in watch mode.
- */
-const debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const DEBOUNCE_MS = 100;
 
-/** Clear all pending debounce timers — called on process exit. */
-export function clearAllDebounceTimers(): void {
-  for (const timer of debounceTimers.values()) {
-    clearTimeout(timer);
-  }
-  debounceTimers.clear();
-}
+/** Calls `changed` with the path of what changes in `dir`, once it is still: a save is several events */
+const watchFolder = (dir: string, recursive: boolean, changed: (name: string) => void): WatchCleanup => {
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const watcher = fs.watch(dir, { recursive }, (_event: string, name: string | null) => {
+    if (!name) return;
+    clearTimeout(timers.get(name));
+    timers.set(
+      name,
+      setTimeout(() => {
+        timers.delete(name);
+        changed(name);
+      }, DEBOUNCE_MS),
+    );
+  });
+  // The folder itself went, or the system stopped its events
+  watcher.on('error', (error) => logger.verbose(`[file-copy] ${dir} is watched no more: ${error}`));
+  return () => {
+    watcher.close();
+    for (const timer of timers.values()) clearTimeout(timer);
+  };
+};
 
-export const watchAndRecursivelyCopyAssetsIntoDist = (
+/** Copies what changes in `src` into `dest`, and removes there what is removed. What `src` holds is not copied */
+export const mirrorChanges = (
   src: string,
   dest: string,
   onUpdate?: () => void,
   skip?: CopySkip,
   within: string = src,
 ): WatchCleanup => {
-  if (!fs.existsSync(src)) {
-    return () => {};
-  }
-
-  void recursivelyCopyAssetsIntoDist(src, dest, skip, within);
-
   // One path is synchronised at a time, in the order its debounce ends: a deleted folder and a file
   // inside it are reported together, and removing both at once can fail on Windows
   let pending: Promise<void> = Promise.resolve();
@@ -142,57 +146,14 @@ export const watchAndRecursivelyCopyAssetsIntoDist = (
     }
   };
 
-  const watcher = fs.watch(src, { recursive: true }, (_eventType: string, filename: string | null) => {
-    if (!filename) return;
-
-    // Debounce rapid saves to avoid redundant rebuilds
-    const existingTimer = debounceTimers.get(filename);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
-    }
-
-    debounceTimers.set(
-      filename,
-      setTimeout(() => {
-        debounceTimers.delete(filename);
-        pending = pending.then(() => sync(filename));
-      }, DEBOUNCE_MS),
-    );
-  });
-
-  return () => {
-    watcher.close();
-  };
+  return watchFolder(src, true, (filename) => void (pending = pending.then(() => sync(filename))));
 };
 
 /**
- * Watch a single file for changes with debouncing
+ * Watches one file, by its folder: an editor that saves a file by putting another in its place ends a watch of the
+ * file itself.
  */
-export const watchFileForChanges = (filePath: string, onChange: () => void): WatchCleanup => {
-  if (!fs.existsSync(filePath)) {
-    return () => {};
-  }
-
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const watcher = fs.watch(filePath, (eventType: string) => {
-    if (eventType !== 'change') return;
-
-    if (debounceTimer) {
-      clearTimeout(debounceTimer);
-    }
-
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null;
-      onChange();
-    }, DEBOUNCE_MS);
+export const watchFileForChanges = (filePath: string, onChange: () => void): WatchCleanup =>
+  watchFolder(path.dirname(path.resolve(filePath)), false, (name) => {
+    if (name === path.basename(filePath) && fs.existsSync(filePath)) onChange();
   });
-
-  return () => {
-    if (debounceTimer) {
-      clearTimeout(debounceTimer);
-      debounceTimer = null;
-    }
-    watcher.close();
-  };
-};

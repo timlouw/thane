@@ -492,7 +492,7 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
 
   // Runtime guard: block root-level params
   for (const key of Object.keys(routes)) {
-    if (key !== 'notFound' && /^\/:/.test(key)) {
+    if (/^\/:/.test(key)) {
       throw new Error(
         `[thane-router] Root-level route parameter "${key}" is not allowed. ` +
           'Every route must begin with a static segment (e.g. "/users/:id" not "/:id").',

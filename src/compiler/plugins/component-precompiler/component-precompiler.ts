@@ -51,7 +51,7 @@ import type { SourceEdit } from '../../utils/source-editor.js';
 import { MAY_HOLD_COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
 import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from '../async-computed/optimistic.js';
 import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
-import { isFunctionCall, isHtmlTemplate, propertyName } from '../../utils/ast-utils.js';
+import { isFunctionCall, isHtmlTemplate, isPropertyName, propertyName } from '../../utils/ast-utils.js';
 
 const NAME = PLUGIN_NAME.COMPONENT;
 
@@ -189,12 +189,13 @@ export const ComponentPrecompilerPlugin = (
           node.arguments.forEach(findMount);
           return;
         }
-        if (ts.isIdentifier(node) && node.text === 'mount' && !ts.isImportSpecifier(node.parent)) {
-          const parent = node.parent;
-          const isPropertyName =
-            (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-            (ts.isPropertyAssignment(parent) && parent.name === node);
-          if (!isPropertyName) otherReferences++;
+        if (
+          ts.isIdentifier(node) &&
+          node.text === 'mount' &&
+          !ts.isImportSpecifier(node.parent) &&
+          !isPropertyName(node)
+        ) {
+          otherReferences++;
         }
         node.forEachChild(findMount);
       };
@@ -294,13 +295,7 @@ export const ComponentPrecompilerPlugin = (
         node.forEachChild(walk);
       };
       walk(sf);
-      // Apply in reverse to preserve positions
-      let result = code;
-      for (let i = edits.length - 1; i >= 0; i--) {
-        const edit = edits[i]!;
-        result = result.substring(0, edit.start) + edit.replacement + result.substring(edit.end);
-      }
-      return result;
+      return applyEdits(code, edits);
     };
 
     /**
@@ -360,7 +355,7 @@ export const ComponentPrecompilerPlugin = (
         // The file as read and parsed once for the build (the scan and the linter read the same)
         const cached = await sourceCache.get(args.path);
         const written = cached?.source ?? (await fs.promises.readFile(args.path, 'utf8'));
-        const parseWritten = (): ts.SourceFile => cached?.sourceFile ?? sourceCache.parse(args.path, written);
+        const parseWritten = (): ts.SourceFile => cached?.sourceFile ?? parse(args.path, written);
 
         // ── Async computeds and optimistic values ──
         // `computed(async …)` → the runtime's async computed, and `user.optimistic(next)` in an action's function
@@ -373,14 +368,14 @@ export const ComponentPrecompilerPlugin = (
         ];
         const source = asyncEdits.length > 0 ? applyEdits(written, asyncEdits) : written;
         let parsed: ts.SourceFile | undefined;
-        const parse = (): ts.SourceFile =>
-          source === written ? parseWritten() : (parsed ??= sourceCache.parse(args.path, source));
+        const parseSource = (): ts.SourceFile =>
+          source === written ? parseWritten() : (parsed ??= parse(args.path, source));
 
         // ── Mount-call optimiser ──
         // A component's mount, mount(X) → mountComponent(X), so the generic mount() wrapper + router hook
         // are tree-shaken away entirely.
         if (!ctx?.prerender && source.includes('mount(') && !source.includes(FN.HTML + '`')) {
-          const sf = parse();
+          const sf = parseSource();
           const components = resolver ? await resolver.componentsInScope(sf) : new Map();
           const rewritten = rewriteMountToMountComponent(source, sf, components);
           if (rewritten) {
@@ -393,7 +388,7 @@ export const ComponentPrecompilerPlugin = (
           // A module with only css`` templates (shared styles) still needs them compiled:
           // the tag is a compile-time marker and does not exist at runtime.
           if (source.includes(FN.CSS + '`')) {
-            return createLoaderResult(compileCssOnly(source, args.path, parse()));
+            return createLoaderResult(compileCssOnly(source, args.path, parseSource()));
           }
           return source === written ? undefined : createLoaderResult(source);
         }
@@ -446,7 +441,7 @@ export const ComponentPrecompilerPlugin = (
           ? keepModuleSignals(cached.source, cached.sourceFile, key)
           : cached.source.includes(FN.HTML + '`')
             ? compiled
-            : keepModuleSignals(compiled, sourceCache.parse(args.path, compiled), key);
+            : keepModuleSignals(compiled, parse(args.path, compiled), key);
       const code = keyGlobalStyles(kept, key);
       if (mode.hotUpdate) {
         // Its `import()` of a project module is asked of the page, which has the module or the import of it

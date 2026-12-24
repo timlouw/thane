@@ -2,9 +2,7 @@
  * HTML Parser — Type definitions
  */
 
-import type { ParserBindingKind, ParserStateKind } from '../../../contracts/index.js';
-
-export type ParserState = ParserStateKind;
+import type { ParserBindingKind } from '../../../contracts/index.js';
 
 export interface AttributeInfo {
   name: string;
@@ -21,10 +19,8 @@ export interface TextNode {
   end: number;
 }
 
-/**
- * Base element with shared properties for all element types
- */
-interface HtmlElementBase {
+/** An element of a template, or one that stands for what is around it */
+export interface HtmlElement {
   tagName: string;
   tagStart: number;
   tagNameEnd: number;
@@ -34,36 +30,14 @@ interface HtmlElementBase {
   attributes: Map<string, AttributeInfo>;
   children: HtmlElement[];
   parent: HtmlElement | null;
+  /** Written with `/>` */
+  isSelfClosing: boolean;
+  /** One that has no content, and no closing tag: `<br>` */
+  isVoid: boolean;
   textContent: TextNode[];
   /** The `${…}`s alone in the tag (an element ref), as written, with their spans */
   tagValues?: { text: string; start: number; end: number }[] | undefined;
 }
-
-/**
- * A void or self-closing element (no closing tag)
- */
-interface VoidElement extends HtmlElementBase {
-  isSelfClosing: true;
-  isVoid: boolean;
-}
-
-/**
- * A standard element with closing tag
- */
-interface StandardElement extends HtmlElementBase {
-  isSelfClosing: false;
-  isVoid: false;
-}
-
-/**
- * A void element (br, img, etc.) that is not self-closing via />
- */
-interface ImplicitVoidElement extends HtmlElementBase {
-  isSelfClosing: false;
-  isVoid: true;
-}
-
-export type HtmlElement = VoidElement | StandardElement | ImplicitVoidElement;
 
 export interface BindingInfo {
   element: HtmlElement;

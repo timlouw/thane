@@ -47,6 +47,30 @@ const skipNonSelectorText = (css: string, i: number): number => {
 };
 
 /**
+ * The stylesheet with parts of it written anew. `replace` is asked at each place outside of what holds no
+ * selector, and where such a part starts (`skipTo` is its last index then, and -1 elsewhere).
+ */
+const rewrite = (
+  css: string,
+  replace: (at: number, skipTo: number) => { end: number; text: string } | undefined,
+): string => {
+  let out = '';
+  let cursor = 0;
+  for (let i = 0; i < css.length; i++) {
+    const skipTo = skipNonSelectorText(css, i);
+    const part = replace(i, skipTo);
+    if (part) {
+      out += css.slice(cursor, i) + part.text;
+      cursor = part.end;
+      i = part.end - 1;
+    } else if (skipTo !== -1) {
+      i = skipTo;
+    }
+  }
+  return cursor === 0 ? css : out + css.slice(cursor);
+};
+
+/**
  * Report every class selector (`.name`) in a stylesheet. Comments, quoted strings and
  * unquoted `url(…)` values are skipped, so `content: ".x"` and `url(/img/a.x.png)` are not
  * classes, and neither is a name that a substitution continues (`.card-${size}`). The rename
@@ -111,49 +135,27 @@ export const KEYFRAME_SCOPING = `import { ${RUNTIME_HELPER.ENABLE_KEYFRAMES} } f
 const HOST_CONTEXT = ':host-context(';
 
 /** `:host-context(X)` becomes `X &`: the runtime scoper puts the component's class where `&` stands. */
-const rewriteHostContext = (css: string): string => {
-  let out = '';
-  let cursor = 0;
-  for (let i = 0; i < css.length; i++) {
-    const skipTo = skipNonSelectorText(css, i);
-    if (skipTo !== -1) {
-      i = skipTo;
-    } else if (css.startsWith(HOST_CONTEXT, i)) {
-      let depth = 1;
-      let close = i + HOST_CONTEXT.length;
-      for (; close < css.length; close++) {
-        const skip = skipNonSelectorText(css, close);
-        if (skip !== -1) close = skip;
-        else if (css[close] === '(') depth++;
-        else if (css[close] === ')' && --depth === 0) break;
-      }
-      if (depth !== 0) break;
-      out += css.slice(cursor, i) + css.slice(i + HOST_CONTEXT.length, close).trim() + ' &';
-      cursor = close + 1;
-      i = close;
+const rewriteHostContext = (css: string): string =>
+  rewrite(css, (at, skipTo) => {
+    if (skipTo !== -1 || !css.startsWith(HOST_CONTEXT, at)) return undefined;
+    const from = at + HOST_CONTEXT.length;
+    let depth = 1;
+    for (let close = from; close < css.length; close++) {
+      const skip = skipNonSelectorText(css, close);
+      if (skip !== -1) close = skip;
+      else if (css[close] === '(') depth++;
+      else if (css[close] === ')' && --depth === 0)
+        return { end: close + 1, text: css.slice(from, close).trim() + ' &' };
     }
-  }
-  return cursor === 0 ? css : out + css.slice(cursor);
-};
+    return undefined;
+  });
 
 /**
  * A development build drops comments too (the minifier does it in production): the runtime scoper
  * reads a quote in a comment as the start of a string. Each becomes a space, as in the minifier.
  */
-const stripCssComments = (css: string): string => {
-  let out = '';
-  let cursor = 0;
-  for (let i = 0; i < css.length; i++) {
-    const skipTo = skipNonSelectorText(css, i);
-    if (skipTo === -1) continue;
-    if (css.startsWith('/*', i)) {
-      out += css.slice(cursor, i) + ' ';
-      cursor = skipTo + 1;
-    }
-    i = skipTo;
-  }
-  return cursor === 0 ? css : out + css.slice(cursor);
-};
+const stripCssComments = (css: string): string =>
+  rewrite(css, (at, skipTo) => (css.startsWith('/*', at) ? { end: skipTo + 1, text: ' ' } : undefined));
 
 const STATEMENT_AT_RULE = /^@(layer|charset|import|namespace)(?![\w-])/i;
 
@@ -165,46 +167,40 @@ const STATEMENT_AT_RULE = /^@(layer|charset|import|namespace)(?![\w-])/i;
  * url(…);` stays, followed by an empty block: the scoper then copies the statement as an at-rule, and
  * the browser drops the stray `{}`, a rule with no selector.
  */
-const rewriteStatementAtRules = (css: string, file: string | undefined): string => {
-  let out = '';
-  let cursor = 0;
-  for (let i = 0; i < css.length; i++) {
-    const skipTo = skipNonSelectorText(css, i);
-    if (skipTo !== -1) {
-      i = skipTo;
-      continue;
-    }
+const rewriteStatementAtRules = (css: string, file: string | undefined): string =>
+  rewrite(css, (at, skipTo) => {
     // `@namespace` and the character after it, the longest name the pattern must see
-    const name = css[i] === '@' ? STATEMENT_AT_RULE.exec(css.slice(i, i + 11))?.[1]?.toLowerCase() : undefined;
-    if (!name) continue;
+    const name =
+      skipTo === -1 && css[at] === '@' ? STATEMENT_AT_RULE.exec(css.slice(at, at + 11))?.[1]?.toLowerCase() : undefined;
+    if (!name) return undefined;
     // a statement ends at its `;`; a `{` or `}` first means a block (`@layer a { … }`), left alone
-    let end = i + name.length + 1;
+    let end = at + name.length + 1;
     while (end < css.length && !';{}'.includes(css[end]!)) {
       const skip = skipNonSelectorText(css, end);
       end = (skip === -1 ? end : skip) + 1;
     }
-    if (css[end] !== ';') continue;
-    const prelude = css.slice(i + name.length + 1, end);
-    let replacement = '';
+    if (css[end] !== ';') return undefined;
+    end++;
+    const statement = css.slice(at, end);
     if (name === 'layer') {
-      for (const layer of prelude.split(',')) if (layer.trim()) replacement += `@layer ${layer.trim()}{}`;
-    } else if (name === 'namespace') {
-      replacement = `${css.slice(i, end + 1)}{}`;
-    } else if (name === 'import') {
-      const statement = css.slice(i, end + 1).replace(new RegExp(`${MASK_OPEN}\\d+${MASK_CLOSE}`, 'g'), '${…}');
+      const layers = statement
+        .slice('@layer'.length, -1)
+        .split(',')
+        .filter((layer) => layer.trim());
+      return { end, text: layers.map((layer) => `@layer ${layer.trim()}{}`).join('') };
+    }
+    if (name === 'namespace') return { end, text: `${statement}{}` };
+    if (name === 'import') {
+      const written = statement.replace(new RegExp(`${MASK_OPEN}\\d+${MASK_CLOSE}`, 'g'), '${…}');
       logger.warn(
         'css',
-        `${file ?? 'a stylesheet'}: ${statement.replace(/\s+/g, ' ')} was removed. Thane applies every ` +
+        `${file ?? 'a stylesheet'}: ${written.replace(/\s+/g, ' ')} was removed. Thane applies every ` +
           'stylesheet as a constructed stylesheet, and browsers ignore @import there: load that file with a ' +
           '<link> in index.html instead.',
       );
     }
-    out += css.slice(cursor, i) + replacement;
-    cursor = end + 1;
-    i = end;
-  }
-  return cursor === 0 ? css : out + css.slice(cursor);
-};
+    return { end, text: '' };
+  });
 
 /**
  * Apply the transforms to a whole stylesheet (no substitutions in it): `:host-context()` and

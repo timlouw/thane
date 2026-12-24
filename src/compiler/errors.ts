@@ -231,9 +231,8 @@ export const reportedCount = (detail: unknown): number | null =>
  * A diagnostic as a plugin returns it to the bundler, which lists it in the failed build's error. The plugin
  * has printed it, and `detail` says so.
  */
-export const toBuildMessage = ({ code, message, fix, docs, location }: Diagnostic): PartialMessage => ({
+export const toBuildMessage = ({ code, message, location }: Diagnostic): PartialMessage => ({
   text: `${code}: ${message}`,
-  notes: [{ text: `fix: ${fix}` }, { text: `docs: ${docs}` }],
   location: location
     ? location.line > 0
       ? { file: location.file, line: location.line, column: location.column - 1 } // a message's columns start at 0

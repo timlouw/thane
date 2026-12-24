@@ -348,6 +348,12 @@ export const createTypeSource = (): TypeSource => {
     return held && bare(held);
   };
 
+  /** The parts of the type of what stands there: none for a file that was not checked, or a place that holds nothing */
+  const partsAt = (fileName: string, start: number, end: number): readonly Type[] => {
+    const node = located(fileName, start, end);
+    return node && checker ? partsOf(typeAt(node)) : [];
+  };
+
   /** Whether a source is the project's own: no declaration, no package's, and none of thane's */
   const isOwn = (file: ts.SourceFile): boolean =>
     !file.isDeclarationFile &&
@@ -385,33 +391,21 @@ export const createTypeSource = (): TypeSource => {
           (flags & SymbolFlags.GetAccessor) !== 0 && !declarations.every(isBuiltin),
       );
     },
-    mayBeMissing(fileName, start, end) {
-      const node = located(fileName, start, end);
-      if (!node || !checker) return false;
-      const type = typeAt(node);
-      return partsOf(type).some((part) => (part.flags & (TypeFlags.Undefined | TypeFlags.Null)) !== 0);
-    },
-    isTemplate(fileName, start, end) {
-      const node = located(fileName, start, end);
-      if (!node || !checker) return false;
-      const type = typeAt(node);
-      // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
-      return partsOf(type).some((part) =>
+    mayBeMissing: (fileName, start, end) =>
+      partsAt(fileName, start, end).some((part) => (part.flags & (TypeFlags.Undefined | TypeFlags.Null)) !== 0),
+    // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
+    isTemplate: (fileName, start, end) =>
+      partsAt(fileName, start, end).some((part) =>
         part.getProperties().some((member) => String(member.escapedName).startsWith('__@fragmentBrand')),
-      );
-    },
+      ),
     mayBeFunction(fileName, start, end, returned) {
-      const node = located(fileName, start, end);
-      if (!node || !checker) return false;
       const signatures = (type: Type): readonly Signature[] =>
         type.flags & (TypeFlags.Any | TypeFlags.Unknown) ? [] : checker!.getApparentType(type).getCallSignatures();
-      const called = (type: Type): boolean => partsOf(type).some((part) => signatures(part).length > 0);
-      const type = typeAt(node);
+      const called = (parts: readonly Type[]): boolean => parts.some((part) => signatures(part).length > 0);
+      const parts = partsAt(fileName, start, end);
       return returned
-        ? partsOf(type).some((part) =>
-            signatures(part).some((signature) => called(checker!.getReturnTypeOfSignature(signature))),
-          )
-        : called(type);
+        ? parts.flatMap(signatures).some((signature) => called(partsOf(checker!.getReturnTypeOfSignature(signature))))
+        : called(parts);
     },
     isData(fileName, start, end) {
       const node = located(fileName, start, end);

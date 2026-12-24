@@ -2,67 +2,22 @@
  * CLI Types for Thane Build Tool
  */
 
-export interface CLIOptions {
+/** What a command runs with: the options of the command line, over those of the config file */
+export interface CLIOptions extends ThaneBuildOptions {
   /** Command to execute */
   command: 'build' | 'dev' | 'serve' | 'types' | 'check' | 'init' | 'generate';
   /** The words after `init` and `generate`: the folder, or what to generate and its path */
   positionals?: string[] | undefined;
-  /** Production mode */
   prod: boolean;
-  /** Enable gzip/brotli compression */
   gzip: boolean;
-  /** Write each page of a production build with the content the app shows on it */
-  prerender?: boolean | undefined;
-  /** Entry point file */
-  entry?: string | undefined;
-  /** Output directory */
-  outDir?: string | undefined;
-  /** Assets source directory */
-  assetsDir?: string | undefined;
-  /** Folder whose files are copied to the root of the output (default: ./public) */
-  publicDir?: string | undefined;
-  /** Root HTML file (default: ./index.html) */
-  html?: string | undefined;
   /** Start dev server after build */
   serve: boolean;
   /** Logging verbosity: 'silent' | 'normal' | 'verbose' */
   logLevel: import('../types.js').LogLevel;
-  /** Optional config file path passed via --config */
+  /** The config file: the one `--config` names, or the project's */
   configPath?: string | undefined;
-  /** Strip console.* calls (default: true in prod, false in dev) */
-  dropConsole?: boolean | undefined;
-  /** Strip debugger statements (default: true in prod, false in dev) */
-  dropDebugger?: boolean | undefined;
-  /** Generate source maps (default: true in dev, false in prod) */
-  sourcemap?: boolean | undefined;
-  /** Fail the build on a TypeScript type error (default: true; false prints them as warnings) */
-  strictTypeCheck?: boolean | undefined;
-  /** Dev server port (default: 4200) */
-  port?: number | undefined;
-  /** Auto-open browser on dev server start (default: false) */
-  open?: boolean | undefined;
-  /** Dev server host address. true or '0.0.0.0' for LAN access (default: 'localhost') */
-  host?: string | boolean | undefined;
-  /** Public base path for deployed assets (default: '/') */
-  base?: string | undefined;
-  /** Name each entry file by the hash of its content (default: true). A chunk always is. */
-  hashFileNames?: boolean | undefined;
-  /** Compile-time global constant replacements */
-  define?: Record<string, string> | undefined;
-  /** Only env vars with this prefix are injected as defines (default: 'THANE_') */
-  envPrefix?: string | undefined;
-  /** Clear output directory before building (default: true) */
-  emptyOutDir?: boolean | undefined;
   /** `--empty-out-dir` was on the command line: an output folder outside the project is emptied too */
   emptyOutside?: boolean | undefined;
-  /** Enable code splitting (default: true) */
-  splitting?: boolean | undefined;
-  /** How to handle legal/license comments: 'none' | 'eof' | 'linked' | 'external' (default: 'none') */
-  legalComments?: 'none' | 'eof' | 'linked' | 'external' | undefined;
-  /** Write the bundler's metafile to .thane/metafile.json for bundle analysis (default: false) */
-  analyze?: boolean | undefined;
-  /** The severity of each lint rule and of THANE419, by code (config file only) */
-  lint?: import('../errors.js').LintSeverities | undefined;
   /** `thane check --json`: each diagnostic as one JSON object on a line, and nothing else */
   json?: boolean | undefined;
   /** Set when --help or --version is passed; caller should print and exit */
@@ -136,15 +91,7 @@ export interface ThaneBuildOptions {
  * Precedence: CLI flags > command overrides > top-level config > built-in defaults.
  */
 export interface ThaneConfigFile extends ThaneBuildOptions {
-  commands?:
-    | {
-        build?: ThaneBuildOptions | undefined;
-        dev?: ThaneBuildOptions | undefined;
-        serve?: ThaneBuildOptions | undefined;
-        types?: ThaneBuildOptions | undefined;
-        check?: ThaneBuildOptions | undefined;
-      }
-    | undefined;
+  commands?: Partial<Record<'build' | 'dev' | 'serve' | 'types' | 'check', ThaneBuildOptions | undefined>> | undefined;
 }
 
 export interface BuildConfig {
@@ -195,8 +142,6 @@ export interface BuildConfig {
   hashFileNames: boolean;
   /** Compile-time global constant replacements */
   define: Record<string, string>;
-  /** Env var prefix for automatic define injection */
-  envPrefix: string;
   /** Clear output directory before building */
   emptyOutDir: boolean;
   /** Empty an output folder that lies outside the project, or is a link: the command line asked for it */

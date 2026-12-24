@@ -94,8 +94,6 @@ export const ANSWER_TIMEOUT = 10_000;
 /** A command the browser did not answer in time */
 export class NoAnswer extends Error {}
 
-const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
-
 /** Waits for `promise` for up to `ms`, whatever it gives; the timer does not keep the build running after it */
 const within = (promise: Promise<unknown>, ms: number): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -163,7 +161,7 @@ const devToolsAddress = async (profile: string, gone: () => boolean): Promise<st
       const [port, path] = readFileSync(file, 'utf8').split('\n');
       if (port && path) return `ws://127.0.0.1:${port.trim()}${path.trim()}`;
     }
-    await pause(50);
+    await Bun.sleep(50);
   }
   return null;
 };

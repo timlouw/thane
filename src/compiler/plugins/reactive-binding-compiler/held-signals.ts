@@ -21,7 +21,14 @@
  */
 import * as ts from 'typescript/ast';
 import { isSignalCall } from '../../utils/index.js';
-import { bare, isWrittenFunction, propertyName, shorthandName, type WrittenFunction } from '../../utils/ast-utils.js';
+import {
+  bare,
+  isNameOnly,
+  isWrittenFunction,
+  propertyName,
+  shorthandName,
+  type WrittenFunction,
+} from '../../utils/ast-utils.js';
 
 /** The returned object's keys whose value the runtime calls, after the bindings: a function's name is deferred there */
 const CALLED_AFTER_BIND = new Set(['onMount', 'onDestroy']);
@@ -48,25 +55,6 @@ const declarationCounts = (root: ts.Node): Map<string, number> => {
   };
   visit(root);
   return counts;
-};
-
-/** Whether an identifier is a name and not a use of one: a declaration's, a member's (`a.name`), or a key's */
-const isNameOnly = (node: ts.Identifier): boolean => {
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
-  if (ts.isBindingElement(parent)) return parent.propertyName === node || parent.name === node;
-  return (
-    (ts.isVariableDeclaration(parent) ||
-      ts.isParameterDeclaration(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isFunctionExpression(parent) ||
-      ts.isClassDeclaration(parent) ||
-      ts.isClassExpression(parent) ||
-      ts.isEnumDeclaration(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isMethodDeclaration(parent)) &&
-    parent.name === node
-  );
 };
 
 /**

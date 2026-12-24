@@ -10,9 +10,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
 import { minifyStylesheet } from '../../bundler.js';
-import { getContentType } from '../../utils/index.js';
+import { getContentType, resolveRequestPath } from '../../utils/index.js';
 import { findBrowser, launchBrowser, NO_BROWSER, NoAnswer, type Browser } from './browser.js';
 import { prerenderedPage, READ_PAGE, verdict, type Snapshot } from './page.js';
 
@@ -29,6 +29,8 @@ export interface PrerenderOptions {
   /** The path the app is deployed under: `/`, or `/docs/` */
   base: string;
   pages: PrerenderPage[];
+  /** The app's public folder has a `200.html` of its own, which stays */
+  ownFallback?: boolean | undefined;
 }
 
 export interface PrerenderResult {
@@ -44,7 +46,6 @@ export const FALLBACK_PAGE = '200.html';
 /** How long a page gets to come to rest, and how long without a request counts as rest */
 const SETTLE_TIMEOUT = 20_000;
 const QUIET = 300;
-const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /**
  * Run in each opened page, and in each of its workers, before its own scripts: what would reach a server past the
@@ -93,15 +94,8 @@ export const HELD_BACK = `(() => {
 export const fileAt = (distDir: string, base: string, pathname: string): string | undefined => {
   const prefix = base.replace(/\/+$/, '');
   if (prefix && pathname !== prefix && !pathname.startsWith(prefix + '/')) return undefined;
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname.slice(prefix.length) || '/');
-  } catch {
-    return undefined;
-  }
-  const root = resolve(distDir);
-  const requested = resolve(root, '.' + decoded);
-  if (requested !== root && !requested.startsWith(root + sep)) return undefined;
+  const requested = resolveRequestPath(distDir, pathname.slice(prefix.length) || '/');
+  if (!requested) return undefined;
   for (const file of [requested, join(requested, 'index.html')]) {
     if (existsSync(file) && statSync(file).isFile()) return file;
   }
@@ -247,7 +241,7 @@ const readPage = async (
         notes.push(`${path}: still loading after ${SETTLE_TIMEOUT / 1000} s${named}, and written as it was then`);
         break;
       }
-      await pause(25);
+      await Bun.sleep(25);
     }
 
     const { result, exceptionDetails } = await tab.send('Runtime.evaluate', {
@@ -376,9 +370,6 @@ export const prerender = async (options: PrerenderOptions): Promise<PrerenderRes
   // The root page as the build wrote it, for the paths without a page of their own. It is written also when the
   // root page stays as it was (a redirect from `/`): a host is told to serve it, so it is always there
   const root = plain.get('index.html');
-  const fallback = join(distDir, FALLBACK_PAGE);
-  if (root !== undefined && !existsSync(fallback)) {
-    await writeFile(fallback, root, 'utf8');
-  }
+  if (root !== undefined && !options.ownFallback) await writeFile(join(distDir, FALLBACK_PAGE), root, 'utf8');
   return { written, notes };
 };

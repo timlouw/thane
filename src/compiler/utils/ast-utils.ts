@@ -444,15 +444,6 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
   const sf = parseExpression(expr);
   const edits: [start: number, end: number, text: string][] = [];
   const binds = (n: ts.BindingName): boolean => boundNames(n).some((bound) => bound.text === name);
-  const isPropertyName = (node: ts.Identifier): boolean => {
-    const p = node.parent;
-    return (
-      ((ts.isPropertyAccessExpression(p) || ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) &&
-        p.name === node) ||
-      ((ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p)) && p.name === node) ||
-      (ts.isBindingElement(p) && p.propertyName === node)
-    );
-  };
   const visit = (node: ts.Node): void => {
     if (ts.isSignatureDeclaration(node) && node.parameters.some((p) => binds(p.name))) return;
     if (ts.isShorthandPropertyAssignment(node) && shorthandName(node).text === name) {
@@ -482,42 +473,22 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
   return out.slice(1, -1);
 };
 
-/** Check whether an expression references a given identifier (AST-based, not regex). */
-export const expressionReferencesIdentifier = (expression: string, identifierName: string): boolean => {
-  const sf = parseExpression(expression);
-
-  let found = false;
-  const visit = (node: ts.Node) => {
-    if (found) return;
-    if (ts.isIdentifier(node) && node.text === identifierName) {
-      const parent = node.parent;
-      if (parent && ts.isPropertyAccessExpression(parent) && parent.name === node) {
-        // This is the .prop part — not a reference to the identifier
-      } else {
-        found = true;
-      }
-    }
-    if (!found) node.forEachChild(visit);
-  };
-  visit(sf);
-  return found;
+/** Whether some node of an expression passes `test` */
+const someNode = (expression: string, test: (node: ts.Node) => boolean): boolean => {
+  const visit = (node: ts.Node): boolean => test(node) || !!node.forEachChild((child) => visit(child) || undefined);
+  return visit(parseExpression(expression));
 };
+
+/** Whether an expression reads the variable `name`: a property of that name is not it */
+export const expressionReferencesIdentifier = (expression: string, name: string): boolean =>
+  someNode(expression, (node) => ts.isIdentifier(node) && node.text === name && !isPropertyName(node));
 
 /** Whether an expression calls `name` itself (`name()`): a method called `name`, or a method of `name`, is not it. */
-export const expressionCallsIdentifier = (expression: string, name: string): boolean => {
-  const sf = parseExpression(expression);
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (ts.isCallExpression(node)) {
-      const callee = unwrapParens(node.expression);
-      found = ts.isIdentifier(callee) && callee.text === name;
-    }
-    if (!found) node.forEachChild(visit);
-  };
-  visit(sf);
-  return found;
-};
+export const expressionCallsIdentifier = (expression: string, name: string): boolean =>
+  someNode(expression, (node) => {
+    const callee = ts.isCallExpression(node) ? unwrapParens(node.expression) : undefined;
+    return !!callee && ts.isIdentifier(callee) && callee.text === name;
+  });
 
 /**
  * Whether an expression gives a value that is never `null` or `undefined`, as far as its own text tells: text, a
@@ -623,18 +594,33 @@ export const propsNames = (setup?: ts.FunctionLikeDeclaration): { props?: string
   return {};
 };
 
+/** Whether an identifier names a property: one that is read (`a.name`), or a key of an object or a pattern */
+export const isPropertyName = (node: ts.Identifier): boolean => {
+  const parent = node.parent;
+  if (ts.isBindingElement(parent)) return parent.propertyName === node;
+  return (
+    (ts.isPropertyAccessExpression(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isGetAccessorDeclaration(parent) ||
+      ts.isSetAccessorDeclaration(parent)) &&
+    parent.name === node
+  );
+};
+
 /** Whether an identifier names a property or declares a name, and so is no read of a variable */
 export const isNameOnly = (node: ts.Identifier): boolean => {
   const parent = node.parent;
   return (
-    ((ts.isPropertyAccessExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isMethodDeclaration(parent) ||
-      ts.isGetAccessorDeclaration(parent) ||
-      ts.isSetAccessorDeclaration(parent) ||
+    isPropertyName(node) ||
+    ((ts.isVariableDeclaration(parent) ||
       ts.isParameterDeclaration(parent) ||
-      ts.isVariableDeclaration(parent)) &&
-      parent.name === node) ||
-    (ts.isBindingElement(parent) && parent.initializer !== node)
+      ts.isBindingElement(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isClassExpression(parent) ||
+      ts.isEnumDeclaration(parent)) &&
+      parent.name === node)
   );
 };

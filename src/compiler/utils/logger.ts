@@ -24,60 +24,19 @@ export class Logger {
     this.level = level;
   }
 
-  /**
-   * Log an error (always shown unless silent)
-   * Supports: error(message), error(tag, message), error(tag, message, error)
-   */
-  error(messageOrTag: string, messageOrError?: string | Error | unknown, maybeError?: Error | unknown): void {
-    let tag = '[thane]';
-    let message: string;
-    let error: Error | unknown | undefined;
-
-    if (messageOrError === undefined) {
-      message = messageOrTag;
-    } else if (typeof messageOrError === 'string') {
-      tag = `[${messageOrTag}]`;
-      message = messageOrError;
-      error = maybeError;
-    } else {
-      message = messageOrTag;
-      error = messageOrError;
-    }
-
-    console.error(`${ansi.red}${tag} ${message}${ansi.reset}`);
-    if (error) {
-      console.error(error);
-    }
+  /** An error, from the part of the build that `tag` names: always shown */
+  error(tag: string, message: string): void {
+    console.error(`${ansi.red}[${tag}] ${message}${ansi.reset}`);
   }
 
-  /**
-   * Log a warning (shown in normal and verbose)
-   * Supports: warn(message), warn(tag, message)
-   */
-  warn(messageOrTag: string, message?: string): void {
-    if (this.level === 'silent') return;
-
-    if (message === undefined) {
-      console.warn(`${ansi.yellow}[thane] ${messageOrTag}${ansi.reset}`);
-    } else {
-      console.warn(`${ansi.yellow}[${messageOrTag}] ${message}${ansi.reset}`);
-    }
+  /** A warning: shown unless the level is `silent` */
+  warn(tag: string, message: string): void {
+    if (this.level !== 'silent') console.warn(`${ansi.yellow}[${tag}] ${message}${ansi.reset}`);
   }
 
-  /**
-   * Log an info message (shown in normal and verbose)
-   * Supports: info(message), info(tag, message), info(tag, message, extra)
-   */
-  info(messageOrTag: string, message?: string, extra?: string): void {
-    if (this.level === 'silent') return;
-
-    if (message === undefined) {
-      console.log(`${ansi.cyan}[thane]${ansi.reset} ${messageOrTag}`);
-    } else if (extra === undefined) {
-      console.log(`${ansi.cyan}[${messageOrTag}]${ansi.reset} ${message}`);
-    } else {
-      console.log(`${ansi.cyan}[${messageOrTag}]${ansi.reset} ${message} ${extra}`);
-    }
+  /** What the build is doing: shown unless the level is `silent` */
+  info(tag: string, message: string): void {
+    if (this.level !== 'silent') console.log(`${ansi.cyan}[${tag}]${ansi.reset} ${message}`);
   }
 
   /**

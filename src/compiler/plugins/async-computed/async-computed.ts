@@ -57,13 +57,23 @@ export const importsFromThane = (sourceFile: ts.SourceFile, name: string): boole
     );
   });
 
-/** A name for the run that the file does not write: `_r`, or `_r1`, `_r2`… */
-const runName = (text: string): string => {
+/** A name that the file does not write: `base`, or `base1`, `base2`… */
+export const unusedName = (text: string, base: string): string => {
   for (let count = 0; ; count++) {
-    const name = count === 0 ? '_r' : `_r${count}`;
+    const name = count === 0 ? base : `${base}${count}`;
     if (!new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(text)) return name;
   }
 };
+
+/**
+ * The edit that imports a helper of the runtime where the file ends: an import there is hoisted as any other is,
+ * and no edit of another transform starts there
+ */
+export const runtimeImport = ({ text }: ts.SourceFile, helper: string): SourceEdit => ({
+  start: text.length,
+  end: text.length,
+  replacement: `\nimport { ${helper} } from '${INTERNAL_RUNTIME_SPECIFIER}';\n`,
+});
 
 /** What an async computed is called in a sentence: by the name it is declared under, where it has one */
 const named = (call: ts.CallExpression, first = false): string => {
@@ -91,7 +101,8 @@ export const asyncComputedEdits = (
 ): SourceEdit[] => {
   if (!importsFromThane(sourceFile, COMPUTED)) return [];
   const edits: SourceEdit[] = [];
-  const run = runName(sourceFile.text);
+  // The name of the run
+  const run = unusedName(sourceFile.text, '_r');
   const start = (node: ts.Node): number => node.getStart(sourceFile);
   const insert = (at: number, replacement: string): void => void edits.push({ start: at, end: at, replacement });
   /** Stops the build at `node`, with what is wrong there and what to write instead */
@@ -176,10 +187,6 @@ export const asyncComputedEdits = (
   };
   visit(sourceFile);
 
-  if (edits.length > 0) {
-    // An import where the file ends is hoisted as any other is, and no edit of another transform starts there
-    const end = sourceFile.text.length;
-    insert(end, `\nimport { ${RUNTIME_HELPER.ASYNC_COMPUTED} } from '${INTERNAL_RUNTIME_SPECIFIER}';\n`);
-  }
+  if (edits.length > 0) edits.push(runtimeImport(sourceFile, RUNTIME_HELPER.ASYNC_COMPUTED));
   return edits;
 };

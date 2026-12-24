@@ -13,7 +13,6 @@ import {
   findSignalInitializers,
   hotSignalEdits,
   isHtmlTemplate,
-  sourceCache,
   writtenSelector,
   type ComponentDeclaration,
   type FragmentDeclaration,
@@ -141,7 +140,7 @@ export const transformDefineComponentSource = (
   options: CompileOptions = {},
   parsed?: ts.SourceFile,
 ): string | null => {
-  const file = parsed?.text === source ? parsed : sourceCache.parse(filePath, source);
+  const file = parsed?.text === source ? parsed : parse(filePath, source);
   const plain = plainTemplates(file);
   try {
     const compiled = transformComponent(plain === source ? file : parse(filePath, plain), names, options);

@@ -27,9 +27,7 @@ export const ansi = {
   blue: _wrap('\x1b[94m'),
   cyan: _wrap('\x1b[36m'),
   red: _wrap('\x1b[31m'),
-  magenta: _wrap('\x1b[35m'),
   orange: _wrap('\x1b[38;5;208m'),
-  gray: _wrap('\x1b[90m'),
   dim: _wrap('\x1b[2m'),
   reset: _wrap('\x1b[0m'),
 } as const;
@@ -39,6 +37,4 @@ export const consoleColors = {
   yellow: `${ansi.yellow}%s${ansi.reset}`,
   blue: `${ansi.blue}%s${ansi.reset}`,
   cyan: `${ansi.cyan}%s${ansi.reset}`,
-  red: `${ansi.red}%s${ansi.reset}`,
-  orange: `${ansi.orange}%s${ansi.reset}`,
 } as const;

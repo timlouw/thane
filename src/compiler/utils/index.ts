@@ -16,6 +16,8 @@ export {
   isInside,
   realPathOf,
   refuseLinks,
+  resolveRequestPath,
+  upwards,
 } from './file-utils.js';
 
 export { applyEdits } from './source-editor.js';

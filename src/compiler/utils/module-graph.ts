@@ -7,17 +7,10 @@ import * as ts from 'typescript/ast';
 import { ModuleKind, ModuleResolutionKind, ScriptTarget, type RawCompilerOptions } from 'typescript/sync';
 import { canonicalName, createModuleResolver as resolverFor, parseConfigFile } from '../typescript.js';
 import { sourceCache } from './cache.js';
+import { upwards } from './file-utils.js';
 
 /** A module specifier to the project's own source file it names, or null for packages and anything unresolved */
 export type ModuleResolver = (specifier: string, fromFile: string) => string | null;
-
-/** The tsconfig.json of the project, or of the nearest folder above it that has one */
-const findConfigFile = (folder: string): string | undefined => {
-  const file = path.join(folder, 'tsconfig.json');
-  if (existsSync(file)) return file;
-  const above = path.dirname(folder);
-  return above === folder ? undefined : findConfigFile(above);
-};
 
 const readCompilerOptions = (projectRoot: string): RawCompilerOptions => {
   const fallback: RawCompilerOptions = {
@@ -25,7 +18,10 @@ const readCompilerOptions = (projectRoot: string): RawCompilerOptions => {
     moduleResolution: ModuleResolutionKind.Bundler,
     target: ScriptTarget.ES2022,
   };
-  const file = findConfigFile(path.resolve(projectRoot));
+  // The tsconfig.json of the project, or of the nearest folder above it that has one
+  const file = upwards(path.resolve(projectRoot))
+    .map((folder) => path.join(folder, 'tsconfig.json'))
+    .find((config) => existsSync(config));
   if (!file) return fallback;
   return { ...fallback, ...parseConfigFile(file).options };
 };
@@ -44,20 +40,30 @@ export const createModuleResolver = (projectRoot: string): ModuleResolver => {
   };
 };
 
-/** The specifiers a module imports: static imports and re-exports, and `import('…')` with a literal. */
-const importedSpecifiers = (sourceFile: ts.SourceFile): string[] => {
+/** The module an `import('…')` loads, as it is written; undefined for any other node, and for one that is worked out */
+export const lazyImportOf = (node: ts.Node): string | undefined => {
+  if (!ts.isCallExpression(node) || node.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined;
+  const [specifier] = node.arguments;
+  return specifier && ts.isStringLiteralLikeNode(specifier) ? specifier.text : undefined;
+};
+
+/**
+ * The specifiers a module imports: static imports and re-exports, without the ones `leftOut` picks, and
+ * `import('…')` with a literal
+ */
+export const importedSpecifiers = (
+  sourceFile: ts.SourceFile,
+  leftOut: (node: ts.ImportDeclaration | ts.ExportDeclaration) => boolean = () => false,
+): string[] => {
   const specifiers: string[] = [];
   const visit = (node: ts.Node): void => {
-    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier) {
-      if (ts.isStringLiteral(node.moduleSpecifier)) specifiers.push(node.moduleSpecifier.text);
-    } else if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] &&
-      ts.isStringLiteralLikeNode(node.arguments[0])
-    ) {
-      specifiers.push(node.arguments[0].text);
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const specifier = node.moduleSpecifier;
+      if (specifier && ts.isStringLiteral(specifier) && !leftOut(node)) specifiers.push(specifier.text);
+      return;
     }
+    const lazy = lazyImportOf(node);
+    if (lazy !== undefined) specifiers.push(lazy);
     node.forEachChild(visit);
   };
   visit(sourceFile);

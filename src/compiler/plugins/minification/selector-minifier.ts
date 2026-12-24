@@ -77,12 +77,6 @@ export class SelectorMap {
   get size(): number {
     return this.originalToMinified.size;
   }
-
-  clear(): void {
-    this.originalToMinified.clear();
-    this.stylesheets.clear();
-    this.nextIndex = 0;
-  }
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');

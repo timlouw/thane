@@ -156,8 +156,7 @@ const rowRootError = (roots: number, onlyDirective: boolean, near?: string): Tem
  */
 const checkRowRoot = (parsed: ParsedTemplate, list: string): void => {
   const row = parsed.html;
-  const endOf = (element: HtmlElement): number =>
-    element.closeTagEnd || (element.isVoid || element.isSelfClosing ? element.openTagEnd : row.length);
+  const endOf = (element: HtmlElement): number => element.closeTagEnd || row.length;
   const inRoot = (position: number): boolean =>
     parsed.roots.some((root) => position >= root.tagStart && position < endOf(root));
   const directives = parsed.bindings.filter(

@@ -20,7 +20,6 @@ import {
   refuseLinks,
 } from '../utils/index.js';
 
-import { clearAllDebounceTimers } from '../plugins/post-build-processor/file-copy.js';
 import { TSCTypeCheckerPlugin, TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { createTypeSource, type TypeSource } from '../utils/callee-kinds.js';
 import { ComponentPrecompilerPlugin } from '../plugins/component-precompiler/component-precompiler.js';
@@ -75,6 +74,10 @@ const asWritten = (error: Message): Message => {
   return line === null ? error : { ...error, location: { ...error.location, line } };
 };
 
+/** How many errors a failed build has: one that a plugin gives for a whole check says how many it stands for */
+const errorCount = (errors: readonly { detail?: unknown }[]): number =>
+  errors.reduce((sum, { detail }) => sum + (reportedCount(detail) ?? 1), 0);
+
 /**
  * What a failed build says at its end. The compiler's plugins print their diagnostics as they find them, and
  * the bundler prints nothing, so each is shown once. This prints the errors that are the bundler's own (an
@@ -91,7 +94,7 @@ export const ReportPlugin = (): Plugin => ({
         const shown = formatMessages(unprinted.map(asWritten), { color: supportsColor, displayPath });
         console.error(shown.join('\n'));
       }
-      const count = result.errors.reduce((sum, error) => sum + (reportedCount(error.detail) ?? 1), 0);
+      const count = errorCount(result.errors);
       console.error(`${ansi.red}Build failed with ${count} error${count === 1 ? '' : 's'}.${ansi.reset}`);
     });
   },
@@ -210,7 +213,6 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     ...(config.isProd
       ? [
           MinificationPlugin(buildContext, {
-            projectRoot,
             htmlPath: config.inputHTMLFilePath,
             outDir: config.outDir,
             entryPoints: config.entryPoints,
@@ -218,25 +220,8 @@ export async function runBuild(config: BuildConfig): Promise<void> {
         ]
       : []),
     PostBuildPlugin({
-      distDir: config.outDir,
-      inputHTMLFilePath: config.inputHTMLFilePath,
-      outputHTMLFilePath: config.outputHTMLFilePath,
-      entryPoints: config.entryPoints,
-      assetsInputDir: config.assetsInputDir,
-      assetsOutputDir: config.assetsOutputDir,
-      publicInputDir: config.publicInputDir,
-      serve: config.serve,
-      isProd: config.isProd,
-      useGzip: config.useGzip,
-      prerender: config.isProd && config.prerender,
+      ...config,
       buildContext,
-      port: config.port,
-      open: config.open,
-      host: config.host,
-      emptyOutDir: config.emptyOutDir,
-      emptyOutside: config.emptyOutside,
-      hashFileNames: config.hashFileNames,
-      base: config.base,
       hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define }) : undefined,
     }),
     ...(config.analyze ? [AnalyzePlugin(projectRoot)] : []),
@@ -279,7 +264,6 @@ export async function runBuild(config: BuildConfig): Promise<void> {
       const shutdown = () => {
         if (shuttingDown) return; // guard against duplicate signals
         shuttingDown = true;
-        clearAllDebounceTimers();
         bundler.dispose().catch(() => {
           /* ignore dispose errors during shutdown */
         });
@@ -293,9 +277,6 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     const errors = (err as { errors?: { detail?: unknown }[] }).errors;
     const message = `Build failed: ${err instanceof Error ? err.message : err}`;
     if (!Array.isArray(errors)) throw new Error(message);
-    throw new ReportedFailure(
-      message,
-      errors.reduce((sum, error) => sum + (reportedCount(error.detail) ?? 1), 0),
-    );
+    throw new ReportedFailure(message, errorCount(errors));
   }
 }

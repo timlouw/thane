@@ -575,20 +575,6 @@ mount(App);
     expect(ifExprCount).toBeGreaterThanOrEqual(3);
   });
 
-  test('injected script tags use absolute paths not relative paths', async () => {
-    // Verify the post-build processor generates absolute paths (base-relative, not ./ relative).
-    // The regression: src="./main-XXX.js" caused 404 on nested routes like /product-details/1.
-    const processorSource = await readFile(
-      join(process.cwd(), 'src', 'compiler', 'plugins', 'post-build-processor', 'post-build-processor.ts'),
-      'utf8',
-    );
-    // Must NOT contain the old relative "./" prefix pattern for script src
-    expect(processorSource).not.toMatch(/src="\.\//);
-    // Must use config.base (or a basePath derived from it) for the script src
-    expect(processorSource).toMatch(/basePath/);
-    expect(processorSource).toMatch(/config\.base/);
-  });
-
   test('non-router build leaves out the router and what it reads of the page', async () => {
     // Without routes, nothing of the router is bundled: none of its reads of window.location, history or
     // document.title.

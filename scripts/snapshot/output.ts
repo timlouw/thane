@@ -14,7 +14,7 @@
  * Exits non-zero if a unit test or an app build failed (the files are still written).
  */
 import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { buildFramework, repoRoot } from './apps.ts';
 
 const USAGE = 'Usage: bun run snapshot:output --out <dir> [--no-build]';
@@ -63,14 +63,8 @@ if (build) {
 
 // example-apps/benchmark resolves `thane` from the tarball that `bun run test:benchmark` installs.
 const installed = join(repoRoot, 'example-apps/benchmark/node_modules/thane/dist');
-const listFiles = (root: string, dir = root, out: string[] = []): string[] => {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) listFiles(root, p, out);
-    else out.push(relative(root, p));
-  }
-  return out;
-};
+const listFiles = (root: string): string[] =>
+  readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) => statSync(join(root, file)).isFile());
 const sameTree = (a: string, b: string): boolean => {
   if (!existsSync(a) || !existsSync(b)) return false;
   const filesA = listFiles(a).sort();

@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import type { PluginBuild } from '../../bundler.js';
 import { join, relative } from 'node:path';
 import { runBuild } from '../../cli/build.js';
 import { createTempProject, createTestBuildConfig, removeTempProject } from '../../testing/build-project.js';
+import { createBuildContext } from '../../utils/index.js';
 import { PostBuildPlugin } from './post-build-processor.js';
 
 const APP = `
@@ -66,31 +66,59 @@ describe('the public folder', () => {
   });
 });
 
+describe('a public file with the name of a script', () => {
+  test('is not copied over it', async () => {
+    const project = await createTempProject(APP, { 'public/main.js': 'not the app', 'public/other.js': 'other' });
+    try {
+      await runBuild(
+        createTestBuildConfig(project, { publicInputDir: join(project.root, 'public'), hashFileNames: false }),
+      );
+      expect(await readFile(join(project.outDir, 'main.js'), 'utf8')).not.toContain('not the app');
+      expect(await readFile(join(project.outDir, 'other.js'), 'utf8')).toBe('other');
+    } finally {
+      await removeTempProject(project);
+    }
+  });
+});
+
+describe('an index.html and its </head>', () => {
+  const build = async (html: string): Promise<string> => {
+    const project = await createTempProject(APP, { 'index.html': html });
+    try {
+      await runBuild(createTestBuildConfig(project));
+      return await readFile(join(project.outDir, 'index.html'), 'utf8');
+    } finally {
+      await removeTempProject(project);
+    }
+  };
+
+  test('is read in any case', async () => {
+    expect(await build('<!DOCTYPE HTML><HTML><HEAD></HEAD><BODY></BODY></HTML>')).toMatch(ENTRY_SCRIPT);
+  });
+
+  test('is needed: the script would have no place', async () => {
+    await expect(build('<!doctype html><title>t</title><div id="app"></div>')).rejects.toThrow(
+      /index\.html has no <\/head>/,
+    );
+  });
+});
+
 describe('an edited index.html is rendered like the built one', () => {
   const SOURCE_HTML =
     '<!doctype html>\n<html>\n  <head>\n    <!-- a note -->\n    <title>t</title>\n  </head>\n  <body>\n    <div id="app"></div>\n  </body>\n</html>\n';
 
   /** Run the plugin's onEnd for one built entry, edit index.html, and return both renders. */
   const renderBeforeAndAfterEdit = async (isProd: boolean) => {
-    const root = await mkdtemp(join(tmpdir(), 'thane-h26-'));
-    const distDir = join(root, 'dist');
-    const htmlPath = join(root, 'index.html');
-    const outputHtml = join(distDir, 'index.html');
-    const entry = join(root, 'src', 'main.ts');
-    await mkdir(distDir, { recursive: true });
-    await writeFile(htmlPath, SOURCE_HTML);
-    await writeFile(join(distDir, 'main-ABC123.js'), 'console.log(1);');
+    const project = await createTempProject(APP, {
+      'index.html': SOURCE_HTML,
+      'dist/main-ABC123.js': 'console.log(1);',
+    });
+    const { root, outDir, htmlPath, entryPath } = project;
+    const outputHtml = join(outDir, 'index.html');
     const hooks: { end?: (result: unknown) => Promise<void>; dispose?: () => void } = {};
     const plugin = PostBuildPlugin({
-      distDir,
-      inputHTMLFilePath: htmlPath,
-      outputHTMLFilePath: outputHtml,
-      entryPoints: [entry],
-      serve: true,
-      isProd,
-      port: 0,
-      host: 'localhost',
-      emptyOutDir: false,
+      ...createTestBuildConfig(project, { serve: true, isProd, port: 0, emptyOutDir: false }),
+      buildContext: await createBuildContext(root),
     });
     void plugin.setup({
       onStart: () => {},
@@ -101,7 +129,7 @@ describe('an edited index.html is rendered like the built one', () => {
     console.info = () => {};
     try {
       await hooks.end!({
-        metafile: { inputs: {}, outputs: { 'dist/main-ABC123.js': { bytes: 15, entryPoint: entry } } },
+        metafile: { inputs: {}, outputs: { [join(outDir, 'main-ABC123.js')]: { bytes: 15, entryPoint: entryPath } } },
       });
       const built = await readFile(outputHtml, 'utf8');
       await writeFile(htmlPath, SOURCE_HTML.replace('<title>t</title>', '<title>t</title>\n    <meta name="edited">'));
@@ -114,7 +142,7 @@ describe('an edited index.html is rendered like the built one', () => {
     } finally {
       hooks.dispose?.();
       console.info = info;
-      await rm(root, { recursive: true, force: true });
+      await removeTempProject(project);
     }
   };
 

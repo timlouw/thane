@@ -106,7 +106,9 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 - **`--app` and the `app` config key are removed.** They had no effect. `--app` is now an unknown flag, which prints a warning, and the word after it is read like any other argument: `thane --app dev` runs `dev`. Remove `--app` from scripts.
 - **CLI flags that take a value follow one rule, with or without a config file:**
   - a value flag never takes a following flag as its value: `thane dev --host --open` is a bare `--host` and `--open` (without a config file, `--entry --prod` used to set the entry to `--prod`);
-  - a bare value flag stands for its fallback even when a config file sets the option (it used to keep the config file's value): bare `--host` is `0.0.0.0`, bare `--port` is `4200`, and `--base`, `--target`, `--env-prefix` and `--legal-comments` fall back to their defaults;
+  - a bare value flag stands for its fallback even when a config file sets the option (it used to keep the config file's value): bare `--host` is `0.0.0.0`, bare `--port` is `4200`, and `--base`, `--env-prefix` and `--legal-comments` fall back to their defaults;
+  - a value flag that has no fallback needs its value: `--entry`, `--out`, `--assets`, `--public`, `--html` or `--config` alone stops the command and says so. It was passed over;
+  - of a flag that is given twice, or a flag and its opposite (`--gzip --no-gzip`), the last one counts, with a config file too;
   - `--port` accepts digits only: `--port abc` (which gave `NaN`) and `--port 3000x` (which gave 3000) stop with an error;
   - an argument that is neither a command nor a flag's value (`thane biuld`) prints "Unknown command"; the build then runs as before.
 - **`thane typecheck` is `thane check`.** `check` does what `typecheck` did and two things more (see Added), so `typecheck` is gone, and a project made by `thane init` has a `check` script in place of its `typecheck` one. Replace `thane typecheck` with `thane check` in scripts and CI steps: `typecheck` is now an unknown command, which prints a warning and runs a build.
@@ -449,6 +451,21 @@ The simplification and hardening round fixed these defects in valid code:
 - **A value in a row that reads neither the item nor a signal is written.** In `` (item) => html`<li title=${label}>${PREFIX} <b>${t('edit')}</b> ${item.name}</li>` `` the title, the prefix and the button text were left out of every row, which showed nothing in their place: a row wrote only what reads its item, its index or a signal. A constant, a variable of the setup and a call of a plain function are now written like a value that reads the item.
 - **A row's text beside other text that reads a signal alone is written as one value.** In `` (item) => html`<li>${item.id}: ${filter() || 'all'}</li>` `` the build stopped on a syntax error in the compiled row (`filter() || 'all' ?? ''`); `&&` did the same, and a ternary whose first value is `undefined` showed the word "undefined". The expression is now parenthesised before the empty text that stands for a missing value.
 - **A template literal that reads a signal builds as part of the expression it is in.** `` ${count() === 1 ? '1 item' : `${count()} items`} `` stopped the build with the compiler's own internal error (THANE202), in text, in a `when()` branch and in a row: the compiler took `${count()}` in the literal for a binding of its own. Written with `+` instead, the same expression built.
+- The command line does what is typed:
+  - `thane generate component user-card` and `thane init my-app` work in a folder that has a `thane.config.json`. The name was dropped there: the first printed its usage, and the second took the folder itself for the new project's;
+  - `--config` with a file that is not there stops the command. The build ran without the file;
+  - a flag with one hyphen too few (`-prod`) prints the warning an unknown flag prints. It was passed over.
+- A build's pages and folders:
+  - an `index.html` without a `</head>` stops the build, as there is nowhere to put the app's script: the page was written without it. `</HEAD>` is one too;
+  - the copy of the public folder has ended when a build ends under `thane dev` and `thane serve` too, and a public file with the name of a script the build wrote is not copied over it;
+  - of two folders that are copied, a change to a file is copied when the other folder has a file of the same name. One of the two changes was dropped;
+  - an `index.html` that an editor saves by replacing the file is still followed after that save;
+  - an `index.html` saved under `thane serve --prod --prerender` is prerendered again. The page was written without its content;
+  - `200.html` is written anew by each build with `--prerender`. The one of the build before stayed, with the scripts it named; one in the public folder is the app's own, and stays.
+- A route table written as `defineRoutes({ … } as const)`, with `satisfies` or in parentheses has its types, as it has its pages. Its paths were any text.
+- A tag of a page's head that is written with an attribute twice is read by the first one, as a browser reads it.
+- A template may use a name of the compiler's bindings for a method or an accessor of an object, or for a variable of a handler (`{ _subs() {} }`). It was THANE012.
+- `<!-->` in a template is a comment with nothing in it, as it is to a browser. The rest of the template was read as the comment.
 
 ### Removed
 

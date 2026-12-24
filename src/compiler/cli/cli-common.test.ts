@@ -1,21 +1,14 @@
 import { describe, test, expect, spyOn } from 'bun:test';
-import {
-  parseArgs,
-  createBuildConfig,
-  resolveCLIOptions,
-  printHelp,
-  printVersion,
-  PRERENDER_NEEDS_PROD,
-} from './cli-common.js';
+import { createBuildConfig, resolveCLIOptions, printHelp, printVersion, PRERENDER_NEEDS_PROD } from './cli-common.js';
 import type { CLIOptions } from './types.js';
 
 // ─────────────────────────────────────────────────────────────
-//  parseArgs
+//  resolveCLIOptions
 // ─────────────────────────────────────────────────────────────
 
-describe('parseArgs', () => {
+describe('resolveCLIOptions', () => {
   test('returns defaults when no args are given', () => {
-    const opts = parseArgs([]);
+    const opts = resolveCLIOptions([]);
     expect(opts.command).toBe('build');
     expect(opts.prod).toBe(false);
     expect(opts.gzip).toBe(false);
@@ -25,85 +18,81 @@ describe('parseArgs', () => {
   });
 
   test('parses build command', () => {
-    const opts = parseArgs(['build']);
+    const opts = resolveCLIOptions(['build']);
     expect(opts.command).toBe('build');
     expect(opts.serve).toBe(false);
   });
 
   test('parses dev command and enables serve', () => {
-    const opts = parseArgs(['dev']);
+    const opts = resolveCLIOptions(['dev']);
     expect(opts.command).toBe('dev');
     expect(opts.serve).toBe(true);
     expect(opts.prod).toBe(false);
   });
 
   test('parses serve command and enables serve', () => {
-    const opts = parseArgs(['serve']);
+    const opts = resolveCLIOptions(['serve']);
     expect(opts.command).toBe('serve');
     expect(opts.serve).toBe(true);
   });
 
   test('parses --prod / -p flag', () => {
-    expect(parseArgs(['--prod']).prod).toBe(true);
-    expect(parseArgs(['-p']).prod).toBe(true);
+    expect(resolveCLIOptions(['--prod']).prod).toBe(true);
+    expect(resolveCLIOptions(['-p']).prod).toBe(true);
   });
 
   test('parses --gzip flag', () => {
-    expect(parseArgs(['--gzip']).gzip).toBe(true);
+    expect(resolveCLIOptions(['--gzip']).gzip).toBe(true);
   });
 
   test('parses --prerender flag', () => {
-    expect(parseArgs(['--prerender']).prerender).toBe(true);
-    expect(parseArgs([]).prerender).toBeUndefined();
+    expect(resolveCLIOptions(['--prerender']).prerender).toBe(true);
+    expect(resolveCLIOptions([]).prerender).toBeUndefined();
   });
 
   test('--app is an unknown flag and its value a stray positional, and is warned about', () => {
     const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
-    const opts = parseArgs(['--app', 'my-app']);
+    const opts = resolveCLIOptions(['--app', 'my-app']);
     expect(warnSpy.mock.calls).toEqual([
       ["Warning: Unknown flag '--app'. Run 'thane --help' to see available options."],
       ["Warning: Unknown command 'my-app'. Run 'thane --help' to see available commands."],
     ]);
     warnSpy.mockRestore();
-    expect(opts).toEqual(parseArgs([]));
+    expect(opts).toEqual(resolveCLIOptions([]));
   });
 
   test('parses --entry flag with value', () => {
-    expect(parseArgs(['--entry', './src/index.ts']).entry).toBe('./src/index.ts');
+    expect(resolveCLIOptions(['--entry', './src/index.ts']).entry).toBe('./src/index.ts');
   });
 
   test('parses --out flag with value', () => {
-    expect(parseArgs(['--out', './build']).outDir).toBe('./build');
+    expect(resolveCLIOptions(['--out', './build']).outDir).toBe('./build');
   });
 
   test('parses --assets flag with value', () => {
-    expect(parseArgs(['--assets', './public']).assetsDir).toBe('./public');
+    expect(resolveCLIOptions(['--assets', './public']).assetsDir).toBe('./public');
   });
 
   test('parses --public flag with value', () => {
-    expect(parseArgs(['--public', './static']).publicDir).toBe('./static');
+    expect(resolveCLIOptions(['--public', './static']).publicDir).toBe('./static');
   });
 
   test('parses --html flag with value', () => {
-    expect(parseArgs(['--html', './src/index.html']).html).toBe('./src/index.html');
-  });
-
-  test('parses --config flag with value', () => {
-    expect(parseArgs(['--config', './thane.config.json']).configPath).toBe('./thane.config.json');
+    expect(resolveCLIOptions(['--html', './src/index.html']).html).toBe('./src/index.html');
   });
 
   test('parses --verbose / -V flag', () => {
-    expect(parseArgs(['--verbose']).logLevel).toBe('verbose');
-    expect(parseArgs(['-V']).logLevel).toBe('verbose');
+    expect(resolveCLIOptions(['--verbose']).logLevel).toBe('verbose');
+    expect(resolveCLIOptions(['-V']).logLevel).toBe('verbose');
   });
 
   test('parses --quiet / -q flag', () => {
-    expect(parseArgs(['--quiet']).logLevel).toBe('silent');
-    expect(parseArgs(['-q']).logLevel).toBe('silent');
+    expect(resolveCLIOptions(['--quiet']).logLevel).toBe('silent');
+    expect(resolveCLIOptions(['-q']).logLevel).toBe('silent');
   });
 
   test('combines command with flags', () => {
-    const opts = parseArgs(['build', '--prod', '--gzip', '--entry', './app.ts']);
+    const opts = resolveCLIOptions(['build', '--prod', '--gzip', '--entry', './app.ts']);
     expect(opts.command).toBe('build');
     expect(opts.prod).toBe(true);
     expect(opts.gzip).toBe(true);
@@ -111,7 +100,7 @@ describe('parseArgs', () => {
   });
 
   test('dev command overrides prod to false', () => {
-    const opts = parseArgs(['dev', '--prod']);
+    const opts = resolveCLIOptions(['dev', '--prod']);
     expect(opts.command).toBe('dev');
     // dev always sets prod: false, serve: true
     expect(opts.prod).toBe(false);
@@ -120,69 +109,69 @@ describe('parseArgs', () => {
 
   test('warns on unknown flags', () => {
     const warnSpy = spyOn(console, 'warn').mockImplementation(() => {});
-    parseArgs(['--unknown-flag']);
+    resolveCLIOptions(['--unknown-flag']);
     expect(warnSpy).toHaveBeenCalled();
     warnSpy.mockRestore();
   });
 
   test('ignores positional args that are not commands', () => {
-    const opts = parseArgs(['some-random-arg']);
+    const opts = resolveCLIOptions(['some-random-arg']);
     // Should still default to build
     expect(opts.command).toBe('build');
   });
 
   test('parses --port flag with value', () => {
-    expect(parseArgs(['--port', '3000']).port).toBe(3000);
+    expect(resolveCLIOptions(['--port', '3000']).port).toBe(3000);
   });
 
   test('parses --open flag', () => {
-    expect(parseArgs(['--open']).open).toBe(true);
+    expect(resolveCLIOptions(['--open']).open).toBe(true);
   });
 
   test('parses --no-open flag', () => {
-    expect(parseArgs(['--no-open']).open).toBe(false);
+    expect(resolveCLIOptions(['--no-open']).open).toBe(false);
   });
 
   test('parses --host flag with value', () => {
-    expect(parseArgs(['--host', '0.0.0.0']).host).toBe('0.0.0.0');
+    expect(resolveCLIOptions(['--host', '0.0.0.0']).host).toBe('0.0.0.0');
   });
 
   test('parses --base flag with value', () => {
-    expect(parseArgs(['--base', '/app/']).base).toBe('/app/');
+    expect(resolveCLIOptions(['--base', '/app/']).base).toBe('/app/');
   });
 
   test('--target is refused: a build that went on without it would be one for other browsers', () => {
-    expect(() => parseArgs(['--target', 'es2020,chrome100'])).toThrow(
+    expect(() => resolveCLIOptions(['--target', 'es2020,chrome100'])).toThrow(
       '--target: There is no target option any more: the build keeps the JavaScript an app is written in',
     );
   });
 
   test('parses --hash-file-names and --no-hash-file-names flags', () => {
-    expect(parseArgs(['--hash-file-names']).hashFileNames).toBe(true);
-    expect(parseArgs(['--no-hash-file-names']).hashFileNames).toBe(false);
+    expect(resolveCLIOptions(['--hash-file-names']).hashFileNames).toBe(true);
+    expect(resolveCLIOptions(['--no-hash-file-names']).hashFileNames).toBe(false);
   });
 
   test('parses --env-prefix flag with value', () => {
-    expect(parseArgs(['--env-prefix', 'MY_APP_']).envPrefix).toBe('MY_APP_');
+    expect(resolveCLIOptions(['--env-prefix', 'MY_APP_']).envPrefix).toBe('MY_APP_');
   });
 
   test('parses --empty-out-dir and --no-empty-out-dir flags', () => {
-    expect(parseArgs(['--empty-out-dir']).emptyOutDir).toBe(true);
-    expect(parseArgs(['--no-empty-out-dir']).emptyOutDir).toBe(false);
+    expect(resolveCLIOptions(['--empty-out-dir']).emptyOutDir).toBe(true);
+    expect(resolveCLIOptions(['--no-empty-out-dir']).emptyOutDir).toBe(false);
   });
 
   test('parses --splitting and --no-splitting flags', () => {
-    expect(parseArgs(['--splitting']).splitting).toBe(true);
-    expect(parseArgs(['--no-splitting']).splitting).toBe(false);
+    expect(resolveCLIOptions(['--splitting']).splitting).toBe(true);
+    expect(resolveCLIOptions(['--no-splitting']).splitting).toBe(false);
   });
 
   test('parses --legal-comments flag with value', () => {
-    expect(parseArgs(['--legal-comments', 'eof']).legalComments).toBe('eof');
+    expect(resolveCLIOptions(['--legal-comments', 'eof']).legalComments).toBe('eof');
   });
 
   test('parses --analyze and --no-analyze flags', () => {
-    expect(parseArgs(['--analyze']).analyze).toBe(true);
-    expect(parseArgs(['--no-analyze']).analyze).toBe(false);
+    expect(resolveCLIOptions(['--analyze']).analyze).toBe(true);
+    expect(resolveCLIOptions(['--no-analyze']).analyze).toBe(false);
   });
 });
 
@@ -218,7 +207,6 @@ describe('createBuildConfig', () => {
     expect(config.base).toBe('/');
     expect(config.hashFileNames).toBe(true);
     expect(config.define).toEqual({});
-    expect(config.envPrefix).toBe('THANE_');
     expect(config.emptyOutDir).toBe(true);
     expect(config.splitting).toBe(true);
     expect(config.legalComments).toBe('none');
@@ -319,9 +307,9 @@ describe('createBuildConfig', () => {
 
   test('strictTypeCheck can be turned off, by the flag and by the config file', () => {
     expect(createBuildConfig({ ...baseOptions, strictTypeCheck: false }).strictTypeCheck).toBe(false);
-    expect(parseArgs(['--no-strict-type-check']).strictTypeCheck).toBe(false);
-    expect(parseArgs(['--strict-type-check']).strictTypeCheck).toBe(true);
-    expect(parseArgs([]).strictTypeCheck).toBeUndefined();
+    expect(resolveCLIOptions(['--no-strict-type-check']).strictTypeCheck).toBe(false);
+    expect(resolveCLIOptions(['--strict-type-check']).strictTypeCheck).toBe(true);
+    expect(resolveCLIOptions([]).strictTypeCheck).toBeUndefined();
   });
 
   test('port defaults to 4200 and can be overridden', () => {
@@ -363,9 +351,18 @@ describe('createBuildConfig', () => {
     expect(config.define['__VERSION__']).toBe('"1.0.0"');
   });
 
-  test('envPrefix defaults to THANE_', () => {
-    expect(createBuildConfig(baseOptions).envPrefix).toBe('THANE_');
-    expect(createBuildConfig({ ...baseOptions, envPrefix: 'MY_APP_' }).envPrefix).toBe('MY_APP_');
+  test('the variables whose name starts with envPrefix, THANE_ by default, are defines', () => {
+    process.env['THANE_ONE'] = '1';
+    process.env['MY_APP_TWO'] = '2';
+    try {
+      expect(createBuildConfig(baseOptions).define).toEqual({ 'import.meta.env.THANE_ONE': '"1"' });
+      expect(createBuildConfig({ ...baseOptions, envPrefix: 'MY_APP_' }).define).toEqual({
+        'import.meta.env.MY_APP_TWO': '"2"',
+      });
+    } finally {
+      delete process.env['THANE_ONE'];
+      delete process.env['MY_APP_TWO'];
+    }
   });
 
   test('an empty envPrefix is refused: every variable of the machine starts with it', () => {
@@ -396,8 +393,8 @@ describe('createBuildConfig', () => {
   test('only the flag on the command line empties an output folder outside the project', () => {
     expect(createBuildConfig(baseOptions).emptyOutside).toBe(false);
     expect(createBuildConfig({ ...baseOptions, emptyOutDir: true }).emptyOutside).toBe(false);
-    expect(createBuildConfig(parseArgs(['--empty-out-dir'])).emptyOutside).toBe(true);
-    expect(createBuildConfig(parseArgs(['--no-empty-out-dir'])).emptyOutside).toBe(false);
+    expect(createBuildConfig(resolveCLIOptions(['--empty-out-dir'])).emptyOutside).toBe(true);
+    expect(createBuildConfig(resolveCLIOptions(['--no-empty-out-dir'])).emptyOutside).toBe(false);
   });
 
   test('splitting defaults to true and can be disabled', () => {
@@ -417,7 +414,7 @@ describe('createBuildConfig', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
-//  resolveCLIOptions (integration: parseArgs + config merge)
+//  resolveCLIOptions (integration: resolveCLIOptions + config merge)
 // ─────────────────────────────────────────────────────────────
 
 describe('resolveCLIOptions', () => {

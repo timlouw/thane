@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { basename, dirname, isAbsolute, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { flattenDiagnosticMessage } from 'typescript/sync';
 import { readConfigFile } from '../typescript.js';
 import type { CLIOptions, BuildConfig, ThaneBuildOptions, ThaneConfigFile } from './types.js';
@@ -13,9 +13,17 @@ import { closestName } from '../utils/closest-name.js';
 import { bunProblem, bunVersion, thaneVersion } from './own-package.js';
 import { generateComponent, initProject } from './scaffold.js';
 
+type BuildCommand = keyof NonNullable<ThaneConfigFile['commands']>;
 /** The commands that build or check, which thane.config.json's `commands` can set options for */
-const BUILD_COMMANDS = new Set(['build', 'dev', 'serve', 'types', 'check']);
-const COMMANDS = new Set([...BUILD_COMMANDS, 'init', 'generate']);
+const BUILD_COMMANDS: ReadonlySet<string> = new Set([
+  'build',
+  'dev',
+  'serve',
+  'types',
+  'check',
+] satisfies BuildCommand[]);
+const COMMANDS: ReadonlySet<string> = new Set([...BUILD_COMMANDS, 'init', 'generate']);
+const isBuildCommand = (command: string): command is BuildCommand => BUILD_COMMANDS.has(command);
 
 const DEFAULT_OPTIONS: CLIOptions = {
   command: 'build',
@@ -29,14 +37,14 @@ type OptionValue = CLIOptions[keyof CLIOptions];
 
 interface OptionSpec {
   key: keyof CLIOptions;
-  /** Flags that store a fixed value. With a config file, the flags present apply in this order. */
+  /** Flags that store a fixed value */
   set?: Record<string, OptionValue>;
-  /** A flag that takes the next argument, stored through `parse` (default: as given). */
+  /** A flag that takes the next argument */
   flag?: string;
-  /** Parses the argument; its fallback is the value of a bare flag. */
+  /** Reads the argument; without one the flag needs it. Its fallback is the value of a flag alone. */
   parse?: (value: string | undefined) => OptionValue;
-  /** Also read from config files (top level and per command). */
-  config?: true;
+  /** Also read from config files (top level and per command); a path there is one from the file's folder */
+  config?: true | 'path';
 }
 
 const parsePort = (value: string): number => {
@@ -62,11 +70,11 @@ const OPTIONS: OptionSpec[] = [
   { key: 'prod', set: { '--prod': true, '-p': true }, config: true },
   { key: 'gzip', set: { '--gzip': true }, config: true },
   { key: 'prerender', set: { '--prerender': true }, config: true },
-  { key: 'entry', flag: '--entry', config: true },
-  { key: 'outDir', flag: '--out', config: true },
-  { key: 'assetsDir', flag: '--assets', config: true },
-  { key: 'publicDir', flag: '--public', config: true },
-  { key: 'html', flag: '--html', config: true },
+  { key: 'entry', flag: '--entry', config: 'path' },
+  { key: 'outDir', flag: '--out', config: 'path' },
+  { key: 'assetsDir', flag: '--assets', config: 'path' },
+  { key: 'publicDir', flag: '--public', config: 'path' },
+  { key: 'html', flag: '--html', config: 'path' },
   { key: 'logLevel', set: { '--verbose': 'verbose', '-V': 'verbose', '--quiet': 'silent', '-q': 'silent' } },
   { key: 'configPath', flag: '--config' },
   toggle('dropConsole', 'drop-console'),
@@ -89,13 +97,16 @@ const OPTIONS: OptionSpec[] = [
   { key: 'exitRequested', set: { '--help': 'help', '-h': 'help', '--version': 'version', '-v': 'version' } },
 ];
 
-/** Each flag with the option it sets, and either its fixed value or its argument parser. */
+/** Each flag with the option it sets, and either its fixed value or the reader of its argument */
 const FLAGS = new Map<string, { key: keyof CLIOptions; value?: OptionValue; parse?: OptionSpec['parse'] }>();
 for (const { key, set = {}, flag, parse } of OPTIONS) {
   for (const [name, value] of Object.entries(set)) FLAGS.set(name, { key, value });
-  if (flag) FLAGS.set(flag, { key, parse: parse ?? ((v) => v) });
+  const needed = (value: string | undefined): string => {
+    if (!value) throw new Error(`${flag} is given without a value. Run 'thane --help' to see what it takes.`);
+    return value;
+  };
+  if (flag) FLAGS.set(flag, { key, parse: parse ?? needed });
 }
-const VALUE_FLAGS = new Set(OPTIONS.flatMap(({ flag }) => (flag ? [flag] : [])));
 const CONFIG_KEYS = OPTIONS.filter((o) => o.config).map((o) => o.key as keyof ThaneBuildOptions);
 
 /**
@@ -111,74 +122,39 @@ const setOption = (options: Partial<CLIOptions>, key: keyof CLIOptions, value: u
   (options as Record<string, unknown>)[key] = value;
 };
 
-const toAbsoluteIfRelative = (value: string, baseDir: string): string =>
-  isAbsolute(value) ? value : resolve(baseDir, value);
-
-const getPositionalCommand = (args: string[], flagsWithValue: Set<string>): CLIOptions['command'] | null => {
+const getPositionalCommand = (args: string[]): CLIOptions['command'] | undefined => {
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (!arg) continue;
-    if (flagsWithValue.has(arg)) {
+    const arg = args[i]!;
+    if (FLAGS.get(arg)?.parse)
       i++; // skip the value
-      continue;
-    }
-    if (!arg.startsWith('-') && COMMANDS.has(arg)) {
-      return arg as CLIOptions['command'];
-    }
+    else if (COMMANDS.has(arg)) return arg as CLIOptions['command'];
   }
-  return null;
+  return undefined;
 };
 
-const applyCommandModeDefaults = (options: CLIOptions): CLIOptions => {
-  if (options.command === 'dev') {
-    return { ...options, serve: true, prod: false };
-  }
-  if (options.command === 'serve') {
-    return { ...options, serve: true };
-  }
-  return options;
-};
-
-const coerceConfigToCLIOptions = (cfg: ThaneBuildOptions | undefined): Partial<CLIOptions> => {
+/** The options that a section of a config file sets. Its paths are from the file's folder, `dir` */
+const optionsOfConfig = (section: ThaneBuildOptions | undefined, dir: string): Partial<CLIOptions> => {
   const options: Partial<CLIOptions> = {};
-  if (!cfg) return options;
-  for (const key of CONFIG_KEYS) if (cfg[key] != null) setOption(options, key, cfg[key]);
+  for (const { key, config } of OPTIONS) {
+    const value = config && section?.[key as keyof ThaneBuildOptions];
+    if (value != null) setOption(options, key, config === 'path' && value ? resolve(dir, value as string) : value);
+  }
   return options;
 };
 
-const absolutizeConfigPaths = (opts: Partial<CLIOptions>, baseDir: string): Partial<CLIOptions> => {
-  return {
-    ...opts,
-    ...(opts.entry ? { entry: toAbsoluteIfRelative(opts.entry, baseDir) } : {}),
-    ...(opts.outDir ? { outDir: toAbsoluteIfRelative(opts.outDir, baseDir) } : {}),
-    ...(opts.assetsDir ? { assetsDir: toAbsoluteIfRelative(opts.assetsDir, baseDir) } : {}),
-    ...(opts.publicDir ? { publicDir: toAbsoluteIfRelative(opts.publicDir, baseDir) } : {}),
-    ...(opts.html ? { html: toAbsoluteIfRelative(opts.html, baseDir) } : {}),
-  };
-};
-
-const loadConfigFile = (configPath?: string): { path: string; config: ThaneConfigFile } | null => {
-  const cwd = process.cwd();
-  const resolvedPath = configPath
-    ? toAbsoluteIfRelative(configPath, cwd)
-    : [resolve(cwd, 'thane.config.json'), resolve(cwd, 'thane.config.jsonc')].find((p) => existsSync(p));
-
-  if (!resolvedPath || !existsSync(resolvedPath)) {
-    return null;
+const loadConfigFile = (configPath?: string): { path: string; config: ThaneConfigFile } | undefined => {
+  const path = (configPath ? [configPath] : ['thane.config.json', 'thane.config.jsonc'])
+    .map((name) => resolve(name))
+    .find((file) => existsSync(file));
+  if (!path) {
+    if (configPath) throw new Error(`Config file not found: '${configPath}'. Ensure the --config path is correct.`);
+    return undefined;
   }
 
-  const read = readConfigFile(resolvedPath);
-  if (read.error) {
-    const message = flattenDiagnosticMessage(read.error, '\n');
-    throw new Error(`Invalid config file at ${resolvedPath}: ${message}`);
-  }
-
-  const value = read.config;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error(`Invalid config file at ${resolvedPath}: expected a JSON object.`);
-  }
-
-  return { path: resolvedPath, config: value as ThaneConfigFile };
+  const { config, error } = readConfigFile(path);
+  if (error) throw new Error(`Invalid config file at ${path}: ${flattenDiagnosticMessage(error, '\n')}`);
+  if (!isPlainObject(config)) throw new Error(`Invalid config file at ${path}: expected a JSON object.`);
+  return { path, config: config as ThaneConfigFile };
 };
 
 const LINT_SEVERITIES: ReadonlySet<string> = new Set(['off', 'warning', 'error']);
@@ -258,82 +234,38 @@ const warnAboutUnreadConfig = (config: Record<string, unknown>, file: string): v
   }
 };
 
-const mergeCLIAndConfig = (args: string[], parsedCLI: CLIOptions): CLIOptions => {
-  const loaded = loadConfigFile(parsedCLI.configPath);
-  if (!loaded) {
-    return applyCommandModeDefaults(parsedCLI);
-  }
-  warnAboutUnreadConfig(loaded.config as Record<string, unknown>, loaded.path);
-
-  const cfgDir = dirname(loaded.path);
-  const topLevel = absolutizeConfigPaths(coerceConfigToCLIOptions(loaded.config), cfgDir);
-  const perCommand = absolutizeConfigPaths(
-    coerceConfigToCLIOptions(
-      parsedCLI.command === 'init' || parsedCLI.command === 'generate'
-        ? undefined
-        : loaded.config.commands?.[parsedCLI.command],
-    ),
-    cfgDir,
-  );
-
-  let merged: CLIOptions = {
-    ...DEFAULT_OPTIONS,
-    ...topLevel,
-    ...perCommand,
-    command: parsedCLI.command,
-    configPath: loaded.path,
-    emptyOutside: parsedCLI.emptyOutside,
-  };
-
-  // CLI overrides config (Angular/React-style precedence). A value flag overrides with the value
-  // parseArgs gave it (a bare flag's default too) unless that is empty.
-  for (const { key, set = {}, flag } of OPTIONS) {
-    for (const [name, value] of Object.entries(set)) if (args.includes(name)) setOption(merged, key, value);
-    const value = parsedCLI[key];
-    if (flag && args.includes(flag) && value != null && value !== '') {
-      setOption(merged, key, key === 'configPath' ? toAbsoluteIfRelative(value as string, process.cwd()) : value);
-    }
-  }
-
-  return applyCommandModeDefaults(merged);
-};
-
-export function parseArgs(args: string[]): CLIOptions {
-  const options: CLIOptions = { ...DEFAULT_OPTIONS };
-
-  const commandArg = getPositionalCommand(args, VALUE_FLAGS);
-  if (commandArg) {
-    options.command = commandArg;
-  }
+/** What the command line gives, and nothing else */
+const readArgs = (args: string[]): Partial<CLIOptions> & Pick<CLIOptions, 'command'> => {
+  const named = getPositionalCommand(args);
+  const options: Partial<CLIOptions> & Pick<CLIOptions, 'command'> = { command: named ?? DEFAULT_OPTIONS.command };
 
   // The command's own position: the words after init and generate are theirs
-  const commandAt = commandArg ? args.indexOf(commandArg) : -1;
-  const takesWords = options.command === 'init' || options.command === 'generate';
+  const commandAt = named ? args.indexOf(named) : -1;
+  const takesWords = !BUILD_COMMANDS.has(options.command);
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '';
     const flag = FLAGS.get(arg);
     if (flag?.parse) {
-      // A value flag takes the next argument unless there is none or it is a flag: then it is bare
+      // A flag that takes the next argument is given alone when there is none, or when that is a flag
       const next = args[i + 1];
       setOption(options, flag.key, flag.parse(next === undefined || next.startsWith('-') ? undefined : args[++i]));
     } else if (flag) {
       setOption(options, flag.key, flag.value);
     } else if (arg === '--target') {
       throw new Error(`--target: ${TARGET_IS_GONE}`);
-    } else if (arg.startsWith('--') || (arg.startsWith('-') && arg.length === 2)) {
+    } else if (arg.startsWith('-')) {
       console.warn(`Warning: Unknown flag '${arg}'. Run 'thane --help' to see available options.`);
-    } else if (takesWords && i > commandAt && arg !== '' && !arg.startsWith('-')) {
+    } else if (takesWords && i > commandAt && arg !== '') {
       (options.positionals ??= []).push(arg);
-    } else if (arg !== '' && !arg.startsWith('-') && !COMMANDS.has(arg)) {
+    } else if (arg !== '' && !COMMANDS.has(arg)) {
       console.warn(`Warning: Unknown command '${arg}'. Run 'thane --help' to see available commands.`);
     }
   }
 
   // Said on the command line, which a config file cannot do: see cli/out-dir.ts
   if (args.includes('--empty-out-dir')) options.emptyOutside = true;
-
-  return applyCommandModeDefaults(options);
-}
+  return options;
+};
 
 export function printHelp(): void {
   console.log(`
@@ -484,7 +416,6 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
     base,
     hashFileNames: options.hashFileNames ?? true,
     define: { ...envDefines, ...(options.define ?? {}) },
-    envPrefix,
     emptyOutDir: options.emptyOutDir ?? true,
     emptyOutside: options.emptyOutside ?? false,
     splitting: options.splitting ?? true,
@@ -497,9 +428,25 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
   };
 }
 
+/** The options a command runs with: the command line's, over the config file's for the command, over its others */
 export function resolveCLIOptions(args: string[]): CLIOptions {
-  const parsedCLI = parseArgs(args);
-  return mergeCLIAndConfig(args, parsedCLI);
+  const given = readArgs(args);
+  const { command, exitRequested } = given;
+  const options: CLIOptions = { ...DEFAULT_OPTIONS, ...given };
+  // A command that builds nothing reads no config
+  if (exitRequested || !isBuildCommand(command)) return options;
+
+  const loaded = loadConfigFile(given.configPath);
+  if (loaded) {
+    const { path, config } = loaded;
+    warnAboutUnreadConfig(config as Record<string, unknown>, path);
+    const dir = dirname(path);
+    const ofCommand = optionsOfConfig(config.commands?.[command], dir);
+    Object.assign(options, optionsOfConfig(config, dir), ofCommand, given, { configPath: path });
+  }
+  if (command === 'dev') options.prod = false;
+  if (command === 'dev' || command === 'serve') options.serve = true;
+  return options;
 }
 
 export async function cliMain(): Promise<void> {

@@ -25,7 +25,12 @@ import * as ts from 'typescript/ast';
 import { parse } from '../../typescript.js';
 import type { Plugin } from '../../bundler.js';
 import { applyEdits, constSignalDeclarations, findComponentDeclarations, hotSignalEdits } from '../../utils/index.js';
-import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
+import {
+  createModuleResolver,
+  importedSpecifiers,
+  lazyImportOf,
+  type ModuleResolver,
+} from '../../utils/module-graph.js';
 import {
   FRAMEWORK_FN,
   HOT_RUNTIME_HELPER,
@@ -109,29 +114,8 @@ const isTypeOnlyImport = (statement: ts.ImportDeclaration): boolean => {
 };
 
 /** The specifiers a module imports at run time: imports, re-exports and `import('…')`, but not types */
-const runtimeSpecifiers = (sourceFile: ts.SourceFile): string[] => {
-  const specifiers: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      const typeOnly = ts.isImportDeclaration(node) ? isTypeOnlyImport(node) : node.isTypeOnly;
-      if (!typeOnly && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        specifiers.push(node.moduleSpecifier.text);
-      }
-      return;
-    }
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      node.arguments[0] &&
-      ts.isStringLiteralLikeNode(node.arguments[0])
-    ) {
-      specifiers.push(node.arguments[0].text);
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return specifiers;
-};
+const runtimeSpecifiers = (sourceFile: ts.SourceFile): string[] =>
+  importedSpecifiers(sourceFile, (node) => (ts.isImportDeclaration(node) ? isTypeOnlyImport(node) : node.isTypeOnly));
 
 /** Record what `file` imports at run time, within the project, and whether the page can swap it */
 export const recordHotModule = (
@@ -262,17 +246,10 @@ export const lazyImports = (
 ): LazyImport[] => {
   const found: LazyImport[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-      const [specifier] = node.arguments;
-      const target = specifier && ts.isStringLiteralLikeNode(specifier) ? resolveImport(specifier.text, file) : null;
-      if (target) {
-        found.push({
-          call: node,
-          specifier: (specifier as ts.StringLiteralLikeNode).text,
-          key: hotModuleKey(target, projectRoot),
-        });
-      }
-    }
+    const specifier = lazyImportOf(node);
+    const target = specifier === undefined ? null : resolveImport(specifier, file);
+    if (target)
+      found.push({ call: node as ts.CallExpression, specifier: specifier!, key: hotModuleKey(target, projectRoot) });
     node.forEachChild(visit);
   };
   visit(sourceFile);

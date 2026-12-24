@@ -52,7 +52,7 @@ test('a rebuild compiles a call to a component whose file was added after the fi
 
       expect(second).toContain('<x-card></x-card>');
       expect(second).toContain('XCard.__f(');
-      expect(buildContext.componentsBySelector.has('x-card')).toBe(true);
+      expect(buildContext.components.some(({ selector }) => selector === 'x-card')).toBe(true);
     } finally {
       await ctx.dispose();
     }

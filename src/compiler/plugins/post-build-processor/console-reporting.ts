@@ -6,14 +6,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ansi, consoleColors } from '../../utils/index.js';
 
-/** A file's size, and with `useGzip` the sizes of its `.gz` and `.br` copies when they exist. */
-export interface FileSizes {
-  fileName: string;
-  sizeInBytes: number;
-  gzip?: number | undefined;
-  brotli?: number | undefined;
-}
-
 const getSizeColor = (sizeInBytes: number, maxSize: number): string => {
   const ratio = sizeInBytes / maxSize;
   if (ratio < 0.33) return ansi.green;
@@ -22,67 +14,38 @@ const getSizeColor = (sizeInBytes: number, maxSize: number): string => {
   return ansi.red;
 };
 
-const statIfExists = async (filePath: string): Promise<number | undefined> =>
-  fs.existsSync(filePath) ? (await fs.promises.stat(filePath)).size : undefined;
+const kilobytes = (bytes: number): string => `${(bytes / 1024).toFixed(2)} KB`;
 
-/** Stat each file's compressed copies once, for both the per-file lines and the totals. */
-export const collectFileSizes = async (
-  fileSizeLog: { fileName: string; sizeInBytes: number }[],
-  distDir: string,
-  useGzip?: boolean,
-): Promise<FileSizes[]> => {
-  const sizes: FileSizes[] = [];
-  for (const { fileName, sizeInBytes } of fileSizeLog) {
-    const filePath = path.join(distDir, fileName);
-    sizes.push({
-      fileName,
-      sizeInBytes,
-      gzip: useGzip ? await statIfExists(filePath + '.gz') : undefined,
-      brotli: useGzip ? await statIfExists(filePath + '.br') : undefined,
-    });
-  }
-  return sizes;
-};
+/** Prints the size of each output file named, with the sizes of its `.gz` and `.br` copies, and the totals */
+export const printSizes = (fileNames: string[], outDir: string, useGzip: boolean): void => {
+  const sizeOf = (name: string): number | undefined =>
+    fs.statSync(path.join(outDir, name), { throwIfNoEntry: false })?.size;
+  const sizes = fileNames.map((name) => ({
+    name,
+    raw: sizeOf(name) ?? 0,
+    gzip: useGzip ? sizeOf(`${name}.gz`) : undefined,
+    brotli: useGzip ? sizeOf(`${name}.br`) : undefined,
+  }));
+  const largest = Math.max(...sizes.map(({ raw }) => raw));
+  const { cyan, green, reset } = ansi;
 
-export const printAllFileSizes = (sizes: FileSizes[]): void => {
-  const maxSize = Math.max(...sizes.map((f) => f.sizeInBytes));
-  const { reset } = ansi;
-
-  for (const { fileName, sizeInBytes, gzip, brotli } of sizes) {
-    const sizeInKilobytes = sizeInBytes / 1024;
-    const sizeColor = getSizeColor(sizeInBytes, maxSize);
-    let sizeInfo = `${sizeColor}Size: ${sizeInKilobytes.toFixed(2)} KB${reset}`;
+  for (const { name, raw, gzip, brotli } of sizes) {
+    let line = `${cyan}${name}${reset}  ${getSizeColor(raw, largest)}Size: ${kilobytes(raw)}${reset}`;
     if (gzip !== undefined) {
-      sizeInfo += ` ${ansi.green}(gzip: ${(gzip / 1024).toFixed(2)} KB`;
-      sizeInfo += brotli !== undefined ? `, br: ${(brotli / 1024).toFixed(2)} KB)` : `)`;
-      sizeInfo += reset;
+      const smaller = brotli === undefined ? '' : `, br: ${kilobytes(brotli)}`;
+      line += ` ${green}(gzip: ${kilobytes(gzip)}${smaller})${reset}`;
     }
-
-    console.info(`${ansi.cyan}${fileName}${reset}  ${sizeInfo}`);
+    console.info(line);
   }
-};
 
-export const printTotalSizes = (totalBundleSizeInBytes: number, sizes: FileSizes[], useGzip?: boolean): void => {
-  const totalSizeInKilobytes = totalBundleSizeInBytes / 1024;
-  console.info(
-    consoleColors.green,
-    `=== TOTAL BUNDLE SIZE: ${totalBundleSizeInBytes.toFixed(2)} B (${totalSizeInKilobytes.toFixed(2)} KB) ===`,
-  );
-
+  const total = (label: string, key: 'raw' | 'gzip' | 'brotli'): void => {
+    const bytes = sizes.reduce((sum, size) => sum + (size[key] ?? 0), 0);
+    console.info(consoleColors.green, `=== TOTAL ${label}: ${bytes.toFixed(2)} B (${kilobytes(bytes)}) ===`);
+  };
+  total('BUNDLE SIZE', 'raw');
   if (useGzip) {
-    const totalGzippedSize = sizes.reduce((total, f) => total + (f.gzip ?? 0), 0);
-    const totalBrotliSize = sizes.reduce((total, f) => total + (f.brotli ?? 0), 0);
-    const totalGzippedKB = totalGzippedSize / 1024;
-    const totalBrotliKB = totalBrotliSize / 1024;
-    console.info(
-      consoleColors.green,
-      `=== TOTAL GZIPPED: ${totalGzippedSize.toFixed(2)} B (${totalGzippedKB.toFixed(2)} KB) ===`,
-    );
-    console.info(
-      consoleColors.green,
-      `=== TOTAL BROTLI: ${totalBrotliSize.toFixed(2)} B (${totalBrotliKB.toFixed(2)} KB) ===`,
-    );
+    total('GZIPPED', 'gzip');
+    total('BROTLI', 'brotli');
   }
-
   console.info('');
 };

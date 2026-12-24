@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as ts from 'typescript/ast';
 import { parse } from './typescript.js';
+import { upwards } from './utils/file-utils.js';
 
 /** Where a message points. `line` counts from 1 and `column` from 0; a line of 0 is the file as a whole. */
 export interface MessageLocation {
@@ -29,7 +30,6 @@ export interface PartialMessage {
   text: string;
   pluginName?: string;
   location?: (Partial<MessageLocation> & { file: string }) | null;
-  notes?: { text: string }[];
   /** Kept with the message, for whoever reads the failed build's errors */
   detail?: unknown;
 }
@@ -40,7 +40,6 @@ export interface Message {
   /** The plugin it came from, and '' for an error of the bundler's own */
   pluginName: string;
   location: MessageLocation | null;
-  notes: { text: string }[];
   detail: unknown;
 }
 
@@ -190,7 +189,6 @@ const toMessage = (partial: PartialMessage, pluginName: string): Message => ({
         lineText: partial.location.lineText ?? '',
       }
     : null,
-  notes: partial.notes ?? [],
   detail: partial.detail,
 });
 
@@ -441,15 +439,8 @@ const ofLog = (log: {
     location: at?.file
       ? { file: at.file, line: at.line, column: Math.max(0, at.column - 1), length: at.length, lineText: at.lineText }
       : null,
-    notes: [],
     detail: undefined,
   };
-};
-
-/** `folder` and every folder above it */
-const upwards = (folder: string): string[] => {
-  const above = path.dirname(folder);
-  return above === folder ? [folder] : [folder, ...upwards(above)];
 };
 
 /**
@@ -659,20 +650,14 @@ export const createBundler = (options: BundleOptions): Bundler => {
     let again = false;
     let stopped = false;
 
-    const stateOf = async (files: readonly string[]): Promise<string> =>
-      (
-        await Promise.all(
-          files.map((file) =>
-            fs.promises.stat(file).then(
-              ({ mtimeMs, size }) => `${mtimeMs}/${size}`,
-              () => '',
-            ),
-          ),
-        )
-      ).join();
+    /** Each file's time and size, none for one that is not there */
+    const statsOf = (files: readonly string[]): Promise<({ mtimeMs: number; size: number } | undefined)[]> =>
+      Promise.all(files.map((file) => fs.promises.stat(file).catch(() => undefined)));
+    const stateOf = (stats: Awaited<ReturnType<typeof statsOf>>): string =>
+      stats.map((stat) => (stat ? `${stat.mtimeMs}/${stat.size}` : '')).join();
     const lookAtPackages = async (): Promise<void> => {
       if (!building) {
-        const now = `${await stateOf(installs)}|${await stateOf(packageFiles)}`;
+        const now = `${stateOf(await statsOf(installs))}|${stateOf(await statsOf(packageFiles))}`;
         if (now === seen && now !== builtOn && !building) {
           builtOn = now;
           schedule();
@@ -690,7 +675,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
         again = false;
         const started = Date.now() - lag;
         // Before the build: what an install writes while it runs is not what it stands on
-        const installed = await stateOf(installs);
+        const installed = stateOf(await statsOf(installs));
         const result = await rebuild();
         failed = result.errors.length > 0;
         let written = false;
@@ -710,17 +695,10 @@ export const createBundler = (options: BundleOptions): Bundler => {
             written ||= Math.floor(fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0) > started;
           }
         }
-        builtOn = `${installed}|${await stateOf(packageFiles)}`;
-        // After `builtOn`: what is written later than this look, the next one at the packages sees
-        const times = await Promise.all(
-          packageFiles.map((file) =>
-            fs.promises.stat(file).then(
-              ({ mtimeMs }) => mtimeMs,
-              () => 0,
-            ),
-          ),
-        );
-        written ||= times.some((time) => Math.floor(time) > started);
+        // What is written later than this look, the next one at the packages sees
+        const packages = await statsOf(packageFiles);
+        builtOn = `${installed}|${stateOf(packages)}`;
+        written ||= packages.some((stat) => stat && Math.floor(stat.mtimeMs) > started);
         // A file written while the build ran may have been read as it was before: one more build, and no
         // third for a file that is written by every build
         if (written && !late) again = true;

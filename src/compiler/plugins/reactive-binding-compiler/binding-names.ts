@@ -11,7 +11,7 @@
 import * as ts from 'typescript/ast';
 import { ErrorCode, TemplateError } from '../../errors.js';
 import { parse } from '../../typescript.js';
-import { boundNames } from '../../utils/ast-utils.js';
+import { boundNames, isPropertyName } from '../../utils/ast-utils.js';
 
 const COMPILER_NAME = /^_/;
 
@@ -45,13 +45,10 @@ const templateNames = (template: ts.TaggedTemplateExpression, read: Set<string>,
       return;
     }
     if (ts.isIdentifier(node)) {
-      const parent = node.parent;
-      const isPropertyName =
-        (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
-        (ts.isPropertyAssignment(parent) && parent.name === node);
-      if (!isPropertyName && !inScope.has(node.text)) read.add(node.text);
+      if (!isPropertyName(node) && !inScope.has(node.text)) read.add(node.text);
       return;
     }
+    if (ts.isVariableDeclaration(node)) for (const { text } of boundNames(node.name)) bound.add(text);
     node.forEachChild((child) => visit(child, inScope));
   };
   if (ts.isTemplateExpression(template.template)) {

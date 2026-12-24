@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { componentFiles, generateComponent, initProject, projectGuide } from './scaffold.js';
-import { parseArgs } from './cli-common.js';
+import { resolveCLIOptions } from './cli-common.js';
 
 const REPO = resolve(import.meta.dir, '..', '..', '..');
 const root = mkdtempSync(join(tmpdir(), 'thane-scaffold-'));
@@ -183,8 +183,8 @@ describe('thane init', () => {
 
 describe('the CLI reads the words after init and generate', () => {
   test('init takes a folder; generate takes what and where', () => {
-    expect(parseArgs(['init', 'my-app']).positionals).toEqual(['my-app']);
-    expect(parseArgs(['generate', 'component', 'ui/card']).positionals).toEqual(['component', 'ui/card']);
-    expect(parseArgs(['init']).positionals).toBeUndefined();
+    expect(resolveCLIOptions(['init', 'my-app']).positionals).toEqual(['my-app']);
+    expect(resolveCLIOptions(['generate', 'component', 'ui/card']).positionals).toEqual(['component', 'ui/card']);
+    expect(resolveCLIOptions(['init']).positionals).toBeUndefined();
   });
 });

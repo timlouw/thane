@@ -377,10 +377,11 @@ is not being served then fails, with the count and the names of what is missing 
 A value flag (`--entry`, `--out`, `--assets`, `--public`, `--html`, `--config`, `--port`, `--host`, `--base`, `--env-prefix`, `--legal-comments`) takes the next argument as its value. The rules are the same with or without a config file:
 
 - When the next argument is missing or starts with `-`, the flag is bare and takes no value: `thane dev --host --open` sets `open` and a bare `--host`.
-- A bare flag stands for its fallback, which overrides the config file: `--host` means `0.0.0.0`, `--port` `4200`, `--base` `/`, `--env-prefix` `THANE_` and `--legal-comments` `none`. A bare `--entry`, `--out`, `--assets`, `--public`, `--html` or `--config` is ignored.
+- A bare flag stands for its fallback, which overrides the config file: `--host` means `0.0.0.0`, `--port` `4200`, `--base` `/`, `--env-prefix` `THANE_` and `--legal-comments` `none`. `--entry`, `--out`, `--assets`, `--public`, `--html` and `--config` have none, and stop with an error when they are bare.
 - `--port` accepts digits only. Anything else (`--port abc`, `--port 3000x`) stops with an error.
+- Of a flag that is written twice, or a flag and its opposite (`--open --no-open`), the last one counts.
 
-An unknown flag, or an argument that is neither a command nor a flag's value (`thane biuld`), prints a warning; the command then runs as if it were not there, so `thane biuld` runs `build`. `--help` and `--version` print and exit, whether or not a config file is present.
+An unknown flag (`-prod`), or an argument that is neither a command nor a flag's value (`thane biuld`), prints a warning; the command then runs as if it were not there, so `thane biuld` runs `build`. `--help` and `--version` print and exit, whether or not a config file is present.
 
 Colours in the output are switched off when it is not a terminal or when `NO_COLOR` is set, and forced on with `FORCE_COLOR=1`.
 
@@ -403,7 +404,7 @@ Create a `thane.config.json` (or `thane.config.jsonc`, which allows comments) in
 }
 ```
 
-Use `--config <path>` to load a file from somewhere else. Relative paths in the file are resolved against the file's own directory.
+Use `--config <path>` to load a file from somewhere else; a path without a file stops the command. Relative paths in the file are resolved against the file's own directory.
 
 A key that is not in the table below prints a warning and is ignored, with the key it most likely means (`Unknown key 'outdir' in thane.config.json is ignored; did you mean 'outDir'?`). So do an unknown command in `commands` and a section that is not an object. `$schema` is allowed. A file that is not valid JSON stops the command, with its path and what is wrong in it (`Invalid config file at …/thane.config.json: Expression expected.`).
 

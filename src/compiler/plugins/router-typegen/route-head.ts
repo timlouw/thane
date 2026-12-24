@@ -14,7 +14,12 @@
 import path from 'node:path';
 import * as ts from 'typescript/ast';
 import { safeReadFile, sourceCache } from '../../utils/index.js';
-import { collectModuleGraph, createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
+import {
+  collectModuleGraph,
+  createModuleResolver,
+  lazyImportOf,
+  type ModuleResolver,
+} from '../../utils/module-graph.js';
 import {
   headTagHtml,
   headTagKey,
@@ -25,7 +30,46 @@ import {
   type CustomMetaFields,
   type HeadTag,
 } from '../../../runtime/router-head.js';
+import { attributesOf } from '../../utils/html-attributes.js';
 import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } from '../../utils/ast-utils.js';
+
+/** `value` as a string literal of a type, without its quotes */
+export const escapeTypeLiteral = (value: string): string => {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+};
+
+/** One route's search values: each parameter and the type of its parsed value */
+export type SearchTypes = Array<[pattern: string, fields: Array<[key: string, type: string]>]>;
+
+/**
+ * The type of the value a search parser gives, from the source: the helpers' by their arguments, a
+ * function's from its return type annotation, `unknown` otherwise.
+ */
+const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): string => {
+  const node = bare(parser);
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    const [first, second] = node.arguments;
+    const optional = (type: string, fallback: ts.Expression | undefined) => (fallback ? type : `${type} | undefined`);
+    switch (node.expression.text) {
+      case 'searchString':
+        return optional('string', first);
+      case 'searchNumber':
+        return optional('number', first);
+      case 'searchFlag':
+        return 'boolean';
+      case 'searchOneOf': {
+        const list = first && bare(first);
+        const values =
+          list && ts.isArrayLiteralExpression(list) && list.elements.every(ts.isStringLiteral)
+            ? list.elements.map((element) => `'${escapeTypeLiteral((element as ts.StringLiteral).text)}'`).join(' | ')
+            : 'string';
+        return optional(values || 'never', second);
+      }
+    }
+  }
+  if (isWrittenFunction(node) && node.type) return node.type.getText(sourceFile);
+  return 'unknown';
+};
 
 /** A value the source does not give statically */
 const UNKNOWN: unique symbol = Symbol('unknown');
@@ -49,6 +93,10 @@ export interface RouteTableHead {
    * component given itself, a redirect, and a loader the source does not show
    */
   routes: Array<{ path: string; meta: Record<string, unknown> | null; component: string | null }>;
+  /** Each route's search values, from its `search` schema */
+  search: SearchTypes;
+  /** False for a table that is not an object literal: its routes are not known */
+  readable: boolean;
   /** True when anything beyond a route title is used, or cannot be told */
   usesHead: boolean;
   /** True when a route has `canEnter` or `redirectTo`, or when that cannot be told */
@@ -272,14 +320,8 @@ const typeText = (type: ts.TypeNode, file: ts.SourceFile, generatedFile: string)
 
 const leftmost = (name: ts.EntityName): ts.Identifier => (ts.isIdentifier(name) ? name : leftmost(name.left));
 
-/** The module that an expression loads with `import('…')`, as it is written: the first one, or null */
-const importedModule = (node: ts.Node): string | null => {
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-    const [specifier] = node.arguments;
-    return specifier && ts.isStringLiteralLikeNode(specifier) ? specifier.text : null;
-  }
-  return node.forEachChild((child) => importedModule(child) ?? undefined) ?? null;
-};
+/** The module that an expression loads with `import('…')`, as it is written: the first one */
+const importedModule = (node: ts.Node): string | undefined => lazyImportOf(node) ?? node.forEachChild(importedModule);
 
 /** The custom fields of `customMeta: { … }` */
 const readCustomFields = async (
@@ -384,10 +426,11 @@ export const readRouteTableHeads = async (
     }
 
     const routes: RouteTableHead['routes'] = [];
+    const search: SearchTypes = [];
     const table = routesArg && bare(routesArg);
     if (!table || !ts.isObjectLiteralExpression(table)) {
-      usesHead = true; // cannot tell
-      tables.push({ file, site, custom, routes, usesHead, usesGuards: true, usesSearch: true, notes });
+      const uses = { usesHead: true, usesGuards: true, usesSearch: true }; // cannot tell
+      tables.push({ file, site, custom, routes, search, readable: false, ...uses, notes });
       continue;
     }
     for (const property of table.properties) {
@@ -418,7 +461,18 @@ export const readRouteTableHeads = async (
         if (name === undefined || name === 'search') usesSearch = true;
         if (ts.isPropertyAssignment(routeProperty) && name === 'component') {
           const specifier = importedModule(routeProperty.initializer);
-          component = specifier === null ? null : resolve(specifier, file);
+          component = specifier === undefined ? null : resolve(specifier, file);
+        }
+        if (ts.isPropertyAssignment(routeProperty) && name === 'search') {
+          const schema = bare(routeProperty.initializer);
+          const fields = ts.isObjectLiteralExpression(schema) ? schema.properties.filter(ts.isPropertyAssignment) : [];
+          search.push([
+            routePath,
+            fields.flatMap((field) => {
+              const key = propertyName(field);
+              return key ? [[key, searchValueType(field.initializer, sourceFile)] as [string, string]] : [];
+            }),
+          ]);
         }
         if (!ts.isPropertyAssignment(routeProperty) || name !== 'meta') continue;
         const init = bare(routeProperty.initializer);
@@ -438,7 +492,7 @@ export const readRouteTableHeads = async (
       }
       if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta, component });
     }
-    tables.push({ file, site, custom, routes, usesHead, usesGuards, usesSearch, notes });
+    tables.push({ file, site, custom, routes, search, readable: true, usesHead, usesGuards, usesSearch, notes });
   }
   return tables;
 };
@@ -452,9 +506,6 @@ const importsFromRouter = async (file: string, name: string): Promise<boolean> =
   }
   return false;
 };
-
-/** Whether `file` imports setMeta from thane/router: the head renderer is then needed */
-export const importsSetMeta = (file: string): Promise<boolean> => importsFromRouter(file, 'setMeta');
 
 /** The custom fields the build can render: those declared with a helper */
 const staticCustomFields = (custom: Record<string, CustomFieldSource>): CustomMetaFields => {
@@ -474,11 +525,9 @@ const decodeAttribute = (value: string): string =>
 
 /** A head tag written in HTML (`<meta name="description" content="…">`) as a HeadTag */
 const parseTag = (kind: 'meta' | 'link' | 'script', source: string, text = ''): HeadTag => {
-  const attributes: Record<string, string> = {};
-  const body = source.slice(kind.length + 1).replace(/\/?>$/, '');
-  for (const match of body.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-    attributes[match[1]!.toLowerCase()] = decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '');
-  }
+  const attributes = Object.fromEntries(
+    [...attributesOf(source)].map(([name, value]) => [name, decodeAttribute(value)]),
+  );
   return (kind === 'script' ? { script: { ...attributes, text } } : { [kind]: attributes }) as HeadTag;
 };
 
@@ -539,10 +588,6 @@ export const routePages = (
 };
 
 /**
- * The route tables the entry points reach, and whether the app needs head support: another app's
- * routes elsewhere in the project change nothing in this one.
- */
-/**
  * Whether markup holds a plain link to what may be a route: an `<a>` without a click handler of its own
  * whose `href` is a path (`/about`, `./x`) or an expression, which the router's link handling follows in
  * the app. An `href` to another site, `mailto:` or `#` never is. A tag that the scan cuts short (a `>`
@@ -555,6 +600,10 @@ export const hasPlainLink = (markup: string): boolean => {
   return false;
 };
 
+/**
+ * The route tables the entry points reach, and whether the app needs head support: another app's
+ * routes elsewhere in the project change nothing in this one.
+ */
 export const routeTablesOf = async (
   entryPoints: string[],
   projectRoot: string,
@@ -575,7 +624,7 @@ export const routeTablesOf = async (
   let usesLinks = htmlFile !== undefined && hasPlainLink((await safeReadFile(htmlFile)) ?? '');
   for (const file of await collectModuleGraph(entryPoints, resolve)) {
     tables.push(...(await readRouteTableHeads(file, resolve)));
-    if (await importsSetMeta(file)) usesSetMeta = true;
+    if (await importsFromRouter(file, 'setMeta')) usesSetMeta = true;
     if (!usesTransitions) usesTransitions = await importsFromRouter(file, 'viewTransition');
     if (!usesLinks) usesLinks = hasPlainLink((await sourceCache.get(file))?.source ?? '');
   }

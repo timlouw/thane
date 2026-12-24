@@ -39,7 +39,7 @@
 
 import * as ts from 'typescript/ast';
 import { parse } from '../../typescript.js';
-import { isFunctionCall, isWrittenFunction, rawText, unwrapParens } from '../../utils/ast-utils.js';
+import { isFunctionCall, isHtmlTemplate, isWrittenFunction, rawText, unwrapParens } from '../../utils/ast-utils.js';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
 import { BIND_ATTRIBUTE, MarkupReader } from '../../utils/template-markup.js';
@@ -131,17 +131,12 @@ const isInRow = (node: ts.Node): boolean => {
   return false;
 };
 
-const isHtmlTemplate = (node: ts.Node): node is ts.TaggedTemplateExpression & { template: ts.TemplateExpression } =>
-  ts.isTaggedTemplateExpression(node) &&
-  ts.isIdentifier(node.tag) &&
-  node.tag.text === FN.HTML &&
-  ts.isTemplateExpression(node.template);
-
 /** The insertions that type each substitution of every `html` template in the file. */
 const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
   const insertions: Insertion[] = [];
   const visit = (node: ts.Node, depth: number): void => {
-    if (isHtmlTemplate(node)) {
+    const holdsValues = isHtmlTemplate(node) && ts.isTemplateExpression(node.template);
+    if (holdsValues) {
       const { head, templateSpans } = node.template;
       const inRow = isInRow(node);
       const markup = new MarkupReader();
@@ -158,16 +153,14 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         const { place, tag } = markup;
         // Commented-out markup binds nothing
         if (place === 'comment') return;
+        /** Whether it is its attribute's whole value: the closing quote, if any, then the tag goes on */
+        const isWhole = (quote: string): boolean => {
+          const after = rawText(span.literal);
+          const rest = after.slice(quote.length);
+          return after.startsWith(quote) && (/^[\s/>]/.test(rest) || (rest === '' && ts.isTemplateTail(span.literal)));
+        };
         const match = EVENT_ATTRIBUTE.exec(before);
-        // An event attribute's whole value: a closing quote, if any, then the tag goes on
-        const after = rawText(span.literal);
-        const quote = match?.[3] ?? '';
-        const rest = after.slice(quote.length);
-        const whole =
-          !!match &&
-          after.startsWith(quote) &&
-          (/^[\s/>]/.test(rest) || (rest === '' && ts.isTemplateTail(span.literal)));
-        if (match && whole) {
+        if (match && isWhole(match[3]!)) {
           if (!isListenerValue(span.expression, sourceFile)) return wrap('__thaneEventCall(', ')');
           // A row's handler is delegated to the list container, unless its event or a modifier gives it its
           // element's own listener
@@ -186,12 +179,7 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
           // The whole value of a true-or-false attribute. A custom element's property of that name takes what
           // its class says, and `hidden` has one word of its own
           const flag = FLAG_ATTRIBUTE.exec(before);
-          const ends = flag ? after.slice(flag[2]!.length) : '';
-          const alone =
-            !!flag &&
-            after.startsWith(flag[2]!) &&
-            (/^[\s/>]/.test(ends) || (ends === '' && ts.isTemplateTail(span.literal)));
-          if (flag && alone && !tag.includes('-')) {
+          if (flag && isWhole(flag[2]!) && !tag.includes('-')) {
             const word = flag[1]!.toLowerCase() === 'hidden' ? " | 'until-found'" : '';
             return wrap('(', `) satisfies ThaneTrueOrFalse${word}`);
           }
@@ -200,7 +188,7 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
         wrap(`__thaneTag<'${tag}'>()(`, ')');
       });
     }
-    node.forEachChild((child) => visit(child, isHtmlTemplate(node) ? depth + 1 : depth));
+    node.forEachChild((child) => visit(child, holdsValues ? depth + 1 : depth));
   };
   visit(sourceFile, 0);
   // At one position, an outer substitution opens before an inner one and closes after it
