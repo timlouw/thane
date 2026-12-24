@@ -199,7 +199,12 @@ const start = async (
       ...(sandbox ? [] : ['--no-sandbox']),
       'about:blank',
     ],
-    { stdio: 'ignore' },
+    {
+      stdio: 'ignore',
+      // The folder where Windows has a program put its temporary files: they go with the profile, however the
+      // browser ends
+      env: { ...process.env, TEMP: profile, TMP: profile },
+    },
   );
   // An executable that is not there, or is no program, does not start
   let running = true;
