@@ -1,7 +1,7 @@
 /**
- * Characterisation of createBuildContext: it scans the working directory, skips the
- * excluded folders and .d.ts files, and indexes every defineComponent, exported or not, by name and by
- * selector. It also scans the project root when that lies outside the working directory.
+ * Characterisation of createBuildContext: it scans the working directory and the project root, skips the
+ * excluded folders, those whose name starts with a dot and .d.ts files, and indexes every defineComponent, exported
+ * or not, by name and by selector.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,6 +26,7 @@ const FILES: Record<string, string> = {
   'node_modules/pkg/index.ts': `export const Nm = defineComponent(() => ({ template: html\`\` }));\n`,
   'dist/out.ts': `export const Dist = defineComponent(() => ({ template: html\`\` }));\n`,
   '.git/hook.ts': `export const Git = defineComponent(() => ({ template: html\`\` }));\n`,
+  '.build/out.ts': `export const Built = defineComponent(() => ({ template: html\`\` }));\n`,
   'coverage/c.ts': '',
   'deep/a/b/c/leaf.ts': `export const LeafNode = defineComponent(() => ({ template: html\`\` }));\n`,
 };
@@ -94,7 +95,11 @@ const scanFrom = async (cwd: string, projectRoot?: string): Promise<string[]> =>
   }
 };
 
-describe('the project root is scanned too when it lies outside the working directory', () => {
+describe('the project root is scanned beside the working directory', () => {
+  test('a project root whose name starts with a dot is scanned, and no other folder of such a name', async () => {
+    expect(await scanFrom(join(root, 'deep'), join(root, '.build'))).toEqual(['deep/a/b/c/leaf.ts', '.build/out.ts']);
+  });
+
   test('a project root inside the working directory adds nothing', async () => {
     expect(await scanFrom(root, join(root, 'src'))).toEqual(await scanFrom(root));
     expect(await scanFrom(root, root)).toEqual(await scanFrom(root));

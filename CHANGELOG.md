@@ -232,6 +232,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 
 ### Fixed
 
+- **A build reads nothing that another build left behind.** A folder whose name starts with a dot is no source of the project, as it is none to TypeScript. An output in one (`--out ./.build`) was read by the next build, which took its time and kept every selector that the old files name, so the same sources gave another bundle.
 - **An app whose route table comes from a package has the whole router.** The build reads which parts of the router the app's tables use and leaves out the others. With no table to read, it keeps all of them.
 - **A build writes through no link.** A link in the place of a file it writes, or of a folder on the way to one, stops the build or leaves that file out, with a message that names the link: in the output folder, in `.thane`, and for the files of `./public`. A copied folder that a link leads out of the project is not copied, and an output folder that one leads out of the project is not emptied without `--empty-out-dir` on the command line.
 - **A prerender's browser reaches the build's own server and nothing else,** another server on the machine, a WebRTC connection and a WebTransport session among it.

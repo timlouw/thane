@@ -48,6 +48,23 @@ const FAKE_LIB: Record<string, string> = {
 };
 
 describe('Production minification', () => {
+  test('what another build left in a folder of its own changes nothing', async () => {
+    const app = `
+import { defineComponent, mount } from 'thane';
+export const LongNamedPanel = defineComponent(() => ({ template: html\`<div>x</div>\` }));
+mount(LongNamedPanel);
+`;
+    const alone = await prod(app);
+    expect(alone).not.toContain('long-named-panel');
+    const left = {
+      '.build/main.js': "document.querySelector('.long-named-panel');\n",
+      '.build/main.css': '.long-named-panel{}',
+    };
+    expect(await prod(app, left)).toBe(alone);
+    // A source of the project that names the selector keeps it
+    expect(await prod(app, { 'tests/panel.js': left['.build/main.js'] })).toContain('long-named-panel');
+  });
+
   test('a chunk built only from node_modules is left exactly as the bundler wrote it', async () => {
     const js = await prod(
       `
