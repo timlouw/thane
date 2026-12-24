@@ -311,6 +311,28 @@ src/main.ts:6:16 - error THANE428: `delay.subscribe((ms) => seen(ms))` is return
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
 ```
 
+An effect that writes a signal it reads, with another value each time:
+
+```ts
+import { defineComponent, effect, signal, html } from 'thane';
+
+export const Search = defineComponent(() => {
+  const query = signal('');
+  const searches = signal(0);
+  effect(() => {
+    query();
+    searches(searches() + 1);
+  });
+  return html`<input bind:value=${query} /> ${searches()} searches`;
+});
+```
+
+```text
+src/main.ts:8:5 - error THANE435: `searches(searches() + 1)` writes `searches` in an effect that reads it, with another value each time: it runs again without end.
+  fix: Read it without following it, `untrack(() => searches())`, or write it in the handler that makes the change.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane435
+```
+
 <a id="sg-6"></a>
 
 ### SG-6. A computed reads what is declared before it

@@ -2,7 +2,7 @@
 
 Thane is a TypeScript UI framework: signals for state, and `html` templates compiled into DOM updates. Nothing re-renders: a component's setup runs once. No JSX, hooks or classes. Run `thane check` after every change.
 
-The examples are one app; another form is likely a build error.
+The examples are one app. Another form is likely an error.
 
 ```ts
 // app/todos.store.ts
@@ -244,11 +244,11 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 - THANE009 a repeated attribute, `<div />`, `<Badge />`, or markup the browser moves (a `<div>` in a `<p>`, `<textarea>${…}</textarea>`): `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
 - THANE010 a `repeat()` row or options held elsewhere: in the call.
 - THANE011 `empty` with two roots or `${…}`: one static element.
-- THANE012 a variable named like the compiler's own (`_subs`): rename.
+- THANE012 a compiler name (`_subs`): rename.
 - THANE013 two components with one selector: rename one.
 - THANE014 a `when()` branch that is missing, no template or `` () => html`…` ``, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 `@keyDown`, an unknown modifier, or `.passive.prevent`: `@keydown`; the modifiers above.
-- THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; in a row, `e.target`.
+- THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; `e.target`.
 - THANE017 `bind:text`, `bind:checked` on a radio, a bare `class:name`, or one beside `class=${…}`: `bind:value`; `checked=${size() === 's'} @change=${size('s')}`; `class:name=${…}`.
 - THANE018 `found?.()` or `found && found()` in a binding: `` when(found, (s) => html`${s()}`) ``.
 - THANE200 no `tsconfig.json`: one extending `thane/tsconfig.json`.
@@ -268,7 +268,7 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 - THANE417 a setup variable, `signal()` or `effect()` copying a signal or prop, or a `let` as state: read it where used, a `computed()`, or `linked(() => count())`; `signal()`.
 - THANE418 a `computed()` or `linked()` that writes a signal: its own `computed()`, or a handler's write.
 - THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads.
-- THANE420 an async computed shown without its failure: a `failed` template, and `todos.error()` outside it when it reloads.
+- THANE420 an async computed shown without its failure: a `failed` template, and `todos.error()` when it reloads.
 - THANE421 an action whose `error()` nothing reads, or a `catch` around its call: show `toggle.error()`; `if (await toggle(todo))`.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
 - THANE423 a signal written in `.then()` or after an `await` outside an `action()`: load in `computed(async …)`, save in `action(async …)`.
@@ -283,5 +283,6 @@ data), `metaName()`, `metaProperty()` and `linkTag()`.
 - THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: in the setup.
 - THANE433 `{name}`, `{{ name }}` or markup in a string: `${name()}`, `` html`…` ``.
 - THANE434 `items().push(item)` or `todo.done = true`: `items([...items(), item])`, `{ ...todo, done: true }`.
+- THANE435 `count(count() + 1)` in an `effect()`: `untrack()` the read.
 
 A `TS1360` naming a `Thane…` type: a `${…}` holding an object, promise, function or another event's handler.

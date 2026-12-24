@@ -259,6 +259,36 @@ const READ_ONCE: Pair[] = [
   },
 ];
 
+const ENDLESS: Pair[] = [
+  {
+    what: 'an effect that writes what it reads, with another value each time',
+    reports: [
+      'THANE435 `clicks(clicks() + 1)` writes `clicks` in an effect that reads it',
+      'THANE435 `todos(todos().filter((todo) => !todo.do…` writes `todos` in an effect that reads it',
+      'THANE435 `open(!open())` writes `open` in an effect that reads it',
+    ],
+    wrong: {
+      setup:
+        'const clicks = signal(0);\nconst open = signal(false);\n' +
+        'effect(() => {\n  picked();\n  clicks(clicks() + 1);\n});\n' +
+        'effect(() => todos(todos().filter((todo) => !todo.done)));\n' +
+        'effect(() => {\n  try {\n    open(!open());\n  } finally {\n    picked();\n  }\n});',
+      template: '<p>${clicks()} ${open() ? 1 : 2}</p>',
+    },
+    right: {
+      setup:
+        'const clicks = signal(0);\nconst open = signal(false);\n' +
+        'effect(() => {\n  picked();\n  clicks(untrack(() => clicks()) + 1);\n});\n' +
+        // These come to rest: a limit, a condition, and one that leaves first
+        'effect(() => clicks(Math.min(clicks(), 10)));\n' +
+        'effect(() => {\n  if (clicks() > 5) clicks(clicks() - 1);\n});\n' +
+        'effect(() => {\n  if (!open()) return;\n  open(!open());\n});\n' +
+        'const add = () => clicks(clicks() + 1);',
+      template: '<p @click=${add}>${clicks()} ${open() ? 1 : 2}</p>',
+    },
+  },
+];
+
 const FAILURES: Pair[] = [
   {
     what: 'an action whose failure a `catch` waits for, or only logs',
@@ -348,6 +378,7 @@ const GROUPS: Record<string, Pair[]> = {
   'a signal without its call, outside the place of a value': SIGNALS,
   'a value that is changed in place': IN_PLACE,
   'a value that is read once': READ_ONCE,
+  'an effect that never comes to rest': ENDLESS,
   'a failure that nothing shows': FAILURES,
 };
 const pairs = Object.values(GROUPS).flat();

@@ -8,7 +8,7 @@
  * from non-element nodes, so `nextElementSibling` / `previousElementSibling` / `firstElementChild`
  * skip comments and text as a browser does. The list's anchor is a comment, as in compiled code.
  */
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createKeyedReconciler } from './dom-binding.js';
 
 let ops: string[] = [];
@@ -16,11 +16,18 @@ let ops: string[] = [];
 class FakeNode {
   parentNode: FakeNode | null = null;
   childNodes: FakeNode[] = [];
+  isConnected = false;
   constructor(
     public readonly name: string,
     public readonly isElement = true,
   ) {}
 
+  get localName(): string {
+    return this.name;
+  }
+  moveBefore(child: FakeNode, ref: FakeNode | null): void {
+    ops.push(`move ${child.name} before ${ref ? ref.name : 'end'}`);
+  }
   get ownerDocument(): { createDocumentFragment: () => FakeNode } {
     return { createDocumentFragment: () => new FakeNode('#fragment', false) };
   }
@@ -153,6 +160,49 @@ describe('general path: a new first row', () => {
       'insert X before B',
     ]);
     expect(order()).toEqual(['X', 'B', 'C', 'anchor']);
+  });
+});
+
+describe('an empty list on the page that gets a hundred rows', () => {
+  const custom = new Set<string>();
+  const onPage = (layout: Parameters<typeof setup>[0] = {}) => {
+    const made = setup(layout);
+    made.list.isConnected = true;
+    return made;
+  };
+  beforeAll(() => void ((globalThis as any).customElements = { get: (name: string) => custom.has(name) || undefined }));
+  afterAll(() => void delete (globalThis as any).customElements);
+  const names = Array.from({ length: 100 }, (_, i) => `R${i}`);
+  const hundred = rows(...names);
+  const fill = names.flatMap((name, i) => [`create ${name}@${i} at anchor`, `insert ${name} before anchor`]);
+
+  test('its container is moved onto its own place before the rows go in, each time the list fills', () => {
+    const { reconcile, order } = onPage();
+    expect(reconcile(hundred)).toEqual(['move list before end', ...fill]);
+    // an append goes in as it is
+    expect(reconcile([...hundred, ...rows('X')])).toEqual(['create X@100 at anchor', 'insert X before anchor']);
+    reconcile([]);
+    expect(reconcile(hundred)).toEqual(['move list before end', ...fill]);
+    expect(order()).toEqual([...names, 'anchor']);
+  });
+
+  test('a list of fewer rows goes in as it is', () => {
+    expect(onPage().reconcile(hundred.slice(1))).not.toContain('move list before end');
+  });
+
+  test('a container with other content, one that is not on the page and a custom element stay as they are', () => {
+    expect(onPage({ before: [new FakeNode('head')] }).reconcile(hundred)).toEqual(fill);
+    expect(onPage({ after: [new FakeNode('tail')] }).reconcile(hundred)).toEqual(fill);
+    expect(setup().reconcile(hundred)).toEqual(fill);
+    custom.add('list');
+    expect(onPage().reconcile(hundred)).toEqual(fill);
+    custom.delete('list');
+  });
+
+  test('a browser without moveBefore fills the container as it is', () => {
+    const { list, reconcile } = onPage();
+    (list.parentNode as any).moveBefore = undefined;
+    expect(reconcile(hundred)).toEqual(fill);
   });
 });
 

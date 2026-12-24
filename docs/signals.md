@@ -433,19 +433,24 @@ effect(() => {
 An effect follows every signal it reads, the one it writes too. This one counts the searches, and reads the
 count to add to it:
 
+<!-- fails: THANE435 -->
 ```typescript
+const query = signal('');
+const searches = signal(0);
+
 effect(() => {
   query(); // follows query
   searches(searches() + 1); // reads searches, so it follows searches as well, and writes it
 });
 ```
 
-It runs once when it is created. The next write to `query` (or to `searches`, from anywhere) runs it again; it
-writes `searches`, which it follows, so it runs again, and so on without end: a
-[circular dependency](#circular-dependencies) of one signal. A development build stops the loop with the error
-shown there, after 250 runs of the effect (a run takes two of the 500 rounds: the notification of what it wrote,
-and the run that asks for). A production build has no check and ends in a stack overflow. The short form
-`effect(() => count(count() + 1))` does the same from the first write to `count`.
+Its own write runs it again, that run writes another value, and so on without end: a
+[circular dependency](#circular-dependencies) of one signal. The build refuses a write that is always another value
+([THANE435](lint-rules.md#thane435)): the value read with something added to it, turned round with `!`, or in a new
+array or object. An effect whose write comes to rest is fine, such as one that keeps a number within its limit
+(`count(Math.min(count(), 10))`): it runs once more and has nothing left to write. A loop the build does not see, of
+two effects for example, is stopped by a development build with the error shown there. A production build has no check
+and ends in a stack overflow.
 
 Read the value without following it, with [`untrack()`](#untrack):
 

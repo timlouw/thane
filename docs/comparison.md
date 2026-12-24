@@ -437,7 +437,7 @@ errors with codes of its own [TSRX-G] [TSRX-F].
 
 How much each one checks, in its own count: Solid 2.0 has about 75 diagnostic codes, raised in a development
 build as the code runs [RFC08]. ReactiveScript has 65, all raised by its compiler, which is why it exists: the
-same rules, before the code runs [RXDIAG]. Thane's are the lint rules THANE400 to THANE434 and the template
+same rules, before the code runs [RXDIAG]. Thane's are the lint rules THANE400 to THANE435 and the template
 compiler's THANE006 to THANE018, all raised by the build, in `.ts` files ([Lint Rules](lint-rules.md)).
 
 What Thane's build does not see is listed too: six mistakes that only a running app shows
@@ -500,7 +500,7 @@ expressed using the target's own lazy-loading primitive" [TSRX-F].
   async iterable in a memo; and rendering on a server, with streaming, hydration and server functions. Thane has
   none of these: it renders nothing on a server (a build can write each page with its content, see
   [Prerendering](cli.md#prerendering)), and shared state is a module's signals.
-- **ReactiveScript checks more.** Of 75 programs that its checker refuses, Thane's build refuses 39 and 17 are
+- **ReactiveScript checks more.** Of 75 programs that its checker refuses, Thane's build refuses 40 and 16 are
   correct as Thane runs them; 3 build and misbehave, and 16 have nothing in Thane to be written with
   ([ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)).
 - **Svelte** has SvelteKit, with rendering on a server, and synchronized updates like Solid's holds.
@@ -514,8 +514,8 @@ refuses, each written in Thane and built
 
 | What Thane does with it | Programs |
 | :---------------------- | -------: |
-| The build refuses it    |       39 |
-| Builds, and is correct  |       17 |
+| The build refuses it    |       40 |
+| Builds, and is correct  |       16 |
 | Builds, and misbehaves  |        3 |
 | No equivalent in Thane  |       16 |
 

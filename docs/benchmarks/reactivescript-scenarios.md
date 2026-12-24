@@ -23,15 +23,15 @@ The scenarios are those of commit
 
 |                        | Programs |
 | ---------------------- | -------- |
-| Refused by the build   | 39       |
-| Builds, and is correct | 17       |
+| Refused by the build   | 40       |
+| Builds, and is correct | 16       |
 | Builds, and misbehaves | 3        |
 | **Ported**             | **59**   |
 | No equivalent in Thane | 16       |
 | **In scope**           | **75**   |
 
-Of the 39 that are refused, 31 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
-[THANE431](../lint-rules.md#thane431)), and 8 by the type check alone: a method that the value does not have, an
+Of the 40 that are refused, 32 are refused by a rule of Thane's own ([THANE417](../lint-rules.md#thane417) to
+[THANE435](../lint-rules.md#thane435)), and 8 by the type check alone: a method that the value does not have, an
 argument too many, a name that nothing declares.
 
 The 3 that misbehave go wrong without a word.
@@ -43,8 +43,8 @@ The 3 that misbehave go wrong without a word.
   action until the action has finished, and several of ReactiveScript's rules are there because of it: a run
   cannot read what it has just written, and a second click reads the value from before the first. Thane holds no
   write. The six programs of S-infer-5 and S-infer-8 do in Thane what they read as, and that is why they are
-  correct. The three of S-check-2 are correct for a reason of the same kind: an effect in Thane is not run again
-  by what it writes itself.
+  correct. The first two of S-check-2 are correct because their effects come to rest: what an effect writes itself
+  runs it once more, and that run has nothing left to write.
 - **A refusal is not always for ReactiveScript's reason.** S-infer-2 writes a signal, awaits, and writes it again.
   ReactiveScript refuses the first write, which it would hold. Thane shows the first write at once and refuses the
   second, because a write after an `await` belongs to an action ([AC-6](../reactivity-rules.md#ac-6)).
@@ -126,7 +126,7 @@ what refuses it in ReactiveScript, as the scenario writes it.
 | S-check-1.17 | `INVALID_AFFECTS_TARGET` | An action reloads one of its arguments, which is a number. | refused by the type check (TS2339) |
 | S-check-2.1 | `EFFECT_WRITES_OWN_SOURCE` | An effect clamps the signal it reads. | builds, and is correct |
 | S-check-2.2 | `EFFECT_WRITES_OWN_SOURCE` | An effect writes a signal that a computed it reads is worked out from. | builds, and is correct |
-| S-check-2.3 | `EFFECT_WRITES_OWN_SOURCE` | An effect adds one to the signal it reads. | builds, and is correct |
+| S-check-2.3 | `EFFECT_WRITES_OWN_SOURCE` | An effect adds one to the signal it reads. | refused (THANE435) |
 | S-infer-1.1 | `UNCAUGHT_ACTION_FAILURE` | An action awaits a save that can fail, and nothing shows that it failed. | refused (THANE421) |
 | S-infer-1.2 | `GUESS_OUTSIDE_HOLD` | An effect makes an optimistic value. | refused (THANE425) |
 | S-infer-2.1 | `HELD_WRITE` | A handler writes a signal, awaits a save, and writes the signal again. | refused (THANE423) |

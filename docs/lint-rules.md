@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 26 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE434; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 27 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE435; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -79,6 +79,7 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE432 | [no-signal-in-computed](#thane432)           | Error    |
 | THANE433 | [value-as-text](#thane433)                   | Error    |
 | THANE434 | [no-change-in-place](#thane434)              | Error    |
+| THANE435 | [no-endless-effect](#thane435)               | Error    |
 
 ---
 
@@ -729,7 +730,7 @@ Not reported:
 - a variable that is itself a signal, a computed, a function or a template (`const draft = signal(0)`);
 - a signal whose first value is a prop (`signal(props.initial)`), a signal made by the module, or in a function
   the setup makes;
-- an effect that reads the signal it writes (`n(n() + 1)`), does more than one thing, writes in a condition, or
+- an effect that reads the signal it writes ([THANE435](#thane435)), does more than one thing, writes in a condition, or
   writes a signal the setup did not make;
 - a computed that reads the same signal again beside the variable, which measures against what it was:
   `const start = todos().length` and `computed(() => todos().length - start)`;
@@ -1771,6 +1772,58 @@ Not reported:
 - what is no plain data by its type: an instance of a class, an object with methods, an element of the page, a value
   typed `any`;
 - a value handed to a function of another module, which the build does not follow there.
+
+---
+
+<a id="thane435"></a>
+
+## THANE435 — no-endless-effect
+
+**Severity:** Error
+
+An effect follows every signal it reads, the one it writes too. Its own write runs it again, until a run writes no
+other value. An effect that adds one to what it reads never comes to that: the page stops with an error as it opens.
+
+<!-- fails: THANE435 -->
+```typescript
+// ❌ BAD — each run writes another count, and runs the effect again
+const query = signal('');
+const searches = signal(0);
+
+effect(() => {
+  query();
+  searches(searches() + 1);
+});
+```
+
+```typescript
+// ✅ GOOD — reads the count without following it, so only `query` runs the effect
+const query = signal('');
+const searches = signal(0);
+
+effect(() => {
+  query();
+  searches(untrack(() => searches()) + 1);
+});
+```
+
+```text
+src/stores/search.ts:8:3 - error THANE435: `searches(searches() + 1)` writes `searches` in an effect that reads it, with another value each time: it runs again without end.
+  fix: Read it without following it, `untrack(() => searches())`, or write it in the handler that makes the change.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane435
+```
+
+It reports a write that every run of the effect makes, of a value made from a read of the same signal that can never
+be the value it read: that value with something added or taken off (`n() + 1`, `n() - step()`), turned round
+(`!open()`), or in a new array or object (`[...rows(), row]`, `{ ...form(), id }`, `rows().filter(isOpen)`), which is
+never the one before.
+
+Not reported:
+
+- a write in a condition, or after a `return`: `if (n() > 5) n(n() - 1)` comes to rest;
+- a value that may be the one it read, `n(Math.min(n(), 10))` and `text(text().trim())`;
+- a write of a signal that another effect, or a computed the effect reads, follows. A development build stops that
+  loop as it runs ([Circular Dependencies](signals.md#circular-dependencies)).
 
 ---
 

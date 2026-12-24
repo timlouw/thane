@@ -199,6 +199,13 @@ effect(() => {
 });
 effect(() => (ready ? () => ${LONG_CALL} : undefined));`,
   ],
+  // An effect that writes what it reads, with another value each time
+  [
+    ErrorCode.NO_ENDLESS_EFFECT,
+    `import { effect, signal } from 'thane';
+const ${'total'.repeat(20)} = signal(0);
+effect(() => ${'total'.repeat(20)}(${'total'.repeat(20)}() + 1));`,
+  ],
   // An async computed a template shows, with nothing that shows its failure
   [
     ErrorCode.UNHANDLED_ASYNC_FAILURE,
@@ -909,6 +916,7 @@ describe('every diagnostic', () => {
         ErrorCode.ASYNC_COMPUTED_STREAM,
         ErrorCode.ASYNC_COMPUTED_BY_NAME,
         ErrorCode.NO_RETURNED_CLEANUP,
+        ErrorCode.NO_ENDLESS_EFFECT,
         ErrorCode.COMPUTED_READS_LATER_DECLARATION,
         ErrorCode.NO_SIGNAL_IN_COMPUTED,
         ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,

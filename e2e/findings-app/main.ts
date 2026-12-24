@@ -19,6 +19,7 @@ import { Finding7 } from './probes/finding-7.js';
 import { Finding9 } from './probes/finding-9.js';
 import { Finding10 } from './probes/finding-10.js';
 import { FindingsListOfFunction } from './probes/list-of-function.js';
+import { FindingsListFillsInPlace } from './probes/list-fills-in-place.js';
 import { FindingsBranchOfLoad } from './probes/branch-of-load.js';
 import { FindingsKeyedList } from './probes/keyed-list.js';
 import { AsyncComputedProbe } from './probes/async-computed.js';
@@ -42,6 +43,7 @@ const probes: Record<string, Component<any>> = {
   finding9: Finding9,
   finding10: Finding10,
   listOfFunction: FindingsListOfFunction,
+  listFillsInPlace: FindingsListFillsInPlace,
   branchOfLoad: FindingsBranchOfLoad,
   keyedList: FindingsKeyedList,
   asyncComputed: AsyncComputedProbe,
