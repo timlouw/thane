@@ -208,6 +208,79 @@ describe('an async computed follows every signal its function reads', () => {
     expect(name()).toBe('Rear Admiral Grace Hopper');
   });
 
+  describe('what reads the computed as its signals change starts no run of its own', () => {
+    /** A page and a search, the orders of both, and a computed that is told of each and reads the orders, as a view does */
+    const orders = async () => {
+      const page = signal(2);
+      const search = signal('');
+      const asked: string[] = [];
+      const list = __ac(() => async () => {
+        asked.push(`${page()} ${search()}`);
+        return asked.length;
+      });
+      const view = computed(() => `${page()} ${search()} ${list()} ${list.loading()} ${String(list.error())}`);
+      view.subscribe(() => {}, true);
+      await settled();
+      expect(asked).toEqual(['2 ']);
+      return { page, search, asked, list, view };
+    };
+
+    test('two signals of a batch: one run, of both', async () => {
+      const { page, search, asked, view } = await orders();
+      batch(() => {
+        search('lee');
+        page(1);
+      });
+      expect(view()).toBe('1 lee 1 true undefined');
+      await settled();
+      expect(asked).toEqual(['2 ', '1 lee']);
+      expect(view()).toBe('1 lee 2 false undefined');
+    });
+
+    test('two writes in a row: one run, of both, and none of the first alone', async () => {
+      const { page, search, asked } = await orders();
+      search('lee');
+      page(1);
+      await settled();
+      expect(asked).toEqual(['2 ', '1 lee']);
+    });
+
+    test('a read, or a load(), after the write is one of that run', async () => {
+      const { page, asked, list } = await orders();
+      page(1);
+      expect(list()).toBe(1);
+      expect(list.loading()).toBe(true);
+      expect(await list.load()).toBe(2);
+      expect(asked).toEqual(['2 ', '1 ']);
+    });
+
+    test('a computed that nothing follows runs for a read made in the turn of the write', async () => {
+      const id = signal(1);
+      const asked: number[] = [];
+      const user = __ac(() => async () => {
+        asked.push(id());
+        return id();
+      });
+      user();
+      await settled();
+      id(2);
+      expect(user()).toBe(1);
+      id(3);
+      await settled();
+      expect(asked).toEqual([1, 3]);
+      expect(user()).toBe(3);
+    });
+
+    test('a reload() after the write runs it now, once', async () => {
+      const { page, asked, list } = await orders();
+      page(1);
+      list.reload();
+      expect(asked).toEqual(['2 ', '1 ']);
+      await settled();
+      expect(asked).toEqual(['2 ', '1 ']);
+    });
+  });
+
   test('a signal the function no longer reads is no longer followed', async () => {
     const which = signal<'a' | 'b'>('a');
     const a = signal(1);

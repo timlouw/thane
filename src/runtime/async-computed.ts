@@ -63,6 +63,10 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
   const asked = signal<unknown>(0);
   // 0: a run is to start, at the next read. 1: a run is in flight. 2: the latest run gave a value. 3: it threw
   let state = 0;
+  // 1 from the moment a signal the run read has changed to the end of that turn, when the run it asks for starts:
+  // another of its signals may change in the same turn, and what reads the computed until then starts no run, which
+  // the next change would overtake. 2 once something has read it since. 0 otherwise
+  let turn = 0;
   // What the latest run ended with: its value, or what it threw
   let result: unknown;
   let disposed = false;
@@ -106,13 +110,11 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
       renew(__writeNow);
       // After the writes: the error is cleared by now, so nothing on the page changes with this
       if (computed._l) computed._l = 1;
+      turn = 1;
       queueMicrotask(() => {
-        if (
-          !state &&
-          (followed(value) || followed(loading) || followed(error) || followed(asked) || waiters.length > 0)
-        ) {
-          start();
-        }
+        const read = turn > 1 || waiters.length > 0;
+        turn = 0;
+        if (!state && (read || followed(value) || followed(loading) || followed(error) || followed(asked))) start();
       });
     }
   };
@@ -193,14 +195,20 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     );
   };
 
+  /** Something reads the computed: a run that is to start does so, now or as the turn ends */
+  const wanted = (): void => {
+    if (turn) turn = 2;
+    else if (!state) start();
+  };
+
   /** A signal of the state as the computed exposes it: reading it, or subscribing to it, starts the first run */
   const reader = <V>(source: Signal<V>): ReadonlySignal<V> => {
     const read = (() => {
-      if (!state) start();
+      wanted();
       return source();
     }) as ReadonlySignal<V>;
     read.subscribe = (callback, skipInitial) => {
-      if (!state) start();
+      wanted();
       return source.subscribe(callback, skipInitial);
     };
     return read;
@@ -217,7 +225,7 @@ export const __ac = <T>(make: (run: AsyncRun) => (signal: AbortSignal) => Promis
     }
   };
   computed.load = () => {
-    if (!state) start();
+    wanted();
     asked();
     return new Promise<T>((resolve, reject) => {
       if (state > 1) (state > 2 ? reject : resolve)(result as never);

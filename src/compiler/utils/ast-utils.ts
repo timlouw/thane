@@ -42,24 +42,41 @@ export const isAsyncComputedCall = (node: ts.Expression | undefined): boolean =>
 };
 
 /**
- * Whether a `when()` that is given an async computed is written in a branch of a `when()` whose condition reads
- * that computed's `loading()`: `when(user.loading(), A, when(user, ready, { failed }))`, loading on every run.
+ * Whether a `when()` that is given an async computed is written in a branch that is off the page on every run of
+ * that computed, by its `loading()` in the condition: `when(user.loading(), A, when(user, ready, { failed }))`.
  * Nothing of the computed is on screen while it loads there, so a run that fails has nothing to leave on screen,
  * and shows `failed` whatever it read. Anywhere else `ready` stays through the run, and through one that read
- * the same thing again and failed.
+ * the same thing again and failed: in `when(user.loading() && !user(), A, …)` too, which is A on the first run only.
  */
 export const underOwnLoading = (call: ts.CallExpression, sourceFile: ts.SourceFile): boolean => {
   const value = call.arguments[0];
   if (!value) return false;
-  const reads = `${value.getText(sourceFile).replace(/\s+/g, '')}.loading()`;
+  const compact = (node: ts.Node): string => node.getText(sourceFile).replace(/\s+/g, '');
+  const loading = `${compact(value)}.loading()`;
+  /** What a condition is while `loading()` is true, whatever else it reads; undefined where the rest decides */
+  const during = (condition: ts.Expression): boolean | undefined => {
+    if (ts.isParenthesizedExpression(condition)) return during(condition.expression);
+    if (ts.isPrefixUnaryExpression(condition) && condition.operator === ts.SyntaxKind.ExclamationToken) {
+      const operand = during(condition.operand);
+      return operand === undefined ? undefined : !operand;
+    }
+    if (!ts.isBinaryExpression(condition)) return compact(condition) === loading || undefined;
+    const { kind } = condition.operatorToken;
+    if (kind !== ts.SyntaxKind.AmpersandAmpersandToken && kind !== ts.SyntaxKind.BarBarToken) return undefined;
+    // One side that is `false` decides an `&&`, and one that is `true` an `||`
+    const decides = kind === ts.SyntaxKind.BarBarToken;
+    const sides = [during(condition.left), during(condition.right)];
+    if (sides.includes(decides)) return decides;
+    return sides.includes(undefined) ? undefined : !decides;
+  };
   for (
     let inner: ts.Node = call, outer: ts.Node | undefined = call.parent;
     outer;
     inner = outer, outer = outer.parent
   ) {
     if (!ts.isCallExpression(outer) || !isFunctionCall(outer, FN.WHEN)) continue;
-    const condition = outer.arguments[0];
-    if (condition && condition !== inner && condition.getText(sourceFile).replace(/\s+/g, '').includes(reads)) {
+    const [condition, shown, otherwise] = outer.arguments;
+    if ((inner === shown && during(condition!) === false) || (inner === otherwise && during(condition!) === true)) {
       return true;
     }
   }
