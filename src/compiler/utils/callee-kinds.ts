@@ -26,7 +26,7 @@ import {
   type Symbol as TypeSymbol,
   type Type,
 } from 'typescript/sync';
-import { createModuleResolver, slashes } from '../typescript.js';
+import { canonicalName, createModuleResolver, slashes } from '../typescript.js';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
@@ -103,7 +103,18 @@ export interface CalleeKinds {
    * False without a program that read the file, and where the type does not say (an interface's member).
    */
   runsGetter(fileName: string, start: number, end: number, members: readonly string[]): boolean;
+  /**
+   * The function that a call of the expression that spans `start` to `end` in the file as written runs, where the
+   * project's own sources declare it: in any file, by its name or as a member (`cart.clear`). A node of the
+   * program's parse. Undefined for a package's, for one of thane, and without a program that read the file.
+   */
+  functionOf(fileName: string, start: number, end: number): DeclaredFunction | undefined;
+  /** Whether an expression in such a function is a signal that a call with an argument writes */
+  isSignalIn(callee: ts.Expression): boolean;
 }
+
+/** A function that is called by the name or the member that holds it */
+export type DeclaredFunction = ts.FunctionDeclaration | ts.MethodDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 /** The program of a type check, the way from a position in a source as written to the text it checked, and its end */
 export interface CheckedProgram {
@@ -143,6 +154,8 @@ export const UNTYPED: CalleeKinds = {
   isData: () => false,
   mayBeFunction: () => false,
   runsGetter: () => false,
+  functionOf: () => undefined,
+  isSignalIn: () => false,
 };
 
 /** What is no object: a text, a number, a boolean and the like, their literals and an enum's members among them */
@@ -314,6 +327,35 @@ export const createTypeSource = (): TypeSource => {
     return found;
   };
 
+  /** The declaration behind a name or a member: through an import, and through `{ total }` in an object */
+  const declarationOf = (node: ts.Node): ts.Node | undefined => {
+    let symbol = checker!.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
+    if (symbol && symbol.flags & SymbolFlags.Alias) symbol = checker!.getAliasedSymbol(symbol);
+    const project = checked!.program.getProject();
+    const declaration = symbol?.valueDeclaration?.resolve(project);
+    return declaration && ts.isShorthandPropertyAssignment(declaration)
+      ? checker!.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration?.resolve(project)
+      : declaration;
+  };
+
+  /** The value that a variable or a member is declared with */
+  const heldBy = (declaration: ts.Node | undefined): ts.Expression | undefined => {
+    let held =
+      declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
+        ? declaration.initializer
+        : undefined;
+    while (held && (ts.isParenthesizedExpression(held) || ts.isAsExpression(held) || ts.isSatisfiesExpression(held))) {
+      held = held.expression;
+    }
+    return held;
+  };
+
+  /** Whether a source is the project's own: no declaration, no package's, and none of thane's */
+  const isOwn = (file: ts.SourceFile): boolean =>
+    !file.isDeclarationFile &&
+    !file.fileName.includes('/node_modules/') &&
+    path.posix.dirname(canonicalName(file.fileName)) !== path.posix.dirname(signals!);
+
   return {
     use(next) {
       checked?.end();
@@ -418,27 +460,24 @@ export const createTypeSource = (): TypeSource => {
       }
       return found;
     },
+    functionOf(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker || !(ts.isIdentifier(node) || ts.isPropertyAccessExpression(node))) return undefined;
+      const declaration = declarationOf(node);
+      const held = heldBy(declaration);
+      const fn =
+        declaration && (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration))
+          ? declaration
+          : held && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
+            ? held
+            : undefined;
+      return fn?.body && isOwn(fn.getSourceFile()) ? fn : undefined;
+    },
+    isSignalIn: (callee) => !!checker && kindOf(checker.getNonNullableType(typeAt(callee))) === 'signal',
     computedReads(fileName, start, end) {
       const node = located(fileName, start, end);
       if (!node || !checker) return undefined;
-      // The declaration behind the name: through an import, and through `{ total }` in an object
-      let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
-      if (symbol && symbol.flags & SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-      const project = checked!.program.getProject();
-      let declaration: ts.Node | undefined = symbol?.valueDeclaration?.resolve(project);
-      if (declaration && ts.isShorthandPropertyAssignment(declaration)) {
-        declaration = checker.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration?.resolve(project);
-      }
-      let made =
-        declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
-          ? declaration.initializer
-          : undefined;
-      while (
-        made &&
-        (ts.isParenthesizedExpression(made) || ts.isAsExpression(made) || ts.isSatisfiesExpression(made))
-      ) {
-        made = made.expression;
-      }
+      const made = heldBy(declarationOf(node));
       if (!made || !ts.isCallExpression(made) || !ts.isIdentifier(made.expression)) return undefined;
       if (made.expression.text !== 'computed') return undefined;
 

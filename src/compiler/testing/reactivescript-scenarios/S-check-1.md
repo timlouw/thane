@@ -79,7 +79,7 @@ src/main.ts:6:38 - error TS2554: Expected 1 arguments, but got 2.
 
 ## 10. ACTION_CALLED_IN_OWNED_SCOPE: refused (THANE418)
 
-A computed calls a function that writes a signal. A computed works out its value and writes no signal (SG-3), and the build follows a function of the file that the computed calls, one call deep. A function of another module is not followed: a development build throws when the computed runs it, and names the computed.
+A computed calls a function that writes a signal. A computed works out its value and writes no signal (SG-3), and the build follows a function of the app that the computed calls, one call deep. A write two calls deep is not seen: a development build throws when the computed runs it, and names the computed.
 
 ```ts
 import { computed, defineComponent, html, signal } from 'thane';

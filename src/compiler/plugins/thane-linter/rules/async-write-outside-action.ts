@@ -31,7 +31,7 @@
  * Reported for a signal called with an argument:
  * - in a function given to `.then()`, `.catch()` or `.finally()`, written there or by its name, `.then(apply)`, and
  *   for a signal given to one as its callback, `.then(user)`;
- * - in a function given to one of the file's own that runs it when a promise has settled: `settle(load(), apply)`,
+ * - in a function given to one of the app's own that runs it when a promise has settled: `settle(load(), apply)`,
  *   where `settle` gives its parameter to `.then()`, or calls it in one or after an `await`;
  * - in an `async` function, where an `await` (or a `for await`) comes before it.
  *
@@ -41,22 +41,23 @@
  * says so.
  *
  * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal. A
- * function of the same file that is called there is followed one call deep (writeIn), and reported at the call:
- * `finish()` after an `await`, where `const finish = () => loading(false)`. A write that a function of another
- * module makes is not seen.
+ * function that is called there is followed one call deep, and reported at the call: `finish()` after an `await`,
+ * where `const finish = () => loading(false)`. With the build's type check it is followed into another file of the
+ * app too, by its name or as a member (`cart.clear()`). A function of a package is not.
  */
 
 import * as ts from 'typescript/ast';
 import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
+import { UNTYPED, type CalleeKinds, type DeclaredFunction } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter, declaredFunction, type DeclaredFunction } from './lint-utils.js';
+import { createReporter } from './lint-utils.js';
 import {
   awaitIn,
   bare,
   callAround,
+  calledFunctions,
   functionAround,
   isAsync,
   isThanes,
@@ -65,7 +66,6 @@ import {
   reaches,
   signalWrites,
   waits,
-  writeIn,
 } from './async-utils.js';
 
 /** The methods of a promise that are given what runs when it has settled */
@@ -138,7 +138,8 @@ const settledParameters = (fn: DeclaredFunction): Set<number> => {
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION, 'error');
   const isSignal = signalWrites(sourceFile, filePath, types);
-  const text = (node: ts.Node): string => node.getText(sourceFile);
+  const { functionOf, writeOf } = calledFunctions(sourceFile, filePath, types);
+  const text = (node: ts.Node): string => node.getText();
   /** A promise as the fix quotes it: on one line */
   const quoted = (promise: ts.Node): string => text(promise).replace(/\s+/g, ' ').trim();
   const actions = isThanes(sourceFile, FN.ACTION);
@@ -167,14 +168,11 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
     ...(direct && ts.isIdentifier(node.expression) ? { name: node.expression.text } : {}),
   });
 
-  /** The write that a call of a function of the file makes, one call deep (writeIn) */
-  const writeOfCall = (node: ts.Node): ts.CallExpression | undefined => {
-    if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression)) return undefined;
-    const called = declaredFunction(node.expression);
-    return called && writeIn(called, isSignal);
-  };
+  /** The write that a call makes in the function it runs, one call deep */
+  const writeOfCall = (node: ts.Node): ts.CallExpression | undefined =>
+    ts.isCallExpression(node) ? writeOf(node.expression) : undefined;
 
-  /** `fn` is a call of a function of the file, `finish()`, or its name where it is given as a callback */
+  /** `fn` is a call of a function that writes, `finish()`, or its name where it is given as a callback */
   const call = (fn: ts.Expression, written: ts.CallExpression, where: string, load?: Load): void => {
     if (reported.has(fn)) return;
     reported.add(fn);
@@ -185,7 +183,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
 
   /**
    * What `given` writes as the callback of a promise that has settled, `promise` when it is given what that one gave:
-   * a function written there, one of the file by its name, or a signal itself
+   * a function written there, a signal, or a function by its name
    */
   const callback = (given: ts.Expression, where: string, promise?: ts.Expression): void => {
     if (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) {
@@ -209,28 +207,16 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         if (written) call(made, written, where, load);
         else write(made, where, load);
       }
-    } else if (ts.isIdentifier(given)) {
-      const load: Load | undefined = promise && { from: quoted(promise) };
-      if (isSignal(given)) {
-        const which = snippet(text(given), room(where, 32, 49));
-        const to = where.replace(/^in /, 'to ');
-        report(
-          given,
-          `\`${which}\` is given ${to}, which writes it ${WHY}`,
-          fixOf(load && { ...load, name: given.text }),
-        );
-      } else {
-        const called = declaredFunction(given);
-        const written = called && writeIn(called, isSignal);
-        if (written) call(given, written, where, load);
-      }
     } else if (isSignal(given)) {
       const to = where.replace(/^in /, 'to ');
       report(
         given,
         `\`${snippet(text(given), room(where, 32, 49))}\` is given ${to}, which writes it ${WHY}`,
-        fixOf(undefined),
+        fixOf(promise && ts.isIdentifier(given) ? { from: quoted(promise), name: given.text } : undefined),
       );
+    } else {
+      const written = writeOf(given);
+      if (written) call(given, written, where, promise && { from: quoted(promise) });
     }
   };
 
@@ -243,16 +229,11 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       given.forEach((argument, index) =>
         callback(bare(argument), `in \`.${method}()\``, index === 0 ? promise : undefined),
       );
-    } else if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.arguments.length > 0 &&
-      looksAt(node)
-    ) {
-      const helper = declaredFunction(node.expression);
+    } else if (ts.isCallExpression(node) && node.arguments.length > 0 && looksAt(node)) {
+      const helper = functionOf(node.expression);
       const later = helper && settledParameters(helper);
       if (later?.size) {
-        const where = `in a callback of \`${snippet(node.expression.text, 12)}()\``;
+        const where = `in a callback of \`${snippet(text(node.expression), 12)}()\``;
         node.arguments.forEach((argument, index) => {
           if (later.has(index)) callback(bare(argument), where);
         });

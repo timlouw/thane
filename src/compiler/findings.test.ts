@@ -334,16 +334,18 @@ describe('Finding 12: a write inside a computed', () => {
     expect(output).toContain('`record()` writes `other` inside the computed `dbl`, which only works out its value.');
   }, 60000);
 
-  test('a write that a function of another module makes builds: a development build reports it as it runs', async () => {
-    const output = await build(
+  /** A build whose computed calls `call`, with `RECORD` in a module of its own */
+  const buildCalling = (call: string): Promise<string> =>
+    build(
       [
         "import { defineComponent, signal, computed, html, mount } from 'thane';",
-        "import { other, record } from './record.js';",
+        "import { log, other, record, recordLater } from './record.js';",
         'export const App = defineComponent(() => {',
         '  const n = signal(1);',
-        '  const dbl = computed(() => record(n()) * 2);',
+        `  const dbl = computed(() => ${call} * 2);`,
         '  return html`<p>${dbl()}</p><p>${other()}</p>`;',
         '});',
+        'export const used = [log, record, recordLater];',
         "mount(App, { target: document.getElementById('app')! });",
         '',
       ].join('\n'),
@@ -352,10 +354,20 @@ describe('Finding 12: a write inside a computed', () => {
           "import { signal } from 'thane';",
           'export const other = signal(0);',
           'export const record = (value: number): number => other(value);',
+          'export const recordLater = (value: number): number => record(value);',
+          'export const log = { add: (value: number): number => other(value) };',
           '',
         ].join('\n'),
       },
     );
-    expect(output).toStartWith('resolved');
+
+  test('fails the build with THANE418: a write that a function of another module makes, by its name or as a member', async () => {
+    const found = 'writes `other` inside the computed `dbl`, which only works out its value.';
+    expect(await buildCalling('record(n())')).toContain(`\`record()\` ${found}`);
+    expect(await buildCalling('log.add(n())')).toContain(`\`log.add()\` ${found}`);
+  }, 60000);
+
+  test('a write two calls deep builds: a development build reports it as it runs', async () => {
+    expect(await buildCalling('recordLater(n())')).toStartWith('resolved');
   }, 60000);
 });
