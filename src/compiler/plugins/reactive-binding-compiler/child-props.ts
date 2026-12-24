@@ -26,7 +26,7 @@
  */
 
 import * as ts from 'typescript/ast';
-import { parse } from '../../typescript.js';
+import { parseExpression } from '../../typescript.js';
 import { BIND_FN, replaceReferences, type SourceEdit, applyEdits } from '../../utils/index.js';
 import { extractSignalsFromExpression, TRACKED } from '../../utils/html-parser/index.js';
 import type { RuntimeHelperName } from '../../../contracts/index.js';
@@ -103,7 +103,7 @@ export const childProps = (
   rows: readonly RepeatBlock[],
   name: string,
 ): ChildProps | undefined => {
-  const source = parse('__props.ts', `(${props})`);
+  const source = parseExpression(props);
   const statement = source.statements[0];
   if (!statement || !ts.isExpressionStatement(statement) || !ts.isParenthesizedExpression(statement.expression)) {
     return undefined;
