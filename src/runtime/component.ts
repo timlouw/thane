@@ -747,7 +747,7 @@ export function mount(
     const page = pageContent(target);
     let handle!: MountHandle;
     takeOver(target, () => {
-      for (const node of page.nodes) node.remove();
+      for (const node of page) node.remove();
       handle = mountComponent(shell ?? (app as Component<any>), target, options.props);
     });
     return handle;

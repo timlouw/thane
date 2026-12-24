@@ -120,21 +120,12 @@ describe('matchRoute', () => {
     expect(result).toBeNull();
   });
 
-  // ── Not found fallback ──
-
-  test('returns notFound route when no match and notFound provided', () => {
-    const notFound = stubRoute('404');
-    const result = matchRoute('/nonexistent', routes, notFound);
-    expect(result).not.toBeNull();
-    expect(titleOf(result!.route)).toBe('404');
-    expect(result!.params).toEqual({});
+  test('an empty segment is no value of a parameter', () => {
+    expect(matchRoute('/users//', routes)).toBeNull();
   });
 
-  test('notFound is used even for deep unmatched paths', () => {
-    const notFound = stubRoute('Not Found');
-    const result = matchRoute('/a/b/c/d', routes, notFound);
-    expect(result).not.toBeNull();
-    expect(titleOf(result!.route)).toBe('Not Found');
+  test('an address that writes the pattern has its parameter, as any other value', () => {
+    expect(matchRoute('/users/:id', routes)).toMatchObject({ pattern: '/users/:id', params: { id: ':id' } });
   });
 
   // ── Edge cases ──
@@ -153,13 +144,6 @@ describe('matchRoute', () => {
   test('empty routes map returns null', () => {
     const result = matchRoute('/anything', {});
     expect(result).toBeNull();
-  });
-
-  test('empty routes map with notFound returns notFound', () => {
-    const notFound = stubRoute('Empty 404');
-    const result = matchRoute('/anything', {}, notFound);
-    expect(result).not.toBeNull();
-    expect(titleOf(result!.route)).toBe('Empty 404');
   });
 
   test('param values are decoded; a malformed escape is kept as written', () => {
@@ -334,8 +318,8 @@ describe('matchRoute + defineRoutes integration', () => {
     expect(titleOf(itemResult!.route)).toBe('Item');
     expect(itemResult!.params).toEqual({ id: 'abc' });
 
-    const missResult = matchRoute('/nope', routeMap, notFound);
-    expect(titleOf(missResult!.route)).toBe('404');
+    expect(matchRoute('/nope', routeMap)).toBeNull();
+    expect(titleOf(notFound)).toBe('404');
   });
 });
 

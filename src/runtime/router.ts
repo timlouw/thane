@@ -98,23 +98,12 @@ export type RouteToPath<T extends string> = T extends `${infer Before}:${infer _
     ? `${Before}${string}`
     : T;
 
-/** Exclude the special `notFound` and `error` keys when computing navigable paths / params. */
-type RouteKeys<T> = Exclude<keyof T & string, 'notFound' | 'error'>;
-
 /** Extracts all parameter names from all route patterns. */
-type ExtractParams<T extends string> = T extends `${string}:${infer Param}/${infer Rest}`
-  ? Param | ExtractParams<Rest>
+export type ExtractRouteParams<T extends string> = T extends `${string}:${infer Param}/${infer Rest}`
+  ? Param | ExtractRouteParams<Rest>
   : T extends `${string}:${infer Param}`
     ? Param
     : never;
-
-export type ExtractRouteParams<T extends string> = ExtractParams<T>;
-
-declare const ROUTE_PATHS: unique symbol;
-
-type RouteMetadata<T extends Record<string, any>> = {
-  readonly [ROUTE_PATHS]?: RouteKeys<T>;
-};
 
 /** Every generated route table's entry, as a union (never when there is none) */
 type RouteTableEntry = ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables];
@@ -170,11 +159,6 @@ export type RoutePatternWithParams = [RegisteredRoutePatterns] extends [never]
 export type RouteParamValues<P extends string> = {
   readonly [K in ExtractRouteParams<P>]: string | number;
 } & RouteSearchInput<P>;
-
-/** The name of every parameter of the app's routes, when its route types are generated; `string` until then. */
-export type RouteParamNames = [RegisteredRoutePatterns] extends [never]
-  ? string
-  : ExtractRouteParams<RegisteredRoutePatterns>;
 
 /** A pattern's parameters, each a string; a pattern without one has none to read */
 export type RouteParamsObject<T extends string> = [ExtractRouteParams<T>] extends [never]
@@ -306,12 +290,10 @@ export type RoutesConfig = Record<string, Route> & {
   /** Shown when a page's chunk fails to load, its loader gives no page or its component throws while mounting, given the error */
   error?: Route;
 };
-type RouteRecordFromKeys<K extends string> = Record<Exclude<K, 'notFound' | 'error'>, Route> & {
+export type RegisteredRoutes<K extends string = string> = Record<Exclude<K, 'notFound' | 'error'>, Route> & {
   notFound: Route;
   error?: Route;
 };
-export type RegisteredRoutes<K extends string = string> = RouteRecordFromKeys<K> &
-  RouteMetadata<RouteRecordFromKeys<K>>;
 
 export interface ScrollRestorationConfig {
   /** Scroll behavior to use when applying restoration or reset. */
@@ -469,10 +451,11 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
   __setRouterMount((shell, routes, options: MountOptions, target: HTMLElement): MountHandle => {
     // An app has one router. A second mount starts none (see startRouter), and its handle would stop the first:
     // a development build refuses it before anything is mounted
-    if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && _started) {
+    if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && _config) {
       throw new Error('[thane] The router is already started: destroy the first mount before mounting routes again.');
     }
-    const routerConfig: RouterConfig = options;
+    let outlet = target;
+    let shellHandle: MountHandle | undefined;
     const { notFound, error, ...routeMap } = routes;
 
     // ── A shell component, whose <router-outlet> the pages go into ──
@@ -480,13 +463,13 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
       // A prerendered page's content makes room for the shell, and what it shows in its outlet goes into the
       // shell's until the first route's page is there (placePage)
       if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) holdPage(target);
-      const shellHandle = mountComponent(shell, target, options.props);
+      shellHandle = mountComponent(shell, target, options.props);
       // The shell's own, or one of the page (index.html) when the shell has none
-      const outlet =
+      const found =
         shellHandle.root.querySelector<HTMLElement>('router-outlet') ??
         document.querySelector<HTMLElement>('router-outlet');
 
-      if (!outlet) {
+      if (!found) {
         // The shell goes again: the app did not start, and must not stay half mounted
         shellHandle.destroy();
         throw new Error(
@@ -494,25 +477,16 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
         );
       }
 
+      outlet = found;
       if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = placePage(target, outlet);
-      startRouter({ routes: routeMap, notFound, error }, outlet, routerConfig);
-
-      return {
-        root: shellHandle.root,
-        destroy: () => {
-          stopRouter();
-          shellHandle.destroy();
-        },
-      };
-    }
-
-    // ── The routes alone: pages go into the target ──
-    // A prerendered page's content is the target's, which the first route's page replaces
-    if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = takeLater(target);
-    startRouter({ routes: routeMap, notFound, error }, target, routerConfig);
+    } else if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = takeLater(target);
+    startRouter({ routes: routeMap, notFound, error }, outlet, options);
     return {
-      root: target as any,
-      destroy: stopRouter,
+      root: (shellHandle?.root ?? target) as any,
+      destroy: () => {
+        stopRouter();
+        shellHandle?.destroy();
+      },
     };
   });
 
@@ -536,21 +510,14 @@ let _config: { routes: RoutesMap; notFound: Route; error?: Route | undefined } |
 let _target: HTMLElement | null = null;
 const _currentPath: Signal<string> = signal<string>(typeof window !== 'undefined' ? window.location.pathname : '');
 let _currentHandle: MountHandle | null = null;
-let _currentRoutePattern = typeof window !== 'undefined' ? window.location.pathname : '';
-let _currentRouteTitle = typeof document !== 'undefined' ? document.title : '';
-let _routeParams: Record<string, string> = {};
 /** On the error route, what failed */
 let _routeError: unknown;
-/** The current route's search values, parsed by its schema */
-let _routeSearch: Record<string, unknown> = {};
 /** The site's head and the app's own fields, from the last defineRoutes() call */
 let _siteMeta: SiteMeta & Record<string, unknown> = {};
 let _customMeta: CustomMetaFields | undefined;
 /** The current route's head, and the fields setMeta() has set since it loaded */
 let _routeMeta: RouteMeta & Record<string, unknown> = {};
 let _metaOverrides: RouteMeta & Record<string, unknown> = {};
-let _started = false;
-let _popstateHandler: ((event: PopStateEvent) => void) | null = null;
 /** Path and query of the mounted route; a change in either loads the route again */
 let _loadedUrl: string | null = null;
 /** Ticket of the newest route load. A load that finds a newer ticket once its component has arrived stands down. */
@@ -558,13 +525,18 @@ let _navigationId = 0;
 /** True while the next route's component is being fetched: the URL is the new entry's, the page on screen is not */
 let _routePending = false;
 const locationUrl = (): string => window.location.pathname + window.location.search;
-let _scrollHandler: (() => void) | null = null;
 let _previousHistoryScrollRestoration: History['scrollRestoration'] | null = null;
-let _pendingScrollAction: 'init' | 'navigate' | 'pop' = 'init';
-let _pendingPopScrollPosition: { left: number; top: number } | null = null;
 let _scrollPersistTimer: ReturnType<typeof setTimeout> | undefined;
-let _scrollPositions = new Map<string, { left: number; top: number }>();
-let _scrollRestorationTimers: ReturnType<typeof setTimeout>[] = [];
+let _scrollPositions = new Map<string, Offset>();
+/** The second write of a restored position, and where the first left the page: a scroll to anywhere else is the reader's */
+let _restoreTimer: ReturnType<typeof setTimeout> | undefined;
+let _restoredTop: number | undefined;
+
+/** How a load was triggered, which belongs to that load alone: one that supersedes it has its own */
+type ScrollAction = 'init' | 'navigate' | 'pop';
+type Offset = { left: number; top: number };
+
+/** How a load was triggered, which belongs to that load alone: one that supersedes it has its own */
 
 interface NormalizedScrollRestorationConfig {
   enabled: boolean;
@@ -638,7 +610,7 @@ export const markActiveLinks = (): void => {
     }
   };
   _onRouteShown = mark;
-  if (_started) mark();
+  if (_config) mark();
 };
 
 /** The current path, as a signal: `${currentPath()}` in a template follows it */
@@ -649,6 +621,12 @@ type ActivePattern = [RegisteredRoutePatterns] extends [never]
   ? string
   : RegisteredRoutePatterns | `${RegisteredRoutePatterns}/*` | '/*';
 
+/** Whether a path has the segments of a pattern: its own as the address has them or as they read (`/über` is `/%C3%BCber` there) */
+const sameSegments = (parts: string[], segments: string[]): boolean =>
+  parts.every((part, i) =>
+    part.startsWith(':') ? segments[i] !== '' : part === segments[i] || part === decodeParam(segments[i]!),
+  );
+
 /** Whether `path` is the pattern's: each `:param` matches one segment, and a pattern ending in `/*` the paths below it */
 const matchesPath = (pattern: string, path: string): boolean => {
   if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
@@ -658,9 +636,7 @@ const matchesPath = (pattern: string, path: string): boolean => {
   const segments = path.split('/');
   if (below ? segments.length < parts.length : segments.length !== parts.length) return false;
   // A segment is compared as the address has it and as it reads: the browser writes `über` as `%C3%BCber`
-  return parts.every((part, i) =>
-    part.startsWith(':') ? segments[i] !== '' : part === segments[i] || part === decodeParam(segments[i]!),
-  );
+  return sameSegments(parts, segments);
 };
 
 /**
@@ -676,17 +652,6 @@ export const isActive: ((pattern: ActivePattern) => boolean) & Pick<ReadonlySign
   });
 
 /** The route as it is now, for the page, the guard or the head that a navigation is about to run: in a page */
-const createCurrentRouteContext = (): UntypedRouteContext => ({
-  params: { ..._routeParams },
-  path: window.location.pathname,
-  pattern: _currentRoutePattern,
-  searchParams: new URLSearchParams(window.location.search),
-  search: _routeSearch,
-  hash: window.location.hash,
-  title: _currentRouteTitle,
-  state: window.history.state,
-  error: _routeError,
-});
 
 const readScrollPositionFromHistoryState = (state: unknown): { left: number; top: number } | null => {
   const s = (state as any)?.[SCROLL_STATE_KEY];
@@ -719,16 +684,14 @@ const persistCurrentScrollPosition = (): void => {
  * history, and past its limit (200 writes in ten seconds, 100 in Safari) it ignores a `pushState()` as well, so that
  * links would do nothing. A navigation keeps the position itself, before it leaves.
  */
-const schedulePersistCurrentScrollPosition = (): void => {
+const onScroll = (): void => {
+  if (window.scrollY !== _restoredTop) clearTimeout(_restoreTimer);
   clearTimeout(_scrollPersistTimer);
   _scrollPersistTimer = setTimeout(persistCurrentScrollPosition, 150);
 };
 
-const applyScrollPosition = (
-  pathname: string,
-  action: 'init' | 'navigate' | 'pop',
-  popScrollPosition: { left: number; top: number } | null,
-): void => {
+const applyScrollPosition = (pathname: string, action: ScrollAction, popScrollPosition: Offset | null): void => {
+  clearTimeout(_restoreTimer);
   if (!_scrollConfig.enabled) return;
 
   const saved =
@@ -745,6 +708,7 @@ const applyScrollPosition = (
 
   const apply = () => {
     window.scrollTo({ left: target.left, top: target.top, behavior: _scrollConfig.behavior });
+    _restoredTop = window.scrollY;
   };
 
   // The first write is synchronous: the new page is already in the DOM, so it is painted at its
@@ -756,7 +720,7 @@ const applyScrollPosition = (
   else apply();
   if (action === 'pop') {
     requestAnimationFrame(apply);
-    _scrollRestorationTimers = [setTimeout(apply, 100)];
+    _restoreTimer = setTimeout(apply, 100);
   }
 };
 
@@ -771,11 +735,16 @@ const resolveRouteComponent = async (route: PageRoute): Promise<EagerRouteCompon
 };
 
 /** The context of a route that is about to load, for its guard or its redirect function */
-const routeContextFor = (match: MatchResult): UntypedRouteContext => ({
-  ...createCurrentRouteContext(),
-  pattern: match.pattern,
+const routeContext = (match: MatchResult): UntypedRouteContext => ({
   params: { ...match.params },
+  path: window.location.pathname,
+  pattern: match.pattern,
+  searchParams: new URLSearchParams(window.location.search),
   search: typeof __THANE_SEARCH__ === 'undefined' || __THANE_SEARCH__ ? parseSearch(match.route) : {},
+  hash: window.location.hash,
+  title: document.title,
+  state: window.history.state,
+  error: _routeError,
 });
 
 /** A route's search values, parsed from the query string by its schema (none without one) */
@@ -813,12 +782,12 @@ const decodeParam = (segment: string): string => {
 };
 
 /** @internal — exported for unit testing only. */
-export const matchRoute = (pathname: string, routes: RoutesMap, notFound?: Route): MatchResult | null => {
+export const matchRoute = (pathname: string, routes: RoutesMap): MatchResult | null => {
   // `/about/` is `/about`: a host serves a route's own page (about/index.html) there, and may redirect to it
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
 
-  // 1. Exact match (fastest path)
-  if (routes[pathname]) {
+  // 1. Exact match (fastest path), but for an address that writes a pattern: `/users/:id` has the id `:id`
+  if (routes[pathname] && !pathname.includes('/:')) {
     return { pattern: pathname, route: routes[pathname]!, params: {} };
   }
 
@@ -826,31 +795,12 @@ export const matchRoute = (pathname: string, routes: RoutesMap, notFound?: Route
   const pathParts = pathname.split('/');
   for (const pattern of Object.keys(routes)) {
     const patternParts = pattern.split('/');
-    if (patternParts.length !== pathParts.length) continue;
-
+    if (patternParts.length !== pathParts.length || !sameSegments(patternParts, pathParts)) continue;
     const params: Record<string, string> = {};
-    let matched = true;
-
-    for (let i = 0; i < patternParts.length; i++) {
-      const pp = patternParts[i]!;
-      const seg = pathParts[i]!;
-      if (pp.startsWith(':')) {
-        params[pp.slice(1)] = decodeParam(seg);
-        // A route's own segment is compared as the address has it and as it reads (`/über` is `/%C3%BCber` there)
-      } else if (pp !== seg && pp !== decodeParam(seg)) {
-        matched = false;
-        break;
-      }
-    }
-
-    if (matched) {
-      return { pattern, route: routes[pattern]!, params };
-    }
-  }
-
-  // 3. Not found
-  if (notFound) {
-    return { pattern: 'notFound', route: notFound, params: {} };
+    patternParts.forEach((part, i) => {
+      if (part.startsWith(':')) params[part.slice(1)] = decodeParam(pathParts[i]!);
+    });
+    return { pattern, route: routes[pattern]!, params };
   }
 
   return null;
@@ -863,22 +813,14 @@ export const matchRoute = (pathname: string, routes: RoutesMap, notFound?: Route
 /** The current route's head, with what setMeta() has set, applied to the document */
 const applyRouteMeta = (): void => {
   applyHead(resolveHead(_siteMeta, { ..._routeMeta, ..._metaOverrides }, window.location.pathname, _customMeta));
-  _currentRouteTitle = document.title;
 };
 
-const loadRoute = async (): Promise<void> => {
+const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset | null = null): Promise<void> => {
   if (!_config || !_target) return;
 
   const target = _target;
   const pathname = window.location.pathname;
   const url = locationUrl();
-
-  // How this load was triggered belongs to this load alone: a navigation that supersedes it,
-  // or one started while it mounts, must not inherit its scroll action or saved position.
-  const scrollAction = _pendingScrollAction;
-  const popScrollPosition = _pendingPopScrollPosition;
-  _pendingScrollAction = 'init';
-  _pendingPopScrollPosition = null;
 
   // Every load takes a ticket, also one that turns out to have nothing to do: taking it is
   // what cancels a load that is still waiting for its component.
@@ -898,7 +840,8 @@ const loadRoute = async (): Promise<void> => {
     return;
   }
 
-  let match = matchRoute(pathname, _config.routes, _config.notFound);
+  const notFound: MatchResult = { pattern: 'notFound', route: _config.notFound, params: {} };
+  let match = matchRoute(pathname, _config.routes) ?? notFound;
   _routeError = undefined;
 
   // Once for the route, and once more for the error route when the route's page failed to load or mount
@@ -910,66 +853,62 @@ const loadRoute = async (): Promise<void> => {
     let component: EagerRouteComponent | undefined;
     let failure: unknown;
     let failed = false;
-    if (match) {
-      const route = match.route;
-      _routePending = true;
-      try {
-        // A redirect, or the route's guard, decides before the page is fetched. A redirect is a guard
-        // whose answer is always a path. The build leaves this out when no route has either. A guard that throws,
-        // or whose promise rejects, has let no one in: the error route shows, as for a page that fails to load
-        if (typeof __THANE_GUARDS__ === 'undefined' || __THANE_GUARDS__) {
-          const decide = route.redirectTo ?? route.canEnter;
-          if (decide) {
-            const verdict = typeof decide === 'function' ? await decide(routeContextFor(match)) : decide;
-            if (navigationId !== _navigationId || _target !== target) return;
-            if (verdict === false) {
-              _routePending = false;
-              if (_currentHandle) {
-                // The page on screen stays, and the address bar shows its URL again
-                window.history.replaceState(window.history.state, '', _loadedUrl);
-                _currentPath(window.location.pathname);
-                return;
-              }
-              // Nothing is on screen yet (the first load): the notFound route
-              if (route === _config.notFound) return;
-              match = { pattern: 'notFound', route: _config.notFound, params: {} };
-              continue;
+    const route = match.route;
+    _routePending = true;
+    try {
+      // A redirect, or the route's guard, decides before the page is fetched. A redirect is a guard
+      // whose answer is always a path. The build leaves this out when no route has either. A guard that throws,
+      // or whose promise rejects, has let no one in: the error route shows, as for a page that fails to load
+      if (typeof __THANE_GUARDS__ === 'undefined' || __THANE_GUARDS__) {
+        const decide = route.redirectTo ?? route.canEnter;
+        if (decide) {
+          const verdict = typeof decide === 'function' ? await decide(routeContext(match)) : decide;
+          if (navigationId !== _navigationId || _target !== target) return;
+          if (verdict === false) {
+            _routePending = false;
+            if (_currentHandle) {
+              // The page on screen stays, and the address bar shows its URL again
+              window.history.replaceState(window.history.state, '', _loadedUrl);
+              _currentPath(window.location.pathname);
+              return;
             }
-            if (typeof verdict === 'string') {
-              // The redirected path leaves no history entry; the load keeps how it was triggered. A loop
-              // of redirects stops at the limit.
-              if (++_redirects > MAX_REDIRECTS) {
-                _redirects = 0;
-                return console.error('[thane-router] Redirect loop at', verdict);
-              }
-              window.history.replaceState(null, '', verdict);
-              _pendingScrollAction = scrollAction;
-              _pendingPopScrollPosition = popScrollPosition;
-              return loadRoute();
-            }
+            // Nothing is on screen yet (the first load): the notFound route
+            if (route === _config.notFound) return;
+            match = notFound;
+            continue;
           }
-          _redirects = 0;
+          if (typeof verdict === 'string') {
+            // The redirected path leaves no history entry; the load keeps how it was triggered. A loop
+            // of redirects stops at the limit.
+            if (++_redirects > MAX_REDIRECTS) {
+              _redirects = 0;
+              return console.error('[thane-router] Redirect loop at', verdict);
+            }
+            window.history.replaceState(null, '', verdict);
+            return loadRoute(scrollAction, popScrollPosition);
+          }
         }
-
-        component = await resolveRouteComponent(route as PageRoute);
-        // A loader that picks nothing from its module (plain JavaScript, a cast) has failed as one that throws has
-        if (!component) {
-          throw new Error(
-            typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__
-              ? `[thane-router] The loader of the route "${match!.pattern}" gave no page. Pick the page from its module: ` +
-                  "component: () => import('./about.page.js').then((m) => m.AboutPage)."
-              : `The route "${match!.pattern}" gave no page.`,
-          );
-        }
-      } catch (error) {
-        failure = error;
-        failed = true;
+        _redirects = 0;
       }
-      // Superseded by a newer navigation, or the router was stopped (or restarted) meanwhile:
-      // the outlet and the pending flag are no longer this load's to touch.
-      if (navigationId !== _navigationId || _target !== target) return;
-      _routePending = false;
+
+      component = await resolveRouteComponent(route as PageRoute);
+      // A loader that picks nothing from its module (plain JavaScript, a cast) has failed as one that throws has
+      if (!component) {
+        throw new Error(
+          typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__
+            ? `[thane-router] The loader of the route "${match.pattern}" gave no page. Pick the page from its module: ` +
+                "component: () => import('./about.page.js').then((m) => m.AboutPage)."
+            : `The route "${match.pattern}" gave no page.`,
+        );
+      }
+    } catch (error) {
+      failure = error;
+      failed = true;
     }
+    // Superseded by a newer navigation, or the router was stopped (or restarted) meanwhile:
+    // the outlet and the pending flag are no longer this load's to touch.
+    if (navigationId !== _navigationId || _target !== target) return;
+    _routePending = false;
 
     // A transition from the page on screen, for an app that asked for one: the swap waits until the browser
     // has its picture of that page. The route stays pending meanwhile (the page on screen is still the old
@@ -992,34 +931,22 @@ const loadRoute = async (): Promise<void> => {
     target.innerHTML = '';
     _loadedUrl = url;
 
-    if (!match) {
-      _currentRoutePattern = pathname;
-      _currentRouteTitle = document.title;
-      _routeParams = {};
-      return;
-    }
-
-    _currentRoutePattern = match.pattern;
-    _routeParams = match.params;
-
     const className = target.className;
     try {
-      if (typeof __THANE_SEARCH__ === 'undefined' || __THANE_SEARCH__) _routeSearch = parseSearch(match.route);
       // The route's head goes on before the page mounts, so the page reads its title and may add to it
       if (typeof __THANE_HEAD__ === 'undefined' || __THANE_HEAD__) {
         const meta = match.route.meta;
-        _routeMeta = (typeof meta === 'function' ? meta(createCurrentRouteContext()) : meta) ?? {};
+        _routeMeta = (typeof meta === 'function' ? meta(routeContext(match)) : meta) ?? {};
         _metaOverrides = {};
         applyRouteMeta();
       } else {
         // Without head support (the build found no field but titles), a route's head is its title
         const title = (match.route.meta as RouteMeta | undefined)?.title;
         if (title) document.title = title;
-        _currentRouteTitle = document.title;
       }
 
       if (component) {
-        _currentHandle = mountComponent(component, target, undefined, createCurrentRouteContext());
+        _currentHandle = mountComponent(component, target, undefined, routeContext(match));
         if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {
           document.documentElement.setAttribute('data-thane-route', match.pattern);
         }
@@ -1109,14 +1036,13 @@ export function navigate(path: string, params?: Record<string, string | number |
   const target = new URL(path, window.location.href);
   if (target.pathname + target.search + target.hash === locationUrl() + window.location.hash) return;
   persistCurrentScrollPosition();
-  _pendingScrollAction = 'navigate';
   // The entry carries the position to restore only when the router restores scroll positions
   window.history.pushState(
     _scrollConfig.enabled ? { [SCROLL_STATE_KEY]: { left: _scrollConfig.left, top: _scrollConfig.top } } : null,
     '',
     path,
   );
-  void loadRoute();
+  void loadRoute('navigate');
 }
 
 /**
@@ -1184,6 +1110,10 @@ const followLink = (event: MouseEvent): void => {
   navigate((url.pathname + url.search + url.hash) as RoutePaths);
 };
 
+const onPopstate = (event: PopStateEvent): void => {
+  void loadRoute('pop', readScrollPositionFromHistoryState(event.state));
+};
+
 /**
  * Start the router: it renders each route's page into `target`, the shell's `<router-outlet>` for
  * `mount(Shell, { routes })`, or the mount's target for `mount(Routes)`. Only one router runs.
@@ -1196,14 +1126,12 @@ export function startRouter(
   routerConfig?: RouterConfig,
 ): void {
   // The one router goes on as it is (a development build has thrown before this: see defineRoutes)
-  if (_started) return;
+  if (_config) return;
   _scrollConfig = normalizeScrollRestoration(routerConfig?.scrollRestoration);
   if (typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) _transition = routerConfig?.transition;
-  _started = true;
   _config = config;
   _target = target;
-  _pendingPopScrollPosition = readScrollPositionFromHistoryState(window.history.state);
-  _pendingScrollAction = _pendingPopScrollPosition ? 'pop' : 'init';
+  const saved = readScrollPositionFromHistoryState(window.history.state);
 
   if (_scrollConfig.enabled && 'scrollRestoration' in window.history) {
     _previousHistoryScrollRestoration = window.history.scrollRestoration;
@@ -1212,23 +1140,11 @@ export function startRouter(
 
   if (_scrollConfig.enabled) {
     persistCurrentScrollPosition();
-    _scrollHandler = () => {
-      if (_scrollRestorationTimers.length > 0) {
-        for (const id of _scrollRestorationTimers) clearTimeout(id);
-        _scrollRestorationTimers = [];
-      }
-      schedulePersistCurrentScrollPosition();
-    };
-    window.addEventListener('scroll', _scrollHandler, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
   }
 
   // Listen for browser back/forward
-  _popstateHandler = (event?: PopStateEvent) => {
-    _pendingPopScrollPosition = readScrollPositionFromHistoryState(event?.state);
-    _pendingScrollAction = 'pop';
-    void loadRoute();
-  };
-  window.addEventListener('popstate', _popstateHandler);
+  window.addEventListener('popstate', onPopstate);
   if (typeof __THANE_LINKS__ === 'undefined' || __THANE_LINKS__) window.addEventListener('click', followLink);
 
   // Load the initial route. A first load that ends without a page (a guard that refused it) leaves a
@@ -1237,10 +1153,10 @@ export function startRouter(
     // The build reads which route's page the app showed (cli/prerender): none yet
     document.documentElement.setAttribute('data-thane-route', '');
     // Not while a newer load is on its way, which hands the content over itself
-    void loadRoute().then(() => {
+    void loadRoute(saved ? 'pop' : 'init', saved).then(() => {
       if (!_routePending) showOwn();
     });
-  } else void loadRoute();
+  } else void loadRoute(saved ? 'pop' : 'init', saved);
 }
 
 /**
@@ -1248,7 +1164,7 @@ export function startRouter(
  * Primarily useful for testing and hot module replacement.
  */
 export function stopRouter(): void {
-  if (!_started) return;
+  if (!_target) return;
 
   // A load still waiting for its component stands down when it resumes
   _navigationId++;
@@ -1261,38 +1177,21 @@ export function stopRouter(): void {
     _currentHandle = null;
   }
 
-  if (_target) {
-    _target.innerHTML = '';
-  }
-
-  if (_popstateHandler) {
-    window.removeEventListener('popstate', _popstateHandler);
-    _popstateHandler = null;
-  }
+  _target.innerHTML = '';
+  window.removeEventListener('popstate', onPopstate);
   if (typeof __THANE_LINKS__ === 'undefined' || __THANE_LINKS__) window.removeEventListener('click', followLink);
-
-  if (_scrollHandler) {
-    window.removeEventListener('scroll', _scrollHandler);
-    _scrollHandler = null;
-  }
+  window.removeEventListener('scroll', onScroll);
 
   _config = null;
   _target = null;
   _loadedUrl = null;
   _currentPath(window.location.pathname);
-  _currentRoutePattern = window.location.pathname;
-  _currentRouteTitle = document.title;
-  _routeParams = {};
-  _started = false;
-  _pendingPopScrollPosition = null;
-  for (const id of _scrollRestorationTimers) clearTimeout(id);
-  _scrollRestorationTimers = [];
-  _scrollPositions = new Map<string, { left: number; top: number }>();
+  clearTimeout(_restoreTimer);
+  _scrollPositions = new Map<string, Offset>();
   _scrollConfig = normalizeScrollRestoration();
-  _pendingScrollAction = 'init';
   clearTimeout(_scrollPersistTimer);
 
-  if (_previousHistoryScrollRestoration !== null && 'scrollRestoration' in window.history) {
+  if (_previousHistoryScrollRestoration !== null) {
     window.history.scrollRestoration = _previousHistoryScrollRestoration;
     _previousHistoryScrollRestoration = null;
   }

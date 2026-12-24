@@ -15,7 +15,7 @@
  * Every test restores the module state it touched: `teardown()` stops the router with an empty
  * path and title, so `currentPath()` is '' again for router.test.ts.
  */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { __registerComponentLean, mount } from './component.js';
 import {
   defineRoutes,
@@ -282,6 +282,7 @@ describe('scroll restoration option', () => {
       'outlet.innerHTML = ""',
       'removeEventListener popstate',
       'removeEventListener click',
+      'removeEventListener scroll',
     ]);
   });
 
@@ -382,7 +383,7 @@ describe('scroll position read from history.state', () => {
     });
   }
 
-  test('a popstate event without a state (event undefined) falls back to the saved position', async () => {
+  test('a popstate event without a state falls back to the saved position', async () => {
     const b = install('http://app.test/a');
     startRouter(routes(), new FakeElement('outlet') as any);
     await settle();
@@ -390,9 +391,54 @@ describe('scroll position read from history.state', () => {
     await settle();
     b.setUrl('/a');
     log = [];
-    for (const fn of b.listeners.get('popstate') ?? []) fn(undefined);
+    for (const fn of b.listeners.get('popstate') ?? []) fn({});
     await settle();
     expect(log.filter((l) => l.startsWith('scrollTo'))).toEqual(['scrollTo {"left":11,"top":22,"behavior":"auto"}']);
+  });
+
+  /** Goes back to a path with a saved offset, as the browser does: the address first, and then its event */
+  const goBack = (b: Browser, path: string, top: number): void => {
+    b.setUrl(path);
+    for (const fn of b.listeners.get('popstate') ?? []) fn({ state: { __thaneScroll: { left: 0, top } } });
+  };
+
+  test('a second way back within the 100 ms of the first is not scrolled to the offset of the first', async () => {
+    const b = install('http://app.test/a');
+    startRouter(routes(), new FakeElement('outlet') as any);
+    await settle();
+    goBack(b, '/b', 0);
+    await settle();
+    goBack(b, '/a', 1400);
+    await settle();
+    log = [];
+    await new Promise((resolve) => setTimeout(resolve, 130));
+    expect(log.filter((l) => l.startsWith('scrollTo'))).toEqual(['scrollTo {"left":0,"top":1400,"behavior":"auto"}']);
+  });
+
+  test('a restored offset is written again on a page that grew, unless the reader has scrolled', async () => {
+    for (const reads of [false, true]) {
+      const b = install('http://app.test/a');
+      startRouter(routes(), new FakeElement('outlet') as any);
+      await settle();
+      const scrolled = () => b.listeners.get('scroll')?.forEach((fn) => fn());
+      // The page is 1200 tall when it mounts, so the browser stops there, and tells of that scroll
+      b.window.scrollTo = (to: any) => {
+        log.push(`scrollTo ${to.top}`);
+        b.window.scrollY = Math.min(to.top, 1200);
+        setTimeout(scrolled, 0);
+      };
+      goBack(b, '/b', 2000);
+      await settle();
+      await settle();
+      if (reads) {
+        b.window.scrollY = 300;
+        scrolled();
+      }
+      log = [];
+      await new Promise((resolve) => setTimeout(resolve, 130));
+      expect(log.filter((l) => l.startsWith('scrollTo'))).toEqual(reads ? [] : ['scrollTo 2000']);
+      teardown();
+    }
   });
 
   test('a valid state at start restores on the initial load (rAF and a 100 ms timer too)', async () => {
@@ -1073,13 +1119,15 @@ describe('route context', () => {
     expect(seen.ctx.route).toBeUndefined();
   });
 
-  test('no match and no notFound route: the outlet is empty', async () => {
+  test('no notFound route, which a cast alone leaves out: a path without a route says that it failed', async () => {
+    const said = spyOn(console, 'error').mockImplementation(() => {});
     install('http://app.test/x');
     startRouter({ routes: {}, notFound: undefined as any }, new FakeElement('outlet') as any, {
       scrollRestoration: false,
     });
     await settle();
-    expect(log).toEqual(['addEventListener popstate', 'addEventListener click', 'outlet.innerHTML = ""']);
+    expect(said).toHaveBeenCalled();
+    said.mockRestore();
   });
 });
 
@@ -1114,6 +1162,7 @@ describe('mount(Shell, { routes }) and mount(Routes)', () => {
       'body.innerHTML = ""',
       'removeEventListener popstate',
       'removeEventListener click',
+      'removeEventListener scroll',
     ]);
     expect('navigate' in g).toBe(false);
   });
@@ -1148,6 +1197,7 @@ describe('mount(Shell, { routes }) and mount(Routes)', () => {
       'router-outlet.innerHTML = ""',
       'removeEventListener popstate',
       'removeEventListener click',
+      'removeEventListener scroll',
       'destroy Shell',
       'body.innerHTML = ""',
     ]);
