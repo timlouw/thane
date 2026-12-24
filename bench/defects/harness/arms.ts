@@ -26,20 +26,22 @@ export const specDir = (spec: string): string => join(ROOT, 'specs', spec);
 export const isArm = (name: string): name is Arm => (ARMS as string[]).includes(name);
 export const isSpec = (name: string): name is Spec => (SPECS as readonly string[]).includes(name);
 
+/** The project settings of React and Solid. What code may be written follows a new Vite project: ES2023, and `.ts` in an import */
 const TSCONFIG = (jsx: Record<string, string>): string =>
   JSON.stringify(
     {
       compilerOptions: {
-        target: 'ES2022',
+        target: 'ES2023',
         module: 'ESNext',
         moduleResolution: 'bundler',
+        allowImportingTsExtensions: true,
         ...jsx,
         strict: true,
         noEmit: true,
         allowJs: true,
         checkJs: false,
         skipLibCheck: true,
-        lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+        lib: ['ES2023', 'DOM', 'DOM.Iterable'],
       },
       include: ['src'],
     },
