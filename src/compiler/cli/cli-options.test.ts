@@ -7,12 +7,15 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from '../typescript.js';
 import { cliMain, createBuildConfig, parseArgs, printHelp, resolveCLIOptions } from './cli-common.js';
 
 const originalCwd = process.cwd();
 let root = '';
 
 beforeAll(() => {
+  // Windows holds the folder a process was started in, and the compiler is one: it starts here, not in a folder of a test
+  parse('start.ts', '');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'thane-cli-options-')));
 });
 

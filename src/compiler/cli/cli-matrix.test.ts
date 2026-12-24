@@ -19,6 +19,7 @@ import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from '../typescript.js';
 import { resolveCLIOptions } from './cli-common.js';
 
 const GOLDEN = join(import.meta.dir, 'cli-matrix.golden.json');
@@ -203,6 +204,8 @@ const dirs = {} as Record<State, string>;
 const originalCwd = process.cwd();
 
 beforeAll(() => {
+  // Windows holds the folder a process was started in, and the compiler is one: it starts here, not in a folder of a test
+  parse('start.ts', '');
   root = realpathSync(mkdtempSync(join(tmpdir(), 'thane-cli-matrix-')));
   for (const [i, state] of states.entries()) {
     const dir = join(root, `s${i}`);
