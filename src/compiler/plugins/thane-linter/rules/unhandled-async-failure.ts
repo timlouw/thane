@@ -28,16 +28,25 @@
  * a `when()` in a branch of a condition on the computed's `loading()`, which shows loading on every run, shows
  * `failed` for every failure: that one is enough.
  *
+ * An async computed that catches its own failures and gives them as a part of its value never fails, and is not
+ * reported (givesItsFailures). One whose `catch` gives nothing, or an empty list, is: the page then shows a failure
+ * as if there were nothing to show.
+ *
+ *   const user = computed(async (signal) => {
+ *     try { return { user: await api.user(id(), signal) }; } catch (error) { return { problem: `${error}` }; }  // ✅
+ *   });
+ *
  * The uses are those of every file, from the build's type check. A computed that is handed on (a prop, an
  * argument, a member of an object) may be shown with its failure wherever it arrives, and is not reported.
  * Without a type check the rule knows the one file, and says nothing of a computed the file exports.
  */
 
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isAsyncComputedCall, isFunctionCall } from '../../../utils/ast-utils.js';
+import { bare, isAsyncComputedCall, isFunctionCall } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { lintRule } from './lint-utils.js';
 import { declaredBy, usesOf } from './async-utils.js';
+import { givesItsFailures } from './own-failures.js';
 
 export const unhandledAsyncFailure = lintRule(ErrorCode.UNHANDLED_ASYNC_FAILURE, 'error', ({ report, ...file }) => {
   // An async computed by its function, or, for a function given by name, by the type of the call
@@ -47,7 +56,8 @@ export const unhandledAsyncFailure = lintRule(ErrorCode.UNHANDLED_ASYNC_FAILURE,
       isAsyncComputedCall(call) || (isFunctionCall(call, FN.COMPUTED) && file.kindOf(call) === 'async-computed'),
   );
 
-  for (const { name } of asyncComputeds) {
+  for (const { name, call } of asyncComputeds) {
+    if (givesItsFailures(call.arguments[0] && bare(call.arguments[0]))) continue;
     const uses = usesOf(name, file);
     if (!uses || !uses.has('shown')) continue;
     if (uses.has('error') || uses.has('load') || uses.has('passed') || uses.has('failed')) continue;

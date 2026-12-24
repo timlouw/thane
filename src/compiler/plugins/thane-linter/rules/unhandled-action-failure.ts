@@ -44,129 +44,13 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, isFunctionCall, isWrittenFunction } from '../../../utils/ast-utils.js';
+import { bare, isFunctionCall } from '../../../utils/ast-utils.js';
 import { isReadonlyKind } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { constValue, declarationOf } from '../../../utils/scope.js';
+import { constValue } from '../../../utils/scope.js';
 import { lintRule } from './lint-utils.js';
-import { declaredBy, isThanes, ownNodes, usesOf, waits } from './async-utils.js';
-
-/** Whether a block has a `throw` of its own: not in a function written inside it */
-const throwsIn = (block: ts.Block | undefined): boolean => {
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found || ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
-    if (ts.isThrowStatement(node)) found = true;
-    else node.forEachChild(visit);
-  };
-  if (block) block.forEachChild(visit);
-  return found;
-};
-
-/** Whether all a block does is write to the console, which a production build leaves out */
-const onlyLogs = (block: ts.Block): boolean =>
-  block.statements.length > 0 &&
-  block.statements.every(
-    (statement) =>
-      ts.isExpressionStatement(statement) &&
-      ts.isCallExpression(statement.expression) &&
-      ts.isPropertyAccessExpression(statement.expression.expression) &&
-      ts.isIdentifier(statement.expression.expression.expression) &&
-      statement.expression.expression.expression.text === 'console',
-  );
-
-/**
- * Whether `node` is in the `try` block of a `try` inside `fn` whose `catch` and `finally` throw nothing, and whose
- * `catch` does more than log
- */
-const guarded = (node: ts.Node, fn: ts.Node): boolean => {
-  for (let inner = node, outer = node.parent; outer && outer !== fn; inner = outer, outer = outer.parent) {
-    if (
-      ts.isTryStatement(outer) &&
-      outer.tryBlock === inner &&
-      outer.catchClause &&
-      !throwsIn(outer.catchClause.block) &&
-      !onlyLogs(outer.catchClause.block) &&
-      !throwsIn(outer.finallyBlock)
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
-
-/**
- * Whether `value` is a call, by its name, of a function of the file that never rejects (`settling` has the name as
- * its declaration writes it): an action, as what it threw is in that action's own `error()`, which this rule asks
- * about where that action is declared, or a function that catches its failures.
- */
-const callsSettling = (value: ts.Expression, settling: ReadonlySet<ts.Identifier>): boolean => {
-  const called = bare(value);
-  if (!ts.isCallExpression(called) || !ts.isIdentifier(called.expression)) return false;
-  const declared = declarationOf(called.expression);
-  return !!declared && settling.has(declared.name);
-};
-
-/** Whether a value is written as no promise: text, a number, `true`, `false`, `null`, `undefined`, or what was awaited */
-const isPlain = (value: ts.Expression): boolean =>
-  ts.isAwaitExpression(value) ||
-  ts.isStringLiteral(value) ||
-  ts.isNoSubstitutionTemplateLiteral(value) ||
-  ts.isTemplateExpression(value) ||
-  ts.isNumericLiteral(value) ||
-  [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(value.kind) ||
-  (ts.isIdentifier(value) && value.text === 'undefined');
-
-/**
- * Whether a function catches every failure itself: with a body in braces, it waits at least once, and every `await`
- * of its own, and every `return` of a value, is in the `try` block of a `try` whose `catch` and `finally` throw
- * nothing. A value returned there is awaited, or no call: a promise returned from a `try` rejects after the function
- * has left it. A value that is written as no promise is returned anywhere (isPlain). A call of one of the file's `settling` functions cannot reject, and may be awaited or returned
- * anywhere.
- */
-const catchesItsFailures = (given: ts.Node | undefined, settling: ReadonlySet<ts.Identifier>): boolean => {
-  if (!given || !(isWrittenFunction(given) || ts.isFunctionDeclaration(given))) return false;
-  if (!given.body || !ts.isBlock(given.body)) return false;
-  let waited = false;
-  let open = false;
-  ownNodes(given, (node) => {
-    if (waits(node)) {
-      waited = true;
-      const safe = ts.isAwaitExpression(node) && callsSettling(node.expression, settling);
-      if (!safe && !guarded(node, given)) open = true;
-    } else if (ts.isReturnStatement(node) && node.expression) {
-      if (callsSettling(node.expression, settling)) return;
-      const value = bare(node.expression);
-      if (isPlain(value)) return;
-      const promised = ts.isCallExpression(value) || ts.isNewExpression(value);
-      if (promised || !guarded(node, given)) open = true;
-    }
-  });
-  return waited && !open;
-};
-
-/**
- * The names, as they are declared, of a file's functions that never reject: its `actions`, and each
- * `async function name()` or `const name = async () => …` that catches its failures.
- */
-const settlingFunctions = (
-  sourceFile: ts.SourceFile,
-  actions: readonly ts.Identifier[],
-): ReadonlySet<ts.Identifier> => {
-  const settling = new Set(actions);
-  const visit = (node: ts.Node): void => {
-    const fn = ts.isFunctionDeclaration(node)
-      ? node
-      : ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)
-        ? constValue(node.name)
-        : undefined;
-    const { name } = node as ts.FunctionDeclaration | ts.VariableDeclaration;
-    if (fn && catchesItsFailures(fn, settling)) settling.add(name as ts.Identifier);
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return settling;
-};
+import { declaredBy, isThanes, usesOf, waits } from './async-utils.js';
+import { catchesItsFailures, settlingFunctions, throwsIn } from './own-failures.js';
 
 /** Whether a call may throw where it is written: any but `event.preventDefault()`, a read of a signal, and the like */
 const mayThrow = (node: ts.Node): boolean =>

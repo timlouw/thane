@@ -1007,7 +1007,29 @@ Not reported:
 
 - an async computed that no template shows;
 - one that is handed on, as a prop, as an argument of a function or in an object: what receives it may show the
-  failure, and the build does not follow it there.
+  failure, and the build does not follow it there;
+- one that catches its own failures and gives them as a part of its value. Every `await` is in the `try` block of a
+  `try` whose `catch` returns something that says so, or is followed by such a `return`. A `catch` that gives
+  nothing, `undefined`, `null`, `''` or `[]`, is reported: the page then shows a failure as if there were nothing to
+  show.
+
+```typescript
+// ✅ GOOD — it never fails: a failure is a value the page shows
+const user = computed(async (signal) => {
+  try {
+    return { name: (await api.user(id(), signal)).name, problem: '' };
+  } catch (error) {
+    return { name: '', problem: String(error) };
+  }
+});
+
+export const Profile = defineComponent(
+  () => html`
+    <h1>${user()?.name}</h1>
+    <p>${user()?.problem}</p>
+  `,
+);
+```
 
 ---
 
@@ -1066,7 +1088,7 @@ An action that catches its own failures is not reported either, as nothing reach
 written in the call with a body in braces, waits at least once, and every `await` of its own is in the `try` block
 of a `try` whose `catch` and `finally` have no `throw`. A value it returns is awaited there (`return await
 api.save()`), as a promise returned from a `try` rejects after the function has left it, or is written as text, a
-number, `true`, `false`, `null` or `undefined`, anywhere.
+number, `true`, `false`, `null`, `undefined`, an object or an array, anywhere.
 
 ```typescript
 // ✅ GOOD — the failure is caught, and shown through a signal of its own

@@ -199,6 +199,54 @@ export const App = defineComponent(() => html\`<p>\${user()?.name}</p>\`);
     ).toEqual([]);
   });
 
+  const giving = (body: string): string[] =>
+    check(`  const user = computed(async (signal) => {\n${body}\n  });`, '<p>${user()?.name}</p>');
+
+  test('one that catches its own failure and gives it as a part of its value', () => {
+    expect(
+      giving(
+        '    const id = props.id();\n    try {\n      return { id, user: await api.user(id, signal) };\n    } catch (error) {\n      return { id, problem: String(error) };\n    }',
+      ),
+    ).toEqual([]);
+    // Nothing to load is no failure, and what the `catch` keeps may be given after it
+    expect(
+      giving(
+        "    if (props.id() === undefined) return undefined;\n    let problem = '';\n    try {\n      return { user: await api.user(props.id(), signal) };\n    } catch (error) {\n      problem = String(error);\n    }\n    return { problem };",
+      ),
+    ).toEqual([]);
+    expect(
+      giving("    try {\n      return await api.user(signal);\n    } catch {\n      return 'not loaded';\n    }"),
+    ).toEqual([]);
+  });
+
+  test('and not one whose `catch` gives nothing, or lets a failure through', () => {
+    const caught = (given: string): string[] =>
+      giving(`    try {\n      return await api.user(signal);\n    } catch (error) {\n      ${given}\n    }`);
+    for (const given of [
+      'return undefined;',
+      'return;',
+      'return null;',
+      "return '';",
+      'return [];',
+      'if (left) return [];',
+      'throw error;',
+      'return { again: await api.user(signal) };',
+      'return api.user(signal);',
+    ]) {
+      expect(caught(given)).toEqual([`3: ${UNSHOWN_FAILURE('user')}`]);
+    }
+    expect(
+      giving(
+        '    try {\n      return await api.user(signal);\n    } catch (error) {\n      console.error(error);\n    }\n    return { none: true };',
+      ),
+    ).toHaveLength(1);
+    expect(
+      giving(
+        '    const found = await api.find(signal);\n    try {\n      return { user: await api.user(found) };\n    } catch {\n      return { failed: true };\n    }',
+      ),
+    ).toHaveLength(1);
+  });
+
   test('a computed that is not async, and a member of another object with its name', () => {
     expect(check('  const user = computed(() => 1);', '<p>${user()}</p>')).toEqual([]);
     expect(check(USER, '<p>${props.user()}</p>')).toEqual([]);
