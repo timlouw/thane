@@ -3,10 +3,10 @@
 import * as ts from 'typescript/ast';
 import { PUBLIC_RUNTIME_SPECIFIER } from '../../../../contracts/index.js';
 import { snippet } from '../../../errors.js';
-import type { CalleeKinds } from '../../../utils/callee-kinds.js';
+import type { CalleeKinds, DeclaredFunction } from '../../../utils/callee-kinds.js';
 import { underOwnLoading, propertyName } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { declaredSignal, eventOfSlot, isTaggedWith, slotsOf, type DeclaredFunction } from './lint-utils.js';
+import { declaredFunction, declaredSignal, eventOfSlot, isTaggedWith, slotsOf } from './lint-utils.js';
 
 /** A function written where it is given: `async (signal) => …`, `async function () { … }` */
 export type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
@@ -177,6 +177,28 @@ export const writeIn = (
     return node.forEachChild(visit);
   };
   return visit(fn.body);
+};
+
+/**
+ * What follows a call to the function it runs, by the call's callee: `functionOf`, one that the file declares, or
+ * with the build's type check one of any other source of the project (`cart.clear`); and `writeOf`, the first signal
+ * write such a function makes as it is called (writeIn).
+ */
+export const calledFunctions = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) => {
+  const isSignal = signalWrites(sourceFile, filePath, types);
+  const inFile = (callee: ts.Expression): DeclaredFunction | undefined =>
+    ts.isIdentifier(callee) ? declaredFunction(callee) : undefined;
+  const elsewhere = (callee: ts.Expression): DeclaredFunction | undefined =>
+    types.functionOf(filePath, callee.getStart(sourceFile), callee.end);
+  return {
+    functionOf: (callee: ts.Expression): DeclaredFunction | undefined => inFile(callee) ?? elsewhere(callee),
+    writeOf(callee: ts.Expression): ts.CallExpression | undefined {
+      const own = inFile(callee);
+      if (own) return writeIn(own, isSignal);
+      const other = elsewhere(callee);
+      return other && writeIn(other, types.isSignalIn);
+    },
+  };
 };
 
 /** Whether `node` waits: an `await`, or a `for await`, which waits on each turn */

@@ -38,7 +38,10 @@ reaches users with a new version of Thane.
 4. `bun run bench --label after --quick --only 01`, then `bun run bench:same before after`: when it says the two are
    the same code, there is nothing to measure. Otherwise compare them as [Testing](testing.md) says, and the sizes
    with `bun run size --compare before.json`.
-5. Name the Bun in the changelog and in the prerequisites here and in [Getting Started](../getting-started.md).
+5. A build asks Bun's type checker whether there is a type error, and TypeScript for the errors. The two have to be
+   the same TypeScript: `typescript.test.ts` compares `process.versions.typescript` with the version `package.json`
+   pins, and [Moving to Another TypeScript](#moving-to-another-typescript) says how to follow.
+6. Name the Bun in the changelog and in the prerequisites here and in [Getting Started](../getting-started.md).
 
 ## Moving to Another TypeScript
 

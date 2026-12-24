@@ -209,6 +209,8 @@ The renaming is decided from your sources before the build compiles anything, an
 - a stylesheet that is served as a static file rather than imported, or one imported from a package;
 - a comment or a quoted string inside CSS.
 
+A folder whose name starts with a dot, `node_modules`, `dist`, `coverage` and the output folder of the build hold no source of the project, and are not read.
+
 Nothing breaks in those cases; that one selector simply stays long. Emitted JavaScript is never searched or rewritten, so a library that happens to contain the same text is not affected either way.
 
 Only selectors shaped like a custom element name (`my-card`, with a hyphen) are renamed; a single-word selector keeps its name.

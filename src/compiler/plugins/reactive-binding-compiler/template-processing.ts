@@ -37,7 +37,7 @@ import {
   type TemplateEdit,
 } from './template-utils.js';
 import { staticMarkup, whitespaceEdits } from '../../utils/template-text.js';
-import { parse } from '../../typescript.js';
+import { parseExpression } from '../../typescript.js';
 
 /** `domProperty` for an attribute binding when a cheaper DOM property write applies (see attributeDomProperty). */
 const domPropertyFor = (binding: ParsedBindingInfo): { domProperty?: string | undefined } => {
@@ -171,7 +171,7 @@ export const safeEvaluateCondition = (
     if (!signalInitializers.has(name)) return undefined;
     signals.set(name, signalInitializers.get(name));
   }
-  const parsed = parse('condition.ts', `(${jsExpression});`);
+  const parsed = parseExpression(jsExpression);
   const statement = parsed.statements[0];
   if (parsed.statements.length !== 1 || !statement || !ts.isExpressionStatement(statement)) return undefined;
   const value = valueOf(statement.expression, signals);

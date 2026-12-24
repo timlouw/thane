@@ -208,6 +208,50 @@ describe('what a check finds', () => {
     expect(await severity({ THANE423: 'off' })).toEqual([]);
   }, 60_000);
 
+  test('a load written by hand (THANE423) is found where a function of another file writes the signal', async () => {
+    const found = await check(
+      lines(
+        "import { defineComponent, html, mount } from 'thane';",
+        "import { fill, session, settle, wait } from './session.js';",
+        'export const App = defineComponent(() => ({',
+        '  template: html`<p>${session.name()}</p>`,',
+        '  onMount: async () => {',
+        '    session.set("before");',
+        '    void wait().then(fill);',
+        '    settle(wait(), (name) => session.set(name));',
+        '    session.set(await wait());',
+        '    session.later();',
+        '  },',
+        '}));',
+        "mount(App, { target: document.getElementById('app')! });",
+      ),
+      {
+        'src/session.ts': lines(
+          "import { signal } from 'thane';",
+          "const name = signal('');",
+          'export const fill = (value: string): void => void name(value);',
+          'export const session = {',
+          '  name,',
+          '  set(value: string): void {',
+          '    name(value);',
+          '  },',
+          "  later: () => setTimeout(() => name('late')),",
+          '};',
+          "export const wait = async (): Promise<string> => 'a name';",
+          'export const settle = (from: Promise<string>, keep: (value: string) => void): void => void from.then(keep);',
+        ),
+      },
+    );
+    // Not the write before the first `await`, and not what `later` schedules
+    expect(
+      found.map(({ code, line, message }) => `${code} ${line} ${message.split(' ').slice(0, 7).join(' ')}`),
+    ).toEqual([
+      'THANE423 7 `fill()` writes `name` in `.then()` outside an',
+      'THANE423 8 `session.set()` writes `name` in a callback of',
+      'THANE423 9 `session.set()` writes `name` after an `await` outside',
+    ]);
+  }, 60_000);
+
   test('a type error: its TypeScript code and message, no fix and no docs', async () => {
     const found = await check(CLEAN.replace('signal(1)', "signal<number>('one')"));
     expect(found).toEqual([

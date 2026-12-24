@@ -20,12 +20,13 @@
  * The function `linked()` is given works out a value in the same way, and is held to the same:
  * `linked(() => { last(count()); return count(); })` is reported.
  *
- * A function of the same file that the computed calls is followed one call deep (writeIn): `const bump = () =>
- * n(n() + 1)`, then `computed(() => bump())`, is reported at `bump()`.
+ * A function that the computed calls is followed one call deep: `const bump = () => n(n() + 1)`, then
+ * `computed(() => bump())`, is reported at `bump()`. With the build's type check it is followed into another file of
+ * the app too, by its name or as a member (`cart.touch()`).
  *
  * A signal is one the file declares with `signal(…)`, or one the build's type check knows for a signal (a
- * store's, a signal prop). A write that a function the rule does not follow makes (one of another module) is
- * reported as it runs, by a development build (signal.ts).
+ * store's, a signal prop). A write that a function the rule does not follow makes (a package's, or one two calls
+ * deep) is reported as it runs, by a development build (signal.ts).
  */
 
 import * as ts from 'typescript/ast';
@@ -33,25 +34,12 @@ import type { Diagnostic } from '../../../types.js';
 import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter, declaredFunction, declaredSignal } from './lint-utils.js';
-import { writeIn } from './async-utils.js';
+import { createReporter } from './lint-utils.js';
+import { calledFunctions, signalWrites } from './async-utils.js';
 import { FN } from '../../../utils/constants.js';
 
 /** What is given a function that works out a value: a computed, and a linked signal */
 const DERIVING = new Set(['computed', FN.LINKED]);
-
-/** Through what changes nothing of a value: parentheses, `!`, `as` and `satisfies` */
-const bare = (node: ts.Expression): ts.Expression => {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isNonNullExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node)
-  ) {
-    node = node.expression;
-  }
-  return node;
-};
 
 /** The function `computed(…)` or `linked(…)` is given, when `node` is such a call */
 const derivationOf = (node: ts.Node): ts.ArrowFunction | ts.FunctionExpression | undefined => {
@@ -64,15 +52,9 @@ const derivationOf = (node: ts.Node): ts.ArrowFunction | ts.FunctionExpression |
 
 const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
   const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_WRITE_IN_COMPUTED, 'error');
-  const text = (node: ts.Node): string => node.getText(sourceFile);
-
-  /** Whether a call with arguments of `callee` writes a signal */
-  const writesSignal = (callee: ts.Expression): boolean => {
-    const kind = types.kindAt(filePath, callee.getStart(sourceFile), callee.end);
-    if (kind !== 'unknown') return kind === 'signal';
-    const called = bare(callee);
-    return ts.isIdentifier(called) && declaredSignal(called) === 'signal';
-  };
+  const writesSignal = signalWrites(sourceFile, filePath, types);
+  const { writeOf } = calledFunctions(sourceFile, filePath, types);
+  const text = (node: ts.Node): string => node.getText();
 
   /** What a computed or a linked signal is called in a sentence: by the name it is declared under, where it has one */
   const named = (derivation: ts.Node): string => {
@@ -105,14 +87,13 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
           `\`${snippet(text(node), 40)}\` writes a signal inside ${named(derivation)}, which only works out its value.`,
           fix(node.expression),
         );
-      } else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-        // A function of the file that the computed calls, one call deep
-        const called = declaredFunction(node.expression);
-        const written = called && called !== derivation ? writeIn(called, writesSignal) : undefined;
+      } else if (ts.isCallExpression(node)) {
+        // The function that the computed calls, one call deep
+        const written = writeOf(node.expression);
         if (written) {
           report(
             node,
-            `\`${snippet(node.expression.text, 20)}()\` writes \`${snippet(text(written.expression), 24)}\` inside ` +
+            `\`${snippet(text(node.expression), 20)}()\` writes \`${snippet(text(written.expression), 24)}\` inside ` +
               `${named(derivation)}, which only works out its value.`,
             fix(written.expression),
           );

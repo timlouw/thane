@@ -459,8 +459,8 @@ export function computed<T>(derivation: (signal: AbortSignal) => Promise<T>): As
  * notifies the join once, with the final value.
  * Returned value is a ReadonlySignal with `.dispose()` to unsubscribe. One created in a component's setup is
  * disposed with the component, and one created in an effect's run before the effect runs again.
- * The function reads signals and writes none: a write in it, or in a function of its file that it calls, fails
- * the build (THANE418), and a write that a function of another module makes throws in a development build.
+ * The function reads signals and writes none: a write in it, or in a function of the app that it calls, fails
+ * the build (THANE418), and one that is made two calls deep throws in a development build.
  * Write in the handler or action that makes the change.
  * Its first value is worked out as it is made, so what the function reads is declared above it (THANE431).
  * The function can run again without a change in what it reads, so it makes no signal, computed or effect

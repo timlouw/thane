@@ -7,7 +7,16 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
-import { createModuleResolver, createProgram, errorsOf, parse, slashes, syntaxErrors } from './typescript.js';
+import { version } from 'typescript';
+import {
+  createModuleResolver,
+  createProgram,
+  errorsOf,
+  parse,
+  parseExpression,
+  slashes,
+  syntaxErrors,
+} from './typescript.js';
 import { openTransport } from './typescript-transport.js';
 
 /** Where Bun gives a child's streams no descriptor, and TypeScript is given a transport */
@@ -87,4 +96,19 @@ describe.if(onPosix)('the transport where Bun gives no descriptor', () => {
     child.kill();
     expect(_handle?.fd).toBeUndefined();
   });
+});
+
+test('an expression is read in parentheses, and once', () => {
+  const file = parseExpression('count() + 1');
+  const [statement] = file.statements;
+  expect(statement && ts.isExpressionStatement(statement) && ts.isParenthesizedExpression(statement.expression)).toBe(
+    true,
+  );
+  expect(parseExpression('count() + 1')).toBe(file);
+  expect(parseExpression('count()')).not.toBe(file);
+});
+
+test("Bun's type checker is of the TypeScript the compiler asks", () => {
+  // A build asks Bun whether there is a type error, and TypeScript for the errors
+  expect(process.versions['typescript']).toBe(version);
 });

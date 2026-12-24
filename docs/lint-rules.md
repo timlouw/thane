@@ -790,9 +790,9 @@ checked like a component's. The signal is one the file declares with `signal()`,
 last two are known by their types
 ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
 
-It also follows a function of the same file that the computed calls, one call deep: a function declaration, or an
-arrow or function expression that a `const` holds. A write in its body, or in a callback it hands to a method of an
-array, `untrack()` or `batch()`, is reported at the call:
+It also follows a function that the computed calls, one call deep: a function declaration, what a `const` holds, or
+a member (`cart.touch()`), in the same file or in another of the app's. A write in its body, or in a callback it hands
+to a method of an array, `untrack()` or `batch()`, is reported at the call:
 
 <!-- fails: THANE418 -->
 ```typescript
@@ -812,10 +812,9 @@ Not reported:
   (`computed(() => ({ label: name(), pick: () => picked(id()) }))`);
 - a write in an `effect()`, an event handler or a setup;
 - in a function the computed calls: a write in a function that one makes or schedules (`setTimeout`), a function
-  that one calls in turn, and an `async` function, a `let`, a parameter or an import.
+  that one calls in turn, and an `async` function, a `let`, a parameter or a function of a package.
 
-The build does not see a write that it does not follow, such as one that a function of another module makes. A
-development build (`thane dev`, and `thane build` without `--prod`) reports it as it runs: the write throws, and
+The build does not see a write that it does not follow, such as one that is made two calls deep. A development build (`thane dev`, and `thane build` without `--prod`) reports it as it runs: the write throws, and
 the computed gives that error the way it gives any error of its function, to whatever reads it, or as a reported
 error when only a binding follows it ([Computed Signals](signals.md#computed-signals)). The error names the
 computed by its function, and by the component whose setup created it:
@@ -1299,7 +1298,7 @@ It reports a signal called with an argument, in every file of the build:
 - in a function given to `.then()`, `.catch()` or `.finally()`, and a signal given to one as that function
   (`.then(user)`);
 - in an `async` function, after an `await` or a `for await`;
-- in a function that is given to one of the same file which runs it then: `settle(api.user(id()), keep)`, where
+- in a function that is given to one of the app's own which runs it then: `settle(api.user(id()), keep)`, where
   `settle` gives its parameter to `.then()`, or calls it in one or after an `await`.
 
 The signal is one the file declares with `signal()`, a store's, or a signal prop
@@ -1324,16 +1323,16 @@ effect(() => {
 });
 ```
 
-A function of the same file that is called there, a function declaration or what a `const` holds, is followed one
-call deep, as THANE418 does: `.then((found) => keep(found))`, `.then(keep)`, or `finish()` after an `await`, is
+A function that is called there is followed one call deep, as THANE418 does, in the same file or in another of the
+app's: `.then((found) => keep(found))`, `.then(keep)`, or `finish()` or `cart.fill(found)` after an `await`, is
 reported there when that function writes a signal as it runs.
 
 ```text
 `finish()` writes `loading` after an `await` outside an `action()`: nothing knows which call started last, or that one failed.
 ```
 
-A function of another module, an `async` function and a function that one calls in turn are not followed, and the
-build does not see what they write.
+A function of a package, an `async` function and a function that one calls in turn are not followed, and the build
+does not see what they write.
 
 A project with loads written by hand can move them over one at a time: `"lint": { "THANE423": "warning" }` in
 `thane.config.json` shows each of them and lets the build go on ([Lint Severities](cli.md#lint-severities)).
@@ -1892,6 +1891,8 @@ Not reported:
 - an action that an `effect()` calls. A load that follows a signal is written so, and so is a save of what is typed. For
   the load, read the signal in an async computed;
 - an action that writes nothing of what it waited for: `await api.ping(); online(true)`;
+- an action that also waits for something and leaves its answer, as a sign-in does as the app starts:
+  `await signIn(auth); user(auth.currentUser)`. A load asks for a value and does nothing else;
 - a copy of what an async computed loaded: `rows(await team.load())`.
 
 ---

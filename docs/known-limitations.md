@@ -48,8 +48,8 @@ Finding 4 is the case that works (a helper over a signal of the same file). Thes
   error fails the build too ([`thane build`](cli.md#thane-build)).
 - Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
   something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and so is a write
-  that a function of the same file makes when the computed calls it. A write that a function of another module
-  makes, or one that function calls in turn, is not seen by the build: it is an error in a development build
+  that a function of the app makes when the computed calls it. A write of a function that one calls in turn, or of a
+  package's, is not seen by the build: it is an error in a development build
   ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)), and is still made in a production
   build.
 

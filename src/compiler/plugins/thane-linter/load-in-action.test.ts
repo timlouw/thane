@@ -148,6 +148,23 @@ describe('THANE436: what it leaves alone', () => {
     }
   });
 
+  test('one that does something too: it waits for a call and leaves its answer', () => {
+    for (const body of [
+      'const auth = await getAuth(); await auth.signIn(); tasks(auth.tasks);',
+      'const auth = await getAuth(); if (!auth.user) { await auth.signIn(); } tasks(auth.tasks);',
+      'try { await save(draft); tasks(await fetchTasks()); } catch (e) { failed(e); }',
+    ]) {
+      expect(lint(store(body)), body).toEqual([]);
+    }
+    // What it waits for is not a call, or is waited for by a function it makes
+    for (const body of [
+      'await ready; tasks(await fetchTasks());',
+      'const again = async () => { await save(draft); }; tasks(await fetchTasks());',
+    ]) {
+      expect(lint(store(body)), body).toEqual(FOUND);
+    }
+  });
+
   test("an `action` that is not thane's", () => {
     const source = store('tasks(await fetchTasks());').replace(
       'import { action, ',

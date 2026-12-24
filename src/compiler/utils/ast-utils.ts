@@ -1,7 +1,7 @@
 /** Helpers for working with the TypeScript AST. */
 
 import * as ts from 'typescript/ast';
-import { parse } from '../typescript.js';
+import { parse, parseExpression } from '../typescript.js';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
 import { FN } from './constants.js';
 import { withoutComments } from './template-markup.js';
@@ -351,7 +351,7 @@ export const toCamelCase = (str: string): string => {
  * call of `name` without arguments (`name()`, a signal read) is replaced whole by it instead.
  */
 export const replaceReferences = (expr: string, name: string, replacement: string, read?: string): string => {
-  const sf = parse('__expr.ts', `(${expr})`);
+  const sf = parseExpression(expr);
   const edits: [start: number, end: number, text: string][] = [];
   const binds = (n: ts.BindingName): boolean =>
     ts.isIdentifier(n) ? n.text === name : n.elements.some((e) => !!e.name && binds(e.name));
@@ -395,8 +395,7 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
 
 /** Check whether an expression references a given identifier (AST-based, not regex). */
 export const expressionReferencesIdentifier = (expression: string, identifierName: string): boolean => {
-  const wrapped = `(${expression})`;
-  const sf = parse('__expr.ts', wrapped);
+  const sf = parseExpression(expression);
 
   let found = false;
   const visit = (node: ts.Node) => {
@@ -417,7 +416,7 @@ export const expressionReferencesIdentifier = (expression: string, identifierNam
 
 /** Whether an expression calls `name` itself (`name()`): a method called `name`, or a method of `name`, is not it. */
 export const expressionCallsIdentifier = (expression: string, name: string): boolean => {
-  const sf = parse('__expr.ts', `(${expression})`);
+  const sf = parseExpression(expression);
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found) return;
@@ -457,7 +456,7 @@ export const expressionIsNeverNullish = (expression: string): boolean => {
 
 /** The expression `expression` is, parentheses removed, and its source file; null when it is not one expression. */
 const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts.SourceFile } | null => {
-  const sf = parse('__expr.ts', `(${expression})`);
+  const sf = parseExpression(expression);
   const statement = sf.statements.length === 1 ? sf.statements[0] : undefined;
   if (!statement || !ts.isExpressionStatement(statement)) return null;
   let node = statement.expression;

@@ -4,6 +4,7 @@ import * as ts from 'typescript/ast';
 import type { Diagnostic, DiagnosticSeverity } from '../../../types.js';
 import { createDiagnostic } from '../../../errors.js';
 import { isAsyncComputedCall, isDefineComponentCall, isDefinePageCall } from '../../../utils/ast-utils.js';
+import type { DeclaredFunction } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
 import { MarkupReader, type MarkupPlace } from '../../../utils/template-markup.js';
 
@@ -121,9 +122,6 @@ export const declaredSignal = (id: ts.Identifier): DeclaredSignal | undefined =>
     if (ts.isSourceFile(node)) return undefined;
   }
 };
-
-/** A function the file writes out: a declaration, or what a `const` holds */
-export type DeclaredFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 /**
  * The declaration a read of a name refers to, when the file has it in a scope around the read: a function, or a

@@ -18,13 +18,17 @@ export const safeReadFile = async (filePath: string): Promise<string | null> => 
   }
 };
 
-/** Directories that should never be scanned for component sources */
-const EXCLUDED_DIRS = new Set(['node_modules', 'dist', '.git', '.svn', '.hg', 'coverage', '.turbo', '.next', '.nuxt']);
+/** Folders that hold no source of the project */
+const EXCLUDED_DIRS = new Set(['node_modules', 'dist', 'coverage']);
 
+/**
+ * The files under `dir` whose name passes `filter`. A folder whose name starts with a dot is a tool's (`.git`,
+ * `.thane`, an output such as `.build`) and is passed over, as TypeScript does: what one build left there is no
+ * source of another. `dir` itself may be one.
+ */
 export const collectFilesRecursively = async (
   dir: string,
   filter: (fileName: string) => boolean,
-  excludeDirs: Set<string> = EXCLUDED_DIRS,
 ): Promise<string[]> => {
   const files: string[] = [];
 
@@ -34,7 +38,7 @@ export const collectFilesRecursively = async (
       for (const entry of entries) {
         const fullPath = path.join(currentDir, entry.name);
         if (entry.isDirectory()) {
-          if (!excludeDirs.has(entry.name)) {
+          if (!entry.name.startsWith('.') && !EXCLUDED_DIRS.has(entry.name)) {
             await collect(fullPath);
           }
         } else if (entry.isFile() && filter(entry.name)) {
@@ -95,8 +99,7 @@ export const getContentType = (url: string): string => {
 };
 
 /**
- * Create a shared BuildContext by scanning the working directory, and the project root when it lies
- * outside it, for component files.
+ * Create a shared BuildContext by scanning the working directory and the project root for component files.
  */
 export const createBuildContext = async (projectRoot?: string): Promise<BuildContext> => {
   const workspaceRoot = process.cwd();
@@ -106,12 +109,9 @@ export const createBuildContext = async (projectRoot?: string): Promise<BuildCon
   const componentsBySelector = new Map<string, ComponentDefinition>();
 
   // The source cache checks each file's modification time, so a rescan parses only what changed
-  const tsFiles = await collectFilesRecursively(workspaceRoot, tsFilter);
-  const toProject = projectRoot ? path.relative(workspaceRoot, projectRoot) : '';
-  if (toProject === '..' || toProject.startsWith('..' + path.sep) || path.isAbsolute(toProject)) {
-    const seen = new Set(tsFiles);
-    tsFiles.push(...(await collectFilesRecursively(projectRoot!, tsFilter)).filter((file) => !seen.has(file)));
-  }
+  const roots = new Set([workspaceRoot, path.resolve(projectRoot ?? workspaceRoot)]);
+  const found = await Promise.all([...roots].map((root) => collectFilesRecursively(root, tsFilter)));
+  const tsFiles = [...new Set(found.flat())];
   for (const filePath of tsFiles) {
     const cached = await sourceCache.get(filePath);
     if (cached) {

@@ -6,7 +6,7 @@
 
 import type { AttributeInfo, HtmlElement, BindingInfo } from './types.js';
 import * as ts from 'typescript/ast';
-import { parse } from '../../typescript.js';
+import { parseExpression } from '../../typescript.js';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
 import { parseArrowFunction, propertyName, shorthandName } from '../ast-utils.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
@@ -214,7 +214,7 @@ export function extractSignalsFromExpression(expression: string): string[] {
   const signals: string[] = [];
   // The signals read by a call of their own name (`label()`, `props.label()`), which the binding subscribes to
   const called = new Set<string>();
-  const sourceFile = parse('__thane_expr.ts', `(${expression})`);
+  const sourceFile = parseExpression(expression);
 
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && templateScope?.callsUnseen(node)) signals.push(TRACKED);
@@ -558,7 +558,7 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
   const fail = (problem: string, fix: string): never => {
     throw new TemplateError(ErrorCode.REPEAT_ARGUMENTS, problem, fix, written);
   };
-  const file = parse('__repeat_options.ts', `(${options})`);
+  const file = parseExpression(options);
   const statement = file.statements[0];
   let object = statement && ts.isExpressionStatement(statement) ? statement.expression : undefined;
   while (object && ts.isParenthesizedExpression(object)) object = object.expression;

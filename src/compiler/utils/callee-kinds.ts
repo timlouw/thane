@@ -26,7 +26,7 @@ import {
   type Symbol as TypeSymbol,
   type Type,
 } from 'typescript/sync';
-import { createModuleResolver, slashes } from '../typescript.js';
+import { canonicalName, createModuleResolver, slashes } from '../typescript.js';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
@@ -103,7 +103,18 @@ export interface CalleeKinds {
    * False without a program that read the file, and where the type does not say (an interface's member).
    */
   runsGetter(fileName: string, start: number, end: number, members: readonly string[]): boolean;
+  /**
+   * The function that a call of the expression that spans `start` to `end` in the file as written runs, where the
+   * project's own sources declare it: in any file, by its name or as a member (`cart.clear`). A node of the
+   * program's parse. Undefined for a package's, for one of thane, and without a program that read the file.
+   */
+  functionOf(fileName: string, start: number, end: number): DeclaredFunction | undefined;
+  /** Whether an expression in such a function is a signal that a call with an argument writes */
+  isSignalIn(callee: ts.Expression): boolean;
 }
+
+/** A function that is called by the name or the member that holds it */
+export type DeclaredFunction = ts.FunctionDeclaration | ts.MethodDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
 /** The program of a type check, the way from a position in a source as written to the text it checked, and its end */
 export interface CheckedProgram {
@@ -143,6 +154,8 @@ export const UNTYPED: CalleeKinds = {
   isData: () => false,
   mayBeFunction: () => false,
   runsGetter: () => false,
+  functionOf: () => undefined,
+  isSignalIn: () => false,
 };
 
 /** What is no object: a text, a number, a boolean and the like, their literals and an enum's members among them */
@@ -181,11 +194,20 @@ const signalDeclarations = (program: Program, checker: Checker): ts.PathKey | un
   return declared?.declarations[0]?.path;
 };
 
+/** A member of a value, and its type */
+interface Member {
+  symbol: TypeSymbol;
+  type: Type;
+}
+
 export const createTypeSource = (): TypeSource => {
   let checked: CheckedProgram | null = null;
   let checker: Checker | undefined;
   // undefined until it is looked for, null when `thane` has no Signal for this program
   let signals: ts.PathKey | null | undefined;
+  // What the program has answered: the rules and the compiler ask the same of a value more than once
+  const types = new Map<ts.Node, Type>();
+  const membersOf = new Map<Type, Map<string, Member | undefined>>();
   // The uncalled signals the type check has reported, each as `file:start`
   const uncalled = new Set<string>();
   // The names the program's own sources write, by their text, and the names each is handed on under
@@ -271,6 +293,69 @@ export const createTypeSource = (): TypeSource => {
     return signals ? node : undefined;
   };
 
+  const typeAt = (node: ts.Node): Type => {
+    let type = types.get(node);
+    if (!type) types.set(node, (type = checker!.getTypeAtLocation(node)));
+    return type;
+  };
+
+  /** The member of a value of the type, as it is when it is there */
+  const memberOf = (type: Type, name: string, node: ts.Node): Member | undefined => {
+    let known = membersOf.get(type);
+    if (!known) membersOf.set(type, (known = new Map()));
+    if (!known.has(name)) {
+      const symbol = checker!.getPropertyOfType(checker!.getApparentType(type), name);
+      known.set(
+        name,
+        symbol && { symbol, type: checker!.getNonNullableType(checker!.getTypeOfSymbolAtLocation(symbol, node)) },
+      );
+    }
+    return known.get(name);
+  };
+
+  /** `members`, one from another, from the expression `node`, up to the first that its type does not have */
+  const membersFrom = (node: ts.Node, members: readonly string[]): Member[] => {
+    const found: Member[] = [];
+    // A value that may be missing (`props.label?.()`) is what it is when it is there
+    let type = checker!.getNonNullableType(typeAt(node));
+    for (const name of members) {
+      const member = memberOf(type, name, node);
+      if (!member) break;
+      found.push(member);
+      type = member.type;
+    }
+    return found;
+  };
+
+  /** The declaration behind a name or a member: through an import, and through `{ total }` in an object */
+  const declarationOf = (node: ts.Node): ts.Node | undefined => {
+    let symbol = checker!.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
+    if (symbol && symbol.flags & SymbolFlags.Alias) symbol = checker!.getAliasedSymbol(symbol);
+    const project = checked!.program.getProject();
+    const declaration = symbol?.valueDeclaration?.resolve(project);
+    return declaration && ts.isShorthandPropertyAssignment(declaration)
+      ? checker!.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration?.resolve(project)
+      : declaration;
+  };
+
+  /** The value that a variable or a member is declared with */
+  const heldBy = (declaration: ts.Node | undefined): ts.Expression | undefined => {
+    let held =
+      declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
+        ? declaration.initializer
+        : undefined;
+    while (held && (ts.isParenthesizedExpression(held) || ts.isAsExpression(held) || ts.isSatisfiesExpression(held))) {
+      held = held.expression;
+    }
+    return held;
+  };
+
+  /** Whether a source is the project's own: no declaration, no package's, and none of thane's */
+  const isOwn = (file: ts.SourceFile): boolean =>
+    !file.isDeclarationFile &&
+    !file.fileName.includes('/node_modules/') &&
+    path.posix.dirname(canonicalName(file.fileName)) !== path.posix.dirname(signals!);
+
   return {
     use(next) {
       checked?.end();
@@ -278,6 +363,8 @@ export const createTypeSource = (): TypeSource => {
       checker = undefined;
       signals = undefined;
       written = undefined;
+      types.clear();
+      membersOf.clear();
       uncalled.clear();
     },
     has: (fileName) => !!checked?.program.getSourceFile(slashes(fileName)),
@@ -286,39 +373,30 @@ export const createTypeSource = (): TypeSource => {
     kindAt(fileName, start, end, members = []) {
       const node = located(fileName, start, end);
       if (!node || !checker) return 'unknown';
-      // A value that may be missing (`props.label?.()`) is what it is when it is there
-      let type = checker.getNonNullableType(checker.getTypeAtLocation(node));
-      for (const member of members) {
-        const property = checker.getPropertyOfType(checker.getApparentType(type), member);
-        if (!property) return 'unknown';
-        type = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, node));
-      }
+      const found = membersFrom(node, members);
+      if (found.length < members.length) return 'unknown';
+      const type = found.at(-1)?.type ?? checker.getNonNullableType(typeAt(node));
       const kinds = new Set(partsOf(type).map(kindOf));
       return kinds.size === 1 ? [...kinds][0]! : 'unknown';
     },
     runsGetter(fileName, start, end, members) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
-      let type = checker.getNonNullableType(checker.getTypeAtLocation(node));
-      for (const member of members) {
-        const property = checker.getPropertyOfType(checker.getApparentType(type), member);
-        if (!property) return false;
-        const { flags, declarations } = property;
-        if (flags & SymbolFlags.GetAccessor && !declarations.every(isBuiltin)) return true;
-        type = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, node));
-      }
-      return false;
+      return membersFrom(node, members).some(
+        ({ symbol: { flags, declarations } }) =>
+          (flags & SymbolFlags.GetAccessor) !== 0 && !declarations.every(isBuiltin),
+      );
     },
     mayBeMissing(fileName, start, end) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
-      const type = checker.getTypeAtLocation(node);
+      const type = typeAt(node);
       return partsOf(type).some((part) => (part.flags & (TypeFlags.Undefined | TypeFlags.Null)) !== 0);
     },
     isTemplate(fileName, start, end) {
       const node = located(fileName, start, end);
       if (!node || !checker) return false;
-      const type = checker.getTypeAtLocation(node);
+      const type = typeAt(node);
       // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
       return partsOf(type).some((part) =>
         part.getProperties().some((member) => String(member.escapedName).startsWith('__@fragmentBrand')),
@@ -330,7 +408,7 @@ export const createTypeSource = (): TypeSource => {
       const signatures = (type: Type): readonly Signature[] =>
         type.flags & (TypeFlags.Any | TypeFlags.Unknown) ? [] : checker!.getApparentType(type).getCallSignatures();
       const called = (type: Type): boolean => partsOf(type).some((part) => signatures(part).length > 0);
-      const type = checker.getTypeAtLocation(node);
+      const type = typeAt(node);
       return returned
         ? partsOf(type).some((part) =>
             signatures(part).some((signature) => called(checker!.getReturnTypeOfSignature(signature))),
@@ -357,7 +435,7 @@ export const createTypeSource = (): TypeSource => {
         );
       };
       // A value that may be missing, or a text or a number too (`Item | string`), is asked as what it is otherwise
-      const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
+      const type = checker.getNonNullableType(typeAt(node));
       const parts = partsOf(type).filter((part) => !(part.flags & PRIMITIVE));
       return parts.length > 0 && parts.every(isPart);
     },
@@ -382,34 +460,31 @@ export const createTypeSource = (): TypeSource => {
       }
       return found;
     },
+    functionOf(fileName, start, end) {
+      const node = located(fileName, start, end);
+      if (!node || !checker || !(ts.isIdentifier(node) || ts.isPropertyAccessExpression(node))) return undefined;
+      const declaration = declarationOf(node);
+      const held = heldBy(declaration);
+      const fn =
+        declaration && (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration))
+          ? declaration
+          : held && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
+            ? held
+            : undefined;
+      return fn?.body && isOwn(fn.getSourceFile()) ? fn : undefined;
+    },
+    isSignalIn: (callee) => !!checker && kindOf(checker.getNonNullableType(typeAt(callee))) === 'signal',
     computedReads(fileName, start, end) {
       const node = located(fileName, start, end);
       if (!node || !checker) return undefined;
-      // The declaration behind the name: through an import, and through `{ total }` in an object
-      let symbol = checker.getSymbolAtLocation(ts.isPropertyAccessExpression(node) ? node.name : node);
-      if (symbol && symbol.flags & SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-      const project = checked!.program.getProject();
-      let declaration: ts.Node | undefined = symbol?.valueDeclaration?.resolve(project);
-      if (declaration && ts.isShorthandPropertyAssignment(declaration)) {
-        declaration = checker.getShorthandAssignmentValueSymbol(declaration)?.valueDeclaration?.resolve(project);
-      }
-      let made =
-        declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
-          ? declaration.initializer
-          : undefined;
-      while (
-        made &&
-        (ts.isParenthesizedExpression(made) || ts.isAsExpression(made) || ts.isSatisfiesExpression(made))
-      ) {
-        made = made.expression;
-      }
+      const made = heldBy(declarationOf(node));
       if (!made || !ts.isCallExpression(made) || !ts.isIdentifier(made.expression)) return undefined;
       if (made.expression.text !== 'computed') return undefined;
 
       const reads: string[] = [];
       const visit = (inner: ts.Node): void => {
         if (ts.isCallExpression(inner) && inner.arguments.length === 0) {
-          const type = checker!.getNonNullableType(checker!.getTypeAtLocation(inner.expression));
+          const type = checker!.getNonNullableType(typeAt(inner.expression));
           const written = inner.expression.getText();
           if (kindOf(type) === 'signal' && !reads.includes(written)) reads.push(written);
         }

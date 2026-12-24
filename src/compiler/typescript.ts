@@ -68,6 +68,23 @@ export const parse = (fileName: string, text: string): SourceFile =>
     return lease.sourceFile;
   });
 
+const expressions = new Map<string, SourceFile>();
+
+/**
+ * The syntax tree of an expression, read in parentheses: a position in it is one more than in the expression.
+ * The compiler reads a template's expressions once for each thing it asks of them, and each is parsed once.
+ */
+export const parseExpression = (expression: string): SourceFile => {
+  let tree = expressions.get(expression);
+  if (!tree) {
+    // `thane dev` meets a new one with each edit
+    if (expressions.size >= 5000) expressions.clear();
+    tree = parse('expression.ts', `(${expression})`);
+    expressions.set(expression, tree);
+  }
+  return tree;
+};
+
 /** The errors a parser finds in a source by itself, such as `const a = ;` */
 export const syntaxErrors = (fileName: string, text: string): readonly Diagnostic[] =>
   ask((api) => api.transpileModule(text, { fileName: slashes(fileName), reportDiagnostics: true }).diagnostics ?? []);
