@@ -1103,7 +1103,10 @@ const save = action(async () => {
 });
 ```
 
-A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
+Nor is one whose `catch` tells what it caught and then throws it on, which gives up an
+[`optimistic()`](api-reference.md#actions) choice: `catch (error) { status(String(error)); throw error; }`.
+
+Any other `catch` that throws, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
 the `catch` leave a failure that reaches `error()`, and the action is held to the rule. So is one whose `catch` does
 nothing but write to the console, which nobody at the page reads. A `catch` with nothing in it says that the failure
 does not matter, and is left alone. A function that the `catch`

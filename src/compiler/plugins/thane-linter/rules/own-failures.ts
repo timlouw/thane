@@ -3,7 +3,7 @@
 import * as ts from 'typescript/ast';
 import { bare, isWrittenFunction } from '../../../utils/ast-utils.js';
 import { constValue, declarationOf } from '../../../utils/scope.js';
-import { ownNodes, waits } from './async-utils.js';
+import { names, ownNodes, waits } from './async-utils.js';
 
 /** Whether a block has a `throw` of its own: not in a function written inside it */
 export const throwsIn = (block: ts.Block | undefined): boolean => {
@@ -17,29 +17,44 @@ export const throwsIn = (block: ts.Block | undefined): boolean => {
   return found;
 };
 
-/** Whether all a block does is write to the console, which a production build leaves out */
-const onlyLogs = (block: ts.Block): boolean =>
-  block.statements.length > 0 &&
-  block.statements.every(
-    (statement) =>
-      ts.isExpressionStatement(statement) &&
-      ts.isCallExpression(statement.expression) &&
-      ts.isPropertyAccessExpression(statement.expression.expression) &&
-      ts.isIdentifier(statement.expression.expression.expression) &&
-      statement.expression.expression.expression.text === 'console',
+/** Whether a statement writes to the console, which a production build leaves out */
+const logs = (statement: ts.Statement): boolean =>
+  ts.isExpressionStatement(statement) &&
+  ts.isCallExpression(statement.expression) &&
+  ts.isPropertyAccessExpression(statement.expression.expression) &&
+  ts.isIdentifier(statement.expression.expression.expression) &&
+  statement.expression.expression.expression.text === 'console';
+
+/** Whether all a block does is write to the console */
+const onlyLogs = (block: ts.Block): boolean => block.statements.length > 0 && block.statements.every(logs);
+
+/**
+ * Whether a `catch` tells what it caught before it throws it on: it reads the error, and calls something that is not
+ * the console, as `catch (error) { problem(`${error}`); throw error; }` does
+ */
+const tellsFirst = ({ variableDeclaration, block }: ts.CatchClause): boolean => {
+  const caught = variableDeclaration?.name;
+  if (!caught || !ts.isIdentifier(caught)) return false;
+  const end = block.statements.findIndex(ts.isThrowStatement);
+  const before = block.statements.slice(0, end < 0 ? 0 : end).filter((statement) => !logs(statement));
+  const named = new Set([caught.text]);
+  return (
+    before.some((statement) => names(statement, named)) &&
+    before.some((statement) => ts.isExpressionStatement(statement) && ts.isCallExpression(statement.expression))
   );
+};
 
 /**
  * Whether `node` is in the `try` block of a `try` inside `fn` whose `catch` and `finally` throw nothing, and whose
- * `catch` does more than log
+ * `catch` does more than log. With `told`, the `catch` may throw what it told first (tellsFirst).
  */
-const guarded = (node: ts.Node, fn: ts.Node): boolean => {
+const guarded = (node: ts.Node, fn: ts.Node, told: boolean): boolean => {
   for (let inner = node, outer = node.parent; outer && outer !== fn; inner = outer, outer = outer.parent) {
     if (
       ts.isTryStatement(outer) &&
       outer.tryBlock === inner &&
       outer.catchClause &&
-      !throwsIn(outer.catchClause.block) &&
+      (!throwsIn(outer.catchClause.block) || (told && tellsFirst(outer.catchClause))) &&
       !onlyLogs(outer.catchClause.block) &&
       !throwsIn(outer.finallyBlock)
     ) {
@@ -81,10 +96,15 @@ const isPlain = (value: ts.Expression): boolean =>
  * Whether a function catches every failure itself: with a body in braces, it waits at least once, and every `await`
  * of its own, and every `return` of a value, is in the `try` block of a `try` whose `catch` and `finally` throw
  * nothing. A value returned there is awaited, or no call: a promise returned from a `try` rejects after the function
- * has left it. A value that is written as no promise is returned anywhere (isPlain). A call of one of the file's `settling` functions cannot reject, and may be awaited or returned
- * anywhere.
+ * has left it. A value that is written as no promise is returned anywhere (isPlain). A call of one of the file's
+ * `settling` functions cannot reject, and may be awaited or returned anywhere. With `told`, a `catch` may throw on
+ * what it has told first: for an action, whose call does not reject.
  */
-export const catchesItsFailures = (given: ts.Node | undefined, settling: ReadonlySet<ts.Identifier>): boolean => {
+export const catchesItsFailures = (
+  given: ts.Node | undefined,
+  settling: ReadonlySet<ts.Identifier>,
+  told = false,
+): boolean => {
   if (!given || !(isWrittenFunction(given) || ts.isFunctionDeclaration(given))) return false;
   if (!given.body || !ts.isBlock(given.body)) return false;
   let waited = false;
@@ -93,13 +113,13 @@ export const catchesItsFailures = (given: ts.Node | undefined, settling: Readonl
     if (waits(node)) {
       waited = true;
       const safe = ts.isAwaitExpression(node) && callsSettling(node.expression, settling);
-      if (!safe && !guarded(node, given)) open = true;
+      if (!safe && !guarded(node, given, told)) open = true;
     } else if (ts.isReturnStatement(node) && node.expression) {
       if (callsSettling(node.expression, settling)) return;
       const value = bare(node.expression);
       if (isPlain(value)) return;
       const promised = ts.isCallExpression(value) || ts.isNewExpression(value);
-      if (promised || !guarded(node, given)) open = true;
+      if (promised || !guarded(node, given, told)) open = true;
     }
   });
   return waited && !open;

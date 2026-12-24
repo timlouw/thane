@@ -24,6 +24,10 @@
  *     try { await api.save(form()); status('Saved'); } catch { status('Not saved'); }      // ✅
  *   });
  *
+ * Nor is one whose `catch` tells what it caught and throws it on, so that an `optimistic()` choice is given up:
+ *
+ *     try { await api.save(form()); } catch (error) { status(`${error}`); throw error; }    // ✅
+ *
  * A `catch` that only logs is no place a failure is shown: a production build has no `console`, and the user reads
  * none.
  *
@@ -134,7 +138,7 @@ export const unhandledActionFailure = lintRule(ErrorCode.UNHANDLED_ACTION_FAILUR
     actions.map(({ name }) => name),
   );
   for (const { name, call } of actions) {
-    if (catchesItsFailures(call.arguments[0] && bare(call.arguments[0]), settling)) continue;
+    if (catchesItsFailures(call.arguments[0] && bare(call.arguments[0]), settling, true)) continue;
     const uses = usesOf(name, file);
     if (!uses || uses.has('error') || uses.has('passed')) continue;
     const written = snippet(name.text, 32);

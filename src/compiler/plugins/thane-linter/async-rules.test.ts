@@ -323,6 +323,32 @@ describe('THANE421: a failure that is read', () => {
     ).toEqual([]);
   });
 
+  test('an action whose `catch` tells what it caught and throws it on, so that its optimistic choice is given up', () => {
+    const caught = (body: string, name = ' (error)'): string[] =>
+      check(
+        `  const failed = signal('');\n  const save = action(async () => {\n    rows.optimistic((all) => all, { key: 1 });\n    try {\n      await api.save();\n    } catch${name} {\n${body}\n    }\n  });`,
+        '<p>${failed()}</p>',
+      );
+    expect(caught('      failed(String(error));\n      throw error;')).toEqual([]);
+    expect(caught('      const { message } = error as Error;\n      failed(message);\n      throw error;')).toEqual([]);
+    // Still reported: it takes something back and says nothing of the failure, only logs it, or tells on one path
+    const unread = [`4: ${UNREAD_FAILURE('save')}`];
+    expect(caught('      rows(before);\n      throw error;')).toEqual(unread);
+    expect(caught('      console.error(error);\n      throw error;')).toEqual(unread);
+    expect(caught('      throw new Error(String(error));')).toEqual(unread);
+    expect(caught('      if (left) throw error;\n      failed(String(error));')).toEqual(unread);
+    expect(caught("      throw new Error('no');", '')).toEqual(unread);
+  });
+
+  test('a function that throws on what it told rejects still, so an action that waits for it is asked about', () => {
+    expect(
+      check(
+        "  const failed = signal('');\n  const send = async () => {\n    try {\n      await api.save();\n    } catch (error) {\n      failed(String(error));\n      throw error;\n    }\n  };\n  const save = action(async () => {\n    await send();\n  });",
+        '<p>${failed()}</p>',
+      ),
+    ).toEqual([`12: ${UNREAD_FAILURE('save')}`]);
+  });
+
   test('an action that waits for another action of the file, whose call never rejects', () => {
     const both = (
       body: string,
