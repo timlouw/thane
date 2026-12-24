@@ -1,0 +1,3 @@
+I built the task list in `src/App.tsx` and `src/store.ts` (both under `.`): pending changes are laid over the last list read, out-of-order answers are handled, declines roll back one change, and undo goes back five. `./check` and the 4 visible tests pass; two temporary edge-case tests (declines, restore, out-of-order saves, the undo limit) also passed, were then removed, and after one last small fix to how a restored task's title is named I re-ran only the check and visible tests.
+
+Where the brief leaves room, I chose as follows: if a change is declined, a later undo of the same field goes back to the value from before the declined change, not to the declined value; and a sixth change that is itself declined lets the oldest change be undone again.

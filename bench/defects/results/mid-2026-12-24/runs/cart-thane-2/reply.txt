@@ -1,0 +1,3 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`: the user's quantity for a line is laid over the last cart read until every save for that line has answered and a read asked after the last accepted one has arrived. `./check` passes and the 4 visible tests pass; two temporary tests of my own (overlapping and declined saves, failed refreshes, down to zero, retry) also passed, and `tests/visible.ts` is restored.
+
+The brief leaves two cases open, so I chose: if the latest save is declined while an earlier one is still in the air, the line shows that earlier choice; and the automatic re-read after an accepted save does not clear a `could not save` message (only a new change or the `refresh` button does).

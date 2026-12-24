@@ -1,0 +1,60 @@
+<main>
+  <h1>Live stock</h1>
+
+  <section data-testid="products" aria-label="Products">
+    @let products = list();
+    @switch (products.status) {
+      @case ('loading') {
+        <p role="status">loading products</p>
+      }
+      @case ('error') {
+        <p role="alert">products error: {{ products.message }}</p>
+        <button type="button" data-testid="retry-products" (click)="loadProducts()">retry</button>
+      }
+      @case ('loaded') {
+        <ul>
+          @for (product of products.products; track product.id) {
+            <li>
+              <button
+                type="button"
+                data-testid="product"
+                [attr.aria-current]="selected()?.id === product.id ? 'true' : null"
+                (click)="pick(product, $event)"
+              >
+                {{ product.title }}
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+
+  <section data-testid="panel" aria-label="Stock panel">
+    @if (selected(); as product) {
+      <h2>watching {{ product.title }}</h2>
+      <div aria-live="polite">
+        <p data-testid="stock">
+          stock:
+          @if (stock() === null) {
+            …
+          } @else if (stock() === 0) {
+            sold out
+          } @else {
+            {{ stock() }}
+          }
+        </p>
+        @if (low()) {
+          <p class="badge" data-testid="badge">low stock</p>
+        }
+      </div>
+      <p data-testid="updates">{{ updates() }} {{ updates() === 1 ? 'update' : 'updates' }}</p>
+      <button type="button" data-testid="pause" (click)="togglePause(product)">
+        {{ paused() ? 'resume' : 'pause' }}
+      </button>
+      <button type="button" data-testid="close" (click)="close()">close</button>
+    } @else {
+      <p>pick a product</p>
+    }
+  </section>
+</main>

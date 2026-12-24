@@ -1,0 +1,113 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder, Order, OrderPage } from "./api"
+
+// What is known about one page of one search (`k`): the latest answer, and how its latest read (`ask`) stands.
+type Entry = { k: string; answer: OrderPage | null; ask: number; busy: boolean; error: string | null }
+
+fn keyOf(p: number, s: string): string => `${p},${s}`
+fn pagesOf(total: number): number => total == 0 ? 1 : (total + 4 - (total + 4) % 5) / 5
+fn money(amount: number): string => `R${amount.toFixed(2)}`
+fn find(c: Entry[], k: string): Entry | null => c.find(e => e.k == k) ?? null
+
+// every kept answer (unless dropped), with page `k` marked as being read by ask `n`
+fn asked(c: Entry[], k: string, n: number, drop: boolean): Entry[] =>
+  [
+    ...(drop ? [] : c.filter(e => e.k != k)),
+    { k: k, answer: drop ? null : find(c, k)?.answer ?? null, ask: n, busy: true, error: null }
+  ]
+
+// an answer counts only for the latest read of its page: not for one read again or dropped since
+fn answered(c: Entry[], n: number, answer: OrderPage): Entry[] =>
+  c.map(e => e.ask == n ? { ...e, answer: answer, busy: false } : e)
+fn failed(c: Entry[], n: number, message: string): Entry[] =>
+  c.map(e => e.ask == n ? { ...e, busy: false, error: message } : e)
+
+export default component App() {
+  source search := ""
+  source page := 1
+  source cache: Entry[] := []
+  source asks := 0
+  source hidden: number[] := []   // orders whose archive is in the air or was accepted
+  source notice := ""
+  source started := true
+
+  entry = find(cache, keyOf(page, search))
+  answer = entry?.answer ?? null
+  error = entry?.error ?? null
+  busy = entry?.busy ?? true
+  shown key id = answer == null ? [] : answer.rows.filter(o => !hidden.includes(o.id))
+  pages = answer == null ? 1 : pagesOf(answer.total)
+
+  // Shows page `p` of search `s` and reads it; `drop` forgets every kept answer first.
+  action read(p: number, s: string, drop: boolean) {
+    let k = keyOf(p, s)
+    let n = asks + 1
+    onFlush(() => {
+      page := p
+      search := s
+      asks := n
+      cache := c => asked(c, k, n, drop)
+      if (drop) { notice := "" }
+    })
+    try {
+      let r = await fetchOrders(p, s)
+      cache := c => answered(c, n, r)
+    } catch (e) {
+      let message = e.message
+      cache := c => failed(c, n, message)
+    }
+  }
+
+  action archive(id: number) {
+    onFlush(() => {
+      hidden := h => [...h, id]
+      notice := ""
+    })
+    try {
+      await archiveOrder(id)
+      read(page, search, false)
+    } catch (e) {
+      hidden := h => h.filter(x => x != id)
+      notice := `could not archive #${id}: ${e.message}`
+    }
+  }
+
+  effect (started) { read(1, "", false) }
+
+  <main>
+    <input data-testid="search" value={search} onInput={(e) => { read(1, e.target.value, false) }} />
+    <button data-testid="refresh" onClick={() => { read(page, search, true) }}>refresh</button>
+
+    <div data-testid="orders">
+      {if answer != null {
+        {if shown.length == 0 {
+          <p>no orders</p>
+        } else {
+          <ul>
+            {for o in shown {
+              <li>
+                <span data-testid="order">#{o.id} {o.customer} {money(o.amount)}</span>{" "}
+                <button data-testid="archive" onClick={() => { archive(o.id) }}>archive</button>
+              </li>
+            }}
+          </ul>
+        }}
+      } else if error != null {
+        <p>could not load orders: {error}</p>
+      } else {
+        <p>loading orders</p>
+      }}
+    </div>
+
+    <p data-testid="status">{answer == null ? "" : busy ? "refreshing" : error != null ? `could not refresh: ${error}` : ""}</p>
+    {if error != null {
+      <button data-testid="retry" onClick={() => { read(page, search, false) }}>retry</button>
+    }}
+
+    <button data-testid="prev" disabled={page == 1} onClick={() => { read(page - 1, search, false) }}>prev</button>
+    <span data-testid="pager">{answer == null ? `Page ${page}` : `Page ${page} of ${pages}`}</span>
+    <button data-testid="next" disabled={answer == null || page >= pages} onClick={() => { read(page + 1, search, false) }}>next</button>
+    <p data-testid="count">{answer == null ? "" : answer.total == 1 ? "1 order" : `${answer.total} orders`}</p>
+    <p data-testid="notice">{notice}</p>
+  </main>
+}

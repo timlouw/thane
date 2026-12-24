@@ -1,0 +1,6 @@
+I built the app in `src/main.rx` (the people list) and `src/Profile.rx` (the profile pane and form), both under .. Each pick or retry creates a new pane, so late answers and saves from an earlier pick can't change the form. `./check` passes, the 4 visible tests pass, and 6 temporary edge-case tests of mine passed before I removed them. I used 11 of the 15 runs.
+
+Points I was unsure about:
+- Clicking the person already picked does nothing: it neither asks for the profile again nor discards what was typed.
+- I numbered each list request because without it a second refresh failing with the same message did not show.
+- Email checking rejects spaces and tabs but not other kinds of whitespace, since `.rx` rejected a regular expression literal.

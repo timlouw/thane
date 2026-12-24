@@ -1,0 +1,3 @@
+I built the support desk in `./src/main.rx`; `./check` is clean and the 4 visible tests pass, as did 3 temporary tests of declined saves, retries, `next` and feed closing, after which I restored `tests/visible.ts` (6 of 15 runs left).
+
+Against the guide's advice, the tickets and saves do not use `action`/`guess`: each save is laid over the server's answer by hand, with `.then` callbacks and numbered reads, so a declined save reverts at once while others are still pending (messages still use `await` with `loading` and `errored`). One reading of the brief I was unsure about: a failed `retry-tickets` shows `tickets error: <message>` and also sets `notice` to `could not refresh: <message>`, since it is a failed read other than the first.

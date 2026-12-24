@@ -1,0 +1,5 @@
+{"at":"2026-12-24T10:14:02.078Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:56  STALE_OWN_READ  read is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; read := v`) and read that, or write functionally (`read := v => …`, W-6)\nsrc/main.rx:82  INSTANTIATION_NOT_BOUND  chosen(…) declares state: bind it, `x = chosen(…)` (RG-6)\nsrc/main.rx:82  INSTANTIATION_NOT_BOUND  answered(…) declares state: bind it, `x = answered(…)` (RG-6)"}
+{"at":"2026-12-24T10:32:15.020Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:32:18.864Z","ms":956,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:32:31.246Z","ms":2035,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}
+{"at":"2026-12-24T10:32:34.253Z","ms":5,"cmd":"check","ok":true,"out":"ok"}

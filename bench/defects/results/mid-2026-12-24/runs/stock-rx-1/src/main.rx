@@ -1,0 +1,63 @@
+import pure { fetchProducts } from "./api"
+import { watchStock, Product } from "./api"
+
+component Live(props: { product: Product; onClose: () => void }) {
+  source figure: number | null := null
+  source updates := 0
+  source paused := false
+
+  // the one feed: open while this panel is shown and not paused, closed by the cleanup
+  effect (paused) {
+    if (!$0) {
+      return watchStock(peek(props.product.id), n => {
+        figure := n
+        updates := u => u + 1
+      })
+    }
+  }
+
+  <div>
+    <p>watching {props.product.title}</p>
+    <p data-testid="stock">stock: {figure == null ? "…" : figure == 0 ? "sold out" : figure}</p>
+    <p data-testid="updates">{updates} {updates == 1 ? "update" : "updates"}</p>
+    {if figure != null && figure >= 1 && figure <= 3 {
+      <p data-testid="badge">low stock</p>
+    }}
+    <button data-testid="pause" onClick={() => { paused := !paused }}>{paused ? "resume" : "pause"}</button>
+    <button data-testid="close" onClick={() => { props.onClose() }}>close</button>
+  </div>
+}
+
+export default component App() {
+  source attempt := 0
+  products = attempt >= 0 ? await fetchProducts() : []
+  // at most one entry: the picked product. Its row in the panel, and so its state and feed, lives as long as it does
+  source picked: Product[] := []
+
+  <main>
+    <div data-testid="products">
+      {loading on(attempt) fallback { <p>loading products</p> } {
+        {errored fallback(e) {
+          <div>
+            <p>products error: {e.message}</p>
+            <button data-testid="retry-products" onClick={() => { attempt := attempt + 1 }}>retry</button>
+          </div>
+        } {
+          <ul>
+            {for p in products {
+              <li data-testid="product" onClick={() => { if (picked.length == 0 || picked[0].id != p.id) { picked := [p] } }}>{p.title}</li>
+            }}
+          </ul>
+        }}
+      }}
+    </div>
+    <div data-testid="panel">
+      {if picked.length == 0 {
+        <p>pick a product</p>
+      }}
+      {for product in picked {
+        <Live product={product} onClose={() => { picked := [] }} />
+      }}
+    </div>
+  </main>
+}

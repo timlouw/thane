@@ -1,0 +1,13 @@
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  font-family: system-ui, sans-serif;
+  color: #1a1a1a;
+}
+li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}

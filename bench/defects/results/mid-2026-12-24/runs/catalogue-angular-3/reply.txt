@@ -1,0 +1,3 @@
+I built the catalogue in `src/app/app.ts`, `app.html` and `app.css`: two `resource()`s (list and detail) so only the latest request's answer shows, and a `linkedSignal` selection that is dropped when a loaded list no longer contains it. `./check` passes and the 4 visible tests pass (one run of each); the rest of the brief, such as retries, races and selection clearing, I checked only by reading the code, and I ran no AXE check.
+
+My reading of two points the brief leaves open: clicking the already selected row or category does not fetch again, and an empty "no products" answer also clears the selection.

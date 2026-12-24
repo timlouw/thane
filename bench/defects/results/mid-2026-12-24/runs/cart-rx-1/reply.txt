@@ -1,0 +1,3 @@
+I built the cart in `src/main.rx`: a confirmed server cart with the user's unanswered choices laid over it per line, so a change shows at once, a decline reverts it, and reads are started by an effect so that an unfinished read never holds back a save's result. `./check` passes and the 4 visible tests pass; 6 temporary tests of out-of-order answers, declines, failed re-reads and retry also passed and were then removed, with `tests/visible.ts` restored.
+
+One thing the brief leaves open: I treat the automatic re-read after an accepted save as part of the change, so it does not clear an earlier `could not save` or `could not refresh` message; only the next click on `more`, `less`, `refresh` or `retry-cart` does.

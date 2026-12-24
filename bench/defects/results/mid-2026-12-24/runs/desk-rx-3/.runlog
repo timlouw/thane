@@ -1,0 +1,9 @@
+{"at":"2026-12-24T10:15:38.921Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:54  PARSE  expected ')' near ': Error) => { desk :'"}
+{"at":"2026-12-24T10:15:41.608Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:24  INSTANTIATION_NOT_BOUND  valueOf(…) declares state: bind it, `x = valueOf(…)` (RG-6)"}
+{"at":"2026-12-24T10:15:45.869Z","ms":6,"cmd":"check","ok":false,"out":"src/main.rx:24  INSTANTIATION_NOT_BOUND  valueOf(…) declares state: bind it, `x = valueOf(…)` (RG-6)"}
+{"at":"2026-12-24T10:15:50.287Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:54.962Z","ms":1085,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:16:12.837Z","ms":1977,"cmd":"test","ok":false,"build":true,"passed":2,"total":3}
+{"at":"2026-12-24T10:16:19.186Z","ms":2011,"cmd":"test","ok":true,"build":true,"passed":3,"total":3}
+{"at":"2026-12-24T10:16:19.631Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:21.161Z","ms":1152,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

@@ -1,0 +1,3 @@
+I built the task list in `src/main.rx` and `src/history.rx`: the page keeps the server's last list and lays a log of your changes over it, which gives immediate display, per-change rollback, the five-change undo, and drafts that survive a row disappearing and coming back. `./check` and the 4 visible tests pass, as did 4 temporary tests of out-of-order answers, declines, undo and reload failure, after which I restored `tests/visible.ts` (6 of 15 runs left).
+
+I was unsure about one reading: a declined change's message names the title the row showed at the moment of that click, even if an earlier rename was declined since. None of the tests read the checkbox's checked state directly.

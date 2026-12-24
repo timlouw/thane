@@ -1,0 +1,4 @@
+{"at":"2026-12-24T10:06:32.009Z","ms":11,"cmd":"check","ok":false,"out":"src/main.rx:2  PARSE  expected '}' near 'Product } from \"./ap'"}
+{"at":"2026-12-24T10:06:35.451Z","ms":4,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:06:45.506Z","ms":2732,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}
+{"at":"2026-12-24T10:06:47.932Z","ms":4,"cmd":"check","ok":true,"out":"ok"}

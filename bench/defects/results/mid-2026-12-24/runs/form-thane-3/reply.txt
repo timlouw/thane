@@ -1,0 +1,3 @@
+I built the app in `src/app/` (`app.component.ts`, `profile-form.component.ts`, `people.store.ts`), making the form anew for each person picked so that late answers for someone else cannot change it. `./check` passes, the 4 visible tests pass, and 4 temporary edge-case tests passed (failures and retries, answers out of order, saves left behind, refusal and reset), after which I restored `tests/visible.ts`; 12 of 15 runs are left.
+
+I was unsure about two readings of the brief: after switching away and back while a person's save is still in the air, only Save is disabled for them (the fields and Reset stay usable), and clicking the already-picked row does nothing.

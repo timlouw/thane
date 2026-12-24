@@ -1,0 +1,96 @@
+import pure { fetchProducts, fetchProduct } from "./api"
+import { Product } from "./api"
+
+error NotFound(id: number) => `product #${id} not found`
+
+fn money(price: number) => `R${price.toFixed(2)}`
+fn counted(n: number) => n == 1 ? "1 product" : `${n} products`
+fn found(it, id: number) => it == null ? throw NotFound(id) : it
+
+component Rows(props: { items: Product[]; selected: number | null; onPick: (id: number) => void; onShown: (items: Product[]) => void }) {
+  effect (props.items) { props.onShown($0) }
+
+  <p data-testid="count">{counted(props.items.length)}</p>
+  <div data-testid="list">
+    {if props.items.length == 0 {
+      <p>no products</p>
+    } else {
+      <ul>
+        {for p in props.items {
+          <li>
+            <button
+              type="button"
+              data-testid="product"
+              aria-current={props.selected == p.id ? "true" : undefined}
+              onClick={() => { props.onPick(p.id) }}
+            >{`${p.title} ${money(p.price)}`}</button>
+          </li>
+        }}
+      </ul>
+    }}
+  </div>
+}
+
+export default component App() {
+  source category := "all"
+  source listAttempt := 0
+  source selected: number | null := null
+  source detailAttempt := 0
+
+  // the attempt counters make a retry a new question, so it shows loading again
+  products = listAttempt >= 0 ? await fetchProducts(category) : []
+  detail = selected == null || detailAttempt < 0 ? null : found(await fetchProduct(selected), selected)
+
+  action pick(id: number) { selected := id }
+  action follow(items: Product[]) {
+    if (selected != null && !items.some(p => p.id == selected)) { selected := null }
+  }
+
+  <main>
+    <nav>
+      <button type="button" data-testid="category-all" aria-pressed={category == "all" ? "true" : "false"} onClick={() => { category := "all" }}>All</button>
+      <button type="button" data-testid="category-mugs" aria-pressed={category == "mugs" ? "true" : "false"} onClick={() => { category := "mugs" }}>Mugs</button>
+      <button type="button" data-testid="category-shirts" aria-pressed={category == "shirts" ? "true" : "false"} onClick={() => { category := "shirts" }}>Shirts</button>
+    </nav>
+
+    <section>
+      {loading on(`${category}:${listAttempt}`) fallback {
+        <p data-testid="count">0 products</p>
+        <div data-testid="list"><p>loading {category}</p></div>
+      } {
+        {errored fallback(e) {
+          <p data-testid="count">0 products</p>
+          <div data-testid="list">
+            <p>list error: {e.message}</p>
+            <button type="button" data-testid="retry-list" onClick={() => { listAttempt := n => n + 1 }}>Retry</button>
+          </div>
+        } {
+          <Rows items={products} selected={selected} onPick={id => { pick(id) }} onShown={items => { follow(items) }} />
+        }}
+      }}
+    </section>
+
+    <section>
+      <div data-testid="detail">
+        {loading on(`${selected}:${detailAttempt}`) fallback {
+          <p>loading #{selected}</p>
+        } {
+          {errored fallback(e) {
+            <p>detail error: {e.message}</p>
+          } {
+            {if detail == null {
+              <p>select a product</p>
+            } else {
+              <h2>{detail.title}</h2>
+              <p>{money(detail.price)}</p>
+              <p>{detail.description}</p>
+            }}
+          }}
+        }}
+      </div>
+      {if selected != null {
+        <button type="button" data-testid="retry-detail" onClick={() => { detailAttempt := n => n + 1 }}>Reload</button>
+      }}
+    </section>
+  </main>
+}

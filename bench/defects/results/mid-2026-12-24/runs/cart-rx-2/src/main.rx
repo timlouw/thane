@@ -1,0 +1,91 @@
+import pure { fetchCart } from "./api"
+import { setQuantity, CartLine } from "./api"
+import { Entry, accept, decline, readBack } from "./entries.rx"
+import { Server, answered, readFailed } from "./server.rx"
+
+fn chosen(es: Entry[], line: CartLine): CartLine =>
+  es.reduce((l, e) => e.id == l.id ? { ...l, quantity: e.quantity } : l, line)
+
+fn money(value: number): string => `R${value.toFixed(2)}`
+
+export default component App() {
+  source server: Server := { n: 0, lines: null, loadError: null, failure: "" }
+  source entries: Entry[] := []
+  source wanted := 1                               // each step asks for one cart read
+  source clicks := 0
+
+  lines key id = (server.lines ?? []).map(l => chosen(entries, l)).filter(l => l.quantity > 0)
+  total = lines.reduce((sum, l) => sum + l.price * l.quantity, 0)
+  count = lines.reduce((sum, l) => sum + l.quantity, 0)
+  status = entries.some(e => e.state == "air") ? "saving" : server.failure
+
+  action load(n: number) {
+    let covered = entries.filter(e => e.state != "air").map(e => e.n)
+    try {
+      let answer = await fetchCart()
+      server := s => answered(s, n, answer)
+      entries := es => readBack(es, covered)
+    } catch (e) {
+      server := s => readFailed(s, n, e.message)
+    }
+  }
+
+  action save(id: number, quantity: number, n: number) {
+    try {
+      await setQuantity(id, quantity)
+      entries := es => accept(es, n)
+      wanted := w => w + 1
+    } catch (e) {
+      entries := es => decline(es, n)
+      server := s => ({ ...s, failure: `could not save: ${e.message}` })
+    }
+  }
+
+  effect (wanted) {
+    load($0)
+  }
+
+  // The choice lands at once; the save starts after it, so it is not held with the save.
+  action change(id: number, quantity: number) {
+    let n = clicks + 1
+    clicks := n
+    server := s => ({ ...s, failure: "" })
+    entries := es => [...es, { n: n, id: id, quantity: quantity, state: "air" }]
+    onFlush(() => { save(id, quantity, n) })
+  }
+
+  <main>
+    <div data-testid="cart">
+      {if server.lines == null {
+        if server.loadError == null {
+          <p>loading cart</p>
+        } else {
+          <p>cart error: {server.loadError}</p>
+          <button data-testid="retry-cart" onClick={() => {
+            server := s => ({ ...s, loadError: null })
+            wanted := wanted + 1
+          }}>retry</button>
+        }
+      } else if lines.length == 0 {
+        <p>cart is empty</p>
+      } else {
+        <ul>
+          {for line in lines {
+            <li>
+              <span data-testid="line">{line.title} x{line.quantity} {money(line.price * line.quantity)}</span>
+              <button data-testid="more" onClick={() => { change(line.id, line.quantity + 1) }}>more</button>
+              <button data-testid="less" onClick={() => { change(line.id, line.quantity - 1) }}>less</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <p data-testid="total">Total: {money(total)}</p>
+    <p data-testid="count">{count} {count == 1 ? "item" : "items"}</p>
+    <p data-testid="status">{status}</p>
+    <button data-testid="refresh" onClick={() => {
+      server := s => ({ ...s, failure: "" })
+      wanted := wanted + 1
+    }}>refresh</button>
+  </main>
+}

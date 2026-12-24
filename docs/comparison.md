@@ -542,6 +542,13 @@ sets ran Thane alone, before and after the function a `when()` takes was given t
 ([Two More Sets](benchmarks/defects.md#two-more-sets-thane-alone)): 13 and 15 runs with no defect, and the first
 check passed in 7 and in 11 sessions of 15.
 
+The largest set is the latest: seven features in five frameworks, 105 sessions, with a newer version of the model of
+the size between ([A Tenth Set](benchmarks/defects.md#a-tenth-set-five-frameworks-and-a-newer-model)). React, Solid
+2.0, Thane and Angular 22 each finished 21 of 21 runs with no failed hidden test, and ReactiveScript 17. The suite is
+too easy for that model to tell the four apart by their defects. They differ in what a session takes: 168,600 output
+tokens for the 21 React sessions, 198,242 for Angular's, 206,870 for Solid 2.0's, 248,176 for Thane's and 326,700 for
+ReactiveScript's.
+
 **Size** is [above](#size).
 
 **Not measured:** Svelte and TSRX are not arms of the defect benchmark, and this page compares no speed.

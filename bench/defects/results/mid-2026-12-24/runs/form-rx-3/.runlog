@@ -1,0 +1,11 @@
+{"at":"2026-12-24T10:15:20.399Z","ms":4,"cmd":"check","ok":false,"out":"src/ProfileForm.rx:4  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T10:15:24.899Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:47.339Z","ms":4963,"cmd":"test","ok":false,"build":true,"passed":10,"total":11}
+{"at":"2026-12-24T10:15:55.953Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:00.611Z","ms":4337,"cmd":"test","ok":false,"build":true,"passed":6,"total":11}
+{"at":"2026-12-24T10:16:06.053Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:11.053Z","ms":4682,"cmd":"test","ok":false,"build":true,"passed":10,"total":11}
+{"at":"2026-12-24T10:16:21.280Z","ms":13,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:26.258Z","ms":4553,"cmd":"test","ok":true,"build":true,"passed":11,"total":11}
+{"at":"2026-12-24T10:16:41.226Z","ms":2972,"cmd":"test","ok":true,"build":true,"passed":7,"total":7}
+{"at":"2026-12-24T10:16:43.371Z","ms":6,"cmd":"check","ok":true,"out":"ok"}

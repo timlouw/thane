@@ -1,0 +1,3 @@
+I built the cart in `src/app/` (`cart-store.ts` holds the state; `app.ts`, `app.html` and `app.css` are the page), with the user's unconfirmed quantities laid over the server's cart and cart reads numbered so a late answer cannot undo a newer one; `./check` passes and `./test` passes 4/4 (13 runs left), though the visible tests do not cover declines, overlapping saves or failed refreshes.
+
+Where the brief was open, I chose these: the automatic re-read after a save does not clear an earlier `could not save` message (only a change, `refresh` or retry does), and its failure shows as `could not refresh`; a declined latest change reverts the line at once even if earlier saves are still in the air, while a declined earlier one leaves the latest choice showing.

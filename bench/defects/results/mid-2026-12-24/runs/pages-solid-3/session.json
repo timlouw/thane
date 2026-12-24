@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 48229,
+  "turns": 5,
+  "toolCalls": 6,
+  "tokens": {
+    "input": 10,
+    "cacheWrite": 48236,
+    "cacheRead": 200073,
+    "output": 6067
+  },
+  "usd": 0.2013,
+  "outside": [
+    "its own saved output (tool-results/bkxu03osu.txt)"
+  ]
+}

@@ -1,0 +1,136 @@
+import pure { fetchTasks } from "./api"
+import { renameTask, setDone, deleteTask, restoreTask, Task } from "./api"
+import { State, Op, Click, initial, shown, undoable, made, accepted, declined, answered, unread, again, titleOf } from "./store.rx"
+
+type Draft = { id: number; text: string }
+
+fn failure(field: string, value: string | boolean, title: string): string =>
+  field == "title" ? `could not rename "${title}"`
+  : field == "done" ? `could not mark "${title}" ${value == true ? "done" : "not done"}`
+  : value == true ? `could not delete "${title}"` : `could not restore "${title}"`
+
+export default component App() {
+  source state: State := initial()
+  source drafts: Draft[] := []      // the open editors; a draft belongs to the user until save or cancel
+
+  rows key id = shown(state)
+  undos = undoable(state.clicks)
+  saving = state.ops.some(op => !op.accepted)
+  doneCount = rows.filter(t => t.done).length
+
+  action read(ticket: number) {
+    try {
+      let list = await fetchTasks()
+      state := s => answered(s, ticket, list)
+    } catch (e) {
+      state := s => unread(s, e.message)
+    }
+  }
+
+  // the first load, a retry, and the read after each accepted save
+  effect (state.wanted) { read($0) }
+
+  // shows the change at once, then saves it
+  action save(op: Op, click: Click) {
+    onFlush(() => { state := s => made(s, op, click) })
+    try {
+      if (op.field == "title") {
+        await renameTask(op.id, `${op.value}`)
+      } else if (op.field == "done") {
+        await setDone(op.id, op.value == true)
+      } else if (op.value == true) {
+        await deleteTask(op.id)
+      } else {
+        await restoreTask(op.id)
+      }
+      state := s => accepted(s, op.n)
+    } catch (e) {
+      state := s => declined(s, op.n, e.message)
+    }
+  }
+
+  action change(id: number, field: "title" | "done" | "gone", value: string | boolean, before: string | boolean, title: string) {
+    let n = state.next
+    save(
+      { n: n, id: id, field: field, value: value, accepted: false, read: 0, failure: failure(field, value, title) },
+      { n: n, undoes: 0, id: id, field: field, before: before }
+    )
+  }
+
+  action undo() {
+    let last = undos[undos.length - 1]
+    if (last) {
+      let n = state.next
+      let title = titleOf(state, last.id)
+      let task = rows.find(t => t.id == last.id)
+      let before = last.field == "title" ? title : last.field == "done" ? task?.done == true : true
+      save(
+        { n: n, id: last.id, field: last.field, value: last.before, accepted: false, read: 0, failure: failure(last.field, last.before, title) },
+        { n: n, undoes: last.n, id: last.id, field: last.field, before: before }
+      )
+    }
+  }
+
+  action edit(task: Task) {
+    if (!drafts.some(d => d.id == task.id)) {
+      drafts := ds => [...ds, { id: task.id, text: task.title }]
+    }
+  }
+
+  action type(id: number, text: string) {
+    drafts := ds => ds.map(d => d.id == id ? { id: id, text: text } : d)
+  }
+
+  action close(id: number) {
+    drafts := ds => ds.filter(d => d.id != id)
+  }
+
+  action submit(task: Task) {
+    let text = (drafts.find(d => d.id == task.id)?.text ?? "").trim()
+    onFlush(() => { drafts := ds => ds.filter(d => d.id != task.id) })
+    if (text != "" && text != task.title) {
+      change(task.id, "title", text, task.title, task.title)
+    }
+  }
+
+  <main>
+    <button data-testid="undo" disabled={undos.length == 0} onClick={() => { undo() }}>Undo ({undos.length})</button>
+    <p data-testid="saving">{saving ? "saving" : ""}</p>
+    <p data-testid="message">{state.message}</p>
+    <p data-testid="count">{doneCount} of {rows.length} done</p>
+    <div data-testid="tasks">
+      {if state.loaded {
+        {if rows.length == 0 {
+          <p>no tasks</p>
+        } else {
+          <ul>
+            {for t in rows {
+              draft = drafts.find(d => d.id == t.id)
+              <li>
+                <span data-testid="task">{t.title}{t.done ? " (done)" : ""}</span>
+                <input type="checkbox" data-testid="done" checked={t.done} onClick={() => { change(t.id, "done", !t.done, t.done, t.title) }} />
+                <button data-testid="edit" onClick={() => { edit(t) }}>edit</button>
+                <button data-testid="delete" onClick={() => { change(t.id, "gone", true, false, t.title) }}>delete</button>
+                {if draft {
+                  <input data-testid="title-input" value={draft.text}
+                    onInput={(e) => { type(t.id, e.target.value) }}
+                    onKeyDown={(e) => {
+                      if (e.key == "Enter") { submit(t) }
+                      else if (e.key == "Escape") { close(t.id) }
+                    }} />
+                  <button data-testid="save" onClick={() => { submit(t) }}>save</button>
+                  <button data-testid="cancel" onClick={() => { close(t.id) }}>cancel</button>
+                }}
+              </li>
+            }}
+          </ul>
+        }}
+      } else if state.loadError != "" {
+        <p>tasks error: {state.loadError}</p>
+        <button data-testid="retry" onClick={() => { state := s => again(s) }}>retry</button>
+      } else {
+        <p>loading tasks</p>
+      }}
+    </div>
+  </main>
+}

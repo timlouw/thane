@@ -1,0 +1,5 @@
+{"at":"2026-12-24T10:13:14.060Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:25  EFFECT_WRITES_OWN_SOURCE  the apply block writes selected, which its compute half reads (missing → selected): a loop across instants — derive it as an equation, or as `source selected = …` (ST-5), or write it from the event that changes the inputs"}
+{"at":"2026-12-24T10:13:20.264Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:13:34.010Z","ms":2617,"cmd":"test","ok":true,"build":true,"passed":3,"total":3}
+{"at":"2026-12-24T10:13:43.201Z","ms":2180,"cmd":"test","ok":true,"build":true,"passed":1,"total":1}
+{"at":"2026-12-24T10:13:44.378Z","ms":850,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

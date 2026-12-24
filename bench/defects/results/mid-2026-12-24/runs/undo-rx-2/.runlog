@@ -1,0 +1,9 @@
+{"at":"2026-12-24T10:12:49.788Z","ms":5,"cmd":"check","ok":false,"out":"src/store.rx:35  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-24T10:12:56.704Z","ms":5,"cmd":"check","ok":false,"out":"src/store.rx:38  PARSE  expected ')' near ': Click[], c: Click)'"}
+{"at":"2026-12-24T10:12:59.956Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:21  INSTANTIATION_NOT_BOUND  answered(…) declares state: bind it, `x = answered(…)` (RG-6)"}
+{"at":"2026-12-24T10:13:05.367Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:13:20.410Z","ms":2930,"cmd":"test","ok":false,"build":true,"passed":5,"total":7}
+{"at":"2026-12-24T10:13:47.929Z","ms":3627,"cmd":"test","ok":true,"build":true,"passed":8,"total":8}
+{"at":"2026-12-24T10:14:13.054Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:14:17.510Z","ms":4142,"cmd":"test","ok":true,"build":true,"passed":9,"total":9}
+{"at":"2026-12-24T10:14:21.324Z","ms":6,"cmd":"check","ok":true,"out":"ok"}

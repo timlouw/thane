@@ -1,0 +1,3 @@
+I built the orders page as `src/app/orders-store.ts` (signals: kept answers per page and search, latest-read status, refresh, optimistic archive) and `src/app/app.ts` (the `App` component and template); `./check` passes and the 4 visible tests pass, using 2 of the 15 runs, though those tests cover only part of the brief.
+
+Where the brief was silent, I did not move back a page if archiving empties the last page (it shows `no orders`, with `prev` still enabled). I also move focus to the list after `archive` or `retry`, so it is not lost when the pressed button disappears.

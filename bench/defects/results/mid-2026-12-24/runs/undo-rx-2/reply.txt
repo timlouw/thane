@@ -1,0 +1,3 @@
+I built the task list with undo in `src/main.rx` and `src/store.rx`: each save is laid over the last list read until a later read holds it, and declined saves and the five-step undo are worked out from a log of clicks. `./check` passes, and the last `./test` run passed the four visible tests and five temporary ones of mine for declines, out-of-order answers, undo and editing during saves; I removed those afterwards (6 of 15 runs left).
+
+One judgment call: when an earlier change is declined, undoing a later change to the same value restores what would have shown had the declined click never been made. I also left untested a list read that omits a task whose delete is still unanswered and then declined; the row would stay hidden until a later read includes it.

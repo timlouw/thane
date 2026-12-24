@@ -1,0 +1,17 @@
+{
+  "model": "mid",
+  "ms": 106639,
+  "turns": 14,
+  "toolCalls": 17,
+  "tokens": {
+    "input": 28,
+    "cacheWrite": 69870,
+    "cacheRead": 929820,
+    "output": 14021
+  },
+  "usd": 0.4079,
+  "outside": [
+    "its own saved output (tool-results/bemb2us8l.txt)",
+    "x:"
+  ]
+}

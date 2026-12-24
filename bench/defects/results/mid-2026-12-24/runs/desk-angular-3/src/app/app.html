@@ -1,0 +1,119 @@
+<header>
+  <h1>Support desk</h1>
+  <p data-testid="unread-count">{{ unreadCount() }} unread</p>
+  <p data-testid="starred-count">{{ starredCount() }} starred</p>
+  <nav aria-label="Views">
+    <button
+      type="button"
+      data-testid="tab-inbox"
+      [attr.aria-current]="!desk.opening() && tab() === 'inbox' ? 'page' : null"
+      (click)="show('inbox')"
+    >
+      Inbox
+    </button>
+    <button
+      type="button"
+      data-testid="tab-starred"
+      [attr.aria-current]="!desk.opening() && tab() === 'starred' ? 'page' : null"
+      (click)="show('starred')"
+    >
+      Starred
+    </button>
+  </nav>
+  <button type="button" data-testid="refresh" (click)="desk.refresh()">Refresh</button>
+  <p data-testid="notice" role="status">{{ desk.notice() }}</p>
+</header>
+
+<main>
+  @if (desk.opening(); as opening) {
+    <section data-testid="ticket-view" aria-labelledby="subject">
+      <h2 #heading id="subject" data-testid="subject" tabindex="-1">
+        {{ current()?.ticket?.subject ?? opening.subject }}
+      </h2>
+      @if (current(); as current) {
+        <button
+          type="button"
+          data-testid="star"
+          aria-describedby="subject"
+          (click)="desk.toggleStar(opening.id)"
+        >
+          {{ current.ticket.starred ? 'unstar' : 'star' }}
+        </button>
+        @if (current.next; as next) {
+          <button type="button" data-testid="next" (click)="desk.open(next.id)">Next</button>
+        }
+      }
+      <div data-testid="messages" aria-live="polite">
+        @if (opening.messages; as messages) {
+          <ul>
+            @for (message of messages; track $index) {
+              <li data-testid="message">{{ message.author }}: {{ message.text }}</li>
+            }
+            @for (reply of opening.replies; track $index) {
+              <li data-testid="message">{{ reply.author }}: {{ reply.text }}</li>
+            }
+          </ul>
+        } @else if (opening.error !== null) {
+          <p>messages error: {{ opening.error }}</p>
+          <button type="button" data-testid="retry-messages" (click)="desk.retryMessages()">
+            Retry
+          </button>
+        } @else {
+          <p>loading messages</p>
+        }
+      </div>
+    </section>
+  } @else if (tab() === 'inbox') {
+    <section data-testid="inbox" aria-label="Inbox">
+      <h2>Inbox</h2>
+      <label for="filter">Filter by subject</label>
+      <input
+        #box
+        id="filter"
+        type="text"
+        data-testid="filter"
+        [value]="filter()"
+        (input)="filter.set(box.value)"
+      />
+      @if (inbox(); as rows) {
+        @if (rows.length) {
+          <app-ticket-list
+            [tickets]="rows"
+            (opened)="desk.open($event)"
+            (starred)="desk.toggleStar($event)"
+          />
+        } @else {
+          <p>no tickets</p>
+        }
+      } @else {
+        <ng-container [ngTemplateOutlet]="unloaded" />
+      }
+    </section>
+  } @else {
+    <section data-testid="starred" aria-label="Starred tickets">
+      <h2>Starred</h2>
+      @if (starred(); as rows) {
+        @if (rows.length) {
+          <app-ticket-list
+            [tickets]="rows"
+            (opened)="desk.open($event)"
+            (starred)="desk.toggleStar($event)"
+          />
+        } @else {
+          <p>no starred tickets</p>
+        }
+      } @else {
+        <ng-container [ngTemplateOutlet]="unloaded" />
+      }
+    </section>
+  }
+</main>
+
+<ng-template #unloaded>
+  @if (desk.loadError() !== null) {
+    <p>tickets error: {{ desk.loadError() }}</p>
+    <button type="button" data-testid="retry-tickets" (click)="desk.retryTickets()">Retry</button>
+  } @else {
+    <p>loading tickets</p>
+  }
+</ng-template>

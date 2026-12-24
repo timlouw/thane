@@ -1,0 +1,8 @@
+{"at":"2026-12-24T10:12:01.669Z","ms":11,"cmd":"check","ok":false,"out":"src/main.rx:32  ASSIGNMENT  expression near '= p' — a source is written with `:=`, as a statement in a handler or action: `x := x + 1`, or `x := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-24T10:12:09.288Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:32  ASSIGNMENT  expression near '= p;' — a source is written with `:=`, as a statement in a handler or action: `x := x + 1`, or `x := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-24T10:12:16.508Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:15  PARSE  field near '[k]: entry } : { ...'"}
+{"at":"2026-12-24T10:12:27.198Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:43  INSTANTIATION_NOT_BOUND  asked(…) declares state: bind it, `x = asked(…)` (RG-6)"}
+{"at":"2026-12-24T10:12:31.007Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:12:32.815Z","ms":1483,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:12:53.378Z","ms":2808,"cmd":"test","ok":true,"build":true,"passed":9,"total":9}
+{"at":"2026-12-24T10:12:56.712Z","ms":6,"cmd":"check","ok":true,"out":"ok"}

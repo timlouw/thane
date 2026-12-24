@@ -1,0 +1,3 @@
+I built the task list in `src/app/`: `task-store.ts` keeps a log of changes layered over the last list read and works out the rows, the undo stack and what is retired from it, and `app.ts`, `app.html` and `app.css` are the UI. `./check` passes and the 4 visible tests pass, as did 2 temporary edge-case tests of my own that I then removed; 10 of the 15 runs are left.
+
+I was unsure about two readings of the brief. After an earlier change is declined, undoing a later change of the same value restores what the task showed before the declined one, not the value that was never saved. And a declined sixth change brings back the oldest undo entry it had pushed out.

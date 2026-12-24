@@ -1,0 +1,3 @@
+I built the Orders page in `src/app/app.ts`, `app.html` and `app.css` (under `.`): signal-based paging and search with kept answers per page and search, only the newest read of each counting, refresh, retry, and optimistic archive with rollback; `./check` is clean and the 4 visible tests pass, though they cover only part of the brief.
+
+Judgement calls on points the brief leaves open: the count and pager follow the server's total, so they do not drop until the re-read after an accepted archive; if archiving empties the last page, it stays there showing `no orders` rather than jumping back; and answers to reads started before a `refresh` are discarded.

@@ -1,0 +1,3 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`: an async computed loads it, and a save action shows each change at once through a keyed optimistic value. `./check` passes, and the 4 visible tests plus 4 temporary edge-case tests (retry, decline, out-of-order saves, refresh failure) passed; `tests/visible.ts` is restored, and 7 runs are left.
+
+The one point I was unsure about is the status line: the automatic read after an accepted save does not clear an earlier `could not save` message (only a new change or the `refresh` button does), although the brief could be read as saying any new read clears it.

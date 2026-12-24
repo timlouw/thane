@@ -1,0 +1,3 @@
+I built the task list in `src/App.tsx` with its state in `src/store.ts`: unconfirmed saves are layered over the latest list read, and Undo's five-item history is recomputed as if declined clicks had never happened. `./check` passes, and `./test` passed 6/6 (the 4 visible tests plus 2 temporary ones for declines, reload failure and the undo limit; `tests/visible.ts` is restored afterwards), with 11 of 15 runs left.
+
+I was unsure about two readings of the brief: undoing a change made on top of one that was later declined restores the value as if the declined one never happened, while a sixth change that gets declined no longer pushes the oldest one out of Undo. Both files are in ./src.

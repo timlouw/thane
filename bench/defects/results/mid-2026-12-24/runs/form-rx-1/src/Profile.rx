@@ -1,0 +1,87 @@
+import pure { fetchPerson } from "./api"
+import { savePerson, Profile } from "./api"
+
+fn nameProblem(v: string) => v.trim() == "" ? "name is required" : ""
+// <a>@<b>.<c>: one @, no spaces, and a dot inside the domain with something on both sides
+fn isEmail(v: string) => v.split("@").length == 2 && !v.includes(" ") && !v.includes("\t") && v.split("@")[0] != "" && v.split("@")[1].slice(1, -1).includes(".")
+fn emailProblem(v: string) => v.trim() == "" ? "email is required" : isEmail(v) ? "" : "email is not valid"
+
+component Form(props: { initial: Profile; onSaved: () => void }) {
+  source saved: Profile := peek(props.initial)
+  source name := peek(props.initial.name)
+  source email := peek(props.initial.email)
+  source nameRefused := ""
+  source emailRefused := ""
+  source status := ""
+
+  busy = status == "saving"
+  nameMessage = nameRefused != "" ? nameRefused : nameProblem(name)
+  emailMessage = emailRefused != "" ? emailRefused : emailProblem(email)
+  changed = name != saved.name || email != saved.email
+  blocked = busy || !changed || nameMessage != "" || emailMessage != ""
+
+  action save() {
+    onFlush(() => {
+      status := "saving"
+    })
+    try {
+      let answer = await savePerson(saved.id, name, email)
+      if (answer.ok) {
+        saved := answer.person
+        name := answer.person.name
+        email := answer.person.email
+        status := "saved"
+        onSettled(() => { props.onSaved() })
+      } else {
+        nameRefused := answer.errors.name ?? ""
+        emailRefused := answer.errors.email ?? ""
+        status := "please fix the marked fields"
+      }
+    } catch (e) {
+      status := `could not save: ${e.message}`
+    }
+  }
+
+  <div>
+    <label>name <input data-testid="name" value={name} disabled={busy} onInput={(e) => {
+      name := e.target.value
+      nameRefused := ""
+      status := ""
+    }} /></label>
+    <p data-testid="name-message">{nameMessage}</p>
+    <label>email <input data-testid="email" value={email} disabled={busy} onInput={(e) => {
+      email := e.target.value
+      emailRefused := ""
+      status := ""
+    }} /></label>
+    <p data-testid="email-message">{emailMessage}</p>
+    <p data-testid="changes">{changed ? "unsaved changes" : "no unsaved changes"}</p>
+    <button data-testid="save" disabled={blocked} onClick={() => { save() }}>Save</button>
+    <button data-testid="reset" disabled={busy} onClick={() => {
+      name := saved.name
+      email := saved.email
+      nameRefused := ""
+      emailRefused := ""
+      status := ""
+    }}>Reset</button>
+    <p data-testid="status">{status}</p>
+  </div>
+}
+
+// One instance per pick (and per retry): leaving it drops what was typed and every save it had in the air.
+export component PersonProfile(props: { id: number; onRetry: () => void; onSaved: () => void }) {
+  profile = await fetchPerson(props.id)
+
+  <div>
+    {errored fallback(e) {
+      <div>
+        <p>profile error: {e.message}</p>
+        <button data-testid="retry-profile" onClick={() => { props.onRetry() }}>Retry</button>
+      </div>
+    } {
+      {loading fallback { <p>loading profile</p> } {
+        <Form initial={profile} onSaved={props.onSaved} />
+      }}
+    }}
+  </div>
+}

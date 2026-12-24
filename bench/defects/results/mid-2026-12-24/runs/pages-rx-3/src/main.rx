@@ -1,0 +1,106 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder, OrderPage } from "./api"
+
+type Kept = { key: string; n: number; data: OrderPage }
+
+fn keyOf(page: number, search: string): string => `${page}:${search}`
+fn pagesOf(total: number): number => total == 0 ? 1 : (total + 4 - (total + 4) % 5) / 5
+type Store = { floor: number; entries: Kept[] }
+fn newer(s: Store, k: Kept): boolean => k.n < s.floor || s.entries.some(e => e.key == k.key && e.n > k.n)
+fn keep(s: Store, k: Kept): Store => newer(s, k) ? s : { floor: s.floor, entries: [...s.entries.filter(e => e.key != k.key), k] }
+
+export default component App() {
+  // the page shown; `n` numbers the reads, so every showing is a new one
+  source view := { page: 1, search: "", n: 0 }
+  // kept answers; reads numbered below `floor` were dropped by `refresh`
+  source store: { floor: number; entries: Kept[] } := { floor: 0, entries: [] }
+  source failure: { n: number; message: string } := { n: 0, message: "" }
+  // orders whose archive is in the air or was accepted
+  source hidden: number[] := []
+  source accepted := 0
+  source notice := ""
+
+  entry = store.entries.find(k => k.key == keyOf(view.page, view.search))
+  failed = failure.n == view.n
+  rows key id = !entry ? [] : entry.data.rows.filter(o => !hidden.includes(o.id))
+  pager = !entry ? `Page ${view.page}` : `Page ${view.page} of ${pagesOf(entry.data.total)}`
+  count = !entry ? "" : entry.data.total == 1 ? "1 order" : `${entry.data.total} orders`
+  status = !entry ? "" : failed ? `could not refresh: ${failure.message}` : entry.n < view.n ? "refreshing" : ""
+  hasNext = !!entry && view.page < pagesOf(entry.data.total)
+
+  action show(page: number, search: string) {
+    let n = view.n + 1
+    view := { page: page, search: search, n: n }
+    // launched on its own, so that no write of this run waits for the answer
+    onFlush(() => { read(page, search, n) })
+  }
+
+  // nothing is written before the await, so no read ever holds the screen
+  action read(page: number, search: string, n: number) {
+    try {
+      let data = await fetchOrders(page, search)
+      let key = keyOf(page, search)
+      store := s => keep(s, { key: key, n: n, data: data })
+    } catch (e) {
+      let message = e.message
+      failure := f => f.n > n ? f : { n: n, message: message }
+    }
+  }
+
+  action archive(id: number) {
+    try {
+      await archiveOrder(id)
+      accepted := a => a + 1
+    } catch (e) {
+      hidden := h => h.filter(x => x != id)
+      notice := `could not archive #${id}: ${e.message}`
+    }
+  }
+
+  // the first read, and the read after each accepted archive
+  effect (accepted) { show(view.page, view.search) }
+
+  <main>
+    <input data-testid="search" value={view.search} onInput={(e) => { show(1, e.target.value) }} />
+    <button data-testid="refresh" onClick={() => {
+      let n = view.n + 1
+      store := { floor: n, entries: [] }
+      notice := ""
+      show(view.page, view.search)
+    }}>refresh</button>
+    <p data-testid="status">{status}</p>
+    <p data-testid="notice">{notice}</p>
+    <div data-testid="orders">
+      {if !entry {
+        if failed {
+          <p>could not load orders: {failure.message}</p>
+        } else {
+          <p>loading orders</p>
+        }
+      } else if rows.length == 0 {
+        <p>no orders</p>
+      } else {
+        <ul>
+          {for o in rows {
+            <li>
+              <span data-testid="order">#{o.id} {o.customer} R{o.amount.toFixed(2)}</span>
+              <button data-testid="archive" onClick={() => {
+                let id = o.id
+                notice := ""
+                hidden := h => [...h, id]
+                onFlush(() => { archive(id) })
+              }}>archive</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    {if failed {
+      <button data-testid="retry" onClick={() => { show(view.page, view.search) }}>retry</button>
+    }}
+    <button data-testid="prev" disabled={view.page == 1} onClick={() => { show(view.page - 1, view.search) }}>prev</button>
+    <span data-testid="pager">{pager}</span>
+    <button data-testid="next" disabled={!hasNext} onClick={() => { show(view.page + 1, view.search) }}>next</button>
+    <p data-testid="count">{count}</p>
+  </main>
+}

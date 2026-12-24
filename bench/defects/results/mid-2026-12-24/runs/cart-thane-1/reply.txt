@@ -1,0 +1,3 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`: each line's latest choice is shown over the last cart read until a read made after its save arrives, and an older read that arrives late is dropped. `./check` passes, and the 4 visible tests passed, as did 4 temporary tests of my own (out-of-order saves, declines, failed refreshes, retry) before I restored `tests/visible.ts`.
+
+One point I was unsure about: if the newest save of a line is declined while an earlier one is still unanswered, I read the brief literally and show the quantity the server last gave, not the earlier pending choice.

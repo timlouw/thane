@@ -1,0 +1,3 @@
+I built the profile editor in `src/App.tsx`, `src/People.ts`, `src/ProfilePanel.tsx` and `src/ProfileForm.tsx` using plain React state: only the latest list request is applied, and the profile panel is remounted for each pick so late answers and earlier saves can't touch the form. `./check` is clean and all 4 visible tests pass (2 of 15 runs used).
+
+One point is ambiguous: if you save person A, pick B, then return to A while that save is still in the air, I treat the reloaded form as fresh, so Save is not blocked by the old request. I followed "changes nothing in the form" there, though "no save of this profile is in the air" could be read as requiring Save to stay disabled; clicking the already-picked row also does nothing.

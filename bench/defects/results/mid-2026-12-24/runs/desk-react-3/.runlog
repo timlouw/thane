@@ -1,0 +1,4 @@
+{"at":"2026-12-24T10:15:24.179Z","ms":957,"cmd":"check","ok":false,"out":"src/App.tsx(3,81): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/store.ts(41,18): error TS2339: Property 'findLast' does not exist on type 'readonly Change[]'.\nsrc/store.ts(41,28): error TS7006: Parameter 'change' implicitly has an 'any' type."}
+{"at":"2026-12-24T10:15:25.665Z","ms":1124,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:15:36.770Z","ms":1450,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:47.807Z","ms":2472,"cmd":"test","ok":true,"build":true,"passed":7,"total":7}

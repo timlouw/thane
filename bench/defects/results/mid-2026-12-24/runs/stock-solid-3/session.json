@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 47509,
+  "turns": 7,
+  "toolCalls": 8,
+  "tokens": {
+    "input": 14,
+    "cacheWrite": 46328,
+    "cacheRead": 327984,
+    "output": 5199
+  },
+  "usd": 0.2006,
+  "outside": [
+    "its own saved output (tool-results/btfcau004.txt)"
+  ]
+}

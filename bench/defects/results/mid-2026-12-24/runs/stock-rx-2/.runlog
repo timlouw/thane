@@ -1,0 +1,4 @@
+{"at":"2026-12-24T10:10:08.415Z","ms":12,"cmd":"check","ok":false,"out":"src/main.rx:11  JS_RETURN  expected ')' near ': number) => {' — a component has no `return`: its body is declarations, then its markup"}
+{"at":"2026-12-24T10:10:12.079Z","ms":13,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:16.037Z","ms":3465,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}
+{"at":"2026-12-24T10:10:20.206Z","ms":1080,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

@@ -1,0 +1,16 @@
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+button {
+  min-width: 2rem;
+  min-height: 2rem;
+}

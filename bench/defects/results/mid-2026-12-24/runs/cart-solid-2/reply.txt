@@ -1,0 +1,3 @@
+I built the cart in `./src/App.tsx`: it keeps each line's latest chosen quantity on screen until a cart read asked after its save arrives, and ignores cart reads that arrive older than one already shown; `./check` is clean and the 4 visible tests pass (the race and failure cases beyond those are untested).
+
+Where the brief left room, I chose this: only a click, `refresh` or `retry-cart` clears a failure message (not the automatic re-read after a save), and if the latest save of a line is declined while an earlier one is still unanswered, the line shows the last quantity the server gave.

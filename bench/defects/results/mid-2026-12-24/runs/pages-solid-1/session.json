@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 49998,
+  "turns": 5,
+  "toolCalls": 7,
+  "tokens": {
+    "input": 10,
+    "cacheWrite": 45223,
+    "cacheRead": 193603,
+    "output": 6217
+  },
+  "usd": 0.1946,
+  "outside": [
+    "its own saved output (tool-results/be8zfppk3.txt)"
+  ]
+}

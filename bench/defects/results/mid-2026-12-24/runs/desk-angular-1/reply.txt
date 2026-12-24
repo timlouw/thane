@@ -1,0 +1,3 @@
+I built the support desk in `src/app/` (`desk.ts` holds the state, saves and feed; `app.ts`, `ticket-list.ts` and `ticket-view.ts` are the header and views), and `./check` passes and `./test` passes all 4 visible tests, with 12 of 15 runs left. The visible tests do not exercise declined or overlapping saves, leaving or reopening a ticket, or refresh failures, so those rest on my reading of the brief.
+
+One judgement call: if you change a star twice and the latest save is declined while an earlier one is still unanswered, the ticket shows the server's last value, or the earlier value once the server accepts it.

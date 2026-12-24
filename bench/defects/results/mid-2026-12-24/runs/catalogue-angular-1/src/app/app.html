@@ -1,0 +1,79 @@
+<main>
+  <h1>Product catalogue</h1>
+
+  <div role="group" aria-label="Category">
+    @for (option of categories; track option) {
+      <button
+        #categoryButton
+        type="button"
+        [attr.data-testid]="'category-' + option"
+        [attr.aria-pressed]="category() === option"
+        (click)="chooseCategory(option)"
+      >
+        {{ option }}
+      </button>
+    }
+  </div>
+
+  <p data-testid="count" role="status">{{ count() }}</p>
+
+  @let listState = list();
+  <div data-testid="list" aria-live="polite">
+    @switch (listState.status) {
+      @case ('loading') {
+        <p>loading {{ category() }}</p>
+      }
+      @case ('error') {
+        <p>list error: {{ listState.message }}</p>
+      }
+      @case ('ready') {
+        @if (listState.products.length) {
+          <ul>
+            @for (product of listState.products; track product.id) {
+              <li>
+                <button
+                  type="button"
+                  data-testid="product"
+                  [attr.aria-current]="product.id === selectedId() ? 'true' : null"
+                  (click)="select(product.id)"
+                >
+                  {{ product.title }} {{ price(product.price) }}
+                </button>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p>no products</p>
+        }
+      }
+    }
+  </div>
+  @if (listState.status === 'error') {
+    <button type="button" data-testid="retry-list" (click)="retryList()">Retry list</button>
+  }
+
+  <h2>Detail</h2>
+  @let detailState = detail();
+  <div data-testid="detail" aria-live="polite">
+    @if (selectedId() === null) {
+      <p>select a product</p>
+    } @else {
+      @switch (detailState.status) {
+        @case ('loading') {
+          <p>loading #{{ selectedId() }}</p>
+        }
+        @case ('error') {
+          <p>detail error: {{ detailState.message }}</p>
+        }
+        @case ('ready') {
+          <h3>{{ detailState.product.title }}</h3>
+          <p>{{ price(detailState.product.price) }}</p>
+          <p>{{ detailState.product.description }}</p>
+        }
+      }
+    }
+  </div>
+  @if (selectedId() !== null) {
+    <button type="button" data-testid="retry-detail" (click)="retryDetail()">Retry detail</button>
+  }
+</main>

@@ -1,0 +1,3 @@
+I built the cart in `src/App.tsx`, with a small reducer in `src/cart.ts` that holds each changed line at the chosen quantity until all its saves have answered and a cart read asked after the last accepted one arrives; out-of-date read answers are ignored. `./check` is clean and the 4 visible tests pass (3 of the 15 runs used); they do not cover declined saves, overlapping changes or failed refreshes.
+
+Where the brief was open, I chose this: the automatic re-read after a save clears an earlier "could not refresh" message but not a "could not save" one (a new change or the refresh button clears either), and the `refresh` button appears only once the cart has loaded.

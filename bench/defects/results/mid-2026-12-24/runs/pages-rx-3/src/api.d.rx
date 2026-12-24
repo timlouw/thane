@@ -1,0 +1,5 @@
+// src/api.js, as .rx sees it. fetchOrders is a loader (safe to ask from an equation); archiveOrder writes.
+export type Order = { id: number; customer: string; amount: number }
+export type OrderPage = { rows: Order[]; total: number }
+export pure fn fetchOrders(page: number, search: string): Promise<OrderPage>
+export fn archiveOrder(id: number): Promise<{ id: number }>

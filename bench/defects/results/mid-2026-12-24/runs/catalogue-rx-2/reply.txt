@@ -1,0 +1,3 @@
+I built the catalogue in `./src/main.rx`: the filter, list with count and retry, detail with retry and not-found handling, and selection that clears when the selected product is not in the newly shown rows. `./check` passes, and `./test` passed 8/8 with the 4 visible tests plus 4 temporary ones of mine for retries, stale answers and selection, which I removed afterwards (the final state was re-checked with `./check` only; 12 of 15 runs left).
+
+Two choices the brief does not settle: the retry button for the detail is labelled "Reload", and the selection is cleared by an effect just after the new rows appear, not as part of the same update.

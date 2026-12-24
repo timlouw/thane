@@ -1,0 +1,3 @@
+I built the profile form with Signal Forms, with `App` in `src/app/app.ts` plus `people-store.ts`, `profile-store.ts`, `app.html` and `app.css` beside it (in ./src/app); `./check` is clean, and the 4 visible tests passed along with 2 temporary ones for refused and failed saves and switching people mid-save, which I removed afterwards (11 runs left).
+
+Two choices go beyond what the brief says: clicking the already picked person does nothing (typed input is kept and the profile is not refetched), and after switching away and back while a save is still in the air, the fields are editable and the status empty but Save stays disabled until that save answers.

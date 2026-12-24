@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 96863,
+  "turns": 6,
+  "toolCalls": 10,
+  "tokens": {
+    "input": 12,
+    "cacheWrite": 79034,
+    "cacheRead": 332426,
+    "output": 13877
+  },
+  "usd": 0.3696,
+  "outside": [
+    "its own saved output (tool-results/bj1037cdz.txt)"
+  ]
+}

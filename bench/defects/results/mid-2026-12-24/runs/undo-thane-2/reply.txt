@@ -1,0 +1,3 @@
+I built the app in `src/app/tasks.store.ts` and `src/app/app.component.ts`: the page shows each choice over the last list read until a read made after its save arrives, and Undo is worked out from the history of clicks without the declined ones. `./check` passes and `./test` passed 8/8 (the 4 visible tests plus 4 edge cases I added temporarily, then removed, restoring `tests/visible.ts`), with 12 of 15 runs left.
+
+Judgement calls where the brief was open: several rows can have an editor open at once, and if a sixth change is declined, the oldest change it had pushed out of Undo comes back.

@@ -1,0 +1,52 @@
+// The tickets as the server last gave them, with the writes still unconfirmed laid over them. Every change is a
+// functional write of one value, so answers that arrive together cannot lose each other's updates.
+import { Ticket } from "./api"
+
+export type Field = "starred" | "unread"
+// a save the tickets on screen do not confirm yet; `after` is the first read that will, once the server accepted
+export type Mark = { key: number; id: number; field: Field; value: boolean; after: number | null }
+export type Desk = {
+  server: Ticket[] | null
+  issued: number
+  shown: number
+  marks: Mark[]
+  loadError: string
+  notice: string
+}
+
+export fn empty(): Desk {
+  { server: null, issued: 0, shown: 0, marks: [], loadError: "", notice: "" }
+}
+
+export fn asked(d: Desk, seq: number): Desk => ({ ...d, issued: seq })
+
+fn confirmed(marks: Mark[], m: Mark, seq: number): boolean {
+  marks.every(o => o.id != m.id || o.field != m.field || (o.after != null && o.after <= seq))
+}
+
+// an answer older than the one on screen is dropped
+export fn landed(d: Desk, seq: number, tickets: Ticket[]): Desk {
+  seq <= d.shown ? d : { ...d, server: tickets, shown: seq, loadError: "", marks: d.marks.filter(m => !confirmed(d.marks, m, seq)) }
+}
+
+export fn readFailed(d: Desk, seq: number, message: string): Desk {
+  d.server != null ? { ...d, notice: `could not refresh: ${message}` } : seq == d.issued ? { ...d, loadError: message } : d
+}
+
+export fn marked(d: Desk, key: number, id: number, field: Field, value: boolean): Desk {
+  ({ ...d, marks: [...d.marks, { key: key, id: id, field: field, value: value, after: null }] })
+}
+
+export fn accepted(d: Desk, key: number): Desk {
+  ({ ...d, marks: d.marks.map(m => m.key == key ? { ...m, after: d.issued + 1 } : m) })
+}
+
+export fn declined(d: Desk, key: number, notice: string): Desk {
+  ({ ...d, notice: notice, marks: d.marks.filter(m => m.key != key) })
+}
+
+fn overlay(t: Ticket, marks: Mark[]): Ticket {
+  marks.reduce((r, m) => m.id != r.id ? r : m.field == "starred" ? { ...r, starred: m.value } : { ...r, unread: m.value }, t)
+}
+
+export fn visible(d: Desk): Ticket[] => (d.server ?? []).map(t => overlay(t, d.marks))

@@ -1,0 +1,3 @@
+I built the app in `src/App.tsx` (the UI) and `src/model.ts` (server rows overlaid with unconfirmed changes, plus a click log that Undo is replayed from); `./check` is clean and the 4 visible tests pass, as did temporary extra tests for declines, out-of-order answers, undo of a delete, reload failure and retry (since removed, apart from one expectation of mine that was itself wrong).
+
+I was unsure how to read two cases. First, I treat a declined click as never made, so a declined sixth change brings the dropped oldest one back into Undo, and undoing a later change returns the value from before any declined one. Second, I send saves for the same task straight away without queuing them, so the server's final state depends on the order it processes them.

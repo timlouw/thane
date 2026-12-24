@@ -1,0 +1,14 @@
+{"at":"2026-12-24T10:12:27.694Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:13  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T10:12:33.410Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:13  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T10:12:37.002Z","ms":3,"cmd":"check","ok":false,"out":"src/main.rx:14  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-24T10:12:39.741Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:107  UNCAUGHT_ACTION_FAILURE  action save in <Form> reads props.initial, which can fail with Error here (line 107), and does not catch it"}
+{"at":"2026-12-24T10:12:45.590Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:12:47.341Z","ms":1360,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:13:07.661Z","ms":3644,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T10:13:15.061Z","ms":3394,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T10:13:29.988Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:13:33.444Z","ms":3139,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T10:13:46.362Z","ms":115,"cmd":"test","ok":false,"build":false,"passed":0,"total":1}
+{"at":"2026-12-24T10:13:50.590Z","ms":490,"cmd":"test","ok":false,"build":true,"passed":0,"total":1}
+{"at":"2026-12-24T10:14:08.477Z","ms":3219,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:14:14.860Z","ms":6,"cmd":"check","ok":true,"out":"ok"}

@@ -1,0 +1,19 @@
+main {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+.bar,
+li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+ul {
+  list-style: none;
+  padding: 0;
+}
+li {
+  padding: 0.25rem 0;
+}

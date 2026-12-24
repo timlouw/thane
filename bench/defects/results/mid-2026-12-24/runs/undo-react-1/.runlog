@@ -1,0 +1,4 @@
+{"at":"2026-12-24T10:09:32.357Z","ms":1316,"cmd":"check","ok":false,"out":"src/App.tsx(2,29): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/store.ts(178,23): error TS2550: Property 'findLast' does not exist on type 'Op[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2023' or later.\nsrc/store.ts(178,33): error TS7006: Parameter 'op' implicitly has an 'any' type."}
+{"at":"2026-12-24T10:09:34.352Z","ms":1647,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:10:08.549Z","ms":2054,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:10:12.063Z","ms":3046,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}

@@ -1,0 +1,27 @@
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.filter {
+  display: flex;
+  gap: 0.5rem;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+button[aria-pressed='true'],
+button[aria-current='true'] {
+  font-weight: bold;
+  outline: 2px solid #0b57d0;
+}
+
+button:focus-visible {
+  outline: 3px solid #000;
+  outline-offset: 2px;
+}

@@ -1,0 +1,72 @@
+<main>
+  <h1>Tasks</h1>
+
+  <p data-testid="count">{{ doneCount() }} of {{ store.rows().length }} done</p>
+  <button
+    type="button"
+    data-testid="undo"
+    [disabled]="store.undoCount() === 0"
+    (click)="store.undo()"
+  >
+    Undo ({{ store.undoCount() }})
+  </button>
+  <p data-testid="saving" role="status">{{ store.saving() ? 'saving' : '' }}</p>
+  <p data-testid="message" role="alert">{{ store.message() }}</p>
+
+  <div data-testid="tasks">
+    @if (store.loaded()) {
+      <ul>
+        @for (task of store.rows(); track task.id) {
+          <li [id]="'task-' + task.id">
+            <span data-testid="task">{{ task.title }}{{ task.done ? ' (done)' : '' }}</span>
+            <input
+              type="checkbox"
+              data-testid="done"
+              [attr.aria-label]="'done: ' + task.title"
+              [checked]="task.done"
+              (click)="store.toggle(task)"
+            />
+            <button
+              type="button"
+              data-testid="edit"
+              [attr.aria-label]="'edit ' + task.title"
+              (click)="edit(task)"
+            >
+              edit
+            </button>
+            <button
+              type="button"
+              data-testid="delete"
+              [attr.aria-label]="'delete ' + task.title"
+              (click)="store.remove(task)"
+            >
+              delete
+            </button>
+            @if (drafts().has(task.id)) {
+              <input
+                #field
+                type="text"
+                data-testid="title-input"
+                [attr.aria-label]="'title of ' + task.title"
+                [value]="drafts().get(task.id)"
+                (input)="type(task.id, field.value)"
+                (keydown.enter)="$event.preventDefault(); save(task)"
+                (keydown.escape)="$event.preventDefault(); close(task.id)"
+              />
+              <button type="button" data-testid="save" (click)="save(task)">save</button>
+              <button type="button" data-testid="cancel" (click)="close(task.id)">cancel</button>
+            }
+          </li>
+        }
+      </ul>
+      @if (store.rows().length === 0) {
+        <p>no tasks</p>
+      }
+    } @else if (store.loadError() !== null) {
+      <p role="alert">tasks error: {{ store.loadError() }}</p>
+      <button type="button" data-testid="retry" (click)="store.load()">retry</button>
+    } @else {
+      <p role="status">loading tasks</p>
+    }
+  </div>
+</main>

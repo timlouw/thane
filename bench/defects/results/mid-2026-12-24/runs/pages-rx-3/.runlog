@@ -1,0 +1,14 @@
+{"at":"2026-12-24T10:15:16.316Z","ms":11,"cmd":"check","ok":false,"out":"src/main.rx:38  PARSE  expression near '? s'"}
+{"at":"2026-12-24T10:15:19.696Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:22.453Z","ms":666,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-24T10:15:28.435Z","ms":9,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:29.737Z","ms":944,"cmd":"test","ok":false,"build":true,"passed":1,"total":4}
+{"at":"2026-12-24T10:15:36.510Z","ms":8,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:15:38.571Z","ms":1606,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:15:54.412Z","ms":2331,"cmd":"test","ok":false,"build":true,"passed":4,"total":6}
+{"at":"2026-12-24T10:16:19.544Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:23.056Z","ms":3172,"cmd":"test","ok":true,"build":true,"passed":6,"total":6}
+{"at":"2026-12-24T10:16:36.325Z","ms":6065,"cmd":"test","ok":false,"build":true,"passed":6,"total":7}
+{"at":"2026-12-24T10:16:44.417Z","ms":3375,"cmd":"test","ok":true,"build":true,"passed":7,"total":7}
+{"at":"2026-12-24T10:16:49.268Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:16:50.885Z","ms":1295,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

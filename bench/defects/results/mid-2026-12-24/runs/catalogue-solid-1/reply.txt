@@ -1,0 +1,3 @@
+I built the catalogue in ./src/App.tsx, using explicit loading, ready and failed states, with request counters so late or out-of-date answers are ignored; `./check` passes and the 4 visible tests pass (1 of 15 runs of each used up, 13 left in total).
+
+Where the brief didn't say, I chose that clicking the already selected row or the current category does not ask the backend again, and I put the `retry-list` and `retry-detail` buttons just outside the `list` and `detail` elements so their labels don't add to those elements' text.

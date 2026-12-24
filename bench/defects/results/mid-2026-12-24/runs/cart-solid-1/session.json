@@ -1,0 +1,16 @@
+{
+  "model": "mid",
+  "ms": 73156,
+  "turns": 5,
+  "toolCalls": 6,
+  "tokens": {
+    "input": 10,
+    "cacheWrite": 50394,
+    "cacheRead": 198321,
+    "output": 9511
+  },
+  "usd": 0.2409,
+  "outside": [
+    "its own saved output (tool-results/b21i9b3nn.txt)"
+  ]
+}

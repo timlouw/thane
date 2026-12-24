@@ -1,0 +1,88 @@
+<main>
+  <h1>Profiles</h1>
+
+  <section data-testid="people" aria-labelledby="people-title">
+    <h2 id="people-title">People</h2>
+    <button type="button" data-testid="refresh" (click)="people.load()">refresh</button>
+
+    @if (people.people(); as list) {
+      @if (people.error(); as error) {
+        <p role="alert">could not refresh: {{ error }}</p>
+      }
+      <ul>
+        @for (person of list; track person.id) {
+          <li>
+            <button
+              type="button"
+              data-testid="person"
+              [attr.aria-current]="person.id === profile.pickedId() ? 'true' : null"
+              (click)="profile.pick(person.id)"
+            >
+              {{ person.name }}
+            </button>
+          </li>
+        }
+      </ul>
+    } @else if (people.error() !== null) {
+      <p role="alert">people error: {{ people.error() }}</p>
+      <button type="button" data-testid="retry-people" (click)="people.load()">retry</button>
+    } @else {
+      <p>loading people</p>
+    }
+  </section>
+
+  <section data-testid="profile" aria-labelledby="profile-title">
+    <h2 id="profile-title">Profile</h2>
+
+    @if (profile.pickedId() !== null) {
+      @if (profile.saved()) {
+        <div class="field">
+          <label for="name">Name</label>
+          <input
+            id="name"
+            type="text"
+            data-testid="name"
+            aria-describedby="name-message"
+            [attr.aria-invalid]="nameMessage() ? 'true' : null"
+            [formField]="fields.name"
+            (input)="edited('name')"
+          />
+          <p id="name-message" class="message" data-testid="name-message">{{ nameMessage() }}</p>
+        </div>
+        <div class="field">
+          <!-- type="text": an email input would strip spaces from what is typed -->
+          <label for="email">Email</label>
+          <input
+            id="email"
+            type="text"
+            inputmode="email"
+            data-testid="email"
+            aria-describedby="email-message"
+            [attr.aria-invalid]="emailMessage() ? 'true' : null"
+            [formField]="fields.email"
+            (input)="edited('email')"
+          />
+          <p id="email-message" class="message" data-testid="email-message">{{ emailMessage() }}</p>
+        </div>
+
+        <p data-testid="changes">{{ profile.changed() ? 'unsaved changes' : 'no unsaved changes' }}</p>
+
+        <button type="button" data-testid="save" [disabled]="!canSave()" (click)="save()">
+          save
+        </button>
+        <button type="button" data-testid="reset" [disabled]="profile.saving()" (click)="profile.reset()">
+          reset
+        </button>
+      } @else if (profile.loadError() !== null) {
+        <p role="alert">profile error: {{ profile.loadError() }}</p>
+        <button type="button" data-testid="retry-profile" (click)="profile.retry()">retry</button>
+      } @else {
+        <p>loading profile</p>
+      }
+    } @else {
+      <p>pick a person</p>
+    }
+  </section>
+
+  <p data-testid="status" role="status">{{ profile.status() }}</p>
+</main>

@@ -1,0 +1,4 @@
+{"at":"2026-12-24T10:13:02.591Z","ms":1164,"cmd":"check","ok":false,"out":"src/App.tsx(2,33): error TS5097: An import path can only end with a '.ts' extension when 'allowImportingTsExtensions' is enabled.\nsrc/store.ts(31,10): error TS2550: Property 'findLast' does not exist on type 'Entry[]'. Do you need to change your target library? Try changing the 'lib' compiler option to 'es2023' or later.\nsrc/store.ts(31,20): error TS7006: Parameter 'entry' implicitly has an 'any' type."}
+{"at":"2026-12-24T10:13:04.795Z","ms":1782,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T10:13:18.621Z","ms":966,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T10:13:22.001Z","ms":3021,"cmd":"test","ok":true,"build":true,"passed":5,"total":5}

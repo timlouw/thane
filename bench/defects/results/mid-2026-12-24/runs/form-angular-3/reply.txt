@@ -1,0 +1,3 @@
+I built the profile editor in Angular under `src/app/`: a people store that only uses the newest list answer, a new form state for each person picked (so late loads and old saves cannot touch the current form), and the form component. `./check` passes and `./test` passes 4/4 visible tests, with 11 of 15 runs left.
+
+I made two judgement calls where the brief is unclear. If you pick A, save, pick B, then pick A again while A's save is still in the air, the fields and `reset` work and the status is empty, but `save` stays disabled until the old save answers. Clicking the row already picked does nothing, so typed text is kept, unless its profile failed to load, in which case it asks again.

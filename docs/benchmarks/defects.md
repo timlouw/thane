@@ -22,7 +22,9 @@ Angular 22 as a fifth framework, 105 sessions: [A Sixth Set](#a-sixth-set-five-f
 seventh ran its 21 Thane sessions again, after what the sixth found was fixed:
 [A Seventh Set](#a-seventh-set-thane-alone-after-the-sixth). An eighth and a ninth, on 2026-12-20, ran them
 twice more, before and after the text of one rule was put right:
-[An Eighth and a Ninth Set](#an-eighth-and-a-ninth-set-thane-alone-around-one-rules-text).
+[An Eighth and a Ninth Set](#an-eighth-and-a-ninth-set-thane-alone-around-one-rules-text). A tenth, on
+2026-12-24, is the sixth run again in full, 105 sessions, with a newer version of the model:
+[A Tenth Set](#a-tenth-set-five-frameworks-and-a-newer-model).
 
 ## The Result
 
@@ -682,8 +684,8 @@ The failed hidden tests of each run, by spec, and by kind of defect:
   sessions took: an action is where they put everything that waits. Every one of those twelve passes its tests
   outside undo, and the two carts written this way are 134 and 152 lines where the eighth set's three, with
   `optimistic()`, are 58 to 66. The rule no longer costs a session a check, and the load the framework gives is
-  used less. This is open: the next step is a build error for a load written in an action, which has to tell
-  a load from a save that writes its answer.
+  used less. A build error for a load written in an action came of this (THANE436), which has to tell a load
+  from a save that writes its answer.
 - **The two undo tests are not closer.** A task changed twice while its first change is being saved has to show
   the later choice whatever order the answers arrive in. Twelve Thane sessions on undo, in four sets with four
   guides, kept a record of their changes by hand, and none passed both tests. The reference app passes them by
@@ -729,6 +731,78 @@ from the sessions. Each session of the eighth set's third round waited some minu
 instructions to the cache, about 18,000 tokens, where one that starts later reads them: 15 sessions of the ninth
 set wrote them, against 7 of each set before, which is about $0.35 of its $4.21. The eighth set cost $4.30, at
 list prices.
+
+## A Tenth Set: Five Frameworks and a Newer Model
+
+On 2026-12-24 all 105 sessions of the sixth set were run again: the same seven specs, five frameworks, briefs,
+prompts, tests and limits. Two things are different. Thane (commit `ccf92bf`) refuses a load written in an action
+that the app calls itself (THANE436), which is what the ninth set left open, and its guide says at the top how a
+load is written instead. And the model of the size between is a newer version than in every set before. **So this
+set compares its five frameworks with each other, and no framework with its own earlier figures.**
+
+|                                                        |   React 19 |  Solid 2.0 | ReactiveScript |      Thane | Angular 22 |
+| :----------------------------------------------------- | ---------: | ---------: | -------------: | ---------: | ---------: |
+| Runs with no defect                                    |   21 of 21 |   21 of 21 |       17 of 21 |   21 of 21 |   21 of 21 |
+| Hidden tests failed                                    |   0 of 450 |   0 of 450 |       4 of 450 |   0 of 450 |   0 of 450 |
+| Sessions whose first `./check` passed                  |   14 of 21 |   15 of 21 |        4 of 21 |   14 of 21 |   19 of 21 |
+| Runs of `./check` that failed                          |    7 of 31 |    7 of 34 |       43 of 93 |    9 of 43 |    2 of 27 |
+| Runs of `./test` that failed                           |    0 of 29 |    2 of 40 |       19 of 71 |    6 of 46 |    1 of 29 |
+| Runs of `./check` and `./test`: median (least to most) | 2 (2 to 7) | 3 (2 to 9) |    9 (3 to 14) | 4 (2 to 8) | 2 (2 to 5) |
+| Sessions that wrote tests of their own                 |    5 of 21 |   12 of 21 |       21 of 21 |   21 of 21 |    4 of 21 |
+| All 21 sessions: minutes                               |       21.5 |       26.7 |           61.0 |       31.9 |       28.5 |
+| All 21 sessions: output tokens                         |    168,600 |    206,870 |        326,700 |    248,176 |    198,242 |
+| All 21 sessions: cost                                  |      $3.71 |      $5.58 |          $8.02 |      $6.21 |      $4.17 |
+| The 21 apps: lines of code                             |      4,417 |      4,220 |          2,742 |      2,986 |      5,135 |
+
+- **The suite is at its ceiling for React, Solid 2.0, Thane and Angular.** None of the four failed a hidden test
+  in 450. ReactiveScript failed four, one each in a cart, two forms and an undo list. The two undo tests that
+  failed in every framework in the sixth set pass in all 15 undo runs. The suite can no longer tell these four
+  apart by their defects, and a harder one is needed to go on.
+- **No Thane session loads in an action.** In the ninth set 12 of the 21 apps did, and 9 read with an async
+  computed. Here all 21 read with an async computed, and no check of the 43 names THANE436: the guide says it
+  before the compiler has to. The model is newer too, and the set cannot tell how much of this is the guide's.
+- **Thane costs a session more than React and Angular do, and about what Solid 2.0 does.** Its sessions wrote
+  1.47 times the output tokens of React's and 1.25 times those of Angular's, for apps a third shorter than React's.
+  They differ in two habits. All 21 wrote tests of their own for what the visible tests leave out, where 5 React
+  and 4 Angular sessions did. And 14 of the 21 opened Thane's own source in the package, the async computed and
+  the action above all, where no React session and two Angular sessions opened a file of theirs. The guide says how
+  a load and a save are written, and less about what happens when two of them overlap or one fails. That is open.
+- **$0.40 of Thane's $6.21 is the order the sessions ran in.** Nine Thane sessions ran before all others and wrote
+  the client's own instructions to its cache, about 18,600 tokens each, where the other 96 read them.
+- **The failed checks of React and Solid 2.0 are the harness's, all but one.** Its settings for the two refused an
+  import that ends in `.ts`, and `findLast()`, both of which a new Vite project takes. All 7 failed checks of
+  React and 6 of the 7 of Solid 2.0 name only these. The settings have been put right since.
+- **Thane's nine failed checks** name a failure that nothing shows (THANE420 in two, THANE421 in two), a `when()`
+  written in a template of its own (THANE014, in two), an unused name (in two), a write after an `await` outside an
+  action (THANE423, in one), a value that may be `null` (in one) and a slip in an edit (in one). One of the two that name THANE421 was wrong to
+  ([below](#what-the-tenth-set-found-in-thane)).
+- **What the set does not show.** Three runs of each cell with one model, on a suite whose author is Thane's. Four
+  frameworks with no failed test are not four frameworks with no defects.
+
+### What the Tenth Set Found in Thane
+
+One thing, fixed since. The set is scored against the Thane its sessions were given.
+
+- **THANE421 asked for an element that could show nothing, again.** The sixth set found this for an action that
+  waits for another action. Here an action of a cart waited for an `async` function that catches its own failures
+  and returns the message to show. The action was reported as one whose `error()` nothing reads, and the session
+  passed the check by adding an element for an error that cannot happen. The rule now follows a function of the
+  file that catches its own failures, as it does an action, and a value written as text, a number, `true` or
+  `false` may be returned outside the `try`.
+
+### How the Tenth Set Was Run
+
+As the sixth ([above](#how-the-sixth-set-was-run)), with these differences:
+
+- **Rounds.** Nine Thane sessions first (pages, form and undo), to see whether the change held. Then six rounds of
+  15 or 17 sessions, each with all five frameworks. The rounds overlapped, with up to 30 sessions at once, so the
+  minutes are a rough measure. One ReactiveScript cart waited about twelve minutes for a command of its own that
+  read from a keyboard nobody was at, and its 20 minutes are in the table.
+- **The audit.** Two sessions stopped a shell command of their own with the client's own tool. Four are named for
+  an expression in a shell command that reads as a path. 18 read their own output where the client had saved it.
+  All of them count.
+- **Nothing was scored twice.** No hidden test failed once and passed when it was run again.
+- **Cost.** $27.70 at list prices.
 
 ## How It Was Run
 
