@@ -56,7 +56,6 @@ src/
     router-exports.ts          # 'thane/router': the router's functions
     internal.ts                # 'thane/runtime': the helpers compiled code imports
     hot-exports.ts             # 'thane/runtime/hot': the helpers only a thane dev build's compiled code imports
-  ts-plugin/                   # 'thane/ts-plugin': the plugin of an editor that runs TypeScript 6, which gives it the template types the build checks
 
 e2e/                           # End-to-end Playwright browser tests
   contract-app/                # Test components exercising the compiler ↔ runtime contract
@@ -84,14 +83,14 @@ example-apps/
 bench/                         # In-repo benchmark harness (bench/README.md)
   defects/                     # The defect benchmark: briefs, hidden tests, reference apps, and the harness that scores an agent's app (bench/defects/README.md)
 
-AGENTS.md, llms.txt            # The guide the package ships for coding agents: one text under two names
+AGENTS.md                      # The guide the package ships for coding agents
 
 docs/                          # Developer documentation
   contributing/                # This guide: setup, testing, architecture, contracts
   assets/                      # Logo and images used by the README
 
 scripts/                       # Repo maintenance scripts: app type checks, package surface check,
-                               # size report, compiled-output snapshots, the editor plugin's bundle
+                               # size report, compiled-output snapshots
 ```
 
 Unit tests sit next to the code they cover (`*.test.ts`); they are excluded from the published build.

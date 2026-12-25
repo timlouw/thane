@@ -20,7 +20,7 @@ bun install
 bun run build
 ```
 
-This compiles the compiler and runtime into `dist/`, with the contracts they share, and bundles the editor plugin into `dist/ts-plugin/index.cjs`.
+This compiles the compiler and runtime into `dist/`, with the contracts they share.
 
 ## Moving to Another Bun
 
@@ -56,9 +56,6 @@ descriptor on Linux and macOS, which TypeScript's own way there needs.
    the transport goes.
 3. `bun run snapshot:output --out after`, then `bun run snapshot:compare before after`: a new TypeScript changes no
    output.
-
-`typescript-6` among the development dependencies is the last TypeScript that loads editor plugins. Only the tests of
-`thane/ts-plugin` run it.
 
 ## Example Apps
 

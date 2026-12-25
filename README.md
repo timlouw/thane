@@ -178,8 +178,8 @@ that prints the line to write.
 <td width="33%" valign="top">
 
 ### 🛡️ TypeScript-First
-Plain `.ts` files: no new language and no JSX. Typed templates, handlers and refs in the editor, type-safe routing,
-and a type error stops the build.
+Plain `.ts` files: no new language and no JSX. Templates, handlers and refs are typed, and so is
+routing, and a type error stops the build.
 
 </td>
 </tr>
@@ -194,8 +194,7 @@ bunx thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-The package ships a guide for coding agents, `AGENTS.md` (the same text as `llms.txt`), and `thane init` puts it at
-the root of the project: every form the compiler accepts and every diagnostic with its fix, in under 2,000 words.
+The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts and every diagnostic with its fix, in under 2,000 words.
 
 Or in a project of your own, `bun add thane`, and:
 

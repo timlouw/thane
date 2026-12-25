@@ -12,7 +12,6 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | `thane/runtime` | The helpers that compiled code calls. Only the compiler imports it: never import it in an app. It is not an API and changes with every version |
 | `thane/runtime/dom` | Node's `cloneNode` and `insertBefore`, for compiled lists. Only compiled code imports it |
 | `thane/runtime/hot` | The helpers that only a `thane dev` build's compiled code calls. No built app imports it |
-| `thane/ts-plugin` | The plugin for an editor that runs TypeScript 6 ([Event Handling](event-handling.md#in-the-editor)) |
 | `thane/tsconfig.json` | The compiler options an app's `tsconfig.json` extends (`"extends": "thane/tsconfig.json"`) |
 
 ### `thane` (main entry)

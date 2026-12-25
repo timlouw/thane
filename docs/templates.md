@@ -344,8 +344,7 @@ html`<code>\${price}</code>`; // renders "${price}"
 
 ## What a `${…}` Takes
 
-The type check that `thane build`, `thane dev` and `thane check` run (and the editor, with
-[the plugin](event-handling.md#in-the-editor)) checks each value against what its position takes:
+The type check that `thane build`, `thane dev` and `thane check` run checks each value against what its position takes:
 
 | Position | Takes |
 |:---------|:------|

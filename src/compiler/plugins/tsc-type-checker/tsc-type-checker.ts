@@ -208,8 +208,8 @@ const typedProgram = (
     for (const name of names) {
       if (!hasDom || read.has(name) || !isProjectSource(name)) continue;
       read.add(name);
-      const written = sourceCache.getSync(name);
-      const rewrite = written && rewriteTemplates(name, written.source, written.sourceFile);
+      const written = asWritten(name);
+      const rewrite = written && rewriteTemplates(written);
       if (!rewrite) continue;
       files.set(name, rewrite.text);
       rewritten.set(name, rewrite);

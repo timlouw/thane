@@ -1,8 +1,8 @@
 /**
  * The docs check: the pages a reader learns Thane from must show code the compiler accepts.
  *
- * It reads README.md, every page under docs/, and the guide the package ships for agents (AGENTS.md, and its
- * copy llms.txt), and fails when:
+ * It reads README.md, every page under docs/, and the guide the package ships for agents (AGENTS.md), and
+ * fails when:
  *
  * - a fenced `ts` or `typescript` block does not pass the build's checks that need no types: it parses, the
  *   lint rules report nothing, and its templates and its async computeds compile. A block that shows a mistake on purpose carries the
@@ -63,7 +63,7 @@ const readPages = (): Page[] => {
     }
   };
   walk(join(repoRoot, 'docs'));
-  files.push(join(repoRoot, 'AGENTS.md'), join(repoRoot, 'llms.txt'));
+  files.push(join(repoRoot, 'AGENTS.md'));
   return files.map((file) => ({
     path: relative(repoRoot, file).replaceAll('\\', '/'),
     text: readFileSync(file, 'utf8'),

@@ -132,19 +132,14 @@ export interface BundleOptions {
   /** The folder the files are written into. Without one nothing is written, and the result holds the files. */
   outdir?: string;
   format?: 'esm' | 'cjs';
-  platform?: 'browser' | 'node';
   splitting?: boolean;
   minify?: boolean;
   sourcemap?: boolean;
   /** The entry files carry the hash of their content in their names (default: true). A chunk always does. */
   hashEntryNames?: boolean;
-  /** The file name of the entry, extension included, in place of its own name */
-  entryName?: string;
   legalComments?: 'none' | 'inline' | 'eof' | 'linked' | 'external';
   define?: Record<string, string>;
   drop?: string[];
-  external?: string[];
-  footer?: string;
   plugins?: Plugin[];
 }
 
@@ -493,17 +488,17 @@ export const createBundler = (options: BundleOptions): Bundler => {
 
   // An entry gets its hash here (nameEntries), but for two entries of one name, which Bun tells apart by it
   const names = options.entryPoints.map((entryPoint) => path.parse(entryPoint).name);
-  const hashed = options.entryName === undefined && options.hashEntryNames !== false;
+  const hashed = options.hashEntryNames !== false;
   /** Whether Bun writes the hash into the names of the entries */
   let hashedByBun = hashed && new Set(names).size < names.length;
 
   const run = async (write: boolean, given: Given): Promise<import('bun').BuildOutput> => {
-    const entry = options.entryName ?? `[name]${hashed ? '-' : ''}${hashedByBun ? '[hash]' : ''}.[ext]`;
+    const entry = `[name]${hashed ? '-' : ''}${hashedByBun ? '[hash]' : ''}.[ext]`;
     return Bun.build({
       entrypoints: options.entryPoints.map((entryPoint) => path.resolve(entryPoint)),
       ...(options.files && { files: options.files }),
       ...(write && options.outdir && { outdir: options.outdir }),
-      target: options.platform ?? 'browser',
+      target: 'browser',
       format: options.format ?? 'esm',
       splitting: options.splitting ?? false,
       // A page's preloads are written into its HTML (module-preloads.ts). Bun's own way adds them as the page
@@ -517,8 +512,6 @@ export const createBundler = (options: BundleOptions): Bundler => {
       legalComments: options.legalComments ?? 'none',
       ...(options.define && { define: options.define }),
       ...(options.drop && { drop: options.drop }),
-      ...(options.external && { external: options.external }),
-      ...(options.footer && { footer: options.footer }),
       metafile: true,
       throw: false,
       plugins: [asBunPlugin(hooks, given)],

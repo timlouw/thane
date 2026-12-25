@@ -1,9 +1,8 @@
 /**
- * The guide the package ships for agents: AGENTS.md, and the same text as llms.txt, the other name tools look
- * for. An agent reads it whole before it writes a line, so it has to be short, and everything in it has to be
- * true of the compiler as it is:
+ * The guide the package ships for agents, AGENTS.md. An agent reads it whole before it writes a line, so it has
+ * to be short, and everything in it has to be true of the compiler as it is:
  *
- * - the two files hold the same text, and it stays under 2,000 words;
+ * - it stays under 2,000 words;
  * - its examples are one app, a file to a block, and the app passes the build's check, types included, with
  *   nothing reported;
  * - it has a line for every diagnostic code, with what to write instead, and it writes every export of
@@ -12,7 +11,7 @@
  *   compiler fails here until the guide shows it.
  *
  * `thane init` copies the guide into a new project (scaffold.test.ts), and the package surface check
- * (scripts/check-exports.ts) finds both files in the packed tarball.
+ * (scripts/check-exports.ts) finds it in the packed tarball.
  */
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
@@ -42,20 +41,7 @@ const spans = [...guide.replace(/^```\w*\n[\s\S]*?^```$/gm, '').matchAll(/``(.+?
 /** Everything the guide writes as code: its examples and its sentences' */
 const written = [code, ...spans].join('\n');
 
-/** Where two texts first differ, as a line to read; null when they are the same */
-const firstDifference = (a: string, b: string): string | null => {
-  const [left, right] = [a.split('\n'), b.split('\n')];
-  const at = left.findIndex((line, i) => line !== right[i]);
-  if (at === -1 && left.length === right.length) return null;
-  const line = at === -1 ? left.length : at;
-  return `line ${line + 1}: ${JSON.stringify(left[line] ?? null)} and ${JSON.stringify(right[line] ?? null)}`;
-};
-
 describe('the guide for agents', () => {
-  test('llms.txt holds the same text as AGENTS.md (copy the one over the other)', () => {
-    expect(firstDifference(guide, read('llms.txt'))).toBeNull();
-  });
-
   test('it is short enough to be read whole at the start of every task: 2,000 words at most', () => {
     expect(guide.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(2000);
   });

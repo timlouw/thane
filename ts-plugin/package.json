@@ -1,5 +1,0 @@
-{
-  "description": "Where an editor's TypeScript finds the plugin \"thane/ts-plugin\": it looks for a folder, and does not read the package's exports",
-  "private": true,
-  "main": "../dist/ts-plugin/index.cjs"
-}

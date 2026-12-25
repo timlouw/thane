@@ -144,7 +144,7 @@ describe('thane init', () => {
     expect(existsSync(join(dir, 'src'))).toBe(false);
   });
 
-  test('the project passes thane check and builds, with the base tsconfig and the editor plugin', () => {
+  test('the project passes thane check and builds, with the base tsconfig', () => {
     const dir = join(fresh(), 'app');
     initProject(dir);
     mkdirSync(join(dir, 'node_modules'));
@@ -165,13 +165,12 @@ describe('thane init', () => {
       'Next: bun install, then bun run dev. AGENTS.md is the guide to Thane for coding agents.',
     );
     expect(readFileSync(join(again, 'AGENTS.md'), 'utf8')).toBe(projectGuide());
-    // tsc reads the extended config: its plugin, strict options and the project's own src
+    // tsc reads the extended config: its strict options and the project's own src
     const shown = spawnSync(process.execPath, [join(REPO, 'node_modules/typescript/bin/tsc'), '--showConfig'], {
       cwd: dir,
       encoding: 'utf8',
     });
     const config = JSON.parse(shown.stdout);
-    expect(config.compilerOptions.plugins).toEqual([{ name: 'thane/ts-plugin' }]);
     expect(config.compilerOptions.strict).toBe(true);
     // ${configDir} is the project's folder
     expect(config.include.map((p: string) => p.replaceAll('\\', '/'))).toEqual([
