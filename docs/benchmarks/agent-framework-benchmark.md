@@ -44,10 +44,10 @@ a slow link, each the median of five visits.
 - **They read Thane's source.** A model has seen a great deal of the other three and nothing of Thane. After the
   guide of 2,000 words, each session read more than 100 KB of the package's own types and source: the whole router,
   the command line's options, async computeds and how styles are bundled. The package does not hold the documentation,
-  where most of that is written. How to serve a build from a server of one's own is written nowhere.
+  where most of that is written. How to serve a build from a server of one's own was written nowhere.
 - **They wrote a server, and did not have to.** The spec wants `npm start` to serve the production build, and not with
   a development server. Next.js, SvelteKit and Angular bring a server for that. `thane serve --prod` serves one too,
-  but the guide does not mention it, and no session ran it. Each wrote its own for Node, of 104 to 126 lines. It also
+  but the guide did not mention it, and no session ran it. Each wrote its own for Node, of 104 to 126 lines. It also
   puts a page's data into its HTML, and answers 404 for a page that is not there, which the spec encourages and no
   test asks for. Joining the API's answers into pages took another 340 to 410 lines, and the sessions of the other
   three wrote as much for it.
@@ -64,9 +64,10 @@ The figures above are the sessions' as they ran. Since then:
 - **The guide holds what the sessions looked for:** how to run, build and publish an app, that it needs no server of its
   own, a whole server for one that does, a filter kept in the address, a page by id with its own title, and how loading,
   routes and styles behave. It has under 3,000 words now.
-- **Three defects of Thane that they had worked around are fixed.** `import.meta.env.THANE_…` had no type, and stopped the
+- **Three defects of Thane that came to light with it are fixed.** `import.meta.env.THANE_…` had no type, and stopped the
   page when the variable was not set. A link back to a page that had written its own query did nothing. A first visit
-  to a section of a page that is loaded lazily stayed at the top.
+  to a section of a page that is loaded lazily stayed at the top, for which two of the three sessions had written code
+  of their own.
 - **One of the three apps was changed to have no server:** the browser loads the data, and `npm start` is
   `thane serve --prod --port $PORT`. It passes all 54 tests. What a session costs with the longer guide has not been
   measured.
