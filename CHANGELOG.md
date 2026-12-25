@@ -245,6 +245,10 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 
 ### Fixed
 
+- **`thane serve` stays up while it builds.** The output folder was emptied at the start of each build, so the whole site answered `Not Found` until the build had ended, and for good after one that failed. The last build that succeeded is served until the next one does; the page of a route that is gone goes with that one.
+- **What a tool writes into `node_modules` starts no build under `thane dev` and `thane serve`.** Any new file there did, in the project's folder or in one above it. An installed, updated or edited package starts one, as before.
+- **An address with a dot in its last part, `/users/jane.doe`, opens its page under `thane dev` and `thane serve`.** It was answered with `404`, as a missing file is. What asks for a file still gets that answer: a script, an image, a `fetch()`.
+- **`<form @submit.prevent>` says what to write for the modifier alone** (THANE006): `@submit.prevent=${() => {}}`.
 - **`import.meta.env.THANE_API_URL` has a type, and is `undefined` when it was not set.** A new project could not read it: `thane check` said that `env` does not exist on `ImportMeta`. A variable that was not set as the app was built stopped the page with `Cannot read properties of undefined`, so `import.meta.env.THANE_API_URL ?? ''` did not help.
 - **A page that writes its own query is at the address it shows.** After `history.replaceState(history.state, '', '/users?q=ada')`, a list that keeps its filter in the address, a link to `/users` did nothing, and a link to a section of the page mounted it again. The router still took it for the page of its first address. So did a jump back over two or more entries to that address: it left the filtered list on screen.
 - **A first visit to a section of a lazy page, `/docs#install`, ends at the section.** It stayed at the top: the browser looks for the section while the document loads, and the page was not there yet. So does one to a page of a prerendered site that has no file of its own (`/users/7#posts`), and a reader who has scrolled on while the script was on its way stays there.

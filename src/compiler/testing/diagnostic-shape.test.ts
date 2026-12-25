@@ -424,6 +424,7 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.FOREIGN_NAME, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
   [ErrorCode.FOREIGN_NAME, '<label htmlFor="name">${open()}</label>'],
   [ErrorCode.FOREIGN_NAME, `<button @click="${LONG_CALL}">\${open()}</button>`],
+  [ErrorCode.FOREIGN_NAME, `<form @submit.prevent><button @click>\${open()}</button></form>`],
   [ErrorCode.FOREIGN_NAME, '<button @click>${open()}</button>'],
   [ErrorCode.FOREIGN_NAME, `<p v-${'if'.repeat(40)}="open">\${open()}</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, '<div><slot></slot>${open()}</div>'],

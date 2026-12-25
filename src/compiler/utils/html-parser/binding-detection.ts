@@ -1047,7 +1047,9 @@ export function findBindingsInAttributes(
         throw new TemplateError(
           ErrorCode.FOREIGN_NAME,
           `\`${snippet(name)}\` on \`<${snippet(element.tagName, 30)}>\` is given ${attr.value ? 'text' : 'nothing'}, and binds no handler.`,
-          `Write \`${snippet(name)}=\${${snippet(written ?? 'handler', 40)}}\`.`,
+          attr.value || modifiers.length === 0
+            ? `Write \`${snippet(name)}=\${${snippet(written ?? 'handler', 40)}}\`.`
+            : `Write \`${snippet(name)}=\${handler}\`, or \`${snippet(name)}=\${() => {}}\` for the modifier alone.`,
           name,
         );
       }

@@ -491,6 +491,15 @@ const REBUILD_DELAY_MS = 50;
  */
 const PACKAGES_MS = 1000;
 
+/** What an install writes last: the lockfiles of Bun, npm, pnpm and Yarn, and npm's own in the folder of packages */
+const LOCKFILES = [
+  'bun.lock',
+  'package-lock.json',
+  'pnpm-lock.yaml',
+  'yarn.lock',
+  path.join('node_modules', '.package-lock.json'),
+];
+
 export const createBundler = (options: BundleOptions): Bundler => {
   const hooks = setUp(options.plugins ?? []);
   /** The files the last build wrote */
@@ -614,9 +623,10 @@ export const createBundler = (options: BundleOptions): Bundler => {
    * another: an editor that saves a file as it was, or tells of one save twice, starts nothing. After a build that
    * failed, which says nothing of what it read, any source that changes builds again.
    *
-   * What an install changes is looked at every second (PACKAGES_MS): the lockfile, the folder of packages, and the
-   * files of packages that the last build read. It builds again when two looks in a row agree, which is when the
-   * install has ended.
+   * What an install changes is looked at every second (PACKAGES_MS): the lockfiles, and the files of packages that
+   * the last build read. After a build that failed, which may have looked for a package that is not there, the
+   * folders of packages too; after one that did not, what else is written in them (a tool's cache) starts nothing. It
+   * builds again when two looks in a row agree, which is when the install has ended.
    */
   const watch = async ({ root, ignored = [] }: WatchOptions): Promise<void> => {
     const skipped = ignored.map((folder) => path.resolve(folder));
@@ -641,12 +651,10 @@ export const createBundler = (options: BundleOptions): Bundler => {
     let inputs = new Map<string, string | null>();
     let inputFolders = new Set<string>();
     let failed = false;
-    const installs = upwards(root).flatMap((folder) => [
-      path.join(folder, 'bun.lock'),
-      path.join(folder, 'node_modules'),
-    ]);
+    const lockfiles = upwards(root).flatMap((folder) => LOCKFILES.map((name) => path.join(folder, name)));
+    const packageFolders = upwards(root).map((folder) => path.join(folder, 'node_modules'));
     let packageFiles: string[] = [];
-    /** The state of `installs` and `packageFiles` that the last build stands on, and at the last look */
+    /** The state of the packages (`stateOfPackages`) that the last build stands on, and at the last look */
     let builtOn = '';
     let seen = '';
     let packagesTimer: ReturnType<typeof setTimeout> | undefined;
@@ -660,9 +668,17 @@ export const createBundler = (options: BundleOptions): Bundler => {
       Promise.all(files.map((file) => fs.promises.stat(file).catch(() => undefined)));
     const stateOf = (stats: Awaited<ReturnType<typeof statsOf>>): string =>
       stats.map((stat) => (stat ? `${stat.mtimeMs}/${stat.size}` : '')).join();
+    const stateOfInstalls = async (): Promise<{ lockfiles: string; folders: string }> => ({
+      lockfiles: stateOf(await statsOf(lockfiles)),
+      folders: stateOf(await statsOf(packageFolders)),
+    });
+    const stateOfPackages = (
+      installs: Awaited<ReturnType<typeof stateOfInstalls>>,
+      files: Awaited<ReturnType<typeof statsOf>>,
+    ): string => [installs.lockfiles, failed ? installs.folders : '', stateOf(files)].join('|');
     const lookAtPackages = async (): Promise<void> => {
       if (!building) {
-        const now = `${stateOf(await statsOf(installs))}|${stateOf(await statsOf(packageFiles))}`;
+        const now = stateOfPackages(await stateOfInstalls(), await statsOf(packageFiles));
         if (now === seen && now !== builtOn && !building) {
           builtOn = now;
           schedule();
@@ -680,7 +696,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
         again = false;
         const started = Date.now() - lag;
         // Before the build: what an install writes while it runs is not what it stands on
-        const installed = stateOf(await statsOf(installs));
+        const installs = await stateOfInstalls();
         const result = await rebuild();
         failed = result.errors.length > 0;
         let written = false;
@@ -702,7 +718,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
         }
         // What is written later than this look, the next one at the packages sees
         const packages = await statsOf(packageFiles);
-        builtOn = `${installed}|${stateOf(packages)}`;
+        builtOn = stateOfPackages(installs, packages);
         written ||= packages.some((stat) => stat && Math.floor(stat.mtimeMs) > started);
         // A file written while the build ran may have been read as it was before: one more build, and no
         // third for a file that is written by every build

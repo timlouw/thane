@@ -177,8 +177,9 @@ describe('what the guide says of a project', () => {
     });
     try {
       const { value } = await server.stdout.getReader().read();
-      const get = async (path: string) => {
-        const answer = await fetch(`http://localhost:${new TextDecoder().decode(value).trim()}${path}`);
+      const get = async (path: string, Accept = 'text/html,*/*;q=0.8') => {
+        const address = `http://localhost:${new TextDecoder().decode(value).trim()}${path}`;
+        const answer = await fetch(address, { headers: { Accept } });
         return [answer.status, answer.headers.get('Cache-Control'), await answer.text()];
       };
       expect(await get('/')).toEqual([200, 'no-cache', 'root']);
@@ -187,7 +188,8 @@ describe('what the guide says of a project', () => {
       expect(await get('/users/7')).toEqual([200, 'no-cache', 'root']);
       expect(await get('/main-4mxt9xdw.js')).toEqual([200, 'max-age=31536000, immutable', 'script']);
       expect(await get('/favicon.svg')).toEqual([200, 'no-cache', '<svg/>']);
-      expect(await get('/main-0ld0ld00.js')).toEqual([404, 'no-cache', 'root']);
+      expect(await get('/users/jane.doe')).toEqual([200, 'no-cache', 'root']);
+      expect(await get('/main-0ld0ld00.js', '*/*')).toEqual([404, 'no-cache', 'root']);
       expect((await get('/api/users'))[0]).toBe(501);
       for (const path of ['/..%2fsecret.txt', '/%2e%2e/secret.txt', '/..%5csecret.txt', '/%2e%2e%2fsecret.txt']) {
         expect((await get(path))[2]).toBe('root');

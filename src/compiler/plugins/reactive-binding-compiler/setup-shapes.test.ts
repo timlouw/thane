@@ -131,7 +131,7 @@ export const App = defineComponent(
 );
 mount(App);
 `);
-    expect(js).toMatch(/var App = __registerComponentLean\(\s*"app",\s*\(\) => \(\{\}\),\s*__tpl\s*\);/);
+    expect(js).toMatch(/var App = __registerComponentLean\(\s*"_app",\s*\(\) => \(\{\}\),\s*__tpl\s*\);/);
   });
 });
 

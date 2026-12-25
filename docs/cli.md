@@ -52,7 +52,7 @@ Default port: `4200`. Always a development build: `thane dev --prod` is an error
 project, a stylesheet it imports, a file it imports from outside the project. A file saved as it was starts no
 build. After a build that failed, any source file of the project that changes or appears starts the next one.
 Packages are looked at once a second: `bun add`, `bun update` and an edit to a package's file that the app uses each
-start a build when they are done. (Another version of Thane or of TypeScript is what runs the command itself: start
+start a build when they are done, and what a tool keeps in `node_modules` (`node_modules/.cache`) starts none. (Another version of Thane or of TypeScript is what runs the command itself: start
 it again after that.)
 
 The server answers a request that names it as `localhost` (or a name under it, `app.localhost`), by an IP address, or
@@ -214,8 +214,10 @@ thane serve --prod --port 8080
 thane serve --prod --prerender
 ```
 
-It is one command that runs the finished app: a path without a file is answered with `index.html`, so every route
-opens. As the `npm start` of a project that is given its port, write `thane serve --prod --port $PORT`, and
+It is one command that runs the finished app. An address that is no file is a page of the app, and is answered with
+`index.html`: so is one with a dot in it, `/users/jane.doe`, when a browser opens it. A script, an image or a `fetch()`
+that asks for such a file gets a `404`. The last build that succeeded stays on while the next one runs, and after one
+that fails. As the `npm start` of a project that is given its port, write `thane serve --prod --port $PORT`, and
 `--host 0.0.0.0` where other machines are to reach it.
 
 `thane serve --prod --prerender` builds, [prerenders](#prerendering) and serves the prerendered pages. `--prerender`
