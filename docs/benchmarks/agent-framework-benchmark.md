@@ -45,10 +45,12 @@ a slow link, each the median of five visits.
   guide of 2,000 words, each session read more than 100 KB of the package's own types and source: the whole router,
   the command line's options, async computeds and how styles are bundled. The package does not hold the documentation,
   where most of that is written. How to serve a build from a server of one's own is written nowhere.
-- **They wrote a server.** The app has to answer 404 for a page that is not there, and join several answers of an
-  API into one page. Next.js, SvelteKit and Angular have a server for the first. Thane has none, and each session wrote
-  its own for Node, of 104 to 126 lines. The second took each of them another 340 to 410, and the sessions of the
-  other three wrote as much for it.
+- **They wrote a server, and did not have to.** The spec wants `npm start` to serve the production build, and not with
+  a development server. Next.js, SvelteKit and Angular bring a server for that. `thane serve --prod` serves one too,
+  but the guide does not mention it, and no session ran it. Each wrote its own for Node, of 104 to 126 lines. It also
+  puts a page's data into its HTML, and answers 404 for a page that is not there, which the spec encourages and no
+  test asks for. Joining the API's answers into pages took another 340 to 410 lines, and the sessions of the other
+  three wrote as much for it.
 - **All three met one error without an answer.** A component that mounts itself, as a tree of evolutions does, has no
   type that TypeScript can work out. It printed three errors, and none said what to write. The build now prints one,
   with the type to write, and [the docs have the example](../components.md).
