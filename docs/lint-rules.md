@@ -1011,7 +1011,9 @@ Not reported:
 - one that catches its own failures and gives them as a part of its value. Every `await` is in the `try` block of a
   `try` whose `catch` returns something that says so, or is followed by such a `return`. A `catch` that gives
   nothing, `undefined`, `null`, `''` or `[]`, is reported: the page then shows a failure as if there were nothing to
-  show.
+  show;
+- one with a `failed` template that throws the failure of its first load and gives a later one in its value:
+  `catch (error) { if (!last) throw error; return { ...last, problem: String(error) }; }`.
 
 ```typescript
 // ✅ GOOD — it never fails: a failure is a value the page shows

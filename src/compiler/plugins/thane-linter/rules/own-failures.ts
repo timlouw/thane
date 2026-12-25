@@ -175,3 +175,20 @@ export const givesItsFailures = (given: ts.Node | undefined): boolean => {
     return own.length > 0 ? own.every(says) : later.length > 0 && later.every(says);
   });
 };
+
+/**
+ * Whether a `catch` of a function returns a value that holds what it caught, as one does that throws the failure of a
+ * first load only: `catch (error) { if (!last) throw error; return { ...last, problem: error }; }`
+ */
+export const givesLaterFailures = (given: ts.Node | undefined): boolean => {
+  if (!given || !isWrittenFunction(given)) return false;
+  let gives = false;
+  ownNodes(given, (node) => {
+    if (!ts.isReturnStatement(node) || !node.expression) return;
+    for (let outer: ts.Node = node.parent; outer !== given; outer = outer.parent) {
+      const caught = ts.isCatchClause(outer) && outer.variableDeclaration?.name;
+      if (caught && ts.isIdentifier(caught) && names(node.expression, new Set([caught.text]))) gives = true;
+    }
+  });
+  return gives;
+};

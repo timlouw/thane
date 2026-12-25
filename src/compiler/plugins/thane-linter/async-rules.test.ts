@@ -148,6 +148,18 @@ describe('THANE420: an async computed that is read again, with a `failed` templa
     ).toEqual([SILENT]);
   });
 
+  test('one that throws the failure of its first load, and gives a later one in its value', () => {
+    const later = (given: string): string[] =>
+      check(
+        `  let last;\n  const user = computed(async () => {\n    try {\n      return (last = { user: await api.user() });\n    } catch (error) {\n      if (!last) throw error;\n      ${given}\n    }\n  });`,
+        '${when(user, html`<p>in</p>`, { failed: html`<p>no</p>` })}<button @click=${user.reload()}>Again</button>',
+      );
+    expect(later('return { ...last, problem: String(error) };')).toEqual([]);
+    // What loaded before, and nothing of the failure
+    expect(later('return last;')).toHaveLength(1);
+    expect(later('return { ...last, error: true };')).toHaveLength(1);
+  });
+
   test('the `failed` template of another computed’s `when()` is outside its own', () => {
     const setup = `${USER}\n  const team = computed(async () => api.team());`;
     expect(
