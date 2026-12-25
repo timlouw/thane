@@ -334,6 +334,24 @@ export const App = defineComponent(
 
 The compiler automatically manages the child's lifecycle. When the parent is destroyed, all children are destroyed too.
 
+## A Component That Uses Itself
+
+A tree is a component whose template mounts the component again. TypeScript cannot work out the type of a `const` from
+a value that names it (`TS7022`), so write the type out: `Component` with the type of its props.
+
+```typescript
+import { defineComponent, html, repeat, type Component } from 'thane';
+
+type Folder = { name: string; folders: Folder[] };
+
+export const FolderTree: Component<{ folder: Folder }> = defineComponent<{ folder: Folder }>(
+  ({ props }) => html`
+    <p>${props.folder.name}</p>
+    <ul>${repeat(props.folder.folders, (inner) => html`<li>${FolderTree({ folder: inner })}</li>`, { key: 'name' })}</ul>
+  `,
+);
+```
+
 ## Multiple Instances
 
 Each component instance has independent state:
