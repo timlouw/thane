@@ -2,11 +2,12 @@
  * What compiled bindings call: the branches of a `when()`, and the writes that take more than one statement.
  */
 
+import { __T } from './component.js';
 import { __endAll, type Cleanups } from './signal.js';
 import type { Signal } from './types.js';
 
-/** Parses the content of a branch each time one shows. Made by the first */
-let parser: HTMLTemplateElement | undefined;
+/** The content of each branch that has shown, by its markup: parsed once, and copied for every row that shows it */
+const contents = new Map<string, HTMLTemplateElement>();
 
 /**
  * @internal — One branch of a `when()`: its content is in the page, between two comments, while `shown()` is true.
@@ -29,8 +30,9 @@ export const __bindIf = (
     if (!shown() === !showing) return;
     showing = !showing;
     if (showing) {
-      (parser ??= document.createElement('template')).innerHTML = markup;
-      end.parentNode!.insertBefore(parser.content, end);
+      let template = contents.get(markup);
+      if (!template) contents.set(markup, (template = __T(markup)));
+      end.parentNode!.insertBefore(template.content.cloneNode(true), end);
       bind(start.nextSibling!, cleanups);
     } else {
       // Everything between the two goes: the content, and rows, branches and hosts that ended up at its top level

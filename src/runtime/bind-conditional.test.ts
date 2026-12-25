@@ -3,9 +3,8 @@
  *
  * It sits between two comment anchors, with any number of root nodes.
  * The fake DOM below has just what the binding touches: nodes with siblings, fragments, `insertBefore`
- * and `remove`, and a `<template>` whose `innerHTML` is a space-separated list of node names (each
- * set creates fresh nodes, as parsing does). An operation log records the order of insertion,
- * removal, nested initialisation and cleanup. On hide the nodes go first, then the cleanups run.
+ * `cloneNode` and `remove`, and a `<template>` whose `innerHTML` is a space-separated list of node
+ * names. An operation log records the order of insertion, removal, nested initialisation and cleanup. On hide the nodes go first, then the cleanups run.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { __bindIf } from './internal.js';
@@ -14,6 +13,8 @@ import type { Signal } from './types.js';
 
 /** Every insertion, removal, initialisation and cleanup, in the order they happen. */
 let ops: string[] = [];
+/** Every markup that was parsed */
+let parsed: string[] = [];
 
 class FakeNode {
   parentNode: FakeNode | null = null;
@@ -32,7 +33,7 @@ class FakeNode {
   }
 
   insertBefore(node: FakeNode, ref: FakeNode | null): FakeNode {
-    // Duck-typed: the runtime caches one parsing <template>, which may come from another test file
+    // Duck-typed: the runtime keeps each branch's <template>, which may come from another test file
     const isFragment = node.name === '#fragment';
     const nodes = isFragment ? [...node.childNodes] : [node];
     ops.push(`insert ${nodes.map((n) => n.name).join('+') || '(nothing)'}`);
@@ -43,6 +44,12 @@ class FakeNode {
     }
     if (isFragment) node.childNodes = [];
     return node;
+  }
+
+  cloneNode(deep: boolean): FakeNode {
+    const copy = new FakeNode(this.name);
+    if (deep) for (const child of this.childNodes) copy.appendChild(child.cloneNode(true));
+    return copy;
   }
 
   remove(): void {
@@ -67,6 +74,7 @@ class FakeTemplateElement extends FakeNode {
     super('template');
   }
   set innerHTML(value: string) {
+    parsed.push(value);
     this.content = new FakeFragment();
     for (const name of value.split(' ').filter(Boolean)) this.content.appendChild(new FakeNode(name));
   }
@@ -75,6 +83,7 @@ class FakeTemplateElement extends FakeNode {
 let originalDocument: unknown;
 beforeEach(() => {
   ops = [];
+  parsed = [];
   originalDocument = (globalThis as any).document;
   (globalThis as any).document = {
     createElement: (tagName: string) =>
@@ -307,6 +316,19 @@ describe('__bindIf: toggling', () => {
     show(true);
     expect(range()).toEqual([]);
     expect(ops).toEqual(['insert (nothing)', 'init 1 on end']);
+  });
+});
+
+describe('__bindIf: the content', () => {
+  test('markup is parsed when a branch first shows it, and copied after that, in every place that has the branch', () => {
+    const places = [setup(), setup()];
+    const show = signal(false);
+    for (const { at, initNested } of places) bindSignal(at, show, 'parsed-once with-two-roots', initNested);
+    expect(parsed).toEqual([]);
+    for (const value of [true, false, true]) show(value);
+    expect(parsed).toEqual(['parsed-once with-two-roots']);
+    for (const { range } of places) expect(range()).toEqual(['parsed-once', 'with-two-roots']);
+    expect(places[0]!.start.nextSibling).not.toBe(places[1]!.start.nextSibling);
   });
 });
 

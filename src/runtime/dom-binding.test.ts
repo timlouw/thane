@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// These tests run in a child process: dom-binding.ts caches its parsing <template> in module state,
+// These tests run in a child process: dom-binding.ts keeps each branch's <template> in module state,
 // which bun shares between test files, so each script gets a runtime of its own. The fake DOM has
-// nodes with siblings, fragments, insertBefore and remove; a <template>'s innerHTML is a
+// nodes with siblings, fragments, insertBefore, cloneNode and remove; a <template>'s innerHTML is a
 // space-separated list of node names (`#text` a text node).
 const run = (body: string): unknown => {
   const internalUrl = pathToFileURL(join(dirname(import.meta.path), 'internal.ts')).href;
@@ -20,6 +20,7 @@ const run = (body: string): unknown => {
         if (n.name === '#fragment') n.childNodes = [];
         return n;
       }
+      cloneNode() { const copy = new Node_(this.name); for (const c of this.childNodes) copy.appendChild(c.cloneNode()); return copy; }
       remove() { if (!this.parentNode) return; const l = this.parentNode.childNodes; l.splice(l.indexOf(this), 1); this.parentNode = null; }
     }
     globalThis.document = {

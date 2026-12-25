@@ -54,8 +54,8 @@ components must be rebuilt with the matching version.
   is everything between the comment anchors `start` and `end` (a `when()` with two branches has three
   anchors, its branches share the middle one), with any number of root nodes. Whatever is between them when the
   binding starts is the pre-rendered branch. `shown()` says whether the branch is in the page, and is asked again
-  when one of `signals` changes; a condition that only reads a signal is that signal. Show inserts `markup`
-  before `end`; hide removes every node between the anchors, then runs the branch's cleanups.
+  when one of `signals` changes; a condition that only reads a signal is that signal. Show inserts a copy of
+  `markup`, which is parsed once, before `end`; hide removes every node between the anchors, then runs the branch's cleanups.
   `bind(first, cleanups)` receives the branch's first node.
 - `__list(rows, anchor, create, key, trackIndex?) → show(items)`: the rows of a `repeat()`, which stand before
   `anchor`, a comment. `rows` is an empty array of the compiled code's, which the list keeps equal to the rows on
