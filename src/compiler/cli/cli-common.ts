@@ -12,6 +12,7 @@ import { logger } from '../utils/index.js';
 import { closestName } from '../utils/closest-name.js';
 import { bunProblem, bunVersion, thaneVersion } from './own-package.js';
 import { generateComponent, initProject } from './scaffold.js';
+import { settleWorkingDirectory, withCapitalDrive } from './drive-letter.js';
 
 type BuildCommand = keyof NonNullable<ThaneConfigFile['commands']>;
 /** The commands that build or check, which thane.config.json's `commands` can set options for */
@@ -446,10 +447,16 @@ export function resolveCLIOptions(args: string[]): CLIOptions {
   }
   if (command === 'dev') options.prod = false;
   if (command === 'dev' || command === 'serve') options.serve = true;
+  for (const { key, config } of OPTIONS) {
+    const value = options[key as keyof CLIOptions];
+    if (config === 'path' && typeof value === 'string')
+      setOption(options, key as keyof CLIOptions, withCapitalDrive(value));
+  }
   return options;
 }
 
 export async function cliMain(): Promise<void> {
+  settleWorkingDirectory();
   const args = process.argv.slice(2);
   const cliOptions = resolveCLIOptions(args);
 
