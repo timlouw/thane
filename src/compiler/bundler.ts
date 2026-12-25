@@ -322,29 +322,6 @@ const asBunPlugin = (hooks: Hooks, given: Given): import('bun').BunPlugin => ({
   },
 });
 
-/**
- * Whether Bun's type checker finds an error in the files, or in what they import. It reports what TypeScript does
- * (`bun check`), in a tenth of the time and on threads of its own, but not where an error ends: this says whether
- * there is something to ask TypeScript about. `texts` holds the files that are checked as another text than theirs
- * on disk, and the ones that are not on disk.
- */
-export const hasTypeErrors = async (
-  files: readonly string[],
-  texts: ReadonlyMap<string, string>,
-  tsconfig: string,
-): Promise<boolean> => {
-  const { success } = await Bun.build({
-    entrypoints: [...files],
-    files: Object.fromEntries(texts),
-    tsconfig,
-    check: true,
-    // Only the checker reads what a file imports: nothing is bundled
-    external: ['*'],
-    throw: false,
-  });
-  return !success;
-};
-
 const fromWorkingDir = (file: string): string => path.relative(process.cwd(), file).replaceAll('\\', '/');
 
 /** The files of a build that are its entries */

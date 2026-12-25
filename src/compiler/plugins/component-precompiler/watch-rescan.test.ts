@@ -36,8 +36,13 @@ test('a rebuild compiles a call to a component whose file was added after the fi
     const buildContext = await createBuildContext(root);
     const ctx = createBundler({
       entryPoints: [join(root, 'src', 'main.ts')],
-      external: ['thane', 'thane/*'],
-      plugins: [ComponentPrecompilerPlugin(buildContext)],
+      plugins: [
+        ComponentPrecompilerPlugin(buildContext),
+        {
+          name: 'thane-outside',
+          setup: (build) => build.onResolve({ filter: /^thane/ }, ({ path }) => ({ path, external: true })),
+        },
+      ],
     });
     try {
       const first = await ctx.rebuild();

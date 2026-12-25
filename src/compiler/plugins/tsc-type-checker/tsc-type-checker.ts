@@ -8,7 +8,7 @@ import {
   type RawCompilerOptions,
 } from 'typescript/sync';
 import { createProgram, errorsOf, parseConfigFile, readConfigFile, slashes } from '../../typescript.js';
-import { hasTypeErrors, type OnStartResult, type Plugin } from '../../bundler.js';
+import type { OnStartResult, Plugin } from '../../bundler.js';
 import { syncProjectTypes } from '../router-typegen/router-typegen.js';
 import {
   collectFilesRecursively,
@@ -138,7 +138,6 @@ async function checkProject(
     [...fileNames, ...generatedTypeFiles.map(slashes)],
     { ...options, noEmit: true },
     slashes(path.join(generatedTypesRoot, 'template-types.d.ts')),
-    configPath,
   );
   // The kinds the check asks itself: the build's, or its own where no build runs
   const kinds = types ?? createTypeSource();
@@ -146,7 +145,8 @@ async function checkProject(
   try {
     const own: Diagnostic[] = [];
     const uncalled = uncalledSignalErrors(kinds, checked.asWritten, severities);
-    const typeErrors = (await checked.diagnostics())
+    const typeErrors = checked
+      .diagnostics()
       .filter((d) => {
         // A computed called with an argument, and a signal a template is given without its call, are the build's
         // to report, unless `lint` turns the code off
@@ -178,7 +178,7 @@ const range = (first: number, last: number): number[] => Array.from({ length: la
 /** A program that a check has made, over sources whose template values are typed */
 interface TypedProgram extends CheckedProgram {
   /** What the program finds wrong, each located in its source as written */
-  diagnostics: () => Promise<TypeDiagnostic[]>;
+  diagnostics: () => TypeDiagnostic[];
   /** The parse of a project source as written, which is the build's own (sourceCache) */
   asWritten: (fileName: string) => SourceFile | undefined;
 }
@@ -189,12 +189,7 @@ interface TypedProgram extends CheckedProgram {
  * such a source is moved back to the source as written. A program without the DOM library has no event types, so
  * nothing is typed there.
  */
-const typedProgram = (
-  fileNames: string[],
-  options: RawCompilerOptions,
-  declarationFile: string,
-  configPath: string,
-): TypedProgram => {
+const typedProgram = (fileNames: string[], options: RawCompilerOptions, declarationFile: string): TypedProgram => {
   const hasDom = !options.lib || options.lib.some((lib) => lib.toLowerCase().includes('dom'));
   const roots = [...new Set(hasDom ? [...fileNames, declarationFile] : fileNames)];
   const files = new Map<string, string>(hasDom ? [[declarationFile, TEMPLATE_TYPES_DECLARATION]] : []);
@@ -219,13 +214,11 @@ const typedProgram = (
   };
 
   typeTemplates(roots);
-  let failing = hasTypeErrors(roots, files, configPath);
   let held = createProgram(roots, options, files);
   // A source that tsconfig.json does not include is known when another has imported it: with templates of its own,
   // the program is made again
   while (typeTemplates(held.program.getSourceFileNames())) {
     held.end();
-    failing = hasTypeErrors([...new Set([...roots, ...files.keys()])], files, configPath);
     held = createProgram(roots, options, files);
   }
   const { program, end } = held;
@@ -256,12 +249,10 @@ const typedProgram = (
     asWritten,
     // The declaration of the template types is the check's own: in a project where `thane` does not resolve, its
     // `Fragment` is `any`, and nothing there is the project's to fix
-    diagnostics: async () =>
-      !(await failing)
-        ? []
-        : errorsOf(program)
-            .filter((d) => d.fileName !== declarationFile)
-            .map(toWritten),
+    diagnostics: () =>
+      errorsOf(program)
+        .filter((d) => d.fileName !== declarationFile)
+        .map(toWritten),
     toChecked: (fileName, position) => rewritten.get(fileName)?.toRewritten(position) ?? position,
   };
 };

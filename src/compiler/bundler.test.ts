@@ -20,7 +20,6 @@ import {
   bundle,
   createBundler,
   formatMessages,
-  hasTypeErrors,
   minifyStylesheet,
   type BuildResult,
   type Bundler,
@@ -293,58 +292,6 @@ describe('the errors of the bundler itself', () => {
         "let extra;\ntry {\n  extra = require('thane-no-such-package');\n} catch {}\nimport('thane-no-such-package').catch(() => {});\nconsole.log(extra);\n",
     });
     expect((await bundle({ entryPoints: [join(root, 'main.js')] })).outputFiles).toHaveLength(1);
-  });
-});
-
-describe('whether the sources have a type error', () => {
-  const TSCONFIG = JSON.stringify({
-    compilerOptions: { target: 'ESNext', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true },
-  });
-  const ask = (root: string, files: string[], texts: Record<string, string> = {}): Promise<boolean> =>
-    hasTypeErrors(
-      [...files, ...Object.keys(texts)].map((file) => join(root, file)),
-      new Map(Object.entries(texts).map(([file, text]) => [join(root, file), text])),
-      join(root, 'tsconfig.json'),
-    );
-
-  test('is asked of the files, of what they import, and by the options of the project', async () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'main.ts': "import { count } from './count.js';\nexport const doubled: number = count * 2;\n",
-      'count.ts': 'export const count = 1;\n',
-      'loose.ts': 'export const same = (value) => value;\n',
-      'wrong.ts': "import { name } from './name.js';\nexport { name };\n",
-      'name.ts': 'export const name: string = 1;\n',
-    });
-    expect(await ask(root, ['main.ts'])).toBe(false);
-    expect(await ask(root, ['main.ts', 'loose.ts'])).toBe(true); // `strict`
-    expect(await ask(root, ['wrong.ts'])).toBe(true);
-  });
-
-  test('is asked of a text in the place of a file on disk, and of one that is on no disk', async () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'main.ts': "import { count } from './count.js';\nexport const doubled: number = count * SCALE;\n",
-      'count.ts': 'export const count = 1;\n',
-    });
-    const scale = { 'scale.d.ts': 'declare const SCALE: number;\n' };
-    expect(await ask(root, ['main.ts'])).toBe(true);
-    expect(await ask(root, ['main.ts'], scale)).toBe(false);
-    expect(await ask(root, ['main.ts'], { ...scale, 'count.ts': "export const count = 'one';\n" })).toBe(true);
-  });
-
-  test('writes nothing, and a package or a stylesheet that a source imports is not bundled', async () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'main.ts': "import './page.css';\nimport { wide } from 'wide';\nexport const width: number = wide;\n",
-      'page.css': 'a { color: red }',
-      'css.d.ts': "declare module '*.css';\n",
-      'node_modules/wide/package.json': '{ "name": "wide", "types": "index.d.ts" }',
-      'node_modules/wide/index.d.ts': 'export declare const wide: number;\n',
-    });
-    const before = readdirSync(root, { recursive: true }).sort();
-    expect(await ask(root, ['main.ts', 'css.d.ts'])).toBe(false);
-    expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
   });
 });
 

@@ -56,9 +56,7 @@ describe('rewriteTemplates', () => {
 
   test('a handler in a nested template (a row) is typed too, without its element: rows are delegated', () => {
     const source = 'const t = html`<ul>${repeat(items(), (it) => html`<li @click=${() => pick(it)}>x</li>`)}</ul>`;';
-    expect(rewrite(source)?.text).toContain(
-      "@click=${(() => pick(it)) satisfies ThaneEventListener<'click'>}",
-    );
+    expect(rewrite(source)?.text).toContain("@click=${(() => pick(it)) satisfies ThaneEventListener<'click'>}");
   });
 
   test('an expression that runs on the event is checked not to be a function, which nothing would call', () => {
