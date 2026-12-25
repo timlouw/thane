@@ -7,7 +7,6 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import * as ts from 'typescript/ast';
 import { API } from 'typescript/sync';
-import { version } from 'typescript';
 import {
   createModuleResolver,
   createProgram,
@@ -106,9 +105,4 @@ test('an expression is read in parentheses, and once', () => {
   );
   expect(parseExpression('count() + 1')).toBe(file);
   expect(parseExpression('count()')).not.toBe(file);
-});
-
-test("Bun's type checker is of the TypeScript the compiler asks", () => {
-  // A build asks Bun whether there is a type error, and TypeScript for the errors
-  expect(process.versions['typescript']).toBe(version);
 });

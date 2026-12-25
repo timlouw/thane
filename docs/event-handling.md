@@ -51,25 +51,9 @@ Outside a list row the handler is the element's own listener, so `e.currentTarge
 
 ### In the Editor
 
-In an editor an untyped parameter is `any`: it completes nothing, and a wrong use of it is reported by `thane dev`,
-`thane check` and the build, not while you type.
-
-An editor that runs TypeScript 6 shows the types of the build with Thane's plugin: hovers, completions and errors inside
-handlers. Add TypeScript 6 to the project, `bun add -d typescript@6`, and in VS Code choose "Use Workspace Version" of
-TypeScript. Thane builds with a TypeScript of its own all the same. A `tsconfig.json` that extends
-`thane/tsconfig.json` names the plugin already; otherwise add it:
-
-```json
-{
-  "compilerOptions": {
-    "plugins": [{ "name": "thane/ts-plugin" }]
-  }
-}
-```
-
-The plugin keeps a second language service over the sources with the template values typed, and answers from it
-for a file with templates (its errors) and for a position inside a `${…}` (hovers, completions, signature help);
-everything else is the editor's own. The language server of TypeScript 7 loads no plugins.
+An editor reads the file as plain TypeScript, where an untyped parameter of a handler is `any`: it completes nothing,
+and a wrong use of it is reported by `thane dev`, `thane check` and the build, not while you type. Write the parameter's
+type, `(e: PointerEvent) => …`, where you want the editor to know it: the check says when it is not the event's.
 
 For a field's value, `bind:value` needs no handler at all
 ([Two-Way Bindings](templates.md#two-way-bindings)). A handler that is declared outside the template names its

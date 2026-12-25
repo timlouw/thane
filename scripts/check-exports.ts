@@ -11,10 +11,8 @@
  *    include `node_modules/thane/client.d.ts` by path);
  *  - every module the tarball ships has its source in src/: the build empties dist/ before it writes, so a
  *    module whose source was removed is not published from a folder that was built before;
- *  - an editor finds the plugin `thane/ts-plugin` in the installed package: the server VS Code starts, of the
- *    TypeScript 6 a project has of its own, types a handler's event through it;
- *  - the tarball ships the guide for agents under both its names, AGENTS.md and llms.txt, with one
- *    text, and `thane init` of the installed package writes that guide into a new project.
+ *  - the tarball ships the guide for agents, AGENTS.md, and `thane init` of the installed package writes it into a
+ *    new project.
  *
  * The lists below are the public surface; change them together with the package exports. --no-build skips `bun run build`; --keep leaves the temporary project in place.
  */
@@ -195,7 +193,7 @@ const REMOVED: Record<string, string[]> = {
 const REMOVED_ENTRIES = ['thane/compiler', 'thane/compiler/cli'];
 
 /** Files the tarball must still contain. */
-const SHIPPED_FILES = ['dist/compiler/cli/thane.js', 'client.d.ts', 'AGENTS.md', 'llms.txt'];
+const SHIPPED_FILES = ['dist/compiler/cli/thane.js', 'client.d.ts', 'AGENTS.md'];
 
 const failures: string[] = [];
 const fail = (message: string) => failures.push(message);
@@ -222,7 +220,6 @@ try {
       private: true,
       type: 'module',
       dependencies: { thane: 'file:./thane.tgz' },
-      devDependencies: { typescript: '6.0.3' },
     }),
   );
   bun(['install'], project);
@@ -243,11 +240,9 @@ try {
     }
   }
 
-  // The guide for agents: one text under both names, and the text a new project gets
-  const shipped = (file: string): string =>
-    existsSync(join(installed, file)) ? readFileSync(join(installed, file), 'utf8').replaceAll('\r\n', '\n') : '';
-  const guide = shipped('AGENTS.md');
-  if (guide !== shipped('llms.txt')) fail('AGENTS.md and llms.txt in the tarball do not hold the same text');
+  // The guide for agents is the text a new project gets
+  const shipped = join(installed, 'AGENTS.md');
+  const guide = existsSync(shipped) ? readFileSync(shipped, 'utf8').replaceAll('\r\n', '\n') : '';
   bun([join(installed, 'dist', 'compiler', 'cli', 'thane.js'), 'init', 'scaffolded'], project);
   const copy = join(project, 'scaffolded', 'AGENTS.md');
   if (guide === '' || !existsSync(copy) || !readFileSync(copy, 'utf8').endsWith(`\n\n${guide}`)) {
@@ -354,28 +349,6 @@ try {
     if (!list.some((d) => NOT_EXPORTED.has(d.code))) {
       fail(`${description} still type-checks${list.length ? ` (${list.map(text).join('; ')})` : ''}`);
     }
-  }
-
-  // The editor's plugin: tsserver reads one request a line, and ends with its input
-  writeFileSync(
-    join(project, 'tsconfig.json'),
-    '{ "extends": "thane/tsconfig.json", "include": ["editor.ts"], "exclude": [] }',
-  );
-  const edited = join(project, 'editor.ts').replaceAll('\\', '/');
-  const handler = "import { html } from 'thane';\nexport const a = html`<b @click=${(e) => e.clientX}></b>`;\n";
-  writeFileSync(edited, handler);
-  const requests = [
-    { command: 'open', arguments: { file: edited } },
-    { command: 'quickinfo', arguments: { file: edited, line: 2, offset: handler.split('\n')[1]!.indexOf('(e)') + 2 } },
-  ];
-  const editor = spawnSync(process.execPath, [join(project, 'node_modules', 'typescript', 'lib', 'tsserver.js')], {
-    cwd: project,
-    encoding: 'utf8',
-    input: requests.map((request, seq) => `${JSON.stringify({ seq, type: 'request', ...request })}\n`).join(''),
-  });
-  if (!editor.stdout.includes('(parameter) e: PointerEvent')) {
-    const shown = /"displayString":"[^"]*"/.exec(editor.stdout)?.[0] ?? editor.stdout.slice(-300);
-    fail(`the plugin thane/ts-plugin does not type a handler in an editor: ${shown}`);
   }
 
   const keptCount = Object.values(KEPT).reduce((s, e) => s + e.values.length + e.types.length, 0);

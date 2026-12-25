@@ -38,7 +38,6 @@
  */
 
 import * as ts from 'typescript/ast';
-import { parse } from '../../typescript.js';
 import { isFunctionCall, isHtmlTemplate, isWrittenFunction, rawText, unwrapParens } from '../../utils/ast-utils.js';
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
@@ -89,8 +88,6 @@ export interface RewrittenSource {
   toOriginal: (start: number, length: number) => { start: number; length: number };
   /** The position in `text` of a position in the source as written (inside a substitution: the same code) */
   toRewritten: (position: number) => number;
-  /** Whether a position in the source as written is inside a typed substitution, its ends included */
-  inSlot: (position: number) => boolean;
 }
 
 interface Insertion {
@@ -196,13 +193,12 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
 };
 
 /**
- * The file with each substitution of its `html` templates typed, or null when it has none. Only a file that
- * could hold one (an `html` template with a `${`) is read, from `parsed` (a parse of `text` with its parent
- * nodes set) or a parse of its own.
+ * The file with each substitution of its `html` templates typed, or null when it has none. `sourceFile` has its
+ * parent nodes set.
  */
-export const rewriteTemplates = (fileName: string, text: string, parsed?: ts.SourceFile): RewrittenSource | null => {
+export const rewriteTemplates = (sourceFile: ts.SourceFile): RewrittenSource | null => {
+  const { text } = sourceFile;
   if (!text.includes(`${FN.HTML}\``) || !text.includes('${')) return null;
-  const sourceFile = parsed?.text === text ? parsed : parse(fileName, text);
   const insertions = templateInsertions(sourceFile);
   if (insertions.length === 0) return null;
 
@@ -242,7 +238,5 @@ export const rewriteTemplates = (fileName: string, text: string, parsed?: ts.Sou
     }
     return position + shift;
   };
-  const inSlot = (position: number): boolean =>
-    insertions.some(({ slot }) => position >= slot.start && position <= slot.end);
-  return { text: rewritten, toOriginal, toRewritten, inSlot };
+  return { text: rewritten, toOriginal, toRewritten };
 };

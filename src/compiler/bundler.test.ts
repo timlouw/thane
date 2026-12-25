@@ -14,13 +14,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   BundleFailure,
   bundle,
   createBundler,
   formatMessages,
-  hasTypeErrors,
   minifyStylesheet,
   type BuildResult,
   type Bundler,
@@ -95,6 +94,22 @@ describe('a build', () => {
     expect(names[1]).toBe(`${names[0]}.map`);
     expect(metafile!.outputs[names[0]!]!.entryPoint).toEndWith('src/main.ts');
     expect(readdirSync(outdir).sort()).toEqual(names.map((name) => name.slice(out.length + 1)));
+  });
+
+  // A terminal of an editor is often in `c:\app`: the page asked for `main-.js` then, and stayed empty
+  test.skipIf(process.platform !== 'win32')('names its outputs whichever way the drive is written', async () => {
+    const root = project({
+      'main.ts': "document.title = 'Main';\nvoid import('./page.ts');\n",
+      'page.ts': "document.title = 'Page';\n",
+    });
+    const drive = (letter: string): string => letter + join(root, 'dist').slice(1);
+    for (const outdir of [drive(root[0]!.toLowerCase()), drive(root[0]!.toUpperCase())]) {
+      const { metafile } = await bundle({ entryPoints: [join(root, 'main.ts')], outdir, sourcemap: true });
+      const named = Object.keys(metafile!.outputs).map((file) => basename(file));
+      expect(named.sort()).toEqual(readdirSync(outdir).sort());
+      expect(named.filter((file) => /^main-[a-z0-9]{8}\.js$/.test(file))).toHaveLength(1);
+      rmSync(outdir, { recursive: true });
+    }
   });
 
   test('removes the files the build before wrote and this one did not', async () => {
@@ -293,58 +308,6 @@ describe('the errors of the bundler itself', () => {
         "let extra;\ntry {\n  extra = require('thane-no-such-package');\n} catch {}\nimport('thane-no-such-package').catch(() => {});\nconsole.log(extra);\n",
     });
     expect((await bundle({ entryPoints: [join(root, 'main.js')] })).outputFiles).toHaveLength(1);
-  });
-});
-
-describe('whether the sources have a type error', () => {
-  const TSCONFIG = JSON.stringify({
-    compilerOptions: { target: 'ESNext', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true },
-  });
-  const ask = (root: string, files: string[], texts: Record<string, string> = {}): Promise<boolean> =>
-    hasTypeErrors(
-      [...files, ...Object.keys(texts)].map((file) => join(root, file)),
-      new Map(Object.entries(texts).map(([file, text]) => [join(root, file), text])),
-      join(root, 'tsconfig.json'),
-    );
-
-  test('is asked of the files, of what they import, and by the options of the project', async () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'main.ts': "import { count } from './count.js';\nexport const doubled: number = count * 2;\n",
-      'count.ts': 'export const count = 1;\n',
-      'loose.ts': 'export const same = (value) => value;\n',
-      'wrong.ts': "import { name } from './name.js';\nexport { name };\n",
-      'name.ts': 'export const name: string = 1;\n',
-    });
-    expect(await ask(root, ['main.ts'])).toBe(false);
-    expect(await ask(root, ['main.ts', 'loose.ts'])).toBe(true); // `strict`
-    expect(await ask(root, ['wrong.ts'])).toBe(true);
-  });
-
-  test('is asked of a text in the place of a file on disk, and of one that is on no disk', async () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'main.ts': "import { count } from './count.js';\nexport const doubled: number = count * SCALE;\n",
-      'count.ts': 'export const count = 1;\n',
-    });
-    const scale = { 'scale.d.ts': 'declare const SCALE: number;\n' };
-    expect(await ask(root, ['main.ts'])).toBe(true);
-    expect(await ask(root, ['main.ts'], scale)).toBe(false);
-    expect(await ask(root, ['main.ts'], { ...scale, 'count.ts': "export const count = 'one';\n" })).toBe(true);
-  });
-
-  test('writes nothing, and a package or a stylesheet that a source imports is not bundled', async () => {
-    const root = project({
-      'tsconfig.json': TSCONFIG,
-      'main.ts': "import './page.css';\nimport { wide } from 'wide';\nexport const width: number = wide;\n",
-      'page.css': 'a { color: red }',
-      'css.d.ts': "declare module '*.css';\n",
-      'node_modules/wide/package.json': '{ "name": "wide", "types": "index.d.ts" }',
-      'node_modules/wide/index.d.ts': 'export declare const wide: number;\n',
-    });
-    const before = readdirSync(root, { recursive: true }).sort();
-    expect(await ask(root, ['main.ts', 'css.d.ts'])).toBe(false);
-    expect(readdirSync(root, { recursive: true }).sort()).toEqual(before);
   });
 });
 

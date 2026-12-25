@@ -3,10 +3,12 @@
  * position in the rewritten text maps back to the source as written.
  */
 import { describe, expect, test } from 'bun:test';
+import { parse } from '../../typescript.js';
 import { rewriteTemplates } from './template-types.js';
 
+const rewrite = (source: string) => rewriteTemplates(parse('x.ts', source));
 const inTemplate = (markup: string): string => `const t = html\`${markup}\`;`;
-const rewritten = (markup: string): string | undefined => rewriteTemplates('x.ts', inTemplate(markup))?.text;
+const rewritten = (markup: string): string | undefined => rewrite(inTemplate(markup))?.text;
 
 describe('rewriteTemplates', () => {
   test('a listener is typed by its event: an arrow, a function, a reference, a member reference', () => {
@@ -54,9 +56,7 @@ describe('rewriteTemplates', () => {
 
   test('a handler in a nested template (a row) is typed too, without its element: rows are delegated', () => {
     const source = 'const t = html`<ul>${repeat(items(), (it) => html`<li @click=${() => pick(it)}>x</li>`)}</ul>`;';
-    expect(rewriteTemplates('x.ts', source)?.text).toContain(
-      "@click=${(() => pick(it)) satisfies ThaneEventListener<'click'>}",
-    );
+    expect(rewrite(source)?.text).toContain("@click=${(() => pick(it)) satisfies ThaneEventListener<'click'>}");
   });
 
   test('an expression that runs on the event is checked not to be a function, which nothing would call', () => {
@@ -129,14 +129,14 @@ describe('rewriteTemplates', () => {
   });
 
   test('left as written: other tags, and css', () => {
-    expect(rewriteTemplates('x.ts', 'const s = css`@media (x) { a { b: ${c} } }`;')).toBeNull();
-    expect(rewriteTemplates('x.ts', 'const t = other`<b @click=${onClick}></b>`;')).toBeNull();
-    expect(rewriteTemplates('x.ts', 'const t = html`<b>static</b>`;')).toBeNull();
+    expect(rewrite('const s = css`@media (x) { a { b: ${c} } }`;')).toBeNull();
+    expect(rewrite('const t = other`<b @click=${onClick}></b>`;')).toBeNull();
+    expect(rewrite('const t = html`<b>static</b>`;')).toBeNull();
   });
 
   test('a span maps back to the source as written; one that starts in inserted text is the handler', () => {
     const source = inTemplate('<b @click=${onA} @blur=${onB}></b>');
-    const result = rewriteTemplates('x.ts', source)!;
+    const result = rewrite(source)!;
     for (const name of ['onA', 'onB', '></b>', 'const']) {
       expect(result.toOriginal(result.text.indexOf(name), name.length)).toEqual({
         start: source.indexOf(name),
@@ -153,15 +153,11 @@ describe('rewriteTemplates', () => {
 });
 
 describe('from the source to the rewritten text', () => {
-  test('a position maps forward: before, inside and after a handler; inSlot covers its ends', () => {
+  test('a position maps forward: before, inside and after a handler', () => {
     const source = inTemplate('<b @click=${onA} @blur=${(e) => e.type}></b>');
-    const result = rewriteTemplates('x.ts', source)!;
+    const result = rewrite(source)!;
     for (const name of ['onA', '(e) =>', 'e.type', '></b>', 'const']) {
       expect(result.text.slice(result.toRewritten(source.indexOf(name))).startsWith(name)).toBe(true);
     }
-    const handler = source.indexOf('(e) => e.type');
-    expect(result.inSlot(handler)).toBe(true);
-    expect(result.inSlot(handler + '(e) => e.type'.length)).toBe(true);
-    expect(result.inSlot(source.indexOf('></b>') + 1)).toBe(false);
   });
 });

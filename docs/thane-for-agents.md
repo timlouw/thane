@@ -7,13 +7,12 @@ the agent is told, what the build guarantees, and what the agent will get wrong 
 
 ## The Guide: `AGENTS.md`
 
-The guide is one file of under 2,000 words. It is in three places, with the same text:
+The guide is one file of under 2,000 words. It is in two places, with the same text:
 
 | Where                              | How it gets there                                                                      |
 | :--------------------------------- | :------------------------------------------------------------------------------------- |
 | `AGENTS.md` at the root of the app | [`thane init`](cli.md#thane-init) writes it, under a line that names the Thane version |
 | `node_modules/thane/AGENTS.md`     | The package ships it                                                                   |
-| `node_modules/thane/llms.txt`      | The same text, under the other name tools look for                                     |
 
 An agent that reads `AGENTS.md` at the root of a project, as most do, has the guide before it writes a line. When
 the app moves to a later Thane, copy the package's file over the one at the root.

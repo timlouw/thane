@@ -114,7 +114,7 @@ What the six ask of a toolchain, and of a reader:
   TypeScript plugin, a Prettier plugin and an ESLint plugin of its own [TSRX-G].
 - **Thane** is a `.ts` file, with no new grammar: TypeScript parses it as it stands. A template is a tagged
   template literal, and each `${…}` in it is a TypeScript expression, which `thane check` types for the place it
-  is in. An editor that runs TypeScript 6 sees the same types with Thane's plugin.
+  is in. An editor shows a handler's untyped parameter as `any`: only the check and the build type it.
 
 What that costs Thane: the markup between the `${…}` is a string to TypeScript, so a mistake in it is reported by
 Thane's compiler, not by TypeScript. And the grammar is TypeScript's while the meaning of a template is the

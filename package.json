@@ -33,12 +33,9 @@
     "dist/compiler",
     "dist/contracts",
     "dist/runtime",
-    "dist/ts-plugin/index.cjs",
-    "ts-plugin",
     "client.d.ts",
     "tsconfig.base.json",
-    "AGENTS.md",
-    "llms.txt"
+    "AGENTS.md"
   ],
   "bin": {
     "thane": "./dist/compiler/cli/thane.js"
@@ -75,7 +72,7 @@
     "./tsconfig.json": "./tsconfig.base.json"
   },
   "scripts": {
-    "build": "rm -rf dist && bun run tsc -p tsconfig.build.json && bun scripts/build-ts-plugin.ts",
+    "build": "rm -rf dist && bun run tsc -p tsconfig.build.json",
     "test": "bun test ./src",
     "e2e:test": "bun run playwright test -c ./e2e/playwright.config.ts",
     "e2e:test:headed": "bun run playwright test -c ./e2e/playwright.config.ts --headed --workers=1",
@@ -105,7 +102,6 @@
     "@playwright/test": "^1.63.0",
     "@types/bun": "1.5.0",
     "@types/node": "^26.5.0",
-    "prettier": "^3.9.6",
-    "typescript-6": "npm:typescript@6.0.3"
+    "prettier": "^3.9.6"
   }
 }
