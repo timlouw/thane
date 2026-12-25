@@ -138,8 +138,8 @@ class: a Thane component is a function, with no decorators and no shadow DOM.
   `thane check` and nothing else, all 21 Thane sessions of the last full set passed every hidden test, and 10 of 12
   with a small model on the four harder features did. The page says what that shows and what it does not.
 - [The Agent Framework Benchmark](benchmarks/agent-framework-benchmark.md): an agent builds a whole app from a
-  written spec. All three Thane sessions passed its 54 tests, and their apps send 18 KiB of script, where those of
-  SvelteKit, Angular and Next.js send 47, 102 and 144. A Thane session cost about a fifth more than one with SvelteKit
-  or Next.js.
+  written spec. All six Thane sessions passed its 54 tests, and their apps send 18 KiB of script, where those of
+  SvelteKit, Angular and Next.js send 47, 102 and 144. With the guide as it is now a Thane session cost $3.95, where
+  one with SvelteKit cost $3.63, with Next.js $3.79 and with Angular $4.48.
 
 ← [Back to Docs](README.md)

@@ -8,38 +8,40 @@ The benchmark is [Nolan Lawson's](https://nolanlawson.com/2026/10/28/the-ai-cost
 a written spec of a Pokédex, with a list, filters, pages of details, reference screenshots and design tokens, and
 builds it in the framework it is told to use until the 54 tests pass. The tests drive the app through its
 accessibility tree. Thane is not in the published run, so it was run here on 25 December 2026: four frameworks,
-three sessions of each, one model.
+three sessions of each, one model. Thane's guide was then made longer for what its sessions had looked for, and three
+more Thane sessions were run with it the same evening.
 
 ## The Results
 
 Medians of three sessions. The script and the times are Lighthouse's, on the home page, with its default of a phone on
 a slow link, each the median of five visits.
 
-|                                | SvelteKit | Next.js |   Thane | Angular |
-| :----------------------------- | --------: | ------: | ------: | ------: |
-| Sessions that pass all 54      |    3 of 3 |  3 of 3 |  3 of 3 |  3 of 3 |
-| Cost, at the model's list price |     $3.63 |   $3.79 |   $4.42 |   $4.48 |
-| Least and most                 | 3.15–3.86 | 3.36–5.14 | 4.05–4.61 | 4.17–4.61 |
-| Minutes                        |      13.9 |    14.1 |    15.1 |    17.2 |
-| Tokens, in millions            |      5.26 |    5.35 |    7.05 |    6.85 |
-| Tokens written, in thousands   |        68 |      79 |      88 |      92 |
-| Lines of code                  |     1,521 |   1,537 |   1,695 |   2,068 |
-| **Script, KiB**                |        47 |     144 |  **18** |     102 |
-| Largest content, ms            |     1,242 |   1,881 |   1,657 |   1,955 |
-| First content, ms              |     1,058 |     801 |     903 |   1,355 |
-| Blocked by script, ms          |         0 |      55 |       0 |      72 |
-| Lighthouse, performance        |       100 |      99 |     100 |      99 |
-| Lighthouse, accessibility      |       100 |     100 |     100 |     100 |
+|                                 | SvelteKit |   Next.js |     Thane | Thane, longer guide |   Angular |
+| :------------------------------ | --------: | --------: | --------: | ------------------: | --------: |
+| Sessions that pass all 54       |    3 of 3 |    3 of 3 |    3 of 3 |              3 of 3 |    3 of 3 |
+| Cost, at the model's list price |     $3.63 |     $3.79 |     $4.42 |           **$3.95** |     $4.48 |
+| Least and most                  | 3.15–3.86 | 3.36–5.14 | 4.05–4.61 |           3.25–3.99 | 4.17–4.61 |
+| Minutes                         |      13.9 |      14.1 |      15.1 |                14.7 |      17.2 |
+| Tokens, in millions             |      5.26 |      5.35 |      7.05 |                5.41 |      6.85 |
+| Tokens written, in thousands    |        68 |        79 |        88 |                  78 |        92 |
+| Lines of code                   |     1,521 |     1,537 |     1,695 |               1,562 |     2,068 |
+| **Script, KiB**                 |        47 |       144 |    **18** |              **18** |       102 |
+| Largest content, ms             |     1,242 |     1,881 |     1,657 |               1,731 |     1,955 |
+| First content, ms               |     1,058 |       801 |       903 |                 903 |     1,355 |
+| Blocked by script, ms           |         0 |        55 |         0 |                   0 |        72 |
+| Lighthouse, performance         |       100 |        99 |       100 |                 100 |        99 |
+| Lighthouse, accessibility       |       100 |       100 |       100 |                 100 |       100 |
 
-- **All twelve apps are right.** Each passed the whole suite again in a new sandbox that had only its `app` folder.
+- **All fifteen apps are right.** Each passed the whole suite again in a new sandbox that had only its `app` folder.
 - **The Thane apps send the least script:** 18 KiB, against 47 for the next one. It blocks nothing.
-- **A Thane session costs about a fifth more than one with SvelteKit or Next.js,** and as much as one with Angular.
-  Its three sessions all cost more than SvelteKit's three. Next.js's reach from under Thane's least to over its most,
-  so three sessions do not separate those two.
+- **With the longer guide a Thane session costs 11% less.** Each of the three cost less than the cheapest of the first
+  three. It was about a fifth dearer than one with SvelteKit or Next.js, and is now 9% and 4% dearer. All three cost
+  less than the cheapest Angular session. The ranges of Thane, SvelteKit and Next.js overlap, so three sessions do not
+  rank those.
 - **SvelteKit shows its largest content first.** It draws the page on the server. The Thane apps send the page's data
   inside its HTML and draw in the browser.
 
-## What the Thane Sessions Ran Into
+## What the First Thane Sessions Ran Into
 
 - **They read Thane's source.** A model has seen a great deal of the other three and nothing of Thane. After the
   guide of 2,000 words, each session read more than 100 KB of the package's own types and source: the whole router,
@@ -59,7 +61,7 @@ a slow link, each the median of five visits.
 
 ### What Was Done About It
 
-The figures above are the sessions' as they ran. Since then:
+Before the three later sessions:
 
 - **The guide holds what the sessions looked for:** how to run, build and publish an app, that it needs no server of its
   own, a whole server for one that does, a filter kept in the address, a page by id with its own title, and how loading,
@@ -69,8 +71,30 @@ The figures above are the sessions' as they ran. Since then:
   to a section of a page that is loaded lazily stayed at the top, for which two of the three sessions had written code
   of their own.
 - **One of the three apps was changed to have no server:** the browser loads the data, and `npm start` is
-  `thane serve --prod --port $PORT`. It passes all 54 tests. What a session costs with the longer guide has not been
-  measured.
+  `thane serve --prod --port $PORT`. It passes all 54 tests.
+
+## What the Longer Guide Changed
+
+|                                                              | First three sessions | With the longer guide |
+| :----------------------------------------------------------- | -------------------: | --------------------: |
+| Thane's types and source read, thousand characters, median   |                  134 |                    52 |
+| Turns, median                                                |                   35 |                    31 |
+| Sessions stopped by a component that mounts itself           |                    3 |                     0 |
+| Lines of the server that answers requests                    |           104 to 126 |             43 to 139 |
+
+- **They still open the source, for less than half of what it was.** Most of it is the router's, and the three apps show
+  what for: a page whose data is there before the page is shown, so that its title and the section in its address are
+  right at once. All three wrote it the same way, a route's `canEnter` that loads the data. The guide does not say it.
+- **They still wrote a server, for a reason that holds.** The API has the data of one page spread over up to hundreds of
+  answers, and the server joins them into one. Two of the three are the guide's own server with that added, 43 and 70
+  lines. The third has 139. None used `thane serve --prod`.
+- **They found one more defect of Thane, fixed since.** A page that keeps its filter in the address, left on screen by a
+  jump back over two or more entries to the address it had started at. One session had written code of its own for it.
+- **One app moves as it loads:** it shows its frame before its data, where the other two have the data in the HTML. Its
+  Lighthouse performance is 97.
+
+The [thirteenth set of the defect benchmark](defects.md#a-thirteenth-set-thane-alone-with-the-longer-guide) was run
+with the same guide.
 
 ## How It Was Run
 
@@ -83,7 +107,8 @@ each session's transcript.
 What is not as in the original:
 
 - **The model is a newer one,** so the figures compare with each other and not with the published table.
-- **Three sessions a framework, not five,** and up to four at once.
+- **Three sessions a framework, not five,** and up to four at once. The three with the longer guide ran some hours
+  later, three at once, and the other frameworks were not run again beside them.
 - **The servers and plugins that some frameworks offer to a coding agent's client were left out,** which may cost
   Next.js, Angular and SvelteKit something.
 - **Thane was installed from a file:** its next version, which npm does not have yet.
