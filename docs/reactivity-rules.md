@@ -1796,7 +1796,8 @@ export const Profile = defineComponent(() => {
 });
 ```
 
-A `catch` that throws again hands the failure to `error()`, which something reads:
+A `catch` that throws again, and tells nothing of what it caught, hands the failure to `error()`, which something
+reads:
 
 ```ts
 import { action, defineComponent, html, signal, when } from 'thane';

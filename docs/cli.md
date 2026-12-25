@@ -21,8 +21,7 @@ when one of those files exists, it stops and writes none.
 
 `AGENTS.md` is the guide to Thane for coding agents, at the root of the project, where an agent that works on the
 app reads it before it looks anywhere else: a few examples that between them use every form the compiler accepts,
-each diagnostic code with what to write instead, what differs from React, Solid and Lit, and `thane check` as the
-way to verify work. It is the guide the package ships, `node_modules/thane/AGENTS.md` (and the same text as
+each diagnostic code with what to write instead, and `thane check` as the way to verify work. It is the guide the package ships, `node_modules/thane/AGENTS.md` (and the same text as
 `llms.txt`, the other name tools look for), under a first line that names the Thane version it was written from.
 The copy stays as it is when the app moves to a later Thane: copy the package's over it then.
 

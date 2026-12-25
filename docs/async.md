@@ -55,7 +55,8 @@ export const Profile = defineComponent(() => {
 - **It runs when it is read**, the first time, and again when a signal its function read has changed: here, when
   `id` is written. Several writes in a row start one run. One that nothing on the page shows runs again at its next
   read, and its `loading()` is `true` from the change on. Every read is followed, before and after each `await`.
-  `user.reload()` runs it again now.
+  `user.reload()` runs it again now, also while a run is in flight, which it overtakes. When a reload fails, the
+  value it had stays, and `user.error()` says so.
 - **The newest run wins.** When `id` changes while a request is in flight, that run is overtaken: its `signal` is
   aborted, which cancels a `fetch` that was given it, the run stops at its next `await`, and what it would have
   returned is dropped. An answer for an old id never replaces a newer one.
@@ -116,7 +117,8 @@ html`
 **A failure is shown.** An async computed that a template shows has its failure shown too: by a `failed` template,
 or by a read of its `error()` as above. The build refuses one that has neither
 ([THANE420](lint-rules.md#thane420)), because the page would show nothing of a request that failed. `error()` is
-an `Error`, whatever the function threw: a template shows its `message`.
+an `Error`, whatever the function threw: a template shows its `message`. One whose function catches its own failures,
+and gives them as a part of its value, never fails and is left alone.
 
 ## One Value From Another
 
@@ -131,9 +133,9 @@ const team = computed(async (signal) => {
 });
 ```
 
-`load()` gives the value once the run in flight has ended, and rejects when that run failed, so `team` fails with
-`user`. It follows `user` as a read does: when `user` loads again, so does `team`. Two values are waited for
-together with `await Promise.all([user.load(), settings.load()])`.
+`load()` gives the value once the run in flight has ended, the newest one when that run is overtaken, and rejects
+when it failed, so `team` fails with `user`. It follows `user` as a read does: when `user` loads again, so does
+`team`. Two values are waited for together with `await Promise.all([user.load(), settings.load()])`.
 
 A plain read there, `user()`, would be `undefined` on the first run, and is a build error
 ([THANE427](lint-rules.md#thane427)).

@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 28 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE436; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 28 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE436; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired, and not used again) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -105,21 +105,6 @@ export const MyCounter = defineComponent(() => html`<div>Hello</div>`);
 
 A component has one export, its name. A default export of a component that is already exported by name is
 [THANE409](#thane409).
-
----
-
-## THANE401 — retired
-
-THANE401 (component-property-order) required the return object's properties in the order template, styles,
-onMount, onDestroy. The compiler reads them by name, so their order never mattered. The code is not reused.
-
----
-
-## THANE402 — retired
-
-THANE402 (lifecycle-arrow-function) required hooks written as arrow functions. Nothing in a hook uses `this`,
-so a hook may be a method (`onMount() {…}`), a function expression, an arrow function or a reference to a
-function (`onMount: start`, `{ onDestroy }`). The code is not reused.
 
 ---
 
@@ -317,22 +302,6 @@ html`<div class="card" class:compact=${compact()}>…</div>`;
 
 ---
 
-## THANE406 — retired
-
-THANE406 (no-element-id) reported element ids of the form `b` followed by digits, which could collide
-with the ids the compiler generated. Compiled code no longer uses ids to find anything, so any id is
-the developer's own. The code is not reused.
-
----
-
-## THANE407 — retired
-
-THANE407 (single-component-per-file) allowed one `defineComponent()` call per file, because the compiler
-compiled only the first. Each component of a file is now compiled on its own (see
-[Components](components.md#several-components-in-one-file)). The code is not reused.
-
----
-
 <a id="thane408"></a>
 
 ## THANE408 — component-const-declaration
@@ -421,14 +390,6 @@ export const UiCounter = defineComponent(() => html`<p>0</p>`);
 // ✅ GOOD — a re-export of a component declared in another file (a barrel)
 export { MyCounter } from './counter.js';
 ```
-
----
-
-## THANE410 — retired
-
-THANE410 (no-cross-file-html-template) warned about an imported variable used in an `html` template, because
-the compiler could not see an imported template. A template can now use a fragment another module exports
-(see [Templates](templates.md#fragments)). The code is not reused.
 
 ---
 
@@ -573,7 +534,7 @@ Not reported, because the template takes the signal itself there:
 
 - a two-way binding, `bind:value=${name}`;
 - a child's prop, `Badge({ count })`, for a child that calls it;
-- `when(found, (item) => html`…`)` and `when(props.label, html`…`)`, for a signal that may be missing: the
+- ``when(found, (item) => html`…`)`` and ``when(props.label, html`…`)``, for a signal that may be missing: the
   condition is whether there is one ([THANE018](#thane018));
 - `when(user, …)`, for an async computed: `when()` shows what it has to show
   ([An Async Computed](directives/when.md#an-async-computed)). Anywhere else an async computed is a signal like
@@ -642,15 +603,6 @@ export const Chart = defineComponent(() => {
   return { template: html`<canvas></canvas>`, onMount: () => start() };
 });
 ```
-
----
-
-## THANE416 — retired
-
-THANE416 (no-signal-snapshot-prop) warned about a child's prop whose value reads a signal
-(`Badge({ count: count() })`), because the child got the value the signal had when it mounted. A prop that reads a
-signal now stays live (see [Props That Read a Signal](components.md#props-that-read-a-signal)). The code is not
-reused.
 
 ---
 
@@ -1943,7 +1895,7 @@ otherwise.
 | THANE015 | An event modifier the compiler does not know (`@click.prevnet`), `.passive` with `.prevent`, an event of the DOM written in another case (`@keyDown`), or an `@` without an event (`@=${go}`) |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, one of the two on a radio button, `bind:value` on a checkbox, a `class:name` without a condition, or one beside a `class` with a `${…}` |
-| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |
+| THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside ``when(found, (s) => html`…`)`` |
 
 <a id="thane006"></a>
 
@@ -1990,8 +1942,8 @@ class, the label no field, the button no handler. The fix is what a template has
 | `on:click`, `v-on:click`, `(click)`, and `@click="save"` with text              | `@click=${save}`                                         |
 | `v-bind:src`, `[src]`                                                           | `src=${…}`                                               |
 | `v-model`, `[(ngModel)]`                                                        | `bind:value=${signal}`, `bind:checked=${signal}`         |
-| `v-if`, `v-show`, `*ngIf`                                                       | `${when(open(), html\`…\`)}` around the element           |
-| `v-for`, `*ngFor`                                                               | `${repeat(items(), (item) => html\`…\`)}` around it       |
+| `v-if`, `v-show`, `*ngIf`                                                       | `` ${when(open(), html`…`)} `` around the element           |
+| `v-for`, `*ngFor`                                                               | `` ${repeat(items(), (item) => html`…`)} `` around it       |
 | `textContent`, `innerText`, `v-text`                                            | the value in the content: `<p>${value()}</p>`            |
 | `innerHTML`, `dangerouslySetInnerHTML`, `v-html`                                | a template; for markup that comes as text, a `ref()`     |
 | `classList`                                                                     | `class:name=${condition}`                                |
@@ -2282,7 +2234,7 @@ html`<ul>${repeat(items(), (item, index) => html`<li>${index + 1}. ${item.name}<
 ```
 
 The item has the type of the list's items, so its parameter needs none. A row that reads nothing of its item
-takes no parameter: `() => html`<li>…</li>``.
+takes no parameter: ``() => html`<li>…</li>` ``.
 
 <!-- fails: THANE010 -->
 ```typescript
@@ -2529,7 +2481,7 @@ html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>Not f
 ```
 
 A prop that may not be passed is the same case: `props.label?.()` in a binding is the error, and
-`when(props.label, (label) => html`…${label()}…`)` is what to write. So is a prop taken out of the props
+``when(props.label, (label) => html`…${label()}…`)`` is what to write. So is a prop taken out of the props
 (`const { label } = props`, then `label?.()`), and a binding that tests the signal before it reads it:
 `${props.label && props.label()}` and `${found ? found().title : ''}` subscribe to the signal as the component
 mounts, whatever the test finds.

@@ -2,58 +2,7 @@
 
 This page documents current constraints, browser requirements, and by-design decisions in Thane.
 
-## Reactivity Findings
-
-A binding follows the signals the compiler sees it read, told from functions by their types
-([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)), and one that calls a
-function of another file follows what is read as it runs
-([Functions of Another File](templates.md#functions-of-another-file)). The findings are the patterns where a binding
-did not follow a signal, or where a mistake was not reported. Each has a test under its number
-(`e2e/tests/findings.spec.ts`, `src/runtime/findings.test.ts`, `src/compiler/findings.test.ts`) that asserts what
-is right, and none of them is open.
-
-Finding 4 is the case that works (a helper over a signal of the same file). These are fixed:
-
-- Finding 1: `const name = user().name;` in the setup, then `${name}`, showed the first value and never updated,
-  and the build said nothing. A variable holds what it was given, so this is now a build error that says what to
-  write instead: `${user().name}`, or a `computed` ([THANE417](lint-rules.md#thane417)).
-- Finding 2: `${Child({ label: count() > 5 ? 'big' : 'small' })}`, where the child shows `${props.label}`, gave the
-  child the first value, and it never updated. A prop that reads a signal now stays live
-  ([Props That Read a Signal](components.md#props-that-read-a-signal)).
-- Finding 3: `const total = () => price() * 3`, with `price` imported from a store module, and `${total()}` never
-  updated. The compiler now knows `price` for a signal by its type, and the binding follows it
-  ([Signals, Functions and Their Types](templates.md#signals-functions-and-their-types)).
-- Finding 9: two loads started one after the other, each ending in `.then((value) => result(value))`, and the
-  first answered last: the older answer replaced the newer one. A value that is loaded is now an async computed,
-  `computed(async (signal) => …)`, whose newest run wins: the run it overtakes is aborted, and none of that run's
-  code after its `await` runs ([AS-3](reactivity-rules.md#as-3)). The load as it was written, a signal set in
-  `.then()`, is now a build error ([THANE423](lint-rules.md#thane423)).
-- Finding 10: a load whose promise rejected, with its state set in `.then()` only, left the page on "loading", and
-  the failure showed only as an uncaught error in the console. An async computed that `when()` shows has a
-  `failed` template beside what it loaded ([AS-7](reactivity-rules.md#as-7)), and the build refuses one whose
-  failure nothing shows ([THANE420](lint-rules.md#thane420)). The state set in `.then()` is a build error as well
-  ([THANE423](lint-rules.md#thane423)).
-- Finding 5: `${fmt(price())}`, where the imported `fmt` reads `currency()` itself, did not follow `currency`. The
-  binding now follows what is read as it runs
-  ([Functions of Another File](templates.md#functions-of-another-file)).
-- Finding 6: `${priceLabel()}`, where `priceLabel` is an imported plain function, threw
-  `TypeError: priceLabel.subscribe is not a function` as the component mounted. The compiler now knows it for a
-  function by its type, and the binding follows what it reads as it runs.
-- Finding 7: effects and computeds of a destroyed component kept running.
-- Finding 8: an effect ran once for each signal a `batch` changed. It runs once
-  ([When an Effect Runs Again](signals.md#when-an-effect-runs-again)).
-- Finding 11: `doubled(5)`, where `doubled` is a `computed`, wrote nothing. The type check printed
-  `TS2554: Expected 0 arguments, but got 1`, and `thane build` still made a bundle. It is now a build error that
-  names the computed and the signal to write instead ([THANE419](lint-rules.md#thane419)), and every other type
-  error fails the build too ([`thane build`](cli.md#thane-build)).
-- Finding 12: a signal written inside a `computed`'s function was accepted, and the write happened whenever
-  something read the computed. It is now a build error ([THANE418](lint-rules.md#thane418)), and so is a write
-  that a function of the app makes when the computed calls it. A write of a function that one calls in turn, or of a
-  package's, is not seen by the build: it is an error in a development build
-  ([A Computed Writes No Signal](signals.md#a-computed-writes-no-signal)), and is still made in a production
-  build.
-
-### Mistakes the Build Does Not Report
+## Mistakes the Build Does Not Report
 
 Running the programs that ReactiveScript's checker refuses
 ([ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md)) found mistakes that Thane
@@ -77,7 +26,6 @@ value (THANE404). So it is in a ternary, after `&&` and in a `.map()`: a conditi
 ### Unique Selectors
 
 A component's selector is the class of its host element, which scopes its styles and names it for hot updates, so the selectors of an app's components differ: two components with one selector (two components declared under one name in different files, or two names that derive one selector) fail the build (THANE013). Give one of them another name: the selector is derived from the name, and `defineComponent` takes none of its own (THANE409). A private component counts too: two files that each declare a `Row` of their own need one of them renamed.
-
 
 ### One Return Object per Setup
 
@@ -106,8 +54,8 @@ it, or reload the page. A change that reaches the entry reloads the page ([CLI](
 
 ### No Conditional Template Variables
 
-A template variable is one template: `const body = ok ? html`…` : html`…`` is a build error (THANE405). Choose in
-the template instead, with `when()`: `${when(ok, html`…`, html`…`)}`.
+A template variable is one template: `` const body = ok ? html`…` : html`…` `` is a build error (THANE405). Choose in
+the template instead, with `when()`: `` ${when(ok, html`…`, html`…`)} ``.
 
 ### User IDs
 
@@ -115,8 +63,7 @@ Your `id` attributes are kept on every element, bound or not. The compiler adds 
 
 ### One Root Element per Repeat Row
 
-Every `repeat()` row is cloned from one element and moved, updated and removed by that element, so a row template must have exactly one root element. A row such as `(item) => html\`<dt>${item.term}</dt><dd>${item.def}</dd>\`` is reported at build time as THANE007; wrap the pair in a single element instead. A row that is only a directive (a `when()` or a nested `repeat()`) is THANE007 as well: filter the list, or put the `when()` inside the row's element. So is a directive or text beside the row's element, which belongs inside it. A row that is a child component call, `(item) => Card({ item })`, has no markup of its own and is not affected.
-
+Every `repeat()` row is cloned from one element and moved, updated and removed by that element, so a row template must have exactly one root element. A row such as `` (item) => html`<dt>${item.term}</dt><dd>${item.def}</dd>` `` is reported at build time as THANE007; wrap the pair in a single element instead. A row that is only a directive (a `when()` or a nested `repeat()`) is THANE007 as well: filter the list, or put the `when()` inside the row's element. So is a directive or text beside the row's element, which belongs inside it. A row that is a child component call, `(item) => Card({ item })`, has no markup of its own and is not affected.
 
 Inside the row, anything a component template can hold works, at any depth: bindings, event handlers, child components, `when()` and further lists. A ref names one element, so a row cannot hold one (THANE016).
 

@@ -148,7 +148,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
   function wrote to signals before it threw stays written: only its optimistic values are taken away. A failure
   goes nowhere else, so the build refuses an action whose `error()` nothing reads
   ([THANE421](lint-rules.md#thane421)), unless its function catches its own failures: every `await` in a `try`
-  whose `catch` and `finally` throw nothing.
+  whose `catch` throws nothing, or tells the failure elsewhere before it throws it on.
 - **In a template** an action is called on an event, and its state is read as any signal is:
   `<button @click=${rename(draft())} disabled=${rename.pending()}>`, and
   `` when(rename.error(), html`<p>Not saved</p>`) ``.

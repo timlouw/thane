@@ -86,7 +86,7 @@ html`<p>${stock()} ${stockLabel()} ${cart.count()} ${cart.total()} ${form.name()
 | A signal reached through a value that can change: `user().nick()`, `form?.name()`, a signal a row's item holds, `todo.done()` | It is followed as it runs |
 | A function of the language or the browser: `title.trim()`, `names.join(', ')`, `String(n)`, `Date.now()` | It reads no signal: the binding follows the signals around it |
 
-The object can be one the setup may not have: in `when(found, (item) => html`…${item.name()}…`)`, the branch
+The object can be one the setup may not have: in ``when(found, (item) => html`…${item.name()}…`)``, the branch
 subscribes to `found.name`.
 
 **What the build cannot type** (a value typed `any`, or one that is a signal in one case and a function in
@@ -142,7 +142,7 @@ depth. In a row it follows the row's item and index too.
 Such a binding is an [effect](signals.md#effects): it runs again after the write that caused it has notified its
 subscribers, and once for a `batch()`. An error its function throws does not stop the component from mounting:
 it is reported as an uncaught error, and the binding runs again at the next change. The first one in an app adds the
-effect code to the bundle (about 0.6 KB, 0.2 KB gzipped), unless the app calls `effect()` already.
+effect code to the bundle (about 0.5 KB, 0.2 KB gzipped), unless the app calls `effect()` already.
 
 Every other binding subscribes to the signals it names. A function of the language or the browser
 (`String(count())`, `price().toFixed(2)`, `item.name.trim()`) and thane's own functions read no signal the compiler
@@ -325,7 +325,7 @@ This injects the pre-built HTML fragment at that position.
 
 Compiled templates keep the text you write, with whitespace tidied the same way in development and production builds:
 
-- A space you write on a line is a space on the page, and a run of them is one: `<b>x</b> <i>y</i>` renders as "x y", and so do `<b>Total:</b> ${total()}`, `<b>x</b> ${when(open(), html`<i>y</i>`)}` and `<b>x</b> ${Badge()}`.
+- A space you write on a line is a space on the page, and a run of them is one: `<b>x</b> <i>y</i>` renders as "x y", and so do `<b>Total:</b> ${total()}`, ``<b>x</b> ${when(open(), html`<i>y</i>`)}`` and `<b>x</b> ${Badge()}`.
 - Whitespace that holds a line break is the layout of your file, and goes: between two elements, directives or components, and at the start and the end of an element's content. Beside text and beside a `${value()}` it is one space.
 - Whitespace around a `${…}` that is all its element holds goes: `<td> ${name()} </td>` is `<td>${name()}</td>`.
 - An attribute's value is kept as you write it, but `class`, whose names one space separates. A no-break space is a character like any other.
@@ -485,7 +485,7 @@ A template is HTML, and not JSX. These are build errors too, each with the line 
 | `style=${{ color: tone() }}`     | `` style=${`color: ${tone()}`} ``   | TS1360   |
 
 A signal that may be missing (`const found = items().find(…)`, or a prop that may not be passed) is shown with
-`when(found, (s) => html`…`)`, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
+``when(found, (s) => html`…`)``, whose branch reads it while there is one; `found?.()` or `props.label?.()` in a
 binding is a build error (THANE018, [Narrowing](directives/when.md#narrowing)).
 
 A template given to a child component as a prop is a slot ([Slots](components.md#slots)). An `html` template

@@ -30,7 +30,7 @@ src/
     errors.ts                  # Diagnostic codes (THANE006–THANE018, THANE200, THANE202, THANE203, THANE400–THANE436)
     types.ts                   # The compiler's own types: the build context, a component's definition
   contracts/                   # Names shared by the compiler and the runtime's compiled-output contract
-    compiler/                  # Binding kinds, parser states, the code generator's result type
+    compiler/                  # Binding kinds, the code generator's result type
     runtime/                   # Runtime helper names, package entry specifiers
     syntax/                    # Framework function names the compiler and linter recognise
   runtime/                     # Browser runtime: an app bundles the part it uses
@@ -43,6 +43,7 @@ src/
     dom-prototype.ts           # 'thane/runtime/dom': Node's cloneNode and insertBefore, which only a compiled list imports
     fragment.ts                # mounting a compiled fragment or slot (__mf)
     markers.ts                 # html, css, when(), repeat(): the template markers' types (they throw at run time)
+    foreign.ts                 # SVG and MathML that a directive or a fragment places (__tf, __bf)
     ref.ts                     # ref()
     hot.ts                     # thane dev only: hot swapping and the signals kept through it
     router.ts                  # defineRoutes(), navigate(), isActive(), route matching, scroll restoration

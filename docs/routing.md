@@ -107,8 +107,8 @@ The browser keeps these clicks:
 - a link to a path that no route has, such as a file (`/sitemap.xml`, `/report.pdf`): it loads as usual.
 
 A production build leaves the link handling out when no template, and no `index.html`, has a plain link
-to a path (an `<a href>` without its own click handler); an app that has one pays about 565 B raw, 220 B
-gzipped.
+to a path (an `<a href>` without its own click handler); an app that has one pays about 1 KB raw, 0.4 KB
+gzipped, or 0.6 KB and 0.25 KB when it calls `navigate()` as well.
 
 ### `navigate(path)`
 
@@ -241,7 +241,7 @@ const Routes = defineRoutes({
 - A loop of redirects stops after 10 in a row, with an error in the console.
 
 A production build leaves this step out of the router when no route has `canEnter` or `redirectTo` (the build
-reads the route table); an app that uses them pays about 530 B raw, 185 B gzipped.
+reads the route table); an app that uses them pays about 400 B raw, 150 B gzipped.
 
 ## Pages
 

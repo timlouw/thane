@@ -232,14 +232,11 @@ programs, each ported and built, and run when it builds.
 
 ## The Defect Benchmark
 
-A coding agent builds the same three features in React 19, Solid 2.0, ReactiveScript and Thane, and hidden tests
-count the reactive-state defects in what it built: a pilot of 60 sessions on each of two models, with what the
-sessions ran into and what the pilot found in Thane, a third set of 30 sessions on ReactiveScript and Thane
-alone, two more sets of 15 on Thane alone, a sixth of 105 sessions: seven features in five frameworks, with
-Angular 22 among them, a seventh of its 21 Thane sessions again, an eighth and a ninth of the same 21, and a
-tenth of all 105 again with a newer version of the model.
+A coding agent builds the same features in React 19, Solid 2.0, Angular 22, ReactiveScript and Thane, and hidden
+tests count the reactive-state defects in what it built: twelve sets of sessions with three sizes of model, what the
+sessions ran into, and what each set found in Thane.
 
-**→ [The Defect Benchmark: a Pilot](benchmarks/defects.md)**
+**→ [The Defect Benchmark](benchmarks/defects.md)**
 
 ---
 
