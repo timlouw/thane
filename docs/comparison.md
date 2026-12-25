@@ -520,7 +520,7 @@ refuses, each written in Thane and built
 | No equivalent in Thane  |       16 |
 
 **The defect benchmark.** A coding agent builds the same features in each framework, and hidden tests count the
-reactive-state defects in what it built. [The page](benchmarks/defects.md) has twelve sets of sessions; these are the
+reactive-state defects in what it built. [The page](benchmarks/defects.md) has thirteen sets of sessions; these are the
 latest two that ran all five frameworks:
 
 |                                                                | React 19 | Solid 2.0 | Angular 22 | ReactiveScript |   Thane |

@@ -13,7 +13,7 @@ Thane added as arms and the defects counted by kind. The harness, the briefs, th
 brief in every framework, and every app the sessions left are in
 [`bench/defects`](../../bench/defects/README.md), whose README has the method in full.
 
-Twelve sets of sessions were run. Each is on this page, in order, with what it found in Thane:
+Thirteen sets of sessions were run. Each is on this page, in order, with what it found in Thane:
 
 | Set                                                                                     | Day        | Model                  |  Sessions | Runs with no defect                                                |
 | :-------------------------------------------------------------------------------------- | :--------- | :--------------------- | --------: | :----------------------------------------------------------------- |
@@ -27,6 +27,7 @@ Twelve sets of sessions were run. Each is on this page, in order, with what it f
 | [Tenth](#a-tenth-set-five-frameworks-and-a-newer-model), the same                       | 2026-12-24 | A newer version of it  |       105 | Of 21: React 21, Solid 21, ReactiveScript 17, Thane 21, Angular 21 |
 | [Eleventh](#the-eleventh-more-words-about-overlapping-loads-and-saves), the same        | 2026-12-24 | The same newer version |        21 | Of 21: Thane 21                                                    |
 | [Twelfth](#the-twelfth-five-frameworks-and-a-small-model), the four harder specs        | 2026-12-24 | Small                  |        60 | Of 12: React 11, Solid 12, ReactiveScript 2, Thane 10, Angular 11  |
+| [Thirteenth](#a-thirteenth-set-thane-alone-with-the-longer-guide), all seven specs      | 2026-12-25 | As the tenth           |         7 | Of 7: Thane 6                                                      |
 
 A set compares its frameworks with each other. Two sets compare only when their model is the same version.
 
@@ -896,6 +897,37 @@ As the tenth ([above](#how-the-tenth-set-was-run)), with these differences:
   it. It counts. Three of the eleventh are named for an expression in a shell command that reads as a path.
 - **Nothing was scored twice,** and every run built.
 - **Cost.** $6.45 for the eleventh set and $2.48 for the twelfth, at list prices.
+
+## A Thirteenth Set: Thane Alone, With the Longer Guide
+
+On 2026-12-25 Thane's guide went from 2,000 words to 2,900, for what the sessions of the
+[agent framework benchmark](agent-framework-benchmark.md) had looked for: a whole app with routes and an API, and how to
+run, build and publish one. None of these seven specs needs any of it. The set asks whether the added words do harm:
+each spec once, one round of seven sessions, with the model of the tenth set.
+
+| Seven Thane sessions, one of each spec | Tenth set, each of its three rounds | Thirteenth |
+| :------------------------------------- | ----------------------------------: | ---------: |
+| Runs with no defect                    |                 7 of 7, in all three |     6 of 7 |
+| Hidden tests failed                    |               0 of 150, in all three |   1 of 150 |
+| Sessions whose first `./check` passed  |            14 of 21, the three rounds |     5 of 7 |
+| Sessions that opened Thane's source    |            14 of 21, the three rounds |     3 of 7 |
+| Output tokens                          |                     77,665 to 86,201 |     74,991 |
+| Cost                                   |                       $2.02 to $2.11 |      $2.11 |
+
+- **The added words cost nothing that shows.** The seven sessions wrote a little less than any round of the tenth set and
+  cost the same.
+- **One hidden test failed, in the undo list,** where the defects of the twelfth set were too. The app keeps its own list
+  of changes. Once the server had confirmed a delete, the app no longer found the task, and a click on Undo did nothing.
+  One line of the app puts it right, and it then passes all 26. Neither Thane nor a sentence of its guide is behind it,
+  and one failed test in one round is too few to say more: the two sets before with this model have none in 42 runs.
+- **Four sessions needed two to four commands to read the guide.** The brief and the guide together are more than the
+  client shows of one command. In the two sets before, 15 of 42 did.
+
+The sessions ran as those of the tenth set did ([above](#how-the-tenth-set-was-run)), all seven at once. None named a
+path outside its directory, no hidden test failed once and passed when it was run again, and every run built.
+
+The minutes of a session are counted from its prompt since this set. For the first round of the eleventh they had been
+counted from when the sessions were queued, and are corrected in its results.
 
 ## How It Was Run
 

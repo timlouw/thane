@@ -35,7 +35,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1687118,
+      "ms": 99501,
       "turns": 8,
       "toolCalls": 8,
       "tokens": {
@@ -180,7 +180,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1638229,
+      "ms": 50618,
       "turns": 6,
       "toolCalls": 6,
       "tokens": {
@@ -325,7 +325,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1706690,
+      "ms": 119048,
       "turns": 10,
       "toolCalls": 10,
       "tokens": {
@@ -478,7 +478,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1660629,
+      "ms": 72979,
       "turns": 6,
       "toolCalls": 6,
       "tokens": {
@@ -628,7 +628,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1716170,
+      "ms": 128536,
       "turns": 10,
       "toolCalls": 12,
       "tokens": {
@@ -773,7 +773,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1628551,
+      "ms": 40927,
       "turns": 5,
       "toolCalls": 5,
       "tokens": {
@@ -916,7 +916,7 @@
     "flaky": [],
     "session": {
       "model": "mid",
-      "ms": 1727530,
+      "ms": 139871,
       "turns": 7,
       "toolCalls": 10,
       "tokens": {

@@ -1,6 +1,6 @@
 {
   "model": "mid",
-  "ms": 1716170,
+  "ms": 128536,
   "turns": 10,
   "toolCalls": 12,
   "tokens": {

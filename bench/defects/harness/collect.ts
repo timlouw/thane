@@ -108,7 +108,12 @@ export function readSession(transcript: string, runDir: string, size: string): S
   // The reply is the session's last text, or what it handed back when it did that
   let reply = '';
   let handedBack = false;
-  const times = lines.flatMap((line) => (line.timestamp ? [Date.parse(line.timestamp)] : []));
+  // A client may put lines before the prompt with the time a session was queued at: its own time starts at the prompt
+  const prompt = Math.max(
+    lines.findIndex((line) => line.type === 'user'),
+    0,
+  );
+  const times = lines.slice(prompt).flatMap((line) => (line.timestamp ? [Date.parse(line.timestamp)] : []));
   for (const line of lines) {
     const message = line.message;
     if (line.type !== 'assistant' || !message) continue;

@@ -1,0 +1,3 @@
+I built the cart in ./src/app/ (`cart.store.ts` and `app.component.ts`): the server cart is an async computed, the user's pending and accepted quantities are layered over it until a read asked after the save arrives, and status, total and count derive from that. `./check` passes and the 4 visible tests pass (12 of 15 runs left), but those tests do not exercise declined saves, out-of-order answers or failed refreshes, which I only reasoned through.
+
+One point in the brief is ambiguous: if the latest save of a line is declined while an older save of it is still in the air, I show the server's quantity rather than the older choice.

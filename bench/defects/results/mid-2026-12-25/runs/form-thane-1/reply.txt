@@ -1,0 +1,3 @@
+I built the profile editor in Thane: `src/app/app.component.ts`, `src/app/profile-form.component.ts` (a new form for each person picked, so late answers and typed text cannot carry over) and `src/app/people.store.ts`. `./check` passes and the 4 visible tests pass, as did 4 temporary tests for races, failures, refusals and a save left in the air; I then restored `tests/visible.ts`, using 3 of the 15 runs.
+
+One thing I was unsure about: clicking the row of the person already picked does nothing (no refetch, typed text is kept), although the brief's "picking a person asks `fetchPerson`" could be read as asking again.
