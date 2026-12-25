@@ -166,6 +166,20 @@ const devToolsAddress = async (profile: string, gone: () => boolean): Promise<st
   return null;
 };
 
+/** The longest path a socket can have on Linux and macOS, and what the browser puts after its temporary folder */
+const SOCKET_PATH = 103;
+const SOCKET = '/org.chromium.Chromium.XXXXXX/SingletonSocket';
+
+/**
+ * Where the browser puts its temporary files: in its profile, so that they go with it however the browser ends.
+ * Outside Windows a socket is among them, whose path has to be short: a browser that cannot make it does not start,
+ * so in a longer folder it keeps the system's.
+ */
+const temporaryFiles = (profile: string): NodeJS.ProcessEnv => {
+  if (process.platform === 'win32') return { TEMP: profile, TMP: profile };
+  return Buffer.byteLength(profile + SOCKET) <= SOCKET_PATH ? { TMPDIR: profile } : {};
+};
+
 const start = async (
   executable: string,
   origin: string,
@@ -197,12 +211,7 @@ const start = async (
       ...(sandbox ? [] : ['--no-sandbox']),
       'about:blank',
     ],
-    {
-      stdio: 'ignore',
-      // The folder where Windows has a program put its temporary files: they go with the profile, however the
-      // browser ends
-      env: { ...process.env, TEMP: profile, TMP: profile },
-    },
+    { stdio: 'ignore', env: { ...process.env, ...temporaryFiles(profile) } },
   );
   // An executable that is not there, or is no program, does not start
   let running = true;
