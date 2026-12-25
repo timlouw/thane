@@ -108,7 +108,7 @@ describe("a row's handlers run as listeners on their elements would", () => {
   const delegated = (out: string, event: string): string => {
     const line = out.split('\n').find((l) => new RegExp("_ct_b\\d+\\.addEventListener\\('" + event + "'").test(l));
     if (!line) throw new Error('no delegated ' + event + ' listener');
-    return line.slice(line.indexOf('__d;') + 4, line.lastIndexOf('}')).trim();
+    return line.slice(line.indexOf('_row.value;') + '_row.value;'.length, line.lastIndexOf('}')).trim();
   };
 
   test('.stop is a listener on the element, which stops the event before it reaches the list', () => {
@@ -129,8 +129,8 @@ describe("a row's handlers run as listeners on their elements would", () => {
   test('a key is checked before .prevent, and guards its own handler only', () => {
     const out = row('<li><input @keydown.enter.prevent=${() => go(1)} @keydown.esc=${() => go(2)} /></li>');
     expect(delegated(out, 'keydown')).toBe(
-      "if (_cell !== null && _cell === _row.firstElementChild && !(_e.key !== 'Enter')) { _e.preventDefault(); go(1); } " +
-        "if (_cell !== null && _cell === _row.firstElementChild) { if (_e.key !== 'Escape') return; go(2); return; }",
+      "if (_row.el.firstElementChild.contains(_e.target) && !(_e.key !== 'Enter')) { _e.preventDefault(); go(1); } " +
+        "if (_row.el.firstElementChild.contains(_e.target)) { if (_e.key !== 'Escape') return; go(2); return; }",
     );
   });
 
@@ -139,9 +139,9 @@ describe("a row's handlers run as listeners on their elements would", () => {
       '<li @click=${() => go(1)}><div @click=${() => go(2)}><b @click=${() => { if (i.id) return; go(3); }}>x</b></div><i @click=${() => go(4)}>y</i></li>',
     );
     expect(delegated(out, 'click')).toBe(
-      'if (_cell !== null && _cell === _row.firstElementChild && _cell.firstElementChild?.contains(_e.target)) { (() => { if (i.id) return; go(3); })(_e); } ' +
-        'if (_cell !== null && _cell === _row.firstElementChild) { go(2); } ' +
-        'if (_cell !== null && _cell === _row.firstElementChild.nextElementSibling) { go(4); } ' +
+      'if (_row.el.firstElementChild.firstElementChild.contains(_e.target)) { (() => { if (i.id) return; go(3); })(_e); } ' +
+        'if (_row.el.firstElementChild.contains(_e.target)) { go(2); } ' +
+        'if (_row.el.firstElementChild.nextElementSibling.contains(_e.target)) { go(4); } ' +
         'go(1);',
     );
   });
@@ -149,8 +149,8 @@ describe("a row's handlers run as listeners on their elements would", () => {
   test('handlers that are not nested end the listener, as before', () => {
     const out = row('<li><a @click=${() => go(1)}>x</a><b @click=${() => go(2)}>y</b></li>');
     expect(delegated(out, 'click')).toBe(
-      'if (_cell !== null && _cell === _row.firstElementChild) { go(1); return; } ' +
-        'if (_cell !== null && _cell === _row.firstElementChild.nextElementSibling) { go(2); return; }',
+      'if (_row.el.firstElementChild.contains(_e.target)) { go(1); return; } ' +
+        'if (_row.el.firstElementChild.nextElementSibling.contains(_e.target)) { go(2); return; }',
     );
   });
 

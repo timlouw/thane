@@ -42,7 +42,7 @@ function fakeComponent(selector: string): Component<{}> {
   return {
     __f: (target: HTMLElement) => {
       target.classList.add(selector);
-      return { root: target as any };
+      return () => {};
     },
   } as unknown as Component<{}>;
 }

@@ -199,7 +199,7 @@ describe('href', () => {
 
 describe('defineRoutes', () => {
   test('accepts eager component routes', () => {
-    const eagerComponent = { __f: () => ({ root: {} as any }) } as any;
+    const eagerComponent = { __f: () => () => {} } as any;
     const routes = defineRoutes({
       '/': { component: eagerComponent, meta: { title: 'Home' } },
       'notFound': stubNotFound,

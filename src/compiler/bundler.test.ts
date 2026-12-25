@@ -211,6 +211,20 @@ describe('the names of an app with lazy pages', () => {
     }
   });
 
+  test('a module of re-exports that two pages share leaves no empty file', async () => {
+    const root = project({
+      'say.ts': "export const say = (text: string) => document.body.append(text + '!');\n",
+      'all.ts': "export { say } from './say.ts';\n",
+      'main.ts':
+        "import { say } from './say.ts';\nsay('main');\nconst pages = [() => import('./about.ts'), () => import('./team.ts')];\naddEventListener('hashchange', () => pages[Number(location.hash.slice(1))]?.());\n",
+      'about.ts': "import { say } from './all.ts';\nsay('about');\n",
+      'team.ts': "import { say } from './all.ts';\nsay('team');\n",
+    });
+    const names = await built(root, { minify: true });
+    expect([...names.keys()].sort()).toEqual(['about.ts', 'main.ts', 'say.ts', 'team.ts']);
+    expect(readdirSync(join(root, 'dist')).sort()).toEqual([...names.values()].sort());
+  });
+
   test('an entry that a page loads itself is named in the page as it is on disk', async () => {
     const root = project({
       ...PAGES,

@@ -90,8 +90,10 @@ export interface BuildContext {
   minify?: boolean;
   /** Selector renames, planned by MinificationPlugin before each build and applied by the compiler */
   selectorMap?: import('./plugins/minification/selector-minifier.js').SelectorMap;
+  /** The build runs once: no file it reads is watched for a next one */
+  once?: boolean;
   /**
-   * Production build: what the app's lists ask of the keyed reconciler, read before the build, which the runtime's
+   * Production build: what the app's lists ask of the runtime, read before the build, which the runtime's
    * build constants follow (see plugins/reactive-binding-compiler/list-features.ts)
    */
   lists?: import('./plugins/reactive-binding-compiler/list-features.js').ListFeatures;

@@ -47,12 +47,12 @@ describe('template text reads back as the source means it', () => {
     expect(main).toMatch(
       /^<div><p>C:\\dir \$\{notExpr\} `q`<\/p><!----><b>w\\x<\/b><!----><i><!---->v\\1 `2` \$\{3\}<!----><\/i><ul>/,
     );
-    const whenContent = cooked(new RegExp(`__bindIf\\(_ws_b\\d+, _we_b\\d+, on, ${LITERAL}`).exec(js)?.[1]);
+    const whenContent = cooked(new RegExp(`__bindIf\\(_ws_b\\d+, _we_b\\d+, \\[on\\], on, ${LITERAL}`).exec(js)?.[1]);
     expect(whenContent).toMatch(/^<b>w\\x<\/b>$/);
     expect(cooked(new RegExp(`__tpl_b\\d+ = __T\\(${LITERAL}\\)`).exec(js)?.[1])).toMatch(
       /^<li>r\\s <!----> <!----><\/li>$/,
     );
-    expect(cooked(new RegExp(`\\?\\?= __T\\(${LITERAL}\\)`).exec(js)?.[1])).toBe('<li>e\\q</li>');
+    expect(cooked(new RegExp(`__empty\\(_a_b\\d+, \\(\\) => __T\\(${LITERAL}\\)`).exec(js)?.[1])).toBe('<li>e\\q</li>');
     // `notExpr` is text, not a binding: nothing reads it
     expect(js).not.toMatch(/[^{]notExpr/);
   });
@@ -113,9 +113,7 @@ describe('quote-aware expression scanning', () => {
     expect(rows).toEqual(['<li></li>', '<li></li>']);
     expect(js).toMatch(/it\.on \? ["']\}["'] : ["']\{["']/);
     expect(js).toContain('fmt({ a: { b: it.a } })');
-    const branch = cooked(
-      new RegExp(`__bindIfExpr\\(_ws_b\\d+, _wm_b\\d+, \\[on\\], \\(\\) => on\\(\\), ${LITERAL}`).exec(js)?.[1],
-    );
+    const branch = cooked(new RegExp(`__bindIf\\(_ws_b\\d+, _wm_b\\d+, \\[on\\], on, ${LITERAL}`).exec(js)?.[1]);
     expect(branch).toMatch(/^<i>`<\/i>$/);
     expect(js).not.toMatch(/\bwhenElse\(/);
   });
@@ -268,7 +266,7 @@ describe('a literal < in template text', () => {
 });
 
 describe('whitespace between a tag and an anchor comment', () => {
-  // A list's container holds only its rows and its anchor (the reconciler then clears it at once): the
+  // A list's container holds only its rows and its anchor (the list then clears it at once): the
   // whitespace around the list goes. On one line, the space between an element and a when() is the author's.
   const body =
     "  const on = signal(true);\n  const t = signal('t');\n  const items = signal(['a']);\n" +

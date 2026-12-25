@@ -13,8 +13,8 @@
  *    router rows define `__THANE_HEAD__`, `__THANE_GUARDS__` and
  *    `__THANE_LINKS__` as a production build would: false for an app whose routes set nothing but titles,
  *    have no guards or redirects, and whose templates have no plain link; true for each feature's own row. The
- *    list reconciler's `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` are true, as for an app whose lists
- *    use both, except in the row of the reconciler without them;
+ *    lists' `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` are true, as for an app whose lists use both,
+ *    except in the row of the list without them;
  *  - apps: `thane build --prod` of the apps in the snapshot set (total of the emitted .js files).
  *    example-apps/benchmark is left out: it is the same source as bench/app, built from a tarball.
  *    Minified names can differ between two checkouts of the same commit, which moves gzip by a few
@@ -76,14 +76,16 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
   'signal only': `import { signal } from './src/runtime/index.ts'; export const s = signal(1);`,
   'signal+computed+effect+batch': `import { signal, computed, effect, batch } from './src/runtime/index.ts'; export const x = [signal, computed, effect, batch];`,
   'lean component + mount (min app)': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponentLean } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponentLean];`,
-  'full component + styles + dc': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableComponentStyles, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableComponentStyles, __dc];`,
-  'styles with keyframes': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponent, __enableKeyframeScoping, __dc } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableKeyframeScoping, __dc];`,
-  'when() + keyed reconciler': `import { __bindIf, __bindIfExpr, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [__bindIf, __bindIfExpr, createKeyedReconciler];`,
-  'keyed reconciler, keys by name, no row index': {
-    contents: `import { createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [createKeyedReconciler];`,
+  'full component + styles': `import { mountComponent, __registerComponent, __styles } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __styles];`,
+  'styles scoped as the app runs': `import { mountComponent, __registerComponent, __styles, __scopeStyles } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __styles, __scopeStyles];`,
+  'when()': `import { __bindIf } from './src/runtime/internal.ts'; export const x = [__bindIf];`,
+  'list': `import { __list, __batchRows } from './src/runtime/internal.ts'; export const x = [__list, __batchRows];`,
+  'list, keys by name, no row index': {
+    contents: `import { __list, __batchRows } from './src/runtime/internal.ts'; export const x = [__list, __batchRows];`,
     define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false' },
   },
-  'keyed reconciler + full component': `import { mountComponent, __registerComponent, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, createKeyedReconciler];`,
+  'list, with every helper of one': `export * from './src/runtime/list.ts';`,
+  'list + full component': `import { mountComponent, __registerComponent, __list, __batchRows } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __list, __batchRows];`,
   'router (defineRoutes+navigate+mount)': router(),
   'router with guards and redirects': router('GUARDS'),
   'router with link handling': router('LINKS'),

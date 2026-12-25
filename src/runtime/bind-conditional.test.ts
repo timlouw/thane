@@ -1,18 +1,20 @@
 /**
- * Characterisation of `bindConditional` through `__bindIf` / `__bindIfExpr`.
+ * One branch of a `when()` (`__bindIf`).
  *
- * A `when()` / `when()` branch sits between two comment anchors, with any number of root nodes.
+ * It sits between two comment anchors, with any number of root nodes.
  * The fake DOM below has just what the binding touches: nodes with siblings, fragments, `insertBefore`
- * and `remove`, and a `<template>` whose `innerHTML` is a space-separated list of node names (each
- * set creates fresh nodes, as parsing does). An operation log records the order of insertion,
- * removal, nested initialisation and cleanup. On hide the nodes go first, then the cleanups run.
+ * `cloneNode` and `remove`, and a `<template>` whose `innerHTML` is a space-separated list of node
+ * names. An operation log records the order of insertion, removal, nested initialisation and cleanup. On hide the nodes go first, then the cleanups run.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { __bindIf, __bindIfExpr } from './internal.js';
-import { batch, signal } from './signal.js';
+import { __bindIf } from './internal.js';
+import { batch, signal, type Cleanups } from './signal.js';
+import type { Signal } from './types.js';
 
 /** Every insertion, removal, initialisation and cleanup, in the order they happen. */
 let ops: string[] = [];
+/** Every markup that was parsed */
+let parsed: string[] = [];
 
 class FakeNode {
   parentNode: FakeNode | null = null;
@@ -31,7 +33,7 @@ class FakeNode {
   }
 
   insertBefore(node: FakeNode, ref: FakeNode | null): FakeNode {
-    // Duck-typed: the runtime caches one parsing <template>, which may come from another test file
+    // Duck-typed: the runtime keeps each branch's <template>, which may come from another test file
     const isFragment = node.name === '#fragment';
     const nodes = isFragment ? [...node.childNodes] : [node];
     ops.push(`insert ${nodes.map((n) => n.name).join('+') || '(nothing)'}`);
@@ -42,6 +44,12 @@ class FakeNode {
     }
     if (isFragment) node.childNodes = [];
     return node;
+  }
+
+  cloneNode(deep: boolean): FakeNode {
+    const copy = new FakeNode(this.name);
+    if (deep) for (const child of this.childNodes) copy.appendChild(child.cloneNode(true));
+    return copy;
   }
 
   remove(): void {
@@ -66,6 +74,7 @@ class FakeTemplateElement extends FakeNode {
     super('template');
   }
   set innerHTML(value: string) {
+    parsed.push(value);
     this.content = new FakeFragment();
     for (const name of value.split(' ').filter(Boolean)) this.content.appendChild(new FakeNode(name));
   }
@@ -74,6 +83,7 @@ class FakeTemplateElement extends FakeNode {
 let originalDocument: unknown;
 beforeEach(() => {
   ops = [];
+  parsed = [];
   originalDocument = (globalThis as any).document;
   (globalThis as any).document = {
     createElement: (tagName: string) =>
@@ -99,14 +109,14 @@ const setup = (shown: string[] = []) => {
   root.appendChild(new FakeNode('after'));
   let inits = 0;
   let cleanups = 0;
-  const initNested = (first: Node) => {
+  const initNested = (first: Node, added: Cleanups) => {
     const n = ++inits;
     ops.push(`init ${n} on ${(first as unknown as FakeNode).name}`);
     const cleanup = (suffix: string) => () => {
       ops.push(`cleanup ${n}${suffix}`);
       cleanups++;
     };
-    return [cleanup('a'), cleanup('b')];
+    added.push(cleanup('a'), cleanup('b'));
   };
   /** The names between the anchors */
   const range = () => {
@@ -118,10 +128,18 @@ const setup = (shown: string[] = []) => {
   return { root, start, end, pre, at, initNested, range, inits: () => inits, cleanups: () => cleanups };
 };
 
+/** A branch whose condition only reads one signal */
+const bindSignal = (
+  at: { start: Node; end: Node },
+  show: Signal<any>,
+  markup: string,
+  bind: (first: Node, cleanups: Cleanups) => void,
+) => __bindIf(at.start, at.end, [show], show, markup, bind);
+
 describe('__bindIf: initial state', () => {
   test('nothing between the anchors, false condition: nothing is initialised and the DOM is untouched', () => {
     const { at, initNested, inits, range } = setup();
-    __bindIf(at.start, at.end, signal(false), TEMPLATE, initNested);
+    bindSignal(at, signal(false), TEMPLATE, initNested);
     expect(inits()).toBe(0);
     expect(range()).toEqual([]);
     expect(ops).toEqual([]);
@@ -129,14 +147,14 @@ describe('__bindIf: initial state', () => {
 
   test('nothing between the anchors, true condition: the content is inserted and initialised once while binding', () => {
     const { at, initNested, range } = setup();
-    __bindIf(at.start, at.end, signal(true), TEMPLATE, initNested);
+    bindSignal(at, signal(true), TEMPLATE, initNested);
     expect(ops).toEqual(['insert div', 'init 1 on div']);
     expect(range()).toEqual(['div']);
   });
 
   test('pre-rendered content, true condition: the content is initialised in place, once', () => {
     const { at, initNested, range, pre } = setup(['div']);
-    __bindIf(at.start, at.end, signal(true), TEMPLATE, initNested);
+    bindSignal(at, signal(true), TEMPLATE, initNested);
     expect(ops).toEqual(['init 1 on div']);
     expect(range()).toEqual(['div']);
     expect(pre[0]!.parentNode).not.toBeNull();
@@ -144,7 +162,7 @@ describe('__bindIf: initial state', () => {
 
   test('pre-rendered content, false condition: initialised, then removed and cleaned up while binding', () => {
     const { at, initNested, range } = setup(['div']);
-    __bindIf(at.start, at.end, signal(false), TEMPLATE, initNested);
+    bindSignal(at, signal(false), TEMPLATE, initNested);
     expect(ops).toEqual(['init 1 on div', 'remove div', 'cleanup 1a', 'cleanup 1b']);
     expect(range()).toEqual([]);
   });
@@ -162,7 +180,7 @@ describe('__bindIf: initial state', () => {
       [[], true],
     ] as const) {
       const { at, initNested, range } = setup();
-      __bindIf(at.start, at.end, signal<unknown>(value), TEMPLATE, initNested);
+      bindSignal(at, signal<unknown>(value), TEMPLATE, initNested);
       expect([value, range()]).toEqual([value, shown ? ['div'] : []]);
     }
   });
@@ -172,7 +190,7 @@ describe('__bindIf: toggling', () => {
   test('show → hide → show: fresh nodes each time, initNested once per show, cleanups once per hide', () => {
     const { root, at, initNested, range, inits, cleanups } = setup();
     const show = signal(false);
-    __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    bindSignal(at, show, TEMPLATE, initNested);
 
     show(true);
     const first = at.start.nextSibling;
@@ -201,10 +219,7 @@ describe('__bindIf: toggling', () => {
     const { at } = setup();
     const show = signal(false);
     const seen: unknown[] = [];
-    __bindIf(at.start, at.end, show, TEMPLATE, (first) => {
-      seen.push(first);
-      return [];
-    });
+    bindSignal(at, show, TEMPLATE, (first) => void seen.push(first));
     show(true);
     expect(seen).toEqual([at.start.nextSibling]);
   });
@@ -212,7 +227,7 @@ describe('__bindIf: toggling', () => {
   test('a change that keeps the truthiness does nothing', () => {
     const { at, initNested } = setup();
     const show = signal<number>(0);
-    __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    bindSignal(at, show, TEMPLATE, initNested);
     show(1);
     show(2);
     show(3);
@@ -222,7 +237,7 @@ describe('__bindIf: toggling', () => {
   test('toggled on and back off inside a batch: one notification, no DOM change', () => {
     const { at, initNested, range } = setup();
     const show = signal(false);
-    __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    bindSignal(at, show, TEMPLATE, initNested);
     batch(() => {
       show(true);
       show(false);
@@ -234,7 +249,7 @@ describe('__bindIf: toggling', () => {
   test('content with several roots is inserted and removed whole', () => {
     const { at, initNested, range } = setup();
     const show = signal(false);
-    __bindIf(at.start, at.end, show, 'b i', initNested);
+    bindSignal(at, show, 'b i', initNested);
     show(true);
     expect(range()).toEqual(['b', 'i']);
     show(false);
@@ -245,7 +260,7 @@ describe('__bindIf: toggling', () => {
   test('text-only content that starts hidden is inserted like any other', () => {
     const { at, initNested, range } = setup();
     const show = signal(false);
-    __bindIf(at.start, at.end, show, '#text', initNested);
+    bindSignal(at, show, '#text', initNested);
     show(true);
     expect(range()).toEqual(['#text']);
     show(false);
@@ -264,7 +279,7 @@ describe('__bindIf: toggling', () => {
   test('hiding removes everything between the anchors, also nodes added after the content was shown', () => {
     const { root, at, initNested, range } = setup();
     const show = signal(true);
-    __bindIf(at.start, at.end, show, 'ul', initNested);
+    bindSignal(at, show, 'ul', initNested);
     // A list at the branch's top level puts its rows between the anchors
     root.insertBefore(new FakeNode('row1'), at.end as unknown as FakeNode);
     root.insertBefore(new FakeNode('row2'), at.end as unknown as FakeNode);
@@ -274,10 +289,29 @@ describe('__bindIf: toggling', () => {
     expect(ops).toEqual(['remove ul', 'remove row1', 'remove row2', 'cleanup 1a', 'cleanup 1b']);
   });
 
+  test('content that hides its branch as it is bound leaves nothing behind when the branch hides again', () => {
+    const { at, range } = setup();
+    const show = signal(false);
+    const log: string[] = [];
+    let times = 0;
+    bindSignal(at, show, TEMPLATE, (_first, cleanups) => {
+      const n = ++times;
+      cleanups.push(() => log.push(`before ${n}`));
+      if (n === 1) show(false);
+      cleanups.push(() => log.push(`after ${n}`));
+    });
+    show(true);
+    expect(range()).toEqual([]);
+    show(true);
+    show(false);
+    expect(range()).toEqual([]);
+    expect(log.sort()).toEqual(['after 1', 'after 2', 'before 1', 'before 2']);
+  });
+
   test('empty content: nothing is inserted, and showing again is not a second show', () => {
     const { at, initNested, range } = setup();
     const show = signal(false);
-    __bindIf(at.start, at.end, show, '', initNested);
+    bindSignal(at, show, '', initNested);
     show(true);
     show(true);
     expect(range()).toEqual([]);
@@ -285,11 +319,24 @@ describe('__bindIf: toggling', () => {
   });
 });
 
+describe('__bindIf: the content', () => {
+  test('markup is parsed when a branch first shows it, and copied after that, in every place that has the branch', () => {
+    const places = [setup(), setup()];
+    const show = signal(false);
+    for (const { at, initNested } of places) bindSignal(at, show, 'parsed-once with-two-roots', initNested);
+    expect(parsed).toEqual([]);
+    for (const value of [true, false, true]) show(value);
+    expect(parsed).toEqual(['parsed-once with-two-roots']);
+    for (const { range } of places) expect(range()).toEqual(['parsed-once', 'with-two-roots']);
+    expect(places[0]!.start.nextSibling).not.toBe(places[1]!.start.nextSibling);
+  });
+});
+
 describe('__bindIf: dispose', () => {
   test('dispose while shown: runs the current cleanups and leaves the content in place', () => {
     const { at, initNested, range } = setup();
     const show = signal(true);
-    const dispose = __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    const dispose = bindSignal(at, show, TEMPLATE, initNested);
     ops = [];
     dispose();
     expect(ops).toEqual(['cleanup 1a', 'cleanup 1b']);
@@ -303,7 +350,7 @@ describe('__bindIf: dispose', () => {
   test('dispose while shown unsubscribes before the cleanups run', () => {
     const { at, range } = setup();
     const show = signal(true);
-    const dispose = __bindIf(at.start, at.end, show, TEMPLATE, () => [() => show(false)]);
+    const dispose = bindSignal(at, show, TEMPLATE, (_first, cleanups) => void cleanups.push(() => show(false)));
     dispose();
     // The cleanup's write reaches no subscriber: the content stays
     expect(range()).toEqual(['div']);
@@ -312,7 +359,7 @@ describe('__bindIf: dispose', () => {
   test('dispose while hidden: nothing runs, and later changes are ignored', () => {
     const { at, initNested, range } = setup();
     const show = signal(false);
-    const dispose = __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    const dispose = bindSignal(at, show, TEMPLATE, initNested);
     show(true);
     show(false);
     ops = [];
@@ -326,7 +373,7 @@ describe('__bindIf: dispose', () => {
   test('a second dispose runs nothing', () => {
     const { at, initNested } = setup();
     const show = signal(true);
-    const dispose = __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    const dispose = bindSignal(at, show, TEMPLATE, initNested);
     dispose();
     ops = [];
     dispose();
@@ -336,22 +383,22 @@ describe('__bindIf: dispose', () => {
   test('the anchors stay after a hide, so a later binding over them starts from the empty range', () => {
     const { at, initNested } = setup(['div']);
     const show = signal(true);
-    const dispose = __bindIf(at.start, at.end, show, TEMPLATE, initNested);
+    const dispose = bindSignal(at, show, TEMPLATE, initNested);
     show(false);
     dispose();
     ops = [];
-    __bindIf(at.start, at.end, signal(true), TEMPLATE, initNested);
+    bindSignal(at, signal(true), TEMPLATE, initNested);
     expect(ops).toEqual(['insert div', 'init 2 on div']);
   });
 });
 
-describe('__bindIfExpr', () => {
+describe('__bindIf over several signals and an expression', () => {
   test('subscribes to every listed signal and re-evaluates the expression on each change', () => {
     const { at, initNested, range } = setup();
     const a = signal(1);
     const b = signal(1);
     let evaluations = 0;
-    __bindIfExpr(
+    __bindIf(
       at.start,
       at.end,
       [a, b],
@@ -378,7 +425,7 @@ describe('__bindIfExpr', () => {
     const a = signal(0);
     const b = signal(0);
     let evaluations = 0;
-    __bindIfExpr(
+    __bindIf(
       at.start,
       at.end,
       [a, b],
@@ -402,7 +449,7 @@ describe('__bindIfExpr', () => {
     const { at, initNested, range } = setup();
     const listed = signal(0);
     const unlisted = signal(false);
-    __bindIfExpr(at.start, at.end, [listed], () => unlisted(), TEMPLATE, initNested);
+    __bindIf(at.start, at.end, [listed], () => unlisted(), TEMPLATE, initNested);
     unlisted(true);
     expect(range()).toEqual([]);
     listed(1);
@@ -412,7 +459,7 @@ describe('__bindIfExpr', () => {
   test('the expression result is used for its truthiness', () => {
     const { at, initNested, range } = setup();
     const s = signal<unknown>('');
-    __bindIfExpr(at.start, at.end, [s], () => s() as boolean, TEMPLATE, initNested);
+    __bindIf(at.start, at.end, [s], () => s() as boolean, TEMPLATE, initNested);
     expect(range()).toEqual([]);
     s('x');
     expect(range()).toEqual(['div']);
@@ -422,7 +469,7 @@ describe('__bindIfExpr', () => {
     const { at, initNested } = setup();
     const a = signal(false);
     const b = signal(false);
-    const dispose = __bindIfExpr(at.start, at.end, [a, b], () => a() || b(), TEMPLATE, initNested);
+    const dispose = __bindIf(at.start, at.end, [a, b], () => a() || b(), TEMPLATE, initNested);
     dispose();
     a(true);
     b(true);
@@ -435,13 +482,13 @@ describe('__bindIfExpr', () => {
     const middle = root.appendChild(new FakeNode('middle'));
     const end = root.appendChild(new FakeNode('end'));
     const on = signal(true);
-    const init = (name: string) => (first: Node) => {
+    const init = (name: string) => (first: Node, cleanups: Cleanups) => {
       ops.push(`init ${name} on ${(first as unknown as FakeNode).name}`);
-      return [() => ops.push(`cleanup ${name}`)];
+      cleanups.push(() => ops.push(`cleanup ${name}`));
     };
     const [s, m, e] = [start, middle, end] as unknown as Node[];
-    __bindIfExpr(s!, m!, [on], () => on(), 'then', init('then'));
-    __bindIfExpr(m!, e!, [on], () => !on(), 'else1 else2', init('else'));
+    __bindIf(s!, m!, [on], () => on(), 'then', init('then'));
+    __bindIf(m!, e!, [on], () => !on(), 'else1 else2', init('else'));
     expect(root.childNodes.map((n) => n.name)).toEqual(['start', 'then', 'middle', 'end']);
     on(false);
     expect(root.childNodes.map((n) => n.name)).toEqual(['start', 'middle', 'else1', 'else2', 'end']);

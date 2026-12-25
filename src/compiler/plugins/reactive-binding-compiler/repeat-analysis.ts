@@ -225,7 +225,7 @@ export const generateStaticRepeatTemplate = (
   const { template, itemBindings, signalBindings, foreign } = rep;
   const parsed = parseHtmlTemplate(template, { within: foreign && foreignElement(foreign) });
 
-  // Rows are cloned from one element and reconciled by that element. The row as written was checked
+  // Rows are cloned from one element, and the list moves and removes a row by that element. The row as written was checked
   // (checkRowRoot); this is the row as compiled, where what stood for an element may have turned out not to be
   // one (a fragment of another module is mounted at a comment)
   if (parsed.roots.length !== 1) {

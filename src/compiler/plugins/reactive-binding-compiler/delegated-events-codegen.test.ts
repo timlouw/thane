@@ -3,8 +3,8 @@ import { buildAndReadJs } from '../../testing/build-project.js';
 
 // Development builds keep identifiers, so the emitted listener shape can be asserted directly.
 
-describe('Delegated row events dispatch by cell', () => {
-  test('the upward walk records the row child and each handler compares it before a containment check', async () => {
+describe("A row's events are handled by one listener of the list", () => {
+  test('the runtime finds the row, and each handler asks the element it is written on', async () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
@@ -30,20 +30,19 @@ export const App = defineComponent(() => {
 mount(App);
 `;
     const js = await buildAndReadJs(source);
-    // One walk up to the row, remembering the child the target came through
+    // The runtime finds the row; a click outside every row ends there
     // (a development build is written on many lines, so match across whitespace)
-    expect(js).toMatch(/let _row = _e\.target,\s*_cell = null;/);
-    expect(js).toMatch(/\{\s*_cell = _row;\s*_row = _row\.parentNode;\s*\}/);
-    // A handler on the cell itself needs no containment check
-    expect(js).toMatch(/if \(_cell !== null && _cell === _row\.firstElementChild\) \{\s*inspect\(row\.id\);\s*return;/);
-    // Handlers below a cell compare the cell first, then check containment from the cell down
-    expect(js).toMatch(
-      /if \(_cell !== null && _cell === _row\.firstElementChild\.nextElementSibling && _cell\.firstElementChild\?\.contains\(_e\.target\)\) \{\s*select\(row\.id\);\s*return;/,
-    );
-    expect(js).toMatch(
-      /if \(_cell !== null && _cell === _row\.firstElementChild\.nextElementSibling\.nextElementSibling && _cell\.firstElementChild\?\.contains\(_e\.target\)\) \{\s*remove\(row\.id\);\s*return;/,
-    );
-    // No handler re-navigates from the row for its containment check
-    expect(js).not.toMatch(/_row\.firstElementChild[.\w]*\?\.contains\(/);
+    expect(js).toMatch(/const _row = __rowOf\(_rs_b\d+, _ct_b\d+, _e\.target\);\s*if \(!_row\)\s*return;/);
+    // Each handler asks the element it is written on, reached from the row's element
+    const cell = String.raw`_row\.el\.firstElementChild`;
+    for (const [element, handler] of [
+      [cell, 'inspect'],
+      [cell + String.raw`\.nextElementSibling\.firstElementChild`, 'select'],
+      [cell + String.raw`\.nextElementSibling\.nextElementSibling\.firstElementChild`, 'remove'],
+    ] as const) {
+      expect(js).toMatch(
+        new RegExp(String.raw`if \(${element}\.contains\(_e\.target\)\) \{\s*${handler}\(row\.id\);\s*return;`),
+      );
+    }
   });
 });

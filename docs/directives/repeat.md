@@ -228,16 +228,16 @@ ${repeat(
 
 ## Fast-Path Optimizations
 
-The reconciler includes several fast paths for common operations:
+What the reconciler does for common operations:
 
 | Scenario | Optimization |
 |:---------|:-------------|
-| Array cleared (0 new items) | Batch teardown: all cleanups run, then the container is emptied in one operation when it holds nothing but the list; otherwise the rows are removed one by one and the container's other content stays |
-| Array populated from empty | Bulk create: rows without per-row cleanups are cloned in batches |
-| Items appended | Only the new rows are created |
-| Single item removed | Detected by key scan — only the removed item's DOM node is torn down |
+| Array cleared (0 new items) | All cleanups run, then the container is emptied in one operation when it holds nothing but the list; otherwise the rows are removed one by one and the container's other content stays |
+| Array populated from empty | Rows without per-row cleanups are cloned and inserted sixteen at a time |
+| Items added at the end, at the start or in the middle | Only the new rows are created: the rows before and after the change are recognised from both ends and left as they are |
+| Items removed | Only their rows are removed, for the same reason |
 | Same keys, different order | DOM nodes are moved, not recreated: two for a swap, one when a row goes to another place |
-| A list of the same length with no key of the old one | Full clear + bulk create |
+| No key of the old items left | The rows are cleared and the new ones created, as for an empty list |
 
 ## Full Example — Product Grid
 

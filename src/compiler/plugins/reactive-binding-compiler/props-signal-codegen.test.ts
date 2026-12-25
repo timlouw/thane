@@ -31,7 +31,7 @@ describe('A prop read as props.x() in a template is a signal read', () => {
 
   test('a when() condition on a prop is driven by the prop', async () => {
     const js = await buildAndReadJs(child('${when(props.show(), html`<p>x</p>`)}'));
-    expect(js).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, props\.show, /);
+    expect(js).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[props\.show\], props\.show, /);
   });
 
   test('a prop called with arguments is a function, not a signal: its binding is followed as it runs', async () => {

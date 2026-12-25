@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-// These tests run in a child process: dom-binding.ts caches its parsing <template> in module state,
+// These tests run in a child process: dom-binding.ts keeps each branch's <template> in module state,
 // which bun shares between test files, so each script gets a runtime of its own. The fake DOM has
-// nodes with siblings, fragments, insertBefore and remove; a <template>'s innerHTML is a
+// nodes with siblings, fragments, insertBefore, cloneNode and remove; a <template>'s innerHTML is a
 // space-separated list of node names (`#text` a text node).
 const run = (body: string): unknown => {
   const internalUrl = pathToFileURL(join(dirname(import.meta.path), 'internal.ts')).href;
@@ -20,6 +20,7 @@ const run = (body: string): unknown => {
         if (n.name === '#fragment') n.childNodes = [];
         return n;
       }
+      cloneNode() { const copy = new Node_(this.name); for (const c of this.childNodes) copy.appendChild(c.cloneNode()); return copy; }
       remove() { if (!this.parentNode) return; const l = this.parentNode.childNodes; l.splice(l.indexOf(this), 1); this.parentNode = null; }
     }
     globalThis.document = {
@@ -32,7 +33,7 @@ const run = (body: string): unknown => {
     };
     const errors = [];
     globalThis.queueMicrotask = (cb) => { try { cb(); } catch (e) { errors.push(e.message); } };
-    const { __bindIfExpr } = await import(${JSON.stringify(internalUrl)});
+    const { __bindIf } = await import(${JSON.stringify(internalUrl)});
     const { signal } = await import(${JSON.stringify(signalUrl)});
     const root = new Node_('div');
     const start = root.appendChild(new Node_('start'));
@@ -53,7 +54,7 @@ describe('dom-binding remount semantics', () => {
         const show = signal(false);
         let inits = 0;
         let cleanups = 0;
-        const dispose = __bindIfExpr(start, end, [show], () => show(), 'div', () => { inits++; return [() => cleanups++]; });
+        const dispose = __bindIf(start, end, [show], () => show(), 'div', (_first, added) => { inits++; added.push(() => cleanups++); });
         const steps = [{ inits, cleanups, shown: range().length }];
         show(true);
         const first = range()[0];
@@ -88,7 +89,7 @@ describe('a branch template with no element', () => {
         const show = signal(false);
         const inits = [];
         let cleanups = 0;
-        const dispose = __bindIfExpr(start, end, [show], () => show(), '#text', (first) => { inits.push(first.name); return [() => cleanups++]; });
+        const dispose = __bindIf(start, end, [show], () => show(), '#text', (first, added) => { inits.push(first.name); added.push(() => cleanups++); });
         const seen = [];
         for (let i = 0; i < 3; i++) {
           show(true);

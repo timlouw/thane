@@ -10,7 +10,6 @@ Complete API surface for the Thane framework, covering all public exports, the t
 | `thane/router`  | `defineRoutes`, `navigate`, `navigateBack`, `href`, `currentPath`, `isActive`, `markActiveLinks`, `viewTransition`, `setMeta`, the search parsers, and the head-field helpers `metaName`, `metaProperty`, `linkTag` |
 | `thane/client`  | Type declarations for `.css` imports, which `thane` includes (see below)                                   |
 | `thane/runtime` | The helpers that compiled code calls. Only the compiler imports it: never import it in an app. It is not an API and changes with every version |
-| `thane/runtime/dom` | Node's `cloneNode` and `insertBefore`, for compiled lists. Only compiled code imports it |
 | `thane/runtime/hot` | The helpers that only a `thane dev` build's compiled code calls. No built app imports it |
 | `thane/tsconfig.json` | The compiler options an app's `tsconfig.json` extends (`"extends": "thane/tsconfig.json"`) |
 
@@ -242,7 +241,7 @@ page reads) and `SearchSchema` (a route's `search`: each parameter's name with i
 
 ### `thane/runtime`
 
-The entry that compiled code imports its helpers from (`__registerComponent`, `__bindIf`, `createKeyedReconciler` and the others). An app never imports it, and nothing in it is covered by the version's API: helpers change whenever the compiler's output does.
+The entry that compiled code imports its helpers from (`__registerComponent`, `__bindIf`, `__list` and the others). An app never imports it, and nothing in it is covered by the version's API: helpers change whenever the compiler's output does.
 
 ---
 

@@ -5,6 +5,7 @@
  */
 
 import { __T } from './component.js';
+import type { Cleanups } from './signal.js';
 
 /** Takes the outer element off, and gives its first node */
 const unwrap = (outer: Element): Node | null => {
@@ -25,6 +26,6 @@ export const __tf = (markup: string): HTMLTemplateElement => {
  * shows from the start stands in the component's own template, as it is.
  */
 export const __bf =
-  (init: (first: Node) => (() => void)[]) =>
-  (first: Node): (() => void)[] =>
-    init((first as Element).hasAttribute?.('_') ? unwrap(first as Element)! : first);
+  (init: (first: Node, cleanups: Cleanups) => void) =>
+  (first: Node, cleanups: Cleanups): void =>
+    init((first as Element).hasAttribute?.('_') ? unwrap(first as Element)! : first, cleanups);

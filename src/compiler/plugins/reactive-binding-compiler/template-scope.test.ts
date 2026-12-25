@@ -41,8 +41,8 @@ describe('template calls resolved in the component scope', () => {
       '<i title=${total()}>${total()}</i>',
     );
     expect(js).not.toContain('total.subscribe');
-    expect(js.match(/price\.subscribe/g)).toHaveLength(2);
-    expect(js.match(/qty\.subscribe/g)).toHaveLength(2);
+    expect(js.match(/price\.subscribe/g)).toHaveLength(1);
+    expect(js.match(/qty\.subscribe/g)).toHaveLength(1);
   });
 
   test("a helper called with arguments is followed on its arguments' signals and its own", async () => {
@@ -108,8 +108,8 @@ describe('template calls resolved in the component scope', () => {
       "import { repeat } from 'thane';",
     );
     expect(js).not.toMatch(/= rows;/);
-    expect(js).toMatch(/const _rsrc_b\d+_0 = all;/);
-    expect(js).toMatch(/const _rsrc_b\d+_1 = max;/);
+    expect(js).toMatch(/_subs\.push\(all\.subscribe\(_up_b\d+, true\)\);/);
+    expect(js).toMatch(/_subs\.push\(max\.subscribe\(_up_b\d+, true\)\);/);
   });
 
   test('a function that reads the state of an async computed gives the list that state to follow', async () => {
@@ -121,7 +121,7 @@ describe('template calls resolved in the component scope', () => {
     );
     expect(js).not.toMatch(/= rows;/);
     for (const source of ['list.loading', 'list.error', 'list']) {
-      expect(js).toMatch(new RegExp(`const _rsrc_b\\d+_\\d = ${source.replace('.', '\\.')};`));
+      expect(js).toContain(`_subs.push(${source}.subscribe(_up_b0, true));`);
     }
   });
 

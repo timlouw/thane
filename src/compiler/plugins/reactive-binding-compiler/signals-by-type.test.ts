@@ -120,7 +120,7 @@ describe('a call without arguments of a name the file imports', () => {
     expect(tracked(out)).toBe(0);
     // One check for the name, before anything is bound
     expect(out).toContain(
-      "__b: (_ctx, _ns) => {\n  if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && untyped != null && typeof untyped.subscribe !== 'function') " +
+      "__b: (_ctx, _ns, _subs) => {\n  if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && untyped != null && typeof untyped.subscribe !== 'function') " +
         'throw new Error("[thane] `untyped()` in `App`\'s template is not a signal, so its binding cannot follow it. ' +
         'Give `untyped` a type the build can read, or write `computed(() => untyped())` and call that.");\n',
     );
@@ -132,8 +132,8 @@ describe('a call without arguments of a name the file imports', () => {
       '<div>${when(found, (one) => html`<b>${one()}</b><i>${one() ? "x" : ""}</i>`)}</div>',
       'const found = todos().find((todo) => todo.id === 1)?.done;',
     );
-    expect(out).toContain("found.subscribe(v => { _b1.data = v ?? ''; }, true),");
-    expect(out).toMatch(/found\.subscribe\(_upd_b\d+_\d+, true\),/);
+    expect(out).toContain("_subs.push(found.subscribe(v => { _b1.data = v ?? ''; }, true));");
+    expect(out).toMatch(/_subs\.push\(found\.subscribe\(_upd_b\d+_\d+, true\)\);/);
     expect(tracked(out)).toBe(0);
     expect(out).not.toContain('__THANE_DEV__');
   });
@@ -200,8 +200,8 @@ describe('a call without arguments of a member', () => {
     for (const name of ['store.open', 'store.price', 'form.name', 'store.cart.total']) {
       expect(out).toContain(`_subs.push(${name}.subscribe(_upd_b`);
     }
-    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, store\.open, `<i>o<\/i>`/);
-    expect(out).toMatch(/const _rsrc_b\d+_0 = store\.items;/);
+    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[store\.open\], store\.open, `<i>o<\/i>`/);
+    expect(out).toMatch(/_subs\.push\(store\.items\.subscribe\(_sh_b\d+, true\)\);/);
     expect(tracked(out)).toBe(0);
   });
 
@@ -211,8 +211,8 @@ describe('a call without arguments of a member', () => {
       'const owner = user();',
     );
     // In the branch, which is rendered while there is a value
-    expect(out).toContain('owner.nick.subscribe(_upd_b1_0, true),');
-    expect(out).toContain('owner.nick.subscribe(_upd_b2_1, true),');
+    expect(out).toContain('_subs.push(owner.nick.subscribe(_upd_b1_0, true));');
+    expect(out).toContain('owner.nick() + "!"))');
     expect(tracked(out)).toBe(0);
   });
 
@@ -250,7 +250,7 @@ describe('a call without arguments of a member', () => {
     expect(out).toContain('_cleanups.push(__track(() => { _st0.data = (todo$().done() ? "x" : "") ?? \'\'; }));');
     // The text that calls a function of the language is the row's own write, as before
     expect(out).toContain(
-      "update: (todo) => { if (_p0 !== (_p0 = todo.title.trim())) _c0.data = (_p0) ?? ''; todo$(todo); } };",
+      "update: (todo) => { if (_p0 !== (_p0 = todo.title.trim())) _c0.data = (_p0) ?? ''; todo$(todo); }, cleanups: _cleanups };",
     );
   });
 });

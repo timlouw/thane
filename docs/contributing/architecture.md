@@ -37,10 +37,11 @@ src/
     signal.ts                  # signal(), computed(), linked(), effect(), batch(), untrack(), onCleanup() and ownership
     async-computed.ts          # the async computed (__ac), which only an app that writes computed(async …) bundles
     action.ts                  # action(), and the optimistic values of a call (__opt): only an app that imports action bundles it
-    component.ts               # mount(), unmount(), registration factories, style scoping; defineComponent() and
+    component.ts               # mount(), unmount(), registration factories, stylesheets; defineComponent() and
                                # definePage() throw
-    dom-binding.ts             # when() conditionals, keyed repeat reconciler
-    dom-prototype.ts           # 'thane/runtime/dom': Node's cloneNode and insertBefore, which only a compiled list imports
+    css-scope.ts               # Scopes a component's stylesheet: at build time, or as the app runs for one the build does not know whole
+    dom-binding.ts             # when() conditionals, and the attribute writes that take more than one statement
+    list.ts                    # the rows of a repeat(): made, updated, moved and removed by key
     fragment.ts                # mounting a compiled fragment or slot (__mf)
     markers.ts                 # html, css, when(), repeat(): the template markers' types (they throw at run time)
     foreign.ts                 # SVG and MathML that a directive or a fragment places (__tf, __bf)
@@ -177,7 +178,7 @@ The runtime is intentionally minimal:
 - **DOM Binding** — conditional rendering (`when`) between comment anchors and keyed list reconciliation (`repeat`)
 - **Router** — single-instance client-side router with History API, lazy loading, scroll restoration
 
-The compiler generates a `__b(ctx, elements)` function inside each component's return object that initializes all reactive bindings when the component mounts. The registration factory clones the template, lists the clone's elements before inserting it, and passes that list: compiled code reaches every node it binds by a compile-time path from one of those elements, never by id or by searching the DOM. The compiled-output contract is described in [Contracts](contracts.md).
+The compiler generates a `__b(ctx, elements, cleanups)` function inside each component's return object that initializes all reactive bindings when the component mounts. The registration factory clones the template, lists the clone's elements before inserting it, and passes that list: compiled code reaches every node it binds by a compile-time path from one of those elements, never by id or by searching the DOM. The compiled-output contract is described in [Contracts](contracts.md).
 
 ---
 

@@ -12,7 +12,7 @@ import {
 } from './css-transform.js';
 import { minifyCSS, minifyHTML } from './template-minifier.js';
 import { SelectorMap } from './selector-minifier.js';
-import { scopeCssRules } from '../../../runtime/component.js';
+import { scopeCssRules } from '../../../runtime/css-scope.js';
 
 const mapOf = (...selectors: string[]): SelectorMap => {
   const map = new SelectorMap();

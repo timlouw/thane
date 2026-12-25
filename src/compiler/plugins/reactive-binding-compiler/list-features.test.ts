@@ -20,7 +20,7 @@ const rows = signal([{ id: 1, label: 'A', group: { id: 2 } }]);
 export const App = defineComponent(() => html\`<ul>\${repeat(rows(), ${row}${options ? `, ${options}` : ''})}</ul>\`);
 `;
 
-describe('What the lists of a file ask of the reconciler', () => {
+describe('What the lists of a file ask of the runtime', () => {
   test('a file without a list asks for nothing', () => {
     expect(featuresOf(`export const x = 1;`)).toEqual(noListFeatures());
   });
@@ -35,7 +35,7 @@ describe('What the lists of a file ask of the reconciler', () => {
     }
   });
 
-  test('a key the reconciler calls: none (the position), a function, a variable or a name no property access reads', () => {
+  test('a key the list calls: none (the position), a function, a variable or a name no property access reads', () => {
     for (const options of [
       '',
       '{ empty: html`<li>None</li>` }',
@@ -134,7 +134,7 @@ describe("The compiler and the build's read of the lists agree", () => {
 });
 
 describe('The build constants', () => {
-  test("follow the build's read of the lists, and keep the whole reconciler without one", () => {
+  test("follow the build's read of the lists, and keep all of the list's code without one", () => {
     const config = { define: {}, isProd: true } as unknown as BuildConfig;
     const read = { ...noListFeatures(), lists: true };
     expect(buildDefines(config, undefined, { ...read, keyFunctions: true })).toMatchObject({
@@ -161,7 +161,7 @@ describe('The build constants', () => {
     expect(constant({ isProd: false, prerender: false })).toBe('globalThis.__THANE_PRERENDER__');
   });
 
-  test('a production build that `thane serve` rebuilds keeps the whole router and the whole reconciler', () => {
+  test('a production build that `thane serve` rebuilds keeps the whole router and the whole of the lists', () => {
     const nothingUsed = {
       usesHead: false,
       usesGuards: false,
@@ -197,7 +197,7 @@ describe('The build constants', () => {
 });
 
 describe('A production build leaves out the code no list needs', () => {
-  // The reconciler's position sync (`r.i!==e`) and its check for a key that is a name
+  // The update of rows that moved (`r.i!==e`) and the check for a key that is a name
   const sync = /\.i!==/;
   const keyCheck = /typeof [\w$]+=="string"\?/;
   const app = (row: string, options: string) => `
@@ -250,7 +250,7 @@ mount(App);
 
   test('a development build keeps both', async () => {
     const js = await buildAndReadJs(app('(item) => html`<li>${item.label}</li>`', "{ key: 'id' }"));
-    expect(js).toContain('syncIndexes');
-    expect(js).toContain('typeof keyFnOrProp === "string"');
+    expect(js).toContain('trackIndex');
+    expect(js).toContain('typeof key === "string"');
   });
 });

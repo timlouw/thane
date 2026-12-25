@@ -58,9 +58,9 @@ mount(App);
     const js = await buildAndReadJs(source);
 
     expect(js).toContain(RUNTIME_HELPER.IF);
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
-    expect(js).toContain(RUNTIME_HELPER.KEYED_RECONCILER);
-    expect(js).toContain(RUNTIME_HELPER.ENABLE_STYLES);
+    expect(js).toContain(RUNTIME_HELPER.IF);
+    expect(js).toContain(RUNTIME_HELPER.LIST);
+    expect(js).toContain(RUNTIME_HELPER.STYLES);
     expect(js.includes(RUNTIME_HELPER.REGISTER_COMPONENT) || js.includes(RUNTIME_HELPER.REGISTER_COMPONENT_LEAN)).toBe(
       true,
     );
@@ -121,7 +121,7 @@ mount(App);
     const js = await buildAndReadJs(source);
 
     expect(js).toContain(RUNTIME_HELPER.IF);
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
+    expect(js).toContain(RUNTIME_HELPER.IF);
   });
 
   test('supports sub-nesting: whenElse branches each host repeat with nested conditional content', async () => {
@@ -168,7 +168,7 @@ mount(App);
 
     const js = await buildAndReadJs(source);
 
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
+    expect(js).toContain(RUNTIME_HELPER.IF);
   });
 
   test('parses cart-shaped whenElse with nested repeat and trailing comma as structural directive', async () => {
@@ -224,28 +224,8 @@ mount(App);
 
     const js = await buildAndReadJs(source);
 
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
+    expect(js).toContain(RUNTIME_HELPER.IF);
     expect(js).not.toContain('when(');
-  });
-
-  test('concise-arrow components with styles use full registration helper', async () => {
-    const source = `
-import { defineComponent, mount } from 'thane';
-
-export const App = defineComponent(() => ({
-  template: html\`<div data-testid="root">hello</div>\`,
-  styles: css\`
-    [data-testid="root"] { color: rgb(0, 0, 255); }
-  \`,
-}));
-
-mount(App);
-`;
-
-    const js = await buildAndReadJs(source);
-
-    expect(js).toContain(RUNTIME_HELPER.REGISTER_COMPONENT);
-    expect(js).not.toContain(RUNTIME_HELPER.REGISTER_COMPONENT_LEAN);
   });
 
   test('style-free concise-arrow components use lean registration helper only', async () => {
@@ -266,7 +246,7 @@ mount(App);
 
     expect(js).toContain(RUNTIME_HELPER.REGISTER_COMPONENT_LEAN);
     expect(js).not.toContain(RUNTIME_HELPER.REGISTER_COMPONENT + '(');
-    expect(js).not.toContain(RUNTIME_HELPER.ENABLE_STYLES);
+    expect(js).not.toContain(RUNTIME_HELPER.STYLES);
   });
 
   test('whenElse branch-root attr/style bindings are materialized in static bootstrap templates without raw interpolations', async () => {
@@ -433,8 +413,8 @@ mount(App);
 
     // Must generate valid code — no empty expression assignments like "= ();"
     expect(js).not.toMatch(/=\s*\(\s*\)\s*;/);
-    // Must contain the keyed reconciler
-    expect(js).toContain(RUNTIME_HELPER.KEYED_RECONCILER);
+    // Must contain the list
+    expect(js).toContain(RUNTIME_HELPER.LIST);
   });
 
   test('whenElse nested inside repeat does not produce invalid empty-expression codegen', async () => {
@@ -477,9 +457,9 @@ mount(App);
     // The specific regression: whenElse inside repeat produced ".data = ();" or "= ();"
     expect(js).not.toMatch(/\.data\s*=\s*\(\s*\)\s*;/);
     expect(js).not.toMatch(/=\s*\(\s*\)\s*;/);
-    // Must still compile the keyed reconciler and conditional helpers
-    expect(js).toContain(RUNTIME_HELPER.KEYED_RECONCILER);
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
+    // Must still compile the list and conditional helpers
+    expect(js).toContain(RUNTIME_HELPER.LIST);
+    expect(js).toContain(RUNTIME_HELPER.IF);
   });
 
   test('expression bindings with signals inside when directives emit explicit initial call', async () => {
@@ -503,23 +483,13 @@ mount(App);
 
     const js = await buildAndReadJs(source);
 
-    // The regression: expression bindings inside when directives with signal dependencies
-    // were subscribed with skipInitial=true but never got an explicit initial _upd() call,
-    // leaving the text node blank on first render.
-    // The fix ensures the update function is called before the subscribe return.
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
-    // Verify the initNested calls the updater before returning the subscription.
-    // Pattern: "_upd_..._0();\n        return ["  (explicit call before return)
-    expect(js).toMatch(/_upd_[\w$]+\(\);\s*return\s*\[/);
-    // Must NOT have an initNested that returns subscriptions without the explicit initial call
-    // (i.e. "return [\n  product.subscribe" with no _upd call before it)
-    const initNestedBodies = js.match(/\(\)\s*=>\s*\{[^}]*nextSibling\.data[^]*?return\s*\[/g) || [];
-    for (const body of initNestedBodies) {
-      expect(body).toMatch(/_upd_[\w$]+\(\)/);
-    }
+    // An expression in a branch is subscribed without a first call (its signals may not have changed), so
+    // the branch writes it itself first: without that call its text stayed blank until the signal changed
+    expect(js).toContain(RUNTIME_HELPER.IF);
+    expect(js).toMatch(/(_upd_[\w$]+)\(\);\s*_subs\.push\(product\.subscribe\(\1, true\)\);/);
   });
 
-  test('when directives inside repeat items within whenElse generate __bindIfExpr calls', async () => {
+  test('when directives inside repeat items within whenElse generate __bindIf calls', async () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
 
@@ -564,13 +534,13 @@ mount(App);
     const js = await buildAndReadJs(source);
 
     // The regression: when directives inside repeat items within a whenElse else block
-    // were not generating __bindIfExpr calls at all — the <template> anchors were rendered
+    // were not generating __bindIf calls at all — the <template> anchors were rendered
     // but never activated, so the conditional content never appeared.
-    expect(js).toContain(RUNTIME_HELPER.IF_EXPR);
-    // The compiled output must contain __bindIfExpr calls within the repeat render loop
+    expect(js).toContain(RUNTIME_HELPER.IF);
+    // The compiled output must contain __bindIf calls within the repeat render loop
     // (inside the whenElse initNested that hosts the repeat).
     // Count total occurrences — at minimum: the outer whenElse (2) + the inner when (1)
-    const ifExprCount = (js.match(new RegExp(RUNTIME_HELPER.IF_EXPR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || [])
+    const ifExprCount = (js.match(new RegExp(RUNTIME_HELPER.IF.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || [])
       .length;
     expect(ifExprCount).toBeGreaterThanOrEqual(3);
   });

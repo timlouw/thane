@@ -68,7 +68,7 @@ const runtimeImports = (out: string): string => out.split('\n').find((line) => l
 describe('a prop whose value reads a signal is passed as a getter, with the signals it reads', () => {
   test('one signal: the child follows it', () => {
     const out = compile('<p>${Card({ label: n() > 5 ? "big" : "small" })}</p>');
-    expect(out).toContain('__dc(Card.__f(_ns[1], { get label() { return n() > 5 ? "big" : "small"; }, [__pk]: n }))');
+    expect(out).toContain('Card.__f(_ns[1], { get label() { return n() > 5 ? "big" : "small"; }, [__pk]: n })');
     expect(runtimeImports(out)).toContain('__pk');
     expect(out).not.toContain('__track');
   });
@@ -95,7 +95,7 @@ describe('a prop whose value reads a signal is passed as a getter, with the sign
   test('in a branch, and with the value the branch is given', () => {
     const out = compile('${when(owner(), (o) => html`<b>${Card({ name: o.name, n: n() })}</b>`)}');
     expect(out).toContain(
-      '__dc(Card.__f(_cm0, { get name() { return owner().name; }, get n() { return n(); }, [__pk]: __any(owner, n) }))',
+      'Card.__f(_cm0, { get name() { return owner().name; }, get n() { return n(); }, [__pk]: __any(owner, n) })',
     );
   });
 
@@ -123,22 +123,22 @@ describe('what is passed as written', () => {
       '<p>${Card({ label: "x", size: 3, on: () => n(n() + 1), pick: function () { return m(); }, n, count: m, title: props })}${Card()}</p>',
     );
     expect(out).toContain(
-      '__dc(Card.__f(_ns[1], { label: "x", size: 3, on: () => n(n() + 1), pick: function () { return m(); }, n, count: m, title: props }))',
+      'Card.__f(_ns[1], { label: "x", size: 3, on: () => n(n() + 1), pick: function () { return m(); }, n, count: m, title: props })',
     );
-    expect(out).toContain('__dc(Card.__f(_ns[2], {}))');
+    expect(out).toContain('Card.__f(_ns[2], {})');
     expect(runtimeImports(out)).not.toMatch(/__pk|__pf|__any|__track/);
   });
 
   test('a template (a slot) follows what it reads itself; the props beside it are live', () => {
     const out = compile('<p>${Card({ title: n(), body: html`<i>${m()}</i>` })}</p>');
-    expect(out).toMatch(/\{ get title\(\) \{ return n\(\); \}, body: \{ t: \w+, b: \(_ctx, _ns\) => \{/);
+    expect(out).toMatch(/\{ get title\(\) \{ return n\(\); \}, body: \{ t: \w+, b: \(_ctx, _ns, _subs\) => \{/);
     expect(out).toContain('[__pk]: n })');
     expect(out).toContain('m.subscribe(');
   });
 
   test("the parent's own props, handed on whole, are the object it was given", () => {
     const out = compile('<p>${Card(props)}</p>');
-    expect(out).toContain('__dc(Card.__f(_ns[1], props))');
+    expect(out).toContain('Card.__f(_ns[1], props)');
   });
 });
 
@@ -147,7 +147,7 @@ describe('a prop that is followed as it runs is kept in a signal of the parent',
     const out = compile('<p>${Card({ label: fmt(n()), size: 3 })}</p>');
     expect(out).toContain('const _lv0_0 = __sig(), _lt0_0 = __track(() => { _lv0_0(fmt(n())); });');
     expect(out).toContain('_subs.push(_lt0_0);');
-    expect(out).toContain('__dc(Card.__f(_ns[1], { get label() { return _lv0_0(); }, size: 3, [__pk]: _lv0_0 }))');
+    expect(out).toContain('Card.__f(_ns[1], { get label() { return _lv0_0(); }, size: 3, [__pk]: _lv0_0 })');
     expect(out.indexOf('const _lv0_0')).toBeLessThan(out.indexOf('Card.__f('));
   });
 
@@ -192,8 +192,8 @@ describe('a child in a list row', () => {
     expect(out).toContain('const _lv0_1 = __sig(), _lt0_1 = __track(() => { _lv0_1(price() + todo$().title); });');
     // No prop is a value that reads the row: the child is mounted once, and the row's update writes its signal
     expect(out).toContain(
-      'cleanups: [_lt0_0, _lt0_1, __dc(Card.__f(_cm0, { get done() { return _lv0_0(); }, get mixed() { return _lv0_1(); }, ' +
-        '[__pk]: __any(_lv0_0, _lv0_1) }))], value: todo, update: (todo) => { todo$(todo); } };',
+      'value: todo, key: todo.id, update: (todo) => { todo$(todo); }, cleanups: [_lt0_0, _lt0_1, ' +
+        'Card.__f(_cm0, { get done() { return _lv0_0(); }, get mixed() { return _lv0_1(); }, [__pk]: __any(_lv0_0, _lv0_1) })] };',
     );
   });
 
@@ -201,8 +201,8 @@ describe('a child in a list row', () => {
     const out = row('{ pos: i + n() }', 'todo, i');
     expect(out).toContain('const i$ = __sig(i);');
     expect(out).toContain('__track(() => { _lv0_0(i$() + n()); })');
-    expect(out).toContain('update: (todo, i) => { i$(i); } };');
-    expect(out).toContain("'id', undefined, true);");
+    expect(out).toContain('i: i, update: (todo, i) => { i$(i); }, cleanups: [');
+    expect(out).toContain("'id', true);");
   });
 
   test('a row that is the child itself', () => {
@@ -215,7 +215,7 @@ describe('a child in a list row', () => {
       'const _cd = __rc(Card, _el, { item: todo, get done() { return _lv_b0_0(); }, [__pk]: _lv_b0_0 });',
     );
     expect(out).toContain(
-      'cleanups: [_lt_b0_0, _cd.d], value: todo, update: (todo) => { _cd.u({ item: todo, get done() { return _lv_b0_0(); }, [__pk]: _lv_b0_0 }); todo$(todo); } };',
+      'value: todo, key: todo.id, update: (todo) => { _cd.u({ item: todo, get done() { return _lv_b0_0(); }, [__pk]: _lv_b0_0 }); todo$(todo); }, cleanups: [_lt_b0_0, _cd.d] };',
     );
   });
 
@@ -249,7 +249,7 @@ describe('props that cannot be followed prop by prop', () => {
 
   test('a spread that reads no signal is passed as written, beside props that are live', () => {
     const out = compile('<p>${Card({ ...plain, b: n() })}</p>', 'const plain = { x: 1 };');
-    expect(out).toContain('__dc(Card.__f(_ns[1], { ...plain, get b() { return n(); }, [__pk]: n }))');
+    expect(out).toContain('Card.__f(_ns[1], { ...plain, get b() { return n(); }, [__pk]: n })');
     expect(out).not.toContain('__rc');
   });
 });
@@ -260,7 +260,8 @@ describe('in the child, a binding that reads a prop follows what the parent pass
       '<p class=${props.label ? "a" : "b"} title=${props.label}>${props.label} ${props.rows.length}</p>',
     );
     expect(out).toContain('const _pf = __pf(_ctx.props);');
-    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(4);
+    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(1);
+    expect(out.match(/!== \(_pv_\w+ = /g)).toHaveLength(4);
     expect(runtimeImports(out)).toContain('__pf');
   });
 
@@ -285,8 +286,8 @@ describe('in the child, a binding that reads a prop follows what the parent pass
     const out = compile(
       '${when(props.show, html`<b>on</b>`)}<ul>${repeat(props.rows, (row) => html`<li>${row.id} ${props.label}</li>`)}</ul>',
     );
-    expect(out).toMatch(/__bindIfExpr\(_ws_b\d+, _we_b\d+, \[_pf\], \(\) => props\.show,/);
-    expect(out).toMatch(/const _rsrc_b\d+_0 = _pf;/);
+    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[_pf\], \(\) => props\.show,/);
+    expect(out).toMatch(/_subs\.push\(_pf\.subscribe\(_up_b\d+, true\)\);/);
     // A row's binding that reads a prop follows the props, as it would a signal of the component
     expect(out).toMatch(
       /_cleanups\.push\(_pf\.subscribe\(\(\) => \{ \w+\.data = \(props\.label\) \?\? ''; \}, true\)\);/,
@@ -314,7 +315,8 @@ describe('in the child, a binding that reads a prop follows what the parent pass
       '<p title=${props["label"]}>${describe(props)}</p>${Card({ all: props, one: props.label })}${Card({ ...props })}',
       'const describe = (p: Props) => p.label + "!";',
     );
-    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(2);
+    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(1);
+    expect(out.match(/!== \(_pv_\w+ = /g)).toHaveLength(2);
     // Handed on under a name they are the object itself; spread, they are read where the child is given its props
     expect(out).toContain('{ all: props, get one() { return props.label; }, [__pk]: _pf }');
     expect(out).toContain('__track(() => { _cp1({ ...props }); })');

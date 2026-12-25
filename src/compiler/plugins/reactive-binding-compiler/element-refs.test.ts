@@ -43,12 +43,14 @@ describe('a ref in a tag is assigned its element', () => {
 
   test('in a when() branch: set when it shows, cleared when it hides', () => {
     const out = compile('${when(show(), html`<div><input ${input} /></div>`)}');
-    expect(out).toMatch(/__bindIf\([^)]*\(_c\) => \{[^}]*input\.el = _\w+;[\s\S]*\(\) => \{ input\.el = null; \}/);
+    expect(out).toMatch(
+      /__bindIf\([^)]*\(_c, _subs\) => \{[^}]*input\.el = _\w+;\s*_subs\.push\(\(\) => \{ input\.el = null; \}\);/,
+    );
   });
 
   test('on the root element of a when() branch', () => {
     const out = compile('${when(show(), html`<input ${input} />`)}');
-    expect(out).toMatch(/__bindIf\(.*`<input>`, \(_c\) => \{\s*const (_b\d+) = _c;\s*input\.el = \1;/s);
+    expect(out).toMatch(/__bindIf\(.*`<input>`, \(_c, _subs\) => \{\s*const (_b\d+) = _c;\s*input\.el = \1;/s);
   });
 
   test('the component keeps the lean factory: ref() owns nothing', () => {

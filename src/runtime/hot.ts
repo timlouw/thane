@@ -14,37 +14,29 @@
  */
 
 import { untrack } from './signal.js';
+import type { ComponentRef } from './component.js';
+import type { Scope } from './css-scope.js';
 import type { Signal } from './types.js';
 
-/** A component's factory, as `__registerComponent` returns it */
-interface Factory {
-  __f: (target: HTMLElement, props?: any, route?: any) => Instance;
+/** What a mount makes: the function that destroys the instance, and its setup's signals */
+interface Mounted {
+  destroy: () => void;
+  signals: Map<string, Signal<unknown>>;
 }
 
-/** A mounted component, as its parent (or a mount handle) holds it to destroy it */
-interface Instance {
-  root: HTMLElement;
-  __bindingsCleanup?: (() => void) | undefined;
-  __onDestroy?: (() => void) | undefined;
-}
-
-/** A live instance: where it is mounted, the cleanups of the code it runs now, and its setup's signals */
-interface Live {
+/** A live instance: where it is mounted, and what the code it runs now made */
+interface Live extends Mounted {
   selector: string;
   target: HTMLElement;
   props: any;
   /** The route the router mounted it for, when it is a page */
   route: any;
-  instance: Instance;
-  bindings?: (() => void) | undefined;
-  destroy?: (() => void) | undefined;
-  signals: Map<string, Signal<unknown>>;
 }
 
 /** A selector's newest factory, the handle every file holds, and its live instances */
 interface Entry {
-  current: Factory;
-  handle: Factory;
+  current: ComponentRef;
+  handle: ComponentRef;
   live: Set<Live>;
 }
 
@@ -71,7 +63,7 @@ interface ModuleSheets {
 /** The page's hot state, `globalThis.__thaneHot` */
 export interface HotRuntime {
   components?: Map<string, Entry>;
-  sheets?: Map<string, CSSStyleSheet>;
+  sheets?: Map<string, { sheet: CSSStyleSheet; text: string }>;
   mounting?: Mounting | undefined;
   /** The signals at the top level of component files, by module key and name */
   moduleSignals?: Map<string, Signal<unknown>>;
@@ -155,41 +147,24 @@ const seedOf = (hot: HotRuntime, live: Live): Seed => {
 
 /**
  * Mount `factory`'s code into `target`: its setup's signals start from `seed`'s, and the children it
- * mounts meanwhile take their seeds from `seed`'s children. Returns the instance and the signals it keeps.
+ * mounts meanwhile take their seeds from `seed`'s children.
  */
 const mountSeeded = (
   hot: HotRuntime,
-  factory: Factory,
+  factory: ComponentRef,
   target: HTMLElement,
   props: any,
   route: any,
   seed: Seed | undefined,
-): { fresh: Instance; kept: Map<string, Signal<unknown>> } => {
+): Mounted => {
   const outer = hot.mounting;
   const mounting: Mounting = { kept: new Map(), seed };
   hot.mounting = mounting;
   try {
-    return { fresh: factory.__f(target, props, route), kept: mounting.kept };
+    return { destroy: factory.__f(target, props, route), signals: mounting.kept };
   } finally {
     hot.mounting = outer;
   }
-};
-
-/**
- * The instance's cleanups become the ones of the code it runs now. Its parent destroys the instance
- * object it holds, so the object stays and its cleanups are replaced; running one forgets the instance.
- */
-const adopt = (entry: Entry, live: Live, fresh: Instance): void => {
-  live.bindings = fresh.__bindingsCleanup;
-  live.destroy = fresh.__onDestroy;
-  live.instance.__bindingsCleanup = () => {
-    entry.live.delete(live);
-    live.bindings?.();
-  };
-  live.instance.__onDestroy = () => {
-    entry.live.delete(live);
-    live.destroy?.();
-  };
 };
 
 /**
@@ -197,7 +172,7 @@ const adopt = (entry: Entry, live: Live, fresh: Instance): void => {
  * code and keeps track of each instance; a later one (the same file, changed) makes its factory the
  * newest and mounts every live instance again with it, each from its own state.
  */
-export const hotRegister = (hot: HotRuntime, selector: string, factory: Factory): Factory => {
+export const hotRegister = (hot: HotRuntime, selector: string, factory: ComponentRef): ComponentRef => {
   const components = (hot.components ??= new Map());
   const existing = components.get(selector);
   if (!existing) {
@@ -211,11 +186,14 @@ export const hotRegister = (hot: HotRuntime, selector: string, factory: Factory)
           const siblings = hot.mounting?.seed?.children;
           const at = siblings ? siblings.findIndex((child) => child.selector === selector) : -1;
           const seed = at === -1 ? undefined : siblings!.splice(at, 1)[0]!.seed;
-          const { fresh, kept } = mountSeeded(hot, entry.current, target, props, route, seed);
-          const live: Live = { selector, target, props, route, instance: { root: fresh.root }, signals: kept };
+          const mounted = mountSeeded(hot, entry.current, target, props, route, seed);
+          const live: Live = { selector, target, props, route, ...mounted };
           entry.live.add(live);
-          adopt(entry, live, fresh);
-          return live.instance;
+          // What the parent holds destroys the instance as it is by then, with the code that runs in it
+          return () => {
+            entry.live.delete(live);
+            live.destroy();
+          };
         },
       },
     };
@@ -232,12 +210,9 @@ export const hotRegister = (hot: HotRuntime, selector: string, factory: Factory)
       continue;
     }
     const seed = seedOf(hot, live);
-    live.bindings?.();
-    live.destroy?.();
+    live.destroy();
     live.target.innerHTML = '';
-    const { fresh, kept } = mountSeeded(hot, factory, live.target, live.props, live.route, seed);
-    live.signals = kept;
-    adopt(existing, live, fresh);
+    Object.assign(live, mountSeeded(hot, factory, live.target, live.props, live.route, seed));
   }
   return existing.handle;
 };
@@ -293,14 +268,15 @@ export const hotGlobalStyles = (hot: HotRuntime, module: string, styles: string[
   }
 };
 
-/** A selector's stylesheet: added once, and replaced when the component's file changes */
-export const hotStyles = (hot: HotRuntime, selector: string, scopedCss: string): void => {
+/** A selector's stylesheet: added once, and replaced when the component's file changes. Each instance calls this */
+export const hotStyles = (hot: HotRuntime, selector: string, text: string, scope?: Scope): void => {
   const sheets = (hot.sheets ??= new Map());
-  let sheet = sheets.get(selector);
-  if (!sheet) {
-    sheet = new CSSStyleSheet();
-    sheets.set(selector, sheet);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  let own = sheets.get(selector);
+  if (!own) {
+    sheets.set(selector, (own = { sheet: new CSSStyleSheet(), text: '' }));
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, own.sheet];
   }
-  sheet.replaceSync(scopedCss);
+  if (own.text === text) return;
+  own.text = text;
+  own.sheet.replaceSync(scope ? scope(text, selector) : text);
 };

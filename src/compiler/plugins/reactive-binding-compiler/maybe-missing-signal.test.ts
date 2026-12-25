@@ -137,7 +137,7 @@ export const Child = defineComponent<{ label?: ReadonlySignal<string> }>((${para
   test('when(props.label, (s) => …) subscribes to it inside the branch, which shows only while there is one', () => {
     const out = compileChild('${when(props.label, (label) => html`<b>${label()}</b>`, html`<i>none</i>`)}');
     // The condition reads the prop, and follows what the parent passed for the props to follow
-    expect(out).toContain('__bindIfExpr(_ws_b0, _wm_b0, [_pf], () => props.label,');
+    expect(out).toContain('__bindIf(_ws_b0, _wm_b0, [_pf], () => props.label,');
     expect(out.match(/props\.label\.subscribe\(/g)).toHaveLength(1);
     expect(out.indexOf('props.label.subscribe(')).toBeGreaterThan(out.indexOf('() => props.label,'));
   });
@@ -145,8 +145,8 @@ export const Child = defineComponent<{ label?: ReadonlySignal<string> }>((${para
 
 test('when(found, (s) => …) subscribes to it inside the branch, which shows only while there is one', () => {
   const out = compile('${when(found, (p) => html`<b>${p().title}</b>`, html`<i>missing</i>`)}');
-  expect(out).toContain('__bindIfExpr(_ws_b0, _wm_b0, [], () => found,');
-  expect(out).toContain('__bindIfExpr(_wm_b0, _we_b0, [], () => !(found),');
+  expect(out).toContain('__bindIf(_ws_b0, _wm_b0, [], () => found,');
+  expect(out).toContain('__bindIf(_wm_b0, _we_b0, [], () => !(found),');
   // The one subscription is the branch's, set up when it shows
   expect(out.match(/found\.subscribe\(/g)).toHaveLength(1);
   expect(out.indexOf('found.subscribe(')).toBeGreaterThan(out.indexOf('() => found,'));

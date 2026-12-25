@@ -179,7 +179,7 @@ const page = (name: string, seen?: { route?: any }) =>
       log.push(`mount ${name} into ${target.name}`);
       if (seen) seen.route = route;
       target.classList.add(name);
-      return { root: target, __onDestroy: () => log.push(`destroy ${name}`) };
+      return () => void log.push(`destroy ${name}`);
     },
   }) as any;
 
@@ -1172,7 +1172,7 @@ describe('mount(Shell, { routes }) and mount(Routes)', () => {
       __f: (target: any) => {
         log.push(`mount Shell into ${target.name}`);
         if (outlet) target.children.set('router-outlet', new FakeElement('router-outlet'));
-        return { root: target, __onDestroy: () => log.push('destroy Shell') };
+        return () => void log.push('destroy Shell');
       },
     }) as any;
 

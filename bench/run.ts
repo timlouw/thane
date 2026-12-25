@@ -60,6 +60,8 @@ interface Options {
   extraIterations: boolean;
   memIterations: number;
   build: boolean;
+  /** Build and stop: another computer measures (remote.ts) */
+  buildOnly: boolean;
   port: number;
   chrome: string | undefined;
   headless: boolean;
@@ -83,6 +85,7 @@ const USAGE = `Usage: bun bench/run.ts --label <name> [options]
   --iterations <n>      Iterations per CPU benchmark (default ${DEFAULT_ITERATIONS}; select row adds 10)
   --quick               ${QUICK_ITERATIONS} iterations, for a fast signal while iterating
   --no-build            Reuse bench/.build/<label> instead of rebuilding from the working tree
+  --build-only          Build bench/.build/<label> and stop, for a computer that measures (bench/remote.ts)
   --chrome <path>       Chrome executable (default: system Chrome, else Playwright's Chromium)
   --headed              Show the browser window
   --port <n>            Port for the local server (default 8787)
@@ -99,6 +102,7 @@ function parseArgs(argv: string[]): Options {
     extraIterations: true,
     memIterations: 1,
     build: true,
+    buildOnly: false,
     port: 8787,
     chrome: undefined,
     headless: true,
@@ -143,6 +147,9 @@ function parseArgs(argv: string[]): Options {
         break;
       case '--no-build':
         options.build = false;
+        break;
+      case '--build-only':
+        options.buildOnly = true;
         break;
       case '--chrome':
         options.chrome = value(++i, arg);
@@ -447,6 +454,7 @@ async function main(): Promise<void> {
     options.build ? buildVariant(options.label, options.app) : readBuildInfo(options.label, options.app),
   );
   for (const label of options.interleave) builds.set(label, readBuildInfo(label, options.app));
+  if (options.buildOnly) return;
   const labels = [...builds.keys()];
 
   const server = await startServer({ buildRoot, cssRoot, port: options.port });

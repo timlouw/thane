@@ -83,7 +83,8 @@ describe('a binding that calls a function the compiler cannot read', () => {
     expect(out).not.toContain('__track');
     expect(out).toContain('label.subscribe(');
     expect(out).toContain('isActive.subscribe(');
-    expect(out.match(/n\.subscribe\(/g)).toHaveLength(4);
+    // Neighbours that read `n` share a function and its subscription
+    expect(out.match(/n\.subscribe\(/g)).toHaveLength(2);
   });
 
   test('a handler is not a binding: it is compiled as before', () => {
@@ -103,27 +104,27 @@ describe('a directive whose expression is followed as it runs', () => {
   test('when() with one template: a signal holds the condition, written by a tracked function', () => {
     const out = compile('<div>${when(over(n()), html`<b>${fmt(n())}</b>`)}</div>');
     expect(out).toContain(
-      '_subs.push(((_tv) => { const _te = [__track(() => { _tv(!!(over(n()))); }), __bindIf(_ws_b0, _we_b0, _tv, `<b><!----> <!----></b>`, (_c) => {',
+      '_subs.push(((_tv) => { const _te = [__track(() => { _tv(!!(over(n()))); }), __bindIf(_ws_b0, _we_b0, [_tv], _tv, `<b><!----> <!----></b>`, (_c, _subs) => {',
     );
     expect(out).toContain('})]; return () => { for (const _end of _te) _end(); }; })(__sig()));');
     // The branch's own text is tracked in the branch's cleanups
-    expect(out).toMatch(/return \[\s+__track\(\(\) => \{ if \(_pv_b1_0 !== \(_pv_b1_0 = fmt\(n\(\)\)\)\) _b1\.data/);
+    expect(out).toMatch(/_subs\.push\(__track\(\(\) => \{ if \(_pv_b1_0 !== \(_pv_b1_0 = fmt\(n\(\)\)\)\) _b1\.data/);
     expect(out).not.toContain('.subscribe(');
   });
 
   test('when() with two templates: both blocks are bound on that signal', () => {
     const out = compile('<div>${when(over(n()), html`<b>y</b>`, html`<i>n</i>`)}</div>');
     expect(out).toContain('__track(() => { _tv(!!(over(n()))); })');
-    expect(out).toContain('__bindIfExpr(_ws_b0, _wm_b0, [_tv], () => _tv(), `<b>y</b>`, () => [])');
-    expect(out).toContain('__bindIfExpr(_wm_b0, _we_b0, [_tv], () => !_tv(), `<i>n</i>`, () => [])');
+    expect(out).toContain('__bindIf(_ws_b0, _wm_b0, [_tv], _tv, `<b>y</b>`, () => {})');
+    expect(out).toContain('__bindIf(_wm_b0, _we_b0, [_tv], () => !_tv(), `<i>n</i>`, () => {})');
   });
 
   test("repeat(): a signal holds the list, and the rows' shared update is kept", () => {
     const out = compile('<ul>${repeat(few(items()), (item) => html`<li>${item.name}</li>`, { key: "id" })}</ul>');
     expect(out).toContain('const _items_b0 = __sig([]);');
     expect(out).toContain('_subs.push(__track(() => { _items_b0(few(items())); }));');
-    expect(out).toContain('_rc_b0.reconcile(_items_b0());');
-    expect(out).toContain('_subs.push(_items_b0.subscribe(() => { _rc_b0.reconcile(_items_b0()); }, true));');
+    expect(out).toContain('_sh_b0(_items_b0());');
+    expect(out).toContain('_subs.push(_items_b0.subscribe(_sh_b0, true));');
     expect(out).not.toContain('items.subscribe(');
     expect(out).toContain('__batchRows(');
   });
@@ -140,10 +141,9 @@ describe('a tracked binding in a row', () => {
     expect(out).toContain('_cleanups.push(__track(() => { _s1.className = `r ${fmt(i$())}`; }));');
     expect(out).toContain("_cleanups.push(__track(() => { _st0.data = (fmt(item$().n)) ?? ''; }));");
     expect(out).toContain("_cleanups.push(__track(() => { _st1.data = (fmt(2)) ?? ''; }));");
-    // The text that reads the item alone is the row's own write, as before
-    expect(out).toContain(
-      "update: (item, i) => { if (_p0 !== (_p0 = item.id)) _c0.data = (_p0) ?? ''; item$(item); i$(i); } };",
-    );
+    // The text of the key alone is written once: a row keeps its key
+    expect(out).toContain("_ck0.data = item.id ?? '';");
+    expect(out).toContain('update: (item, i) => { item$(item); i$(i); }, cleanups: _cleanups };');
   });
 
   test('an item that is a signal: the value is read from the signal the row keeps for it', () => {

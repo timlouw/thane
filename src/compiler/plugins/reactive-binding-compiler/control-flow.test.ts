@@ -188,10 +188,8 @@ describe('JavaScript control flow of templates is THANE404, with the directive t
   });
 
   test('.map() of text, and of a call that is no component, is a text binding', () => {
-    expect(compile("<p>${items().map((item) => item.toUpperCase()).join(', ')}</p>")).not.toContain(
-      'createKeyedReconciler',
-    );
-    expect(compile('<p>${items().map((item) => pick(item.length))}</p>')).not.toContain('createKeyedReconciler');
+    expect(compile("<p>${items().map((item) => item.toUpperCase()).join(', ')}</p>")).not.toContain('__list');
+    expect(compile('<p>${items().map((item) => pick(item.length))}</p>')).not.toContain('__list');
   });
 });
 
@@ -201,7 +199,7 @@ describe('a repeat() without a key, and a row function without a parameter', () 
 
   test('a row function without a parameter is compiled like a row that does not read its item', () => {
     const none = compile('<ul>${repeat(items(), () => html`<li>row ${n()}</li>`)}</ul>');
-    expect(none).toContain('createKeyedReconciler');
+    expect(none).toContain('__list');
     expect(none).toContain('__T(`<li>row <!----> <!----></li>`)');
     same(
       '<ul>${repeat(items(), () => html`<li>row ${n()}</li>`)}</ul>',

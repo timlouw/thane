@@ -30,12 +30,13 @@ import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate } from '../m
 import { checkBindingNames } from './binding-names.js';
 import { placeChildHosts } from './child-hosts.js';
 import { childProps, throughRows } from './child-props.js';
-import { generateInitBindingsFunction, generateStaticTemplate, generateUpdatedImport } from './codegen.js';
+import { CLEANUPS, generateInitBindingsFunction, generateStaticTemplate, generateUpdatedImport } from './codegen.js';
 import { isRow, templatesOf, type PlacedTemplate } from './directive-tree.js';
 import { signalsHeldAtBind } from './held-signals.js';
 import { asWritten, plainTemplates } from './plain-code.js';
 import { refInRow } from './repeat-analysis.js';
-import { createsOwned, deadProperties, featuresOf, returnOf, slotPropsOf } from './setup.js';
+import { createsOwned, deadProperties, hasHooks, returnOf, slotPropsOf } from './setup.js';
+import { compileStyles } from './stylesheets.js';
 import { processTemplate } from './template-processing.js';
 import { templateScopeOf, type ComponentScope, type TypesOfFile } from './template-scope.js';
 import { templateSource } from './template-source.js';
@@ -55,11 +56,9 @@ const HELPER_IMPORT_ORDER: readonly string[] = [
   BIND_FN.REGISTER_COMPONENT,
   BIND_FN.REGISTER_COMPONENT_LEAN,
   BIND_FN.IF,
-  BIND_FN.IF_EXPR,
-  BIND_FN.KEYED_RECONCILER,
+  BIND_FN.LIST,
   BIND_FN.SIGNAL,
-  BIND_FN.ENABLE_STYLES,
-  BIND_FN.DESTROY_CHILD,
+  BIND_FN.STYLES,
   BIND_FN.ROW_CHILD,
 ];
 const importRank = (helper: string): number => {
@@ -203,27 +202,10 @@ const transformComponent = (
     mountCount: 0,
     moduleSignals: findSignalInitializers(sourceFile.statements),
     ids: { next: 0 },
+    ownCssTag: declaresOwnCssTag(sourceFile),
     errors: [],
   };
   const { edits, errors } = file;
-
-  // Strip css tags. The text is known to be a stylesheet here, so this is where it is
-  // minified and where class selectors that address a renamed component host are renamed.
-  const ownCssTag = declaresOwnCssTag(sourceFile);
-  const visitCss = (node: ts.Node) => {
-    // A template's expressions go into the binding code, as they are written
-    if (isHtmlTemplate(node)) return;
-    if (!ownCssTag && isCssTaggedTemplate(node)) {
-      edits.push({
-        start: node.getStart(sourceFile),
-        end: node.getEnd(),
-        replacement: compileCssTemplate(node, sourceFile, options),
-      });
-      return; // a css template nested in a substitution is compiled along with this one
-    }
-    node.forEachChild(visitCss);
-  };
-  visitCss(sourceFile);
 
   // Each component on its own (the first keeps the name `__tpl` for its template), then each exported fragment
   const compileEach = <T>(declared: readonly T[], compile: (one: T, index: number) => CompiledComponent) =>
@@ -245,20 +227,26 @@ const transformComponent = (
   ];
   if (errors.length > 0) throw TemplateError.together(errors);
 
-  // A file with a list imports Node's cloneNode and insertBefore from thane/runtime/dom, which every such
-  // file of the app shares. One that imports thane by a path of its own (a test) declares the pair, once,
-  // before its first component or fragment at the top level.
-  const servicesImport = findServicesImport(sourceFile);
-  const spec = servicesImport?.moduleSpecifier ?? '';
-  const helpers = new Set(compiled.flatMap((component) => [...component.helpers]));
-  const domPrototype = helpers.has(BIND_FN.KEYED_RECONCILER);
-  const importsDomPrototype = domPrototype && (spec === 'thane' || spec.startsWith('thane/'));
-  if (domPrototype && !importsDomPrototype) {
-    const inOrder = [...compiled].sort((a, b) => a.statement.pos - b.statement.pos);
-    const first = inOrder.find((component) => component.statement.parent === sourceFile) ?? inOrder[0]!;
-    first.declarations += '\n  const { cloneNode: _cloneNode, insertBefore: _insertBefore } = Node.prototype;';
-  }
+  // Strip the css tags of the stylesheets that no component's `styles` took (see stylesheets.ts). The text is known to
+  // be a stylesheet here, so this is where it is minified and where class selectors that address a renamed component
+  // host are renamed.
+  const visitCss = (node: ts.Node) => {
+    // A template's expressions go into the binding code, as they are written
+    if (isHtmlTemplate(node)) return;
+    if (!file.ownCssTag && isCssTaggedTemplate(node)) {
+      const start = node.getStart(sourceFile);
+      const end = node.getEnd();
+      // A css template nested in a substitution is compiled along with this one
+      if (!edits.some((edit) => edit.start <= start && end <= edit.end))
+        edits.push({ start, end, replacement: compileCssTemplate(node, sourceFile, options) });
+      return;
+    }
+    node.forEachChild(visitCss);
+  };
+  visitCss(sourceFile);
 
+  const servicesImport = findServicesImport(sourceFile);
+  const helpers = new Set(compiled.flatMap((component) => [...component.helpers]));
   const keepsSignals = servicesImport !== null && options.hotModule !== undefined && keepSignalsHot(file, components);
 
   for (const { statement, declarations } of compiled) {
@@ -275,15 +263,12 @@ const transformComponent = (
       ...servicesImport,
       namedImports: servicesImport.namedImports.filter((n) => n !== FN.DEFINE_COMPONENT && n !== FN.DEFINE_PAGE),
     };
-    // The registration functions, the styles switch, and exactly the helpers the binding code calls
+    // Exactly the helpers the compiled code calls
     const required = [...helpers].sort((a, b) => importRank(a) - importRank(b));
-    const newImport = generateUpdatedImport(filteredImport, required, importsDomPrototype, keepsSignals);
     edits.push({
       start: servicesImport.start,
       end: servicesImport.end,
-      // Styles are switched on before a statement of the module runs: a `mount()` in the same file, which
-      // sets the component up at once, finds them on
-      replacement: helpers.has(BIND_FN.ENABLE_STYLES) ? `${newImport}\n${BIND_FN.ENABLE_STYLES}();` : newImport,
+      replacement: generateUpdatedImport(filteredImport, required, keepsSignals),
     });
   }
 
@@ -334,8 +319,6 @@ interface CompiledTemplate {
   hasMarkup: boolean;
   /** What its binding function does; '' when there is nothing to bind */
   bindings: string;
-  /** The bindings read the template's elements (`_ns`) */
-  elementList: boolean;
   /** The runtime helpers that the bindings call */
   helpers: Set<string>;
 }
@@ -350,9 +333,13 @@ interface TemplateUse {
   held?: ReadonlySet<string>;
 }
 
-/** The binding function of a compiled template. It is passed the template's elements when it reaches them by position */
-const bindingFunction = ({ elementList, bindings }: CompiledTemplate): string =>
-  `(${elementList ? '_ctx, _ns' : '_ctx'}) => {\n  ${bindings}\n  }`;
+/** The binding function of a compiled template: takes the context, the template's elements and the list of its cleanups */
+const bindingFunction = ({ bindings }: CompiledTemplate): string => {
+  const parameters = ['_ctx', '_ns', CLEANUPS];
+  // Without the last ones that it does not read
+  while (parameters.length > 1 && !new RegExp(`\\b${parameters.at(-1)}\\b`).test(bindings)) parameters.pop();
+  return `(${parameters.join(', ')}) => {\n  ${bindings}\n  }`;
+};
 
 /** The value that a fragment's template becomes, which another template mounts (see runtime/fragment.ts) */
 const fragmentValue = (name: string, compiled: CompiledTemplate): string =>
@@ -477,7 +464,6 @@ const compileTemplateOf = (
     ].join('\n'),
     hasMarkup: part.template !== '',
     bindings: isBound ? generated.code.trim() : '',
-    elementList: generated.elementList,
     helpers: new Set([...generated.helpers, ...mounts.helpers, ...slots.flatMap((slot) => [...slot.helpers])]),
   };
 };
@@ -525,17 +511,13 @@ const compileComponent = (
       compiled.helpers.add(BIND_FN.PROPS_FOLLOWED);
     }
     // A template that reads one of the binding code's own names would read the compiler's value (THANE012)
-    checkBindingNames(setup, compiled.bindings);
+    checkBindingNames(setup, bindingFunction(compiled));
   }
 
-  // The lean registration function is for a component without styles and lifecycle hooks, so that the bundler leaves
-  // the styles out of an app that has none. A component whose setup may create what it owns has the full one too,
-  // which disposes that
-  const { hasStyles, hasHooks } = featuresOf(object);
+  // The lean registration function is for a component without lifecycle hooks, and whose setup creates nothing it
+  // would have to dispose
   const register =
-    hasStyles || hasHooks || (setup && createsOwned(setup))
-      ? BIND_FN.REGISTER_COMPONENT
-      : BIND_FN.REGISTER_COMPONENT_LEAN;
+    hasHooks(object) || (setup && createsOwned(setup)) ? BIND_FN.REGISTER_COMPONENT : BIND_FN.REGISTER_COMPONENT_LEAN;
 
   // `defineComponent<…>(` becomes the registration call, and the selector goes in as its first argument, under its own
   // name or the short one planned for this build. A page's own first argument, its route's pattern, is for the types:
@@ -548,11 +530,13 @@ const compileComponent = (
     replacement: `${register}('${file.emit.selector(selector)}'${pattern ? '' : ', '}`,
   });
 
+  let styles: string[] = [];
   const bind = compiled?.bindings && `\n  __b: ${bindingFunction(compiled)},`;
   if (object) {
     // The binding function becomes the object's first property. It is listed after the edits that take a property out:
     // applyEdits applies edits that start at one position in list order, each in front of the text already there
     edits.push(...deadProperties(object, !!compiled?.hasMarkup));
+    styles = compileStyles(file, object, file.emit.selector(selector));
     const at = object.getStart(sourceFile) + 1;
     if (bind) edits.push({ start: at, end: at, replacement: bind });
   } else if (template) {
@@ -571,7 +555,7 @@ const compileComponent = (
   return {
     statement,
     declarations: compiled?.declarations ?? '',
-    helpers: new Set([register, ...(hasStyles ? [BIND_FN.ENABLE_STYLES] : []), ...(compiled?.helpers ?? [])]),
+    helpers: new Set([register, ...styles, ...(compiled?.helpers ?? [])]),
   };
 };
 

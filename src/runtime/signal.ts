@@ -334,6 +334,14 @@ let _owner: Owner | null = null;
  */
 export type Owner = (() => void)[] & { _c?: string | undefined };
 
+/** What ends with something: its functions are called once each, in the order they were added */
+export type Cleanups = (() => void)[];
+
+/** Ends all that is in `cleanups`. The array is empty then, and what is added later ends at the next call. @internal */
+export const __endAll = (cleanups: Cleanups): void => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+};
+
 /**
  * Runs `fn` with `owner` as the owner of what it creates (with null, nothing owns it), and returns its value.
  * @internal

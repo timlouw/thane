@@ -23,39 +23,35 @@ mount(App);
 const count = (js: string, re: RegExp): number => (js.match(re) ?? []).length;
 
 describe('Selection bindings are lifted to one subscription per list', () => {
-  test("signal() === item.<key> ? 'on' : 'off' subscribes once and updates rows through the key map", async () => {
+  test("signal() === item.<key> ? 'on' : 'off' is one __select over the list's rows", async () => {
     const js = await buildAndReadJs(app("selected() === row.id ? 'danger' : ''", '(row) => row.id'));
-    // One list-level subscription, none inside the row factory
-    expect(count(js, /selected\.subscribe\(/g)).toBe(1);
-    // It remembers the previous key and rewrites exactly the two affected rows via the reconciler
-    expect(js).toMatch(/let _sel_b\d+_0 = selected\(\);/);
-    expect(js).toMatch(/_rc_b\d+\.get\(_sel_b\d+_0\)/);
-    expect(js).toMatch(/_rc_b\d+\.get\(_v\)/);
-    expect(js).toMatch(/\.el\.className = ""/);
-    expect(js).toMatch(/\.el\.className = "danger"/);
-    // Rows still compute the value on creation (guarded: an empty class skips the write)
-    expect(js).toMatch(/if \(\(_p\d+ = selected\(\) === row\.id \? "danger" : ""\) !== ""\)\s+_m0\.className = _p\d+/);
-    // The row update path no longer recomputes it
-    expect(js).not.toMatch(/row2\.id \? "danger"/);
+    // The list subscribes once, in the runtime: no row does
+    expect(count(js, /selected\.subscribe\(/g)).toBe(0);
+    expect(js).toMatch(
+      /_subs\.push\(__select\(_rs_b\d+, selected, \(_el, _on\) => \{\s*_el\.className = _on \? "danger" : "";\s*\}\)\);/,
+    );
+    // A new row writes the class where it is the selected one; the template holds the other value
+    expect(js).toMatch(/if \(selected\(\) === row\.id\)\s+_el\.className = "danger";/);
+    // The row's update does not compute it again
+    expect(count(js, /"danger"/g)).toBe(2);
   });
 
   test('the swapped operand order and !== are recognised with the values exchanged', async () => {
     const js = await buildAndReadJs(app("row.id !== selected() ? '' : 'danger'", '(row) => row.id'));
-    expect(count(js, /selected\.subscribe\(/g)).toBe(1);
-    expect(js).toMatch(/if \(_o\)\s+_o\.el\.className = ""/);
-    expect(js).toMatch(/if \(_n\)\s+_n\.el\.className = "danger"/);
+    expect(count(js, /selected\.subscribe\(/g)).toBe(0);
+    expect(js).toMatch(/__select\(_rs_b\d+, selected, \(_el, _on\) => \{\s*_el\.className = _on \? "danger" : "";/);
   });
 
   test('a comparison against a property that is not the trackBy key keeps the per-row subscription', async () => {
     const js = await buildAndReadJs(app("selected() === row.id ? 'danger' : ''", '(row) => row.key'));
-    expect(js).not.toMatch(/_rc_b\d+\.get\(/);
+    expect(js).not.toContain('__select');
     // Per-row subscription inside the factory (pushed onto the row's cleanups)
     expect(js).toMatch(/_cleanups\.push\(selected\.subscribe\(/);
   });
 
   test('an expression that is not a two-valued selection keeps the per-row subscription', async () => {
     const js = await buildAndReadJs(app("selected() > row.id ? 'past' : 'future'", '(row) => row.id'));
-    expect(js).not.toMatch(/_rc_b\d+\.get\(/);
+    expect(js).not.toContain('__select');
     expect(js).toMatch(/_cleanups\.push\(selected\.subscribe\(/);
   });
 });

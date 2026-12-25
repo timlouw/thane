@@ -1,12 +1,12 @@
 /**
- * Characterisation of runtime style scoping.
+ * Characterisation of style scoping.
  *
  * `scopeCssRules` rewrites a component stylesheet so every rule is prefixed with the host
  * selector. These tests pin what it does today, including the cases that look wrong: a
  * refactor of the scanners must keep every one of them; a fix changes its row.
  */
 import { describe, expect, test } from 'bun:test';
-import { scopeCssRules, scopeKeyframes } from './component.js';
+import { scopeCssRules, scopeKeyframes } from './css-scope.js';
 
 const scope = (css: string): string => scopeCssRules(css, '.sel');
 
@@ -26,13 +26,13 @@ describe('scopeCssRules: :host', () => {
     [':host .x { color: red; }', '.sel .x{ color: red; }'],
     [':host:hover { color: red; }', '.sel:hover{ color: red; }'],
     [':host>.x{a:b}', '.sel>.x{a:b}'],
-    [':host, :host(.x), .y { a: b }', '.sel, .sel.x, .sel .y{ a: b }'],
+    [':host, :host(.x), .y { a: b }', '.sel,.sel.x,.sel .y{ a: b }'],
     // The host suffix ends at the parenthesis that matches `:host(` (until it was fixed
     // it ended at the first `)`, giving `.sel:not(.x.y) .a`)
     [':host(:not(.x).y) .a { b: c }', '.sel:not(.x).y .a{ b: c }'],
     [':host(.a:is(.b,.c)) .d { e: f }', '.sel.a:is(.b,.c) .d{ e: f }'],
     [':host(:not(.x)) { a: b }', '.sel:not(.x){ a: b }'],
-    [':host(:is(.a, .b)) .c, .d { e: f }', '.sel:is(.a, .b) .c, .sel .d{ e: f }'],
+    [':host(:is(.a, .b)) .c, .d { e: f }', '.sel:is(.a, .b) .c,.sel .d{ e: f }'],
     // No parenthesis matches `:host(`: falls through to the plain `:host` prefix rule
     [':host(:not(.x) .a { b: c }', '.sel(:not(.x) .a{ b: c }'],
     // `:host-context` is treated as `:host` followed by `-context`
@@ -45,15 +45,15 @@ describe('scopeCssRules: :host', () => {
 describe('scopeCssRules: plain selectors, lists and nesting', () => {
   table([
     ['.x { color: red; }', '.sel .x{ color: red; }'],
-    ['.x, .y { color: red; }', '.sel .x, .sel .y{ color: red; }'],
-    ['div,\n  p { a: b }', '.sel div, .sel p{ a: b }'],
+    ['.x, .y { color: red; }', '.sel .x,.sel .y{ color: red; }'],
+    ['div,\n  p { a: b }', '.sel div,.sel p{ a: b }'],
     ['.a > .b ~ .c + .d { e: f }', '.sel .a > .b ~ .c + .d{ e: f }'],
     // An empty selector after a trailing comma stays empty
-    ['.a, { b: c }', '.sel .a, { b: c }'],
+    ['.a, { b: c }', '.sel .a,{ b: c }'],
     // `&` is replaced by the host selector wherever it appears; no descendant prefix
     ['& .x { color: red; }', '.sel .x{ color: red; }'],
     ['.x & { color: red; }', '.x .sel{ color: red; }'],
-    ['&:hover, .y { a: b }', '.sel:hover, .sel .y{ a: b }'],
+    ['&:hover, .y { a: b }', '.sel:hover,.sel .y{ a: b }'],
     // Rule bodies are copied unchanged: nested rules rely on native CSS nesting
     ['.a { & .b { c: d } }', '.sel .a{ & .b { c: d } }'],
     // Whitespace before each selector prelude and before `{` is dropped
@@ -66,9 +66,9 @@ describe('scopeCssRules: plain selectors, lists and nesting', () => {
 describe('scopeCssRules: commas that do not split the selector list', () => {
   table([
     [':is(.a, .b) .c { a: b }', '.sel :is(.a, .b) .c{ a: b }'],
-    [':where(:not(.a, .b)), .c { d: e }', '.sel :where(:not(.a, .b)), .sel .c{ d: e }'],
+    [':where(:not(.a, .b)), .c { d: e }', '.sel :where(:not(.a, .b)),.sel .c{ d: e }'],
     ['[data-x="a,b"] { a: b }', '.sel [data-x="a,b"]{ a: b }'],
-    ["[data-x='a,b'], .z { a: b }", ".sel [data-x='a,b'], .sel .z{ a: b }"],
+    ["[data-x='a,b'], .z { a: b }", ".sel [data-x='a,b'],.sel .z{ a: b }"],
     // An escaped quote does not end the string
     ['.a[title="x\\"y,z"] { a: b }', '.sel .a[title="x\\"y,z"]{ a: b }'],
   ]);

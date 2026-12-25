@@ -410,6 +410,28 @@ const toMetafile = (
   };
 };
 
+/**
+ * The files of a build without the chunks that nothing is left in: Bun writes one for a module that two pages share
+ * and whose code went into them or went away, and no file loads it.
+ */
+const withoutEmptyChunks = (
+  { metafile, outputs }: import('bun').BuildOutput,
+  outdir: string | undefined,
+  written: boolean,
+): import('bun').BuildArtifact[] => {
+  const files = metafile!.outputs;
+  const loaded = new Set(
+    Object.values(files).flatMap(({ imports }) => imports.map((imported) => inOutdir(outdir, imported.path))),
+  );
+  return outputs.filter((file) => {
+    const place = inOutdir(outdir, file.path);
+    if (file.kind !== 'chunk' || file.size > 0 || loaded.has(place)) return true;
+    for (const name of Object.keys(files)) if (inOutdir(outdir, name) === place) delete files[name];
+    if (written) fs.rmSync(file.path, { force: true });
+    return false;
+  });
+};
+
 /** A message of Bun's own: an import that does not resolve, a syntax error */
 const ofLog = (log: {
   message: string;
@@ -559,14 +581,15 @@ export const createBundler = (options: BundleOptions): Bundler => {
       const outdir = write ? options.outdir : undefined;
       const renamed = hashed && !hashedByBun ? await nameEntries(output, outdir, write) : new Map<string, string>();
       const nameOf = (file: string): string => renamed.get(inOutdir(outdir, file)) ?? file;
+      const files = withoutEmptyChunks(output, outdir, write);
       if (output.metafile) result.metafile = toMetafile(output, outdir, renamed);
       if (write) {
         // What the build before wrote and this one did not: a chunk whose content, and so its name, changed
-        const now = new Set(output.outputs.map((file) => path.resolve(nameOf(file.path))));
+        const now = new Set(files.map((file) => path.resolve(nameOf(file.path))));
         for (const file of written) if (!now.has(file)) fs.rmSync(file, { force: true });
         written = now;
       } else {
-        for (const file of output.outputs) {
+        for (const file of files) {
           result.outputFiles.push({ path: nameOf(file.path), text: await file.text() });
         }
       }

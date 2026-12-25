@@ -41,7 +41,7 @@ describe('fragments are inlined wherever a template goes', () => {
       'const done = html`<p class="done">${loading()}</p>`;',
       '<div>${when(loading(), spinner, done)}</div>',
     );
-    expect(js).toContain('__bindIfExpr(_ws_b0, _wm_b0, [loading], () => loading(), `<span class="spin"></span>`');
+    expect(js).toContain('__bindIf(_ws_b0, _wm_b0, [loading], loading, `<span class="spin"></span>`');
     expect(js).toContain('`<p class="done"><!---->true<!----></p>`');
     expect(js).not.toMatch(/`spinner`|`done`/);
   });
@@ -138,12 +138,12 @@ describe('fragments shared across files', () => {
     // Its module: the static template, marked pure, and the binding function, which places the copy
     // after reaching its nodes and before binding them
     expect(js).toMatch(
-      /var (__frag\d+) = \/\* @__PURE__ \*\/ __T\(`<b class="dark"><!----> <!----><\/b><frag-kid><\/frag-kid>`\);\nvar Badge = \{ t: \1, b: \(_ctx, _ns\) => \{/,
+      /var (__frag\d+) = \/\* @__PURE__ \*\/ __T\(`<b class="dark"><!----> <!----><\/b><frag-kid><\/frag-kid>`\);\nvar Badge = \{ t: \1, b: \(_ctx, _ns, _subs\) => \{/,
     );
     const badge = js.slice(js.indexOf('var Badge'), js.indexOf('src/main.ts'));
     expect(badge.indexOf('_ns[0].firstChild.nextSibling')).toBeLessThan(badge.indexOf('_ctx.place();'));
     expect(badge.indexOf('_ctx.place();')).toBeLessThan(badge.indexOf('theme.subscribe('));
-    expect(badge).toContain('__dc(FragKid.__f(_ns[1], { n: 2 }))');
+    expect(badge).toContain('FragKid.__f(_ns[1], { n: 2 })');
     // The importer: at the top level, in a branch and in each row
     expect(js.match(/__mf\(_cma\d+, Badge\)/g)).toHaveLength(3);
   });
@@ -151,7 +151,7 @@ describe('fragments shared across files', () => {
   test('a fragment with a list is mounted, its list with it', async () => {
     const js = await buildWithPieces("import { Tags } from './pieces.js';", '<section>${Tags}</section>');
     expect(js).toMatch(
-      /var Tags = \{ t: __frag\d+, b: \(_ctx, _ns\) => \{\n\s+const _subs = \[\];\n\s+const _a_b\d+ = _ns\[0\]\.lastChild;\n\s+_ctx\.place\(\);/,
+      /var Tags = \{ t: __frag\d+, b: \(_ctx, _ns\) => \{\n\s+const _a_b\d+ = _ns\[0\]\.lastChild;\n\s+_ctx\.place\(\);/,
     );
     expect(js).toContain('__mf(');
   });

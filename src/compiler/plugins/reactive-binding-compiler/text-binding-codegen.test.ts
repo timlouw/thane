@@ -51,8 +51,8 @@ export const ProductGrid = defineComponent<{ products: { (): Product[]; subscrib
     expect(js).not.toContain('ProductCard({ product })');
     expect(js).not.toMatch(/[^A-Za-z_]roducts\(\)/);
     expect(js).toContain('document.createElement("div")');
-    // The row's child is held in a variable whose `d` destroys it, and whose `u` gives it the row's new item
-    expect(js).toMatch(/cleanups:\[([A-Za-z_$][\w$]*)\.d\][\s\S]*\1\.u\(/);
+    // The row's child is held in a variable whose `u` gives it the row's new item, and whose `d` destroys it
+    expect(js).toMatch(/\b([A-Za-z_$][\w$]*)\.u\([\s\S]*cleanups:\[\1\.d\]/);
     // Items getter accesses .products (may be minified from props.products)
     expect(js).toContain('.products');
   });
@@ -126,9 +126,10 @@ export const App = defineComponent(() => {
 mount(App);
 `;
     const js = await buildAndReadJs(source);
-    // Both td cells keep the Text node created by the fill and write nodeValue on update
-    expect(js.match(/\.firstChild/g)!.length).toBeGreaterThanOrEqual(2);
-    expect(js.match(/\.nodeValue\s*=/g)!.length).toBe(2);
+    // The label's cell keeps the text node its first write made, and writes its nodeValue on update; the id
+    // is the list's key, which a row keeps, so its cell is written once
+    expect(js.match(/\.nodeValue\s*=/g)).toHaveLength(1);
+    expect(js.match(/\.textContent\s*=\s*[\w$]+\.id\b/g)).toHaveLength(1);
     // Template should have empty td elements
     expect(js).toMatch(/<td><\/td><td><\/td>/);
   });
@@ -244,12 +245,9 @@ mount(App);
     // record for lean rows, a closure variable otherwise) is compared with its own
     // reassignment, so an unchanged value never reaches textContent/setAttribute
     expect(js).toMatch(/([\w$.]+)\s*!==\s*\(\1\s*=\s*[\w$]+\.label\)/);
-    // (the selection class binding is owned by the list-level subscription, so the row update
-    // path no longer recomputes it; its guarded fill is asserted below)
-    // Create path: the template already ships class="", so an empty result skips the write
-    // (the bundler may shorten the strict comparison against a string literal to `!=`; the class
-    // write itself goes through className on HTML elements)
-    expect(js).toMatch(/\)\s*!==?\s*""\s*&&\s*\(?[\w$]+\.className\s*=/);
+    // The selection is the list's: a new row writes its class where it is the selected one, and its update
+    // does not compute it again
+    expect(js).toMatch(/===[\w$]+\.id&&\([\w$]+\.className="danger"\)/);
   });
 });
 

@@ -473,7 +473,9 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
         // The shell goes again: the app did not start, and must not stay half mounted
         shellHandle.destroy();
         throw new Error(
-          "[thane] The shell's template has no <router-outlet> element: put one where the pages go, or mount the routes alone (mount(Routes)).",
+          typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__
+            ? "[thane] The shell's template has no <router-outlet> element: put one where the pages go, or mount the routes alone (mount(Routes))."
+            : 'The shell has no <router-outlet>.',
         );
       }
 
@@ -490,13 +492,15 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
     };
   });
 
-  // Runtime guard: block root-level params
-  for (const key of Object.keys(routes)) {
-    if (/^\/:/.test(key)) {
-      throw new Error(
-        `[thane-router] Root-level route parameter "${key}" is not allowed. ` +
-          'Every route must begin with a static segment (e.g. "/users/:id" not "/:id").',
-      );
+  // The types refuse a root-level parameter too. It would fail at the app's first start, so a built app has no check
+  if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) {
+    for (const key of Object.keys(routes)) {
+      if (/^\/:/.test(key)) {
+        throw new Error(
+          `[thane-router] Root-level route parameter "${key}" is not allowed. ` +
+            'Every route must begin with a static segment (e.g. "/users/:id" not "/:id").',
+        );
+      }
     }
   }
   return routes as RegisteredRoutes<keyof T & string>;
@@ -834,7 +838,7 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
   // mounts the route again, so `route.searchParams` is current.
   if (url === _loadedUrl && _currentHandle) {
     _routePending = false;
-    _redirects = 0;
+    if (typeof __THANE_GUARDS__ === 'undefined' || __THANE_GUARDS__) _redirects = 0;
     // Back from a section of this page to where the reader was
     if (popScrollPosition) applyScrollPosition(pathname, 'pop', popScrollPosition);
     return;

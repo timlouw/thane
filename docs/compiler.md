@@ -59,15 +59,14 @@ export const Counter = __registerComponentLean('counter', () => {
   const count = signal(0);
   return ({
     // _ns: the clone's elements in document order, listed before it is inserted
-    __b: (_ctx, _ns) => {
-      const _subs = [];
+    // _subs: what ends when the component is destroyed
+    __b: (_ctx, _ns, _subs) => {
       // Each bound node is reached by a path computed at build time
       const _b0 = _ns[0].lastChild.previousSibling;
       // Signal subscription — updates only the text node
       _subs.push(count.subscribe(v => { _b0.data = v ?? ''; }, true));
       // Direct event binding: the call runs on the event
       _ns[0].addEventListener('click', () => { count(count() + 1); });
-      return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
     },
   });
 }, __tpl);
@@ -98,10 +97,10 @@ The compiler detects and generates different binding types from the contracts:
 | Style       | `style=${expr}`                  | `el.style.cssText = v`, or `el.style.setProperty(name, v)` per declaration |
 | Event       | `@click=${handler}`              | `el.addEventListener('click', handler)`; modifiers are written into the listener |
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
-| Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signal, template, initNested)`             |
-| Branches    | `${when(c, a, b)}`               | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
-| States      | `${when(user, a, { loading, failed })}` | `__bindIfExpr(…)`, once per state, over the async computed's `loading()` and `error()` |
-| Repeat      | `${repeat(...)}`                 | `createKeyedReconciler(container, anchor, ...)`                  |
+| Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signals, shown, markup, bind)`             |
+| Branches    | `${when(c, a, b)}`               | `__bindIf(…)`, once per branch                                  |
+| States      | `${when(user, a, { loading, failed })}` | `__bindIf(…)`, once per state, over the async computed's `loading()` and `error()` |
+| Repeat      | `${repeat(...)}`                 | `__list(rows, anchor, create, key)`, which gives the function that shows items |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 
 A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them, and each state of an async computed's `when()` has two of its own. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.
@@ -112,10 +111,10 @@ The compiler emits one of two registration functions depending on what the compo
 
 | Function                  | When emitted                                    |
 | :------------------------ | :---------------------------------------------- |
-| `__registerComponent`     | Component has styles or lifecycle hooks, or its setup may create what the component owns: a `computed()`, a `linked()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
+| `__registerComponent`     | Component has lifecycle hooks, or its setup may create what the component owns: a `computed()`, a `linked()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
 | `__registerComponentLean` | None of those — minimal overhead                |
 
-The lean variant (`__registerComponentLean`) leaves out the style subsystem and the ownership code when no component of the app needs them. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile. A page's `definePage('/users/:id', setup)` is compiled into the same registrations: the pattern is for the types alone, and the selector derived from the page's name is written in its place, so a page costs what a component of its name and setup costs.
+The lean variant (`__registerComponentLean`) leaves out the ownership code when no component of the app needs it. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile. A page's `definePage('/users/:id', setup)` is compiled into the same registrations: the pattern is for the types alone, and the selector derived from the page's name is written in its place, so a page costs what a component of its name and setup costs.
 
 Compiled components import these helpers from `thane/runtime`, the compiler's own entry. Applications never import it.
 
@@ -133,7 +132,7 @@ An `html` const used in a template of the same file is inlined where it is used.
 
 ### Scoped Styles
 
-The `styles` property is processed by `scopeCssRules()` at runtime. Every selector is prefixed with the component's class selector:
+Every selector of a component's `styles` is prefixed with the component's class selector:
 
 ```css
 /* Input */
@@ -153,7 +152,9 @@ The `styles` property is processed by `scopeCssRules()` at runtime. Every select
 }
 ```
 
-Before that, at build time, every stylesheet (`css` templates and imported `.css` files) is prepared so the runtime scoper can read it: `:host-context(X)` is rewritten to `X &`, `@layer a, b;` becomes one empty `@layer` block per name, `@charset` is removed, `@import` is removed with a warning, and comments are removed. See [Styling](styling.md).
+A production build does this to every stylesheet it knows whole: a `css` template without a `${…}`, written in `styles` or held by a `const` that only `styles` reads, and a `.css` file imported by its path. The app holds the finished text and no code that scopes one. Any other stylesheet (one with a `${…}`, one from another module's constant, one that `registerGlobalStyles()` adds too) is scoped as the app runs, by the same function (`src/runtime/css-scope.ts`), which adds about 1.5 KB to the app (0.6 KB in gzip). A development build scopes every stylesheet as the app runs.
+
+Before that, every stylesheet (`css` templates and imported `.css` files) is prepared so the scoper can read it: `:host-context(X)` is rewritten to `X &`, `@layer a, b;` becomes one empty `@layer` block per name, `@charset` is removed, `@import` is removed with a warning, and comments are removed. See [Styling](styling.md).
 
 ### CSS File Imports
 

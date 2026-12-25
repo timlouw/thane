@@ -64,7 +64,7 @@ export interface EmitOptions {
   /** The name a component selector is emitted under: itself, or its production short name */
   selector: (name: string) => string;
   /**
-   * What the build's runtime keeps of the keyed reconciler: in a production build, what its read of the app's
+   * What the build's runtime keeps of its code for lists: in a production build, what its read of the app's
    * lists found (list-features.ts); undefined when the runtime keeps all of it
    */
   lists?: ListFeatures | undefined;
@@ -76,10 +76,10 @@ export interface CompileOptions {
   minify?: boolean | undefined;
   /** Selector renames planned for this build (see minification/selector-minifier.ts) */
   selectorMap?: SelectorMap | undefined;
-  /** What the build's runtime keeps of the keyed reconciler (see list-features.ts); all of it when undefined */
+  /** What the build's runtime keeps of its code for lists (see list-features.ts); all of it when undefined */
   lists?: ListFeatures | undefined;
-  /** Called when a compiled stylesheet defines `@keyframes` */
-  onKeyframes?: (() => void) | undefined;
+  /** The build runs once: it may read a file that nothing watches, and write what it holds into the code */
+  once?: boolean | undefined;
   /**
    * `thane dev`: the file's module key (hot-modules.ts). Each signal declared at the top level of a component's
    * setup, or of the file, then keeps its value through a hot update (see keepSignalsHot)
@@ -106,6 +106,8 @@ export interface FileCompilation {
   edits: SourceEdit[];
   emit: EmitOptions;
   options: CompileOptions;
+  /** The file's `css` is not Thane's (see declaresOwnCssTag) */
+  ownCssTag: boolean;
   /** The components the file's templates can call, and the fragments it imports */
   names: TemplateNames;
   /** The children and imported fragments found so far, which number the next one's variables */
@@ -175,7 +177,7 @@ export interface RepeatBlock extends Directives {
   /** A row that is a component call */
   componentRow?: ChildCall | undefined;
   emptyTemplate?: string | undefined; // HTML template shown when list is empty
-  trackByFn?: string | undefined; // Custom trackBy function source: the reconciler's row key (its property name for `(x) => x.prop`)
+  trackByFn?: string | undefined; // Custom trackBy function source: the row's key (its property name for `(x) => x.prop`)
   itemBindings: ItemBinding[]; // Bindings inside item template that reference item/index
   itemEvents: ItemEventBinding[]; // Event handlers inside item template
   signalBindings: SimpleBinding[]; // Component-level signal bindings inside repeat items (always simple)

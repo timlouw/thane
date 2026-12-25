@@ -8,7 +8,6 @@ import * as ts from 'typescript/ast';
 import { minifyCSS } from './template-minifier.js';
 import type { SelectorMap } from './selector-minifier.js';
 import { logger } from '../../utils/logger.js';
-import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
 
 // Private-use characters: never part of an identifier, never CSS syntax, never in real source.
 // A `${…}` substitution of a `css` template is replaced by MASK_OPEN <index> MASK_CLOSE while
@@ -125,16 +124,11 @@ export interface CssTransformOptions {
   selectorMap?: SelectorMap | undefined;
   /** The stylesheet's file, named in warnings */
   file?: string | undefined;
-  /** Called when the stylesheet defines `@keyframes`, which a component's stylesheet then scopes at run time */
-  onKeyframes?: (() => void) | undefined;
 }
-
-/** The import and call that scope component keyframes, added to a module whose stylesheet defines some */
-export const KEYFRAME_SCOPING = `import { ${RUNTIME_HELPER.ENABLE_KEYFRAMES} } from '${INTERNAL_RUNTIME_SPECIFIER}';\n${RUNTIME_HELPER.ENABLE_KEYFRAMES}();\n`;
 
 const HOST_CONTEXT = ':host-context(';
 
-/** `:host-context(X)` becomes `X &`: the runtime scoper puts the component's class where `&` stands. */
+/** `:host-context(X)` becomes `X &`: the scoper (runtime/css-scope.ts) puts the component's class where `&` stands. */
 const rewriteHostContext = (css: string): string =>
   rewrite(css, (at, skipTo) => {
     if (skipTo !== -1 || !css.startsWith(HOST_CONTEXT, at)) return undefined;
@@ -151,7 +145,7 @@ const rewriteHostContext = (css: string): string =>
   });
 
 /**
- * A development build drops comments too (the minifier does it in production): the runtime scoper
+ * A development build drops comments too (the minifier does it in production): the scoper
  * reads a quote in a comment as the start of a string. Each becomes a space, as in the minifier.
  */
 const stripCssComments = (css: string): string =>
@@ -160,7 +154,7 @@ const stripCssComments = (css: string): string =>
 const STATEMENT_AT_RULE = /^@(layer|charset|import|namespace)(?![\w-])/i;
 
 /**
- * The statement at-rules the runtime scoper would read as the prelude of the next rule, which then
+ * The statement at-rules the scoper would read as the prelude of the next rule, which then
  * stays unscoped. `@layer a, b;` becomes `@layer a{}@layer b{}` (the same order declared);
  * `@charset` goes, as it means nothing in a style string; `@import` goes with a warning, since
  * Thane adopts every stylesheet as a constructed stylesheet, and those drop `@import`. `@namespace x
@@ -212,9 +206,7 @@ export const transformCss = (css: string, options: CssTransformOptions): string 
     const selectorMap = options.selectorMap;
     text = renameCssClasses(text, (name) => selectorMap.get(name));
   }
-  text = options.minify ? minifyCSS(text) : stripCssComments(text);
-  if (options.onKeyframes && /@(?:-webkit-)?keyframes\s/.test(text)) options.onKeyframes();
-  return text;
+  return options.minify ? minifyCSS(text) : stripCssComments(text);
 };
 
 export const isCssTaggedTemplate = (node: ts.Node): node is ts.TaggedTemplateExpression =>

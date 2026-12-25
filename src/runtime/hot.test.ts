@@ -1,12 +1,13 @@
 /**
  * Hot swapping (hot.ts), over fake hosts: a selector's first registration returns a handle that mounts
  * its newest code; a later one mounts every live instance again with the new code, into the same host
- * with the same props, after running the old code's cleanups. The instance object a parent holds stays,
- * and destroying it runs the newest cleanups and forgets it. The instance mounted again keeps its state:
+ * with the same props, after ending the old code's instance. What a parent holds destroys the instance as it
+ * is by then, and forgets it. The instance mounted again keeps its state:
  * its setup's signals start from the old instance's of their names, and its children's from the old children's.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
 import { __hotGlobalStyles, __hotSignal, hotGlobalStyles, hotRegister, hotRuntime, type HotRuntime } from './hot.js';
+import type { ComponentRef } from './component.js';
 import { signal } from './signal.js';
 import type { Signal } from './types.js';
 
@@ -15,27 +16,14 @@ let log: string[] = [];
 /** A host element: its content, and whether it is in the page */
 const host = (connected = true) => ({ innerHTML: '', isConnected: connected }) as unknown as HTMLElement;
 
-/** A factory whose instances log their mount and cleanups under `version` */
+/** A factory whose instances log their mount and their end under `version` */
 const factory = (version: string) => ({
   __f: (target: HTMLElement, props?: { n: number }) => {
     target.innerHTML = `${version}:${props?.n}`;
     log.push(`mount ${version} ${props?.n}`);
-    return {
-      root: target,
-      __bindingsCleanup: () => log.push(`bindings ${version} ${props?.n}`),
-      __onDestroy: () => log.push(`destroy ${version} ${props?.n}`),
-    };
+    return () => void log.push(`destroy ${version} ${props?.n}`);
   },
 });
-
-/** What a parent does to destroy a child it holds (`__dc`) */
-const destroy = (instance: {
-  __bindingsCleanup?: (() => void) | undefined;
-  __onDestroy?: (() => void) | undefined;
-}) => {
-  instance.__bindingsCleanup?.();
-  instance.__onDestroy?.();
-};
 
 describe('hot swapping', () => {
   test('a registration again mounts every live instance with the new code, in place', () => {
@@ -49,15 +37,15 @@ describe('hot swapping', () => {
 
     log = [];
     expect(hotRegister(hot, 'x-card', factory('v2'))).toBe(handle);
-    expect(log).toEqual(['bindings v1 1', 'destroy v1 1', 'mount v2 1', 'bindings v1 2', 'destroy v1 2', 'mount v2 2']);
+    expect(log).toEqual(['destroy v1 1', 'mount v2 1', 'destroy v1 2', 'mount v2 2']);
     expect(a.innerHTML).toBe('v2:1');
 
-    // The parent's instance runs the new code's cleanups, and is forgotten
+    // What the parent holds ends the new code's instance, which is forgotten
     log = [];
-    destroy(first);
-    expect(log).toEqual(['bindings v2 1', 'destroy v2 1']);
+    first();
+    expect(log).toEqual(['destroy v2 1']);
     hotRegister(hot, 'x-card', factory('v3'));
-    expect(log).toEqual(['bindings v2 1', 'destroy v2 1', 'bindings v2 2', 'destroy v2 2', 'mount v3 2']);
+    expect(log).toEqual(['destroy v2 1', 'destroy v2 2', 'mount v3 2']);
   });
 
   test('a new mount after a swap runs the newest code; other selectors are untouched', () => {
@@ -122,7 +110,7 @@ describe('a swapped instance keeps its state', () => {
   const component = (
     version: string,
     signals: { [name in keyof Signals]?: unknown },
-    children: () => { __f: (target: HTMLElement) => any }[] = () => [],
+    children: () => ComponentRef[] = () => [],
   ) => ({
     __f: (target: HTMLElement) => {
       const own: Signals = {};
@@ -131,7 +119,7 @@ describe('a swapped instance keeps its state', () => {
       }
       made.push({ version, signals: own });
       const mounted = children().map((child) => child.__f(pageHost(target)));
-      return { root: target, __onDestroy: () => mounted.forEach(destroy) };
+      return () => mounted.forEach((destroy) => destroy());
     },
   });
 
@@ -231,7 +219,7 @@ describe('a swapped instance keeps its state', () => {
       __f: (target: HTMLElement) => {
         const mounted = child.__f(pageHost(target));
         made.push({ version, signals: { after: __hotSignal(signal(0), 'after') } });
-        return { root: target, __onDestroy: () => destroy(mounted) };
+        return mounted;
       },
     });
     hotRegister(hot, 'x-after', late('a1')).__f(pageHost());

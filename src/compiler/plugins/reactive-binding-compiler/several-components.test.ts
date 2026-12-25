@@ -52,7 +52,7 @@ const build = (mode: 'dev' | 'prod' = 'dev'): Promise<string> =>
 describe('several components in one file', () => {
   test('each is registered under its own selector, with its own template', async () => {
     const js = await build();
-    expect(js).toMatch(/var ScoreBadge = __registerComponent\("score-badge", [\s\S]*?\n\}, __tpl\);/);
+    expect(js).toMatch(/var ScoreBadge = __registerComponentLean\("score-badge", [\s\S]*?\n\}, __tpl\);/);
     expect(js).toMatch(/var ScoreTally = __registerComponentLean\("score-tally", [\s\S]*?\n\}, __tpl1\);/);
     expect(js).toMatch(/var ScoreBoard = __registerComponentLean\("score-board", [\s\S]*?\n\}, __tpl2\);/);
     // Each template is declared before its component, and holds its own signal's initial value
@@ -68,15 +68,10 @@ describe('several components in one file', () => {
     const js = await build();
     const board = js.slice(js.indexOf('var ScoreBoard'));
     expect(board).toMatch(/__rc\(ScoreBadge, _cm\d+, \{ label: item\.label \}\)/);
-    expect(board).toContain('__dc(ScoreBadge.__f(_ns[2], { label: "top" }))');
-    expect(board).toContain('__dc(ScoreTally.__f(_ns[3], {}))');
+    expect(board).toContain('ScoreBadge.__f(_ns[2], { label: "top" })');
+    expect(board).toContain('ScoreTally.__f(_ns[3], {})');
     // Only ScoreBoard has children and a list; the others bind their own text only
-    expect(js.slice(0, js.indexOf('var ScoreBoard'))).not.toMatch(/__f\(|createKeyedReconciler/);
-  });
-
-  test('the styles are switched on once for the file', async () => {
-    const js = await build();
-    expect(js.match(/__enableComponentStyles\(\);/g)).toHaveLength(1);
+    expect(js.slice(0, js.indexOf('var ScoreBoard'))).not.toMatch(/__f\(|__list/);
   });
 
   test('a production build compiles and renames every selector of the file', async () => {
@@ -165,12 +160,8 @@ describe('several components compiled by transformDefineComponentSource', () => 
     '',
   ].join('\n');
 
-  test("Node's cloneNode and insertBefore are declared once, before the first component", () => {
+  test("the lists' ids are the file's: the second component's list does not reuse the first's", () => {
     const out = transformDefineComponentSource(TWO_LISTS, '/virtual/two-lists.ts')!;
-    const declaration = 'const { cloneNode: _cloneNode, insertBefore: _insertBefore } = Node.prototype;';
-    expect(out.split(declaration)).toHaveLength(2);
-    expect(out.indexOf(declaration)).toBeLessThan(out.indexOf('const One'));
-    // The lists' ids are the file's: the second component's list does not reuse the first's
     const rowTemplates = [...out.matchAll(/const (__tpl_\w+) = /g)].map((m) => m[1]);
     expect(rowTemplates).toHaveLength(2);
     expect(new Set(rowTemplates).size).toBe(2);
@@ -181,7 +172,7 @@ describe('several components compiled by transformDefineComponentSource', () => 
     const imports = out.split('\n').filter((line) => line.startsWith('import '));
     expect(imports).toEqual([
       "import { signal } from '../runtime/index.js';",
-      "import { __registerComponentLean, createKeyedReconciler, __T, __nc, __batchRows } from '../runtime/index.js';",
+      "import { __registerComponentLean, __list, __T, __batchRows } from '../runtime/index.js';",
     ]);
   });
 
