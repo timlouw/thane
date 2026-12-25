@@ -327,17 +327,25 @@ const fromWorkingDir = (file: string): string => path.relative(process.cwd(), fi
 /** The files of a build that are its entries */
 const entriesOf = (output: import('bun').BuildOutput) => output.outputs.filter((file) => file.kind === 'entry-point');
 
+/**
+ * A file of the build by its place in the output folder, which is what tells it from the others. Bun gives an output's
+ * whole path and the metafile its path from that folder, and two whole paths of one file can differ: Windows takes a
+ * drive's letter both ways, and a terminal in `c:\app` gives another path than Bun, which writes `C:\app`.
+ */
+const inOutdir = (outdir: string | undefined, file: string): string =>
+  path.relative(outdir ?? '', path.resolve(outdir ?? '', file));
+
 /** Whether a file of the build loads an entry: a page with an `import()` of the app's own entry file */
 const loadsAnEntry = (output: import('bun').BuildOutput, outdir: string | undefined): boolean => {
-  const entries = new Set(entriesOf(output).map((file) => path.resolve(outdir ?? '', file.path)));
+  const entries = new Set(entriesOf(output).map((file) => inOutdir(outdir, file.path)));
   return Object.values(output.metafile!.outputs).some(({ imports }) =>
-    imports.some((imported) => entries.has(path.resolve(outdir ?? '', imported.path))),
+    imports.some((imported) => entries.has(inOutdir(outdir, imported.path))),
   );
 };
 
 /**
  * Gives each entry's file the hash of its content in its name, as Bun gives every chunk, and returns the new
- * names by the old ones.
+ * paths by the files' old places in the output folder (see inOutdir).
  *
  * Bun would do it (`[hash]` in the entry's name), and then it folds the code that the entry shares with its lazy
  * pages into the entry: each page names the entry and the entry each page, so a change to one page is a new name
@@ -345,15 +353,19 @@ const loadsAnEntry = (output: import('bun').BuildOutput, outdir: string | undefi
  * file of the project's) leaves that code in a chunk of its own. No other file of the build names the entry then,
  * only index.html, so it can be named last.
  */
-const nameEntries = async (output: import('bun').BuildOutput, written: boolean): Promise<Map<string, string>> => {
+const nameEntries = async (
+  output: import('bun').BuildOutput,
+  outdir: string | undefined,
+  written: boolean,
+): Promise<Map<string, string>> => {
   const names = new Map<string, string>();
   for (const file of entriesOf(output)) {
     const text = await file.text();
     const extension = path.extname(file.path);
     const hash = Bun.hash(text).toString(36).padStart(8, '0').slice(-8);
     const named = file.path.slice(0, -extension.length) + hash + extension;
-    names.set(file.path, named);
-    if (file.sourcemap) names.set(file.sourcemap.path, `${named}.map`);
+    names.set(inOutdir(outdir, file.path), named);
+    if (file.sourcemap) names.set(inOutdir(outdir, file.sourcemap.path), `${named}.map`);
     if (!written) continue;
     if (file.sourcemap) {
       // The last line links the map by its name
@@ -377,9 +389,8 @@ const toMetafile = (
   names: ReadonlyMap<string, string>,
 ): Metafile => {
   const output = (file: string): string => {
-    const at = outdir ? path.resolve(outdir, file) : file;
-    const named = names.get(at) ?? at;
-    return outdir ? fromWorkingDir(named) : named;
+    const named = names.get(inOutdir(outdir, file));
+    return outdir ? fromWorkingDir(named ?? path.resolve(outdir, file)) : (named ?? file);
   };
   const maps = outputs.filter((file) => file.kind === 'sourcemap');
   return {
@@ -545,9 +556,10 @@ export const createBundler = (options: BundleOptions): Bundler => {
 
     const result: BuildResult = { errors, outputFiles: [] };
     if (output.success && errors.length === 0) {
-      const renamed = hashed && !hashedByBun ? await nameEntries(output, write) : new Map<string, string>();
-      const nameOf = (file: string): string => renamed.get(file) ?? file;
-      if (output.metafile) result.metafile = toMetafile(output, options.outdir, renamed);
+      const outdir = write ? options.outdir : undefined;
+      const renamed = hashed && !hashedByBun ? await nameEntries(output, outdir, write) : new Map<string, string>();
+      const nameOf = (file: string): string => renamed.get(inOutdir(outdir, file)) ?? file;
+      if (output.metafile) result.metafile = toMetafile(output, outdir, renamed);
       if (write) {
         // What the build before wrote and this one did not: a chunk whose content, and so its name, changed
         const now = new Set(output.outputs.map((file) => path.resolve(nameOf(file.path))));

@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   BundleFailure,
   bundle,
@@ -94,6 +94,22 @@ describe('a build', () => {
     expect(names[1]).toBe(`${names[0]}.map`);
     expect(metafile!.outputs[names[0]!]!.entryPoint).toEndWith('src/main.ts');
     expect(readdirSync(outdir).sort()).toEqual(names.map((name) => name.slice(out.length + 1)));
+  });
+
+  // A terminal of an editor is often in `c:\app`: the page asked for `main-.js` then, and stayed empty
+  test.skipIf(process.platform !== 'win32')('names its outputs whichever way the drive is written', async () => {
+    const root = project({
+      'main.ts': "document.title = 'Main';\nvoid import('./page.ts');\n",
+      'page.ts': "document.title = 'Page';\n",
+    });
+    const drive = (letter: string): string => letter + join(root, 'dist').slice(1);
+    for (const outdir of [drive(root[0]!.toLowerCase()), drive(root[0]!.toUpperCase())]) {
+      const { metafile } = await bundle({ entryPoints: [join(root, 'main.ts')], outdir, sourcemap: true });
+      const named = Object.keys(metafile!.outputs).map((file) => basename(file));
+      expect(named.sort()).toEqual(readdirSync(outdir).sort());
+      expect(named.filter((file) => /^main-[a-z0-9]{8}\.js$/.test(file))).toHaveLength(1);
+      rmSync(outdir, { recursive: true });
+    }
   });
 
   test('removes the files the build before wrote and this one did not', async () => {
