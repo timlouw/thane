@@ -97,7 +97,7 @@ mount(App, { target: document.getElementById('app')! });
 
 ### A Component
 
-Define a component with `defineComponent`. The compiler derives its selector, the class of its host element, from
+Define a component with `defineComponent`. The compiler derives its selector, the name of its host element, from
 the name it is exported under (`Counter` → `counter`):
 
 ```typescript

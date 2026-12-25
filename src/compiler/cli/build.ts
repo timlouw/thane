@@ -208,7 +208,6 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     ComponentPrecompilerPlugin(buildContext),
     GlobalCSSBundlerPlugin({
       minify: config.isProd,
-      selectorMap: () => buildContext.selectorMap,
       hot: buildContext.hot,
     }),
     ...(config.isProd

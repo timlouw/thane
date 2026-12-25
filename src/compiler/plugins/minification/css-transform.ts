@@ -6,7 +6,6 @@
 
 import * as ts from 'typescript/ast';
 import { minifyCSS } from './template-minifier.js';
-import type { SelectorMap } from './selector-minifier.js';
 import { logger } from '../../utils/logger.js';
 
 // Private-use characters: never part of an identifier, never CSS syntax, never in real source.
@@ -15,7 +14,6 @@ import { logger } from '../../utils/logger.js';
 const MASK_OPEN = '';
 const MASK_CLOSE = '';
 
-const isIdentStart = (ch: string | undefined): boolean => ch !== undefined && /[a-zA-Z_-]/.test(ch);
 const isIdentChar = (ch: string | undefined): boolean => ch !== undefined && /[\w-]/.test(ch);
 
 /** The last index of a comment, quoted string or unquoted `url(…)` value that starts at `i`, or -1. */
@@ -69,59 +67,8 @@ const rewrite = (
   return cursor === 0 ? css : out + css.slice(cursor);
 };
 
-/**
- * Report every class selector (`.name`) in a stylesheet. Comments, quoted strings and
- * unquoted `url(…)` values are skipped, so `content: ".x"` and `url(/img/a.x.png)` are not
- * classes, and neither is a name that a substitution continues (`.card-${size}`). The rename
- * and the check that decides whether a rename is safe both walk the text with this one
- * function: what is counted as renameable is exactly what gets renamed.
- */
-const forEachCssClass = (css: string, visit: (name: string, start: number, end: number) => void): void => {
-  const length = css.length;
-  for (let i = 0; i < length; i++) {
-    const ch = css[i]!;
-
-    const skipTo = skipNonSelectorText(css, i);
-    if (skipTo !== -1) {
-      i = skipTo;
-      continue;
-    }
-
-    if (ch === '.' && isIdentStart(css[i + 1])) {
-      let end = i + 1;
-      while (end < length && isIdentChar(css[end])) end++;
-      const continuedBySubstitution = css[end] === MASK_OPEN || (css[end] === '$' && css[end + 1] === '{');
-      if (!continuedBySubstitution) visit(css.slice(i + 1, end), i + 1, end);
-      i = end - 1;
-    }
-  }
-};
-
-/** How many times `.name` is used as a class selector. */
-export const countCssClass = (css: string, name: string): number => {
-  let count = 0;
-  forEachCssClass(css, (found) => {
-    if (found === name) count++;
-  });
-  return count;
-};
-
-/** Rename class selectors; `lookup` returns the new name or undefined to keep the class. */
-export const renameCssClasses = (css: string, lookup: (name: string) => string | undefined): string => {
-  let out = '';
-  let cursor = 0;
-  forEachCssClass(css, (name, start, end) => {
-    const renamed = lookup(name);
-    if (renamed === undefined) return;
-    out += css.slice(cursor, start) + renamed;
-    cursor = end;
-  });
-  return cursor === 0 ? css : out + css.slice(cursor);
-};
-
 export interface CssTransformOptions {
   minify?: boolean | undefined;
-  selectorMap?: SelectorMap | undefined;
   /** The stylesheet's file, named in warnings */
   file?: string | undefined;
 }
@@ -198,14 +145,10 @@ const rewriteStatementAtRules = (css: string, file: string | undefined): string 
 
 /**
  * Apply the transforms to a whole stylesheet (no substitutions in it): `:host-context()` and
- * statement at-rules, renames, then minify or drop comments.
+ * statement at-rules, then minify or drop comments.
  */
 export const transformCss = (css: string, options: CssTransformOptions): string => {
-  let text = rewriteStatementAtRules(rewriteHostContext(css), options.file);
-  if (options.selectorMap !== undefined && options.selectorMap.size > 0) {
-    const selectorMap = options.selectorMap;
-    text = renameCssClasses(text, (name) => selectorMap.get(name));
-  }
+  const text = rewriteStatementAtRules(rewriteHostContext(css), options.file);
   return options.minify ? minifyCSS(text) : stripCssComments(text);
 };
 

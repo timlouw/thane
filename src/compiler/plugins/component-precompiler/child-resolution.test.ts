@@ -79,7 +79,7 @@ describe('child components resolve through the file', () => {
         'export const App = defineComponent(() => ({ template: html`<main>${Pill({})}</main>` }));\n',
     });
     expect(js).toContain('<pill');
-    expect(js).toMatch(/__registerComponentLean\("pill", /);
+    expect(js).toMatch(/__registerComponentLean\("_pill", /);
   });
 
   test('a local function that shares a component name is a plain call', async () => {

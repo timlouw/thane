@@ -1644,7 +1644,7 @@ test.describe('nested lists in rows: an outer item named item', () => {
 test.describe('double quotes inside attribute expressions', () => {
   test('row and component attributes whose expression holds double quotes render and update', async ({ page }) => {
     const probe = await mountProbe(page, 'quotesInAttrs');
-    const rows = page.locator('.hardening-quotes-in-attrs li');
+    const rows = page.locator('#app li');
     await expect(page.locator('.quotes-top')).toHaveAttribute('title', 'one');
     await expect(rows.nth(0)).toHaveAttribute('class', 'on');
     await expect(rows.nth(0)).toHaveAttribute('title', 'yes');

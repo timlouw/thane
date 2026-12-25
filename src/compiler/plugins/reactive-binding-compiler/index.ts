@@ -28,7 +28,7 @@ import {
 import { TemplateError } from '../../errors.js';
 import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate } from '../minification/css-transform.js';
 import { checkBindingNames } from './binding-names.js';
-import { placeChildHosts } from './child-hosts.js';
+import { hostClass, placeChildHosts } from './child-hosts.js';
 import { childProps, throughRows } from './child-props.js';
 import { CLEANUPS, generateInitBindingsFunction, generateStaticTemplate, generateUpdatedImport } from './codegen.js';
 import { isRow, templatesOf, type PlacedTemplate } from './directive-tree.js';
@@ -523,15 +523,15 @@ const compileComponent = (
       ? BIND_FN.REGISTER_COMPONENT
       : BIND_FN.REGISTER_COMPONENT_LEAN;
 
-  // `defineComponent<…>(` becomes the registration call, and the selector goes in as its first argument, under its own
-  // name or the short one planned for this build. A page's own first argument, its route's pattern, is for the types:
-  // the selector is written over it. So it is over a selector written in a component's call, which the lint rule
-  // reports (THANE409)
+  // `defineComponent<…>(` becomes the registration call, and the class of the component's host goes in as its first
+  // argument. A page's own first argument, its route's pattern, is for the types: the class is written over it. So it
+  // is over a selector written in a component's call, which the lint rule reports (THANE409)
   const pattern = page ? call.arguments[0] : writtenSelector(call);
+  const host = hostClass(selector, file.options.selectorMap?.get(selector));
   edits.push({
     start: call.expression.getStart(sourceFile),
     end: pattern ? pattern.getEnd() : call.arguments.pos,
-    replacement: `${register}('${file.emit.selector(selector)}'${pattern ? '' : ', '}`,
+    replacement: `${register}('${host}'${pattern ? '' : ', '}`,
   });
 
   let styles: string[] = [];
@@ -540,7 +540,7 @@ const compileComponent = (
     // The binding function becomes the object's first property. It is listed after the edits that take a property out:
     // applyEdits applies edits that start at one position in list order, each in front of the text already there
     edits.push(...deadProperties(object, !!compiled?.hasMarkup));
-    styles = compileStyles(file, object, file.emit.selector(selector));
+    styles = compileStyles(file, object, host);
     const at = object.getStart(sourceFile) + 1;
     if (bind) edits.push({ start: at, end: at, replacement: bind });
   } else if (template) {

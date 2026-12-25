@@ -735,22 +735,22 @@ test('CSS scoping: component styles apply within component and do not leak acros
   await gotoApp({ page });
 
   // ── 1. Parent scoped styles are applied ──
-  // .contract-app .parent-scoped → color: green
+  // ._contract-app .parent-scoped → color: green
   await expect(page.getByTestId('css-parent-styled')).toHaveCSS('color', 'rgb(0, 128, 0)');
 
   // ── 2. Child scoped styles are applied ──
-  // .styled-child [data-testid="css-child-styled"] → color: blue
+  // ._styled-child [data-testid="css-child-styled"] → color: blue
   await expect(page.getByTestId('css-child-styled')).toHaveCSS('color', 'rgb(0, 0, 255)');
-  // .styled-child .leak-target → red background (inside child)
+  // ._styled-child .leak-target → red background (inside child)
   await expect(page.getByTestId('css-child-isolated')).toHaveCSS('background-color', 'rgb(255, 0, 0)');
 
   // ── 3. Child styles do NOT leak to parent/sibling elements ──
-  // Parent also has an element with class .leak-target, but .styled-child .leak-target
+  // Parent also has an element with class .leak-target, but ._styled-child .leak-target
   // should NOT match it because it's outside the styled-child component boundary.
   await expect(page.getByTestId('css-no-leak')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 
   // ── 4. Parent styles DO cascade into child (expected light-DOM behavior) ──
-  // .contract-app .parent-scoped matches inside child because there is no Shadow DOM barrier.
+  // ._contract-app .parent-scoped matches inside child because there is no Shadow DOM barrier.
   await expect(page.getByTestId('css-child-inherits')).toHaveCSS('color', 'rgb(0, 128, 0)');
 
   // ── 5. A component's own @keyframes are scoped to it, and its animation uses the scoped name ──

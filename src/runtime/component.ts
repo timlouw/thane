@@ -133,7 +133,7 @@ export const __T = (markup: string): HTMLTemplateElement => {
 // Style Management
 // ============================================================================
 
-/** What has been added to the page: the selectors of the components with styles, and the texts of the global styles */
+/** What has been added to the page: the host classes of the components with styles, and the texts of the global styles */
 const _adopted = new Set<string>();
 
 /**
@@ -172,7 +172,7 @@ export function registerGlobalStyles(...styles: string[]): void {
 // ============================================================================
 
 /**
- * Define a component by its setup function. Its selector, the class of its host element, is derived from the name
+ * Define a component by its setup function. Its selector, the name of its host element, is derived from the name
  * it is declared under: `MyCounter` is `my-counter`. The compiler turns each call into the component's code; run
  * uncompiled, it throws.
  *
@@ -245,13 +245,13 @@ export function definePage(): never {
  * @internal — emitted by the compiler; not part of the public API.
  */
 export function __registerComponentLean(
-  selector: string,
+  hostClass: string,
   setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
   const component: ComponentRef = {
     __f: (target, props, route) => {
-      target.classList.add(selector);
+      target.classList.add(hostClass);
       const ctx: SetupContext = { root: target as ComponentRoot, props: props || {}, route };
       const result = setup(ctx) as InternalComponentResult;
       // The template's elements are listed before the clone is inserted: the target may hold other nodes
@@ -265,7 +265,7 @@ export function __registerComponentLean(
   };
   // In a page the development server serves, a component is swapped when its file changes
   if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
-    return hotRegister(hotRuntime()!, selector, component);
+    return hotRegister(hotRuntime()!, hostClass, component);
   }
   return component;
 }
@@ -279,14 +279,14 @@ export function __registerComponentLean(
  * @internal — emitted by the compiler; not part of the public API.
  */
 export function __registerComponent(
-  selector: string,
+  hostClass: string,
   setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
   const whole = (ctx: SetupContext): InternalComponentResult => {
     const owned: Owner = [];
     // Development builds: an error about one of its computeds names the component
-    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = selector;
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = hostClass.slice(1);
     const result = __owning(owned, () => setup(ctx)) as InternalComponentResult;
     return {
       __b: (_, elements, cleanups) => {
@@ -299,7 +299,7 @@ export function __registerComponent(
       },
     };
   };
-  return __registerComponentLean(selector, whole, compiledTemplate);
+  return __registerComponentLean(hostClass, whole, compiledTemplate);
 }
 
 /**
@@ -309,12 +309,12 @@ export function __registerComponent(
  * @internal — emitted by the compiler; not part of the public API.
  */
 export function __registerPage(
-  selector: string,
+  hostClass: string,
   load: PageLoad,
   setup: (ctx: SetupContext & { data: unknown }) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
-  const page = __registerComponent(selector, (ctx) => setup({ ...ctx, data: ctx.route!.data }), compiledTemplate);
+  const page = __registerComponent(hostClass, (ctx) => setup({ ...ctx, data: ctx.route!.data }), compiledTemplate);
   page.__l = load;
   return page;
 }

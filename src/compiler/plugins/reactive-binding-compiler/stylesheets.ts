@@ -64,24 +64,21 @@ const declaredStylesheet = (name: string, sourceFile: ts.SourceFile): Whole | un
 export const compileStyles = (
   { sourceFile, options, edits, ownCssTag }: FileCompilation,
   object: ts.ObjectLiteralExpression,
-  selector: string,
+  hostClass: string,
 ): string[] => {
   const property = object.properties.find((one) => propertyName(one) === 'styles');
   if (!property || !(ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property))) return [];
   const value = ts.isPropertyAssignment(property) ? property.initializer : property.name;
 
   const start = property.getStart(sourceFile);
-  const call = `styles: ${BIND_FN.STYLES}('${selector}', `;
+  const call = `styles: ${BIND_FN.STYLES}('${hostClass}', `;
   if (options.once && !ownCssTag) {
     const css = wholeTemplate(value);
     const whole = css !== undefined ? { css } : ts.isIdentifier(value) && declaredStylesheet(value.text, sourceFile);
     if (whole) {
       const { file = sourceFile.fileName, statement }: Whole = whole;
-      const { selectorMap } = options;
-      // A stylesheet from outside the project keeps its class names
-      const renamed = !statement || !ts.isImportDeclaration(statement) || selectorMap?.hasStylesheet(file);
-      const text = transformCss(whole.css, { ...options, file, selectorMap: renamed ? selectorMap : undefined });
-      const written = JSON.stringify(__scopeStyles(text, selector));
+      const text = transformCss(whole.css, { ...options, file });
+      const written = JSON.stringify(__scopeStyles(text, hostClass));
       edits.push({ start, end: property.end, replacement: `${call}${written})` });
       if (statement) edits.push({ start: statement.getStart(sourceFile), end: statement.end, replacement: '' });
       return [BIND_FN.STYLES];

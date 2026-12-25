@@ -2,23 +2,9 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import * as ts from 'typescript/ast';
 import { parse } from '../../typescript.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
-import {
-  compileCssTemplate,
-  countCssClass,
-  declaresOwnCssTag,
-  isCssTaggedTemplate,
-  renameCssClasses,
-  transformCss,
-} from './css-transform.js';
+import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate, transformCss } from './css-transform.js';
 import { minifyCSS, minifyHTML } from './template-minifier.js';
-import { SelectorMap } from './selector-minifier.js';
 import { scopeCssRules } from '../../../runtime/css-scope.js';
-
-const mapOf = (...selectors: string[]): SelectorMap => {
-  const map = new SelectorMap();
-  for (const selector of selectors) map.register(selector);
-  return map;
-};
 
 /** Compile the first css`` template of a source text. */
 const compile = (source: string, options: Parameters<typeof compileCssTemplate>[2]): string => {
@@ -94,46 +80,10 @@ describe('minifyHTML', () => {
   });
 });
 
-describe('CSS class renaming', () => {
-  test('renames class selectors and nothing else', () => {
-    const css = [
-      '.my-card { color: red; }',
-      '.my-card.active > .my-card-title { }',
-      'my-card { }',
-      '#my-card { }',
-      '[data-x="my-card"] { }',
-      '.other::after { content: ".my-card"; }',
-      '.bg { background: url(/img/photo.my-card.png); }',
-      '.bg2 { background: url("/img/.my-card"); }',
-      '/* .my-card in a comment */',
-    ].join('\n');
-    const renamed = renameCssClasses(css, (name) => (name === 'my-card' ? 'a-a' : undefined));
-    expect(renamed).toBe(
-      [
-        '.a-a { color: red; }',
-        '.a-a.active > .my-card-title { }',
-        'my-card { }',
-        '#my-card { }',
-        '[data-x="my-card"] { }',
-        '.other::after { content: ".my-card"; }',
-        '.bg { background: url(/img/photo.my-card.png); }',
-        '.bg2 { background: url("/img/.my-card"); }',
-        '/* .my-card in a comment */',
-      ].join('\n'),
-    );
-    expect(countCssClass(css, 'my-card')).toBe(2);
-  });
-
-  test('a class name continued by a substitution is not that class', () => {
-    expect(countCssClass('.my-card${size} { }', 'my-card')).toBe(0);
-    expect(countCssClass('.my-card ${rest}', 'my-card')).toBe(1);
-  });
-
-  test('transformCss returns the text untouched when there is nothing to do', () => {
-    const css = '.a {\n  color: red;\n}\n';
-    expect(transformCss(css, {})).toBe(css);
-    expect(transformCss(css, { minify: false, selectorMap: new SelectorMap() })).toBe(css);
-  });
+test('transformCss returns the text untouched when there is nothing to do', () => {
+  const css = '.a {\n  color: red;\n}\n';
+  expect(transformCss(css, {})).toBe(css);
+  expect(transformCss(css, { minify: false })).toBe(css);
 });
 
 describe('compileCssTemplate', () => {
@@ -151,13 +101,6 @@ describe('compileCssTemplate', () => {
     const source = 'const s = css`.a::before { content: "\\\\201C"; }`;';
     expect(source).toContain('"\\\\201C"');
     expect(compile(source, { minify: true })).toBe('`.a::before{content:"\\\\201C"}`');
-  });
-
-  test('host classes are renamed around substitutions', () => {
-    const source = 'const s = css`.my-card { color: ${c}; } .my-card${suffix} { } .x { content: ".my-card"; }`;';
-    expect(compile(source, { selectorMap: mapOf('my-card') })).toBe(
-      '`.a-a { color: ${c}; } .my-card${suffix} { } .x { content: ".my-card"; }`',
-    );
   });
 
   test('a css template nested in a substitution is compiled too', () => {

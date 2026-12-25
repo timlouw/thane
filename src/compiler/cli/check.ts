@@ -114,7 +114,7 @@ export async function runCheck(config: BuildConfig): Promise<CheckDiagnostic[]> 
         }),
         ThaneLinterPlugin({ severities: config.lint, types, keepGoing: true }),
         ComponentPrecompilerPlugin(buildContext),
-        GlobalCSSBundlerPlugin({ selectorMap: () => buildContext.selectorMap }),
+        GlobalCSSBundlerPlugin(),
         TypesEndPlugin(types),
       ],
     });

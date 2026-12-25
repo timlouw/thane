@@ -143,11 +143,11 @@ Every selector of a component's `styles` is prefixed with the component's class 
   color: blue;
 }
 
-/* Output (for component selector 'my-card') */
-.my-card .card {
+/* Output (for a component named `MyCard`) */
+._my-card .card {
   padding: 1rem;
 }
-.my-card .card h1 {
+._my-card .card h1 {
   color: blue;
 }
 ```
@@ -184,7 +184,7 @@ In a `css` template the substitutions are located by the TypeScript parser and c
 
 ### Selector minification
 
-Component selectors are replaced with shorter names (e.g., `product-card` → `a-b`). The **Minification** plugin decides which before anything is compiled: it reads the project's own TypeScript, stylesheets and `index.html` and renames a selector only when every appearance of its text is a place the compiler writes itself (see [Styling](styling.md#selector-minification)). The compiler then writes the short name where it writes a selector: the registration, the host element of a child component, the root tag in `index.html`, and `.product-card` class selectors in component stylesheets.
+Component selectors are replaced with shorter names (e.g., `product-card` → `a-b`). The **Minification** plugin decides which before anything is compiled: it reads the project's own TypeScript, stylesheets and `index.html` and renames a selector only when every appearance of its text is a place the compiler writes itself (see [Styling](styling.md#selector-minification)). The compiler then writes the short name where it writes a selector: the host element of a child component, the class its styles are scoped by, and the root tag in `index.html`.
 
 ## index.html
 
