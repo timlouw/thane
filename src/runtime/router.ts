@@ -1125,6 +1125,11 @@ const followLink = (event: MouseEvent): void => {
   navigate((url.pathname + url.search + url.hash) as RoutePaths);
 };
 
+/** `popstate` comes after the address has changed, and this one before (in a browser with the Navigation API) */
+const onNavigate = (event: NavigateEvent): void => {
+  if (event.navigationType === 'traverse') keepLoadedUrl();
+};
+
 const onPopstate = (event: PopStateEvent): void => {
   void loadRoute('pop', readScrollPositionFromHistoryState(event.state));
 };
@@ -1160,6 +1165,7 @@ export function startRouter(
 
   // Listen for browser back/forward
   window.addEventListener('popstate', onPopstate);
+  window.navigation?.addEventListener('navigate', onNavigate);
   if (typeof __THANE_LINKS__ === 'undefined' || __THANE_LINKS__) window.addEventListener('click', followLink);
 
   // Load the initial route. A first load that ends without a page (a guard that refused it) leaves a
@@ -1194,6 +1200,7 @@ export function stopRouter(): void {
 
   _target.innerHTML = '';
   window.removeEventListener('popstate', onPopstate);
+  window.navigation?.removeEventListener('navigate', onNavigate);
   if (typeof __THANE_LINKS__ === 'undefined' || __THANE_LINKS__) window.removeEventListener('click', followLink);
   window.removeEventListener('scroll', onScroll);
 

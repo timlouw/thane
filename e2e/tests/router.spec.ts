@@ -434,6 +434,22 @@ test.describe('9. Query Changes', () => {
     await page.goBack();
     await expect(page.getByTestId('user-tab')).toHaveText('c');
   });
+
+  test('a jump back over two entries to the address the page was mounted at mounts it again', async ({ page }) => {
+    const visits = page.getByTestId('user-visit-count');
+    await page.goto('/users/42?tab=a');
+    await expect(visits).toHaveText('1');
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('page-title')).toHaveText('About');
+    await page.getByTestId('nav-user-tab-a').click();
+    await expect(visits).toHaveText('3'); // About has counted too
+
+    // The page writes its own query, and the reader goes back past it: the first entry has the address without it
+    await page.evaluate(() => history.replaceState(history.state, '', '/users/42?tab=c'));
+    await page.evaluate(() => history.go(-2));
+    await expect(page).toHaveURL(/\?tab=a$/);
+    await expect(visits).toHaveText('4');
+  });
 });
 
 test.describe('A First Visit to a Section', () => {
