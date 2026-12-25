@@ -99,12 +99,15 @@ describe('resolveCLIOptions', () => {
     expect(opts.entry).toBe('./app.ts');
   });
 
-  test('dev command overrides prod to false', () => {
-    const opts = resolveCLIOptions(['dev', '--prod']);
-    expect(opts.command).toBe('dev');
-    // dev always sets prod: false, serve: true
-    expect(opts.prod).toBe(false);
-    expect(opts.serve).toBe(true);
+  test('dev --prod names the command that serves a production build', () => {
+    for (const args of [
+      ['dev', '--prod'],
+      ['--prod', 'dev'],
+      ['dev', '-p'],
+    ]) {
+      expect(() => resolveCLIOptions(args)).toThrow('write: thane serve --prod');
+    }
+    expect(resolveCLIOptions(['dev', '--prod', '--help']).exitRequested).toBe('help');
   });
 
   test('warns on unknown flags', () => {
@@ -206,7 +209,7 @@ describe('createBuildConfig', () => {
     expect(config.host).toBe('localhost');
     expect(config.base).toBe('/');
     expect(config.hashFileNames).toBe(true);
-    expect(config.define).toEqual({});
+    expect(config.define).toEqual({ 'import.meta.env': '{}' });
     expect(config.emptyOutDir).toBe(true);
     expect(config.splitting).toBe(true);
     expect(config.legalComments).toBe('none');
@@ -345,8 +348,8 @@ describe('createBuildConfig', () => {
     expect(createBuildConfig({ ...baseOptions, hashFileNames: false }).hashFileNames).toBe(false);
   });
 
-  test('define defaults to empty and merges env defines', () => {
-    expect(createBuildConfig(baseOptions).define).toEqual({});
+  test('define defaults to an empty import.meta.env and merges env defines', () => {
+    expect(createBuildConfig(baseOptions).define).toEqual({ 'import.meta.env': '{}' });
     const config = createBuildConfig({ ...baseOptions, define: { __VERSION__: '"1.0.0"' } });
     expect(config.define['__VERSION__']).toBe('"1.0.0"');
   });
@@ -355,8 +358,12 @@ describe('createBuildConfig', () => {
     process.env['THANE_ONE'] = '1';
     process.env['MY_APP_TWO'] = '2';
     try {
-      expect(createBuildConfig(baseOptions).define).toEqual({ 'import.meta.env.THANE_ONE': '"1"' });
+      expect(createBuildConfig(baseOptions).define).toEqual({
+        'import.meta.env': '{}',
+        'import.meta.env.THANE_ONE': '"1"',
+      });
       expect(createBuildConfig({ ...baseOptions, envPrefix: 'MY_APP_' }).define).toEqual({
+        'import.meta.env': '{}',
         'import.meta.env.MY_APP_TWO': '"2"',
       });
     } finally {
@@ -369,7 +376,7 @@ describe('createBuildConfig', () => {
     const saved = process.env['THANE_BROWSER'];
     process.env['THANE_BROWSER'] = '/usr/bin/chromium';
     try {
-      expect(createBuildConfig(baseOptions).define).toEqual({});
+      expect(createBuildConfig(baseOptions).define).toEqual({ 'import.meta.env': '{}' });
     } finally {
       if (saved === undefined) delete process.env['THANE_BROWSER'];
       else process.env['THANE_BROWSER'] = saved;

@@ -7,7 +7,7 @@ the agent is told, what the build guarantees, and what the agent will get wrong 
 
 ## The Guide: `AGENTS.md`
 
-The guide is one file of under 2,000 words. It is in two places, with the same text:
+The guide is one file of under 3,000 words. It is in two places, with the same text:
 
 | Where                              | How it gets there                                                                      |
 | :--------------------------------- | :------------------------------------------------------------------------------------- |
@@ -19,18 +19,23 @@ the app moves to a later Thane, copy the package's file over the one at the root
 
 What is in it:
 
-- **One app, in the forms the compiler accepts.** A store, a component, its stylesheet, routes, pages, a shell and
-  `main.ts`: seven files, and a sentence for what they have no use for, so that every export, every kind of binding,
-  both directives and every event modifier is written in the guide. An agent copies the form nearest to what it needs. The guide says why in its second paragraph:
-  another form is most likely a build error.
+- **One app, in the forms the compiler accepts.** A store that loads from an API, a component, its stylesheet, routes,
+  a list with its filter in the address, a page by id with its own title, a page for what is not found and one for
+  what failed, a shell and `main.ts`, and a sentence for what they have no use for, so that every export, every kind
+  of binding, both directives and every event modifier is written in the guide. An agent copies the form nearest to
+  what it needs. The guide says why in its second paragraph: another form is most likely a build error.
+- **How it behaves** where an agent would otherwise read Thane's source: when a load runs, when a page is mounted
+  again, which styles reach where.
+- **How to start, run, build and publish a project,** with npm alone too: its files and scripts, `thane serve --prod`
+  for the finished app, and that an app needs no server of its own. For one that does, a whole one of twenty lines.
 - **Every diagnostic code on one line**, with what was written and what to write instead.
 - **What differs from React**, in a sentence: no JSX, no hooks, no classes, and a setup that runs once.
 - **How to check the work:** `thane check`, until it ends with `Check passed.`
 
 The guide cannot fall behind the compiler. The test suite builds the app in it, and fails when a diagnostic code
 has no line in it, when an export, a kind of binding, a directive or an event modifier is not written in it, when
-the two files differ, or when it is longer than 2,000 words
-([The Pages That Are Run](contributing/testing.md#the-pages-that-are-run)). An agent reads it whole before every
+the two files differ, when its project is not the one `thane init` writes, when its server answers wrongly, or when it
+is longer than 3,000 words ([The Pages That Are Run](contributing/testing.md#the-pages-that-are-run)). An agent reads it whole before every
 task, so what is added to it takes the place of something.
 
 ## What Is Guaranteed
@@ -132,5 +137,9 @@ class: a Thane component is a function, with no decorators and no shadow DOM.
   Solid 2.0, Angular 22, ReactiveScript and Thane, and hidden tests count the defects. With `AGENTS.md` and
   `thane check` and nothing else, all 21 Thane sessions of the last full set passed every hidden test, and 10 of 12
   with a small model on the four harder features did. The page says what that shows and what it does not.
+- [The Agent Framework Benchmark](benchmarks/agent-framework-benchmark.md): an agent builds a whole app from a
+  written spec. All six Thane sessions passed its 54 tests, and their apps send 18 KiB of script, where those of
+  SvelteKit, Angular and Next.js send 47, 102 and 144. With the guide as it is now a Thane session cost $3.95, where
+  one with SvelteKit cost $3.63, with Next.js $3.79 and with Angular $4.48.
 
 ← [Back to Docs](README.md)

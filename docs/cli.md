@@ -46,7 +46,7 @@ thane dev --port 3000 --open
 thane dev --host 0.0.0.0
 ```
 
-Default port: `4200`. Always a development build (`--prod` is ignored). Source maps are enabled. All 28 lint rules are active. `console.*` calls are preserved.
+Default port: `4200`. Always a development build: `thane dev --prod` is an error that names [`thane serve --prod`](#thane-serve), and a `prod` in the config file is for the other commands. Source maps are enabled. All 28 lint rules are active. `console.*` calls are preserved.
 
 `thane dev` and `thane serve` build again when a file the last build read has other content: a source of the
 project, a stylesheet it imports, a file it imports from outside the project. A file saved as it was starts no
@@ -213,6 +213,10 @@ thane serve
 thane serve --prod --port 8080
 thane serve --prod --prerender
 ```
+
+It is one command that runs the finished app: a path without a file is answered with `index.html`, so every route
+opens. As the `npm start` of a project that is given its port, write `thane serve --prod --port $PORT`, and
+`--host 0.0.0.0` where other machines are to reach it.
 
 `thane serve --prod --prerender` builds, [prerenders](#prerendering) and serves the prerendered pages. `--prerender`
 without `--prod` is an error.
@@ -490,7 +494,13 @@ In your code:
 
 ```typescript
 // Replaced with its value when the app is built
-const apiUrl = import.meta.env.THANE_API_URL;
+const apiUrl = import.meta.env.THANE_API_URL ?? '';
 ```
+
+- Its type is `string | undefined`: a variable that was not set as the app was built is `undefined`.
+- Write the whole name. `import.meta.env` itself is an empty object, so `const { THANE_API_URL } = import.meta.env`
+  gives `undefined`.
+- `thane dev` and `thane serve` build the app too, and read the variables as they start.
+- The value stands in the script that every visitor downloads: an address may, a secret may not.
 
 ← [Back to Docs](README.md)

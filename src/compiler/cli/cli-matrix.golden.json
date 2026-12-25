@@ -251,7 +251,9 @@
       "types": { "command": "types" },
       "check": { "command": "check" },
       "check --json": { "command": "check", "json": true },
-      "dev --prod": { "command": "dev", "serve": true },
+      "dev --prod": {
+        "(error)": "`thane dev` serves a development build. To build and serve the production one, write: thane serve --prod"
+      },
       "serve --prod": { "command": "serve", "prod": true, "serve": true },
       "serve --prerender": { "command": "serve", "serve": true, "prerender": true },
       "serve --prod --prerender": { "command": "serve", "prod": true, "serve": true, "prerender": true },
@@ -769,12 +771,7 @@
       "check": { "base": "/cfg/", "command": "check" },
       "check --json": { "base": "/cfg/", "command": "check", "json": true },
       "dev --prod": {
-        "base": "/cfg/",
-        "command": "dev",
-        "entry": "<cwd>/cfg/dev.ts",
-        "port": 5001,
-        "prod": false,
-        "serve": true
+        "(error)": "`thane dev` serves a development build. To build and serve the production one, write: thane serve --prod"
       },
       "serve --prod": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
       "serve --prerender": { "base": "/cfg/", "command": "serve", "host": true, "serve": true },
@@ -1283,7 +1280,9 @@
       "types": { "command": "types", "sourcemap": false },
       "check": { "command": "check", "sourcemap": false },
       "check --json": { "command": "check", "sourcemap": false, "json": true },
-      "dev --prod": { "command": "dev", "serve": true, "sourcemap": false },
+      "dev --prod": {
+        "(error)": "`thane dev` serves a development build. To build and serve the production one, write: thane serve --prod"
+      },
       "serve --prod": { "command": "serve", "port": 6001, "prod": true, "serve": true, "sourcemap": false },
       "serve --prerender": { "command": "serve", "port": 6001, "prerender": true, "serve": true, "sourcemap": false },
       "serve --prod --prerender": {

@@ -8,5 +8,4 @@ import Routes from './routes.js';
 // The handle is the tests': one of them takes the app out before its first page has loaded
 (window as unknown as { paApp: unknown }).paApp = mount(Routes, {
   target: document.getElementById('app')!,
-  scrollRestoration: false,
 });

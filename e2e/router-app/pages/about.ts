@@ -14,6 +14,7 @@ export const AboutPage = defineComponent(() => {
       <div data-testid="about-visit-count">${visitCount()}</div>
       <div data-testid="about-shared-message">${sharedMessage()}</div>
       <div data-testid="about-spacer" style="height: 1800px;"></div>
+      <p id="end" data-testid="about-end">The end</p>
     </section>
   `;
 });

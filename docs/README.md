@@ -233,10 +233,19 @@ programs, each ported and built, and run when it builds.
 ## The Defect Benchmark
 
 A coding agent builds the same features in React 19, Solid 2.0, Angular 22, ReactiveScript and Thane, and hidden
-tests count the reactive-state defects in what it built: twelve sets of sessions with three sizes of model, what the
+tests count the reactive-state defects in what it built: thirteen sets of sessions with three sizes of model, what the
 sessions ran into, and what each set found in Thane.
 
 **→ [The Defect Benchmark](benchmarks/defects.md)**
+
+---
+
+## The Agent Framework Benchmark
+
+What it costs a coding agent to build one complete app in Thane, Next.js, SvelteKit and Angular, and what a browser
+downloads of the result: Nolan Lawson's benchmark, run with Thane in it.
+
+**→ [The Agent Framework Benchmark](benchmarks/agent-framework-benchmark.md)**
 
 ---
 

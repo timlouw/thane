@@ -7,6 +7,8 @@ export const PrAbout = defineComponent(() => {
       <main>
         <h1 class="pr-about-title">About</h1>
         <button class="pr-count" @click=${clicks(clicks() + 1)}>Clicked ${clicks()}</button>
+        <div style="height: 3000px"></div>
+        <p class="pr-more" id="more">More</p>
       </main>
     `,
     styles: css`

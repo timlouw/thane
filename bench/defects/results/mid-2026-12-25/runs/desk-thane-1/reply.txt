@@ -1,0 +1,3 @@
+I built the support desk in `src/app/` (a store, the app component, a ticket list and a ticket view) using Thane's keyed optimistic updates for stars and read marks; `./check` passes, the 4 visible tests pass, and 2 temporary tests of the harder cases passed before I restored `tests/visible.ts` (11 of 15 runs left).
+
+Two points where the brief could be read another way: a failed `retry-tickets` also sets the `could not refresh` notice (any failed read after the very first), and if the latest of two pending star changes is declined, the ticket shows the earlier, still-pending choice rather than the server's last value. I also chose that `refresh` after a failed first load keeps the error on screen until the answer arrives, while `retry-tickets` shows `loading tickets`.

@@ -2,7 +2,7 @@
  * The guide the package ships for agents, AGENTS.md. An agent reads it whole before it writes a line, so it has
  * to be short, and everything in it has to be true of the compiler as it is:
  *
- * - it stays under 2,000 words;
+ * - it stays under 3,000 words;
  * - its examples are one app, a file to a block, and the app passes the build's check, types included, with
  *   nothing reported;
  * - it has a line for every diagnostic code, with what to write instead, and it writes every export of
@@ -10,13 +10,18 @@
  *   the class toggle and every event modifier. A code, an export, a kind of binding or a modifier added to the
  *   compiler fails here until the guide shows it.
  *
+ * - what it says of a project is what `thane init` writes, and its server serves a build.
+ *
  * `thane init` copies the guide into a new project (scaffold.test.ts), and the package surface check
  * (scripts/check-exports.ts) finds it in the packed tarball.
  */
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { BIND_PROPERTIES, FRAMEWORK_FN, type ParserBindingKind } from '../../contracts/index.js';
+import { bunVersion } from '../cli/own-package.js';
+import { initProject } from '../cli/scaffold.js';
 import { ErrorCode } from '../errors.js';
 import { EVENT_MODIFIERS } from '../utils/event-modifiers.js';
 import { checkFiles, filesOfApp } from './examples.js';
@@ -42,8 +47,8 @@ const spans = [...guide.replace(/^```\w*\n[\s\S]*?^```$/gm, '').matchAll(/``(.+?
 const written = [code, ...spans].join('\n');
 
 describe('the guide for agents', () => {
-  test('it is short enough to be read whole at the start of every task: 2,000 words at most', () => {
-    expect(guide.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(2000);
+  test('it is short enough to be read whole at the start of every task: 3,000 words at most', () => {
+    expect(guide.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(3000);
   });
 
   test('its examples are one app, which passes the check with its types and nothing reported', async () => {
@@ -96,6 +101,83 @@ describe('the guide for agents', () => {
     );
     expect(missing).toEqual([]);
   });
+});
+
+describe('what the guide says of a project', () => {
+  /** The guide's one block in `language` */
+  const block = (language: string): string => {
+    const found = [...guide.matchAll(new RegExp(`^\`\`\`${language}\\n([\\s\\S]*?)^\`\`\`$`, 'gm'))];
+    expect(found.length).toBe(1);
+    return found[0]![1]!;
+  };
+
+  test('its scripts and its files are those of thane init, and its Bun is the one this Thane builds with', () => {
+    const root = mkdtempSync(join(tmpdir(), 'thane-guide-'));
+    try {
+      const written = initProject(join(root, 'app'));
+      const made = JSON.parse(readFileSync(join(root, 'app', 'package.json'), 'utf8')) as { scripts: object };
+      expect(JSON.parse(block('json'))).toEqual(made.scripts);
+      const listed = block('text');
+      for (const file of ['package.json', 'tsconfig.json', '.gitignore', 'index.html', 'src/main.ts']) {
+        expect(written).toContain(file);
+        expect(listed).toContain(`${file} `);
+      }
+      expect(listed).toContain(
+        readFileSync(join(root, 'app', 'tsconfig.json'), 'utf8')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+    expect([...guide.matchAll(/\bbun@([\d.]+)/g)].map((match) => match[1])).toEqual([bunVersion()]);
+  });
+
+  test('its server gives each file, page and unknown path of a build the answer a host gives', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'thane-guide-'));
+    const files = {
+      'server.js': block('js'),
+      'secret.txt': 'not of the site',
+      'dist/index.html': 'root',
+      'dist/users/index.html': 'users',
+      'dist/main-4mxt9xdw.js': 'script',
+      'dist/favicon.svg': '<svg/>',
+    };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), text);
+    }
+    // Port 0 is one that is free, which the server itself does not print
+    const run = 'const serve = Bun.serve; Bun.serve = (o) => { const s = serve(o); console.log(s.port); return s; };';
+    writeFileSync(join(root, 'run.js'), `${run}\nawait import('./server.js');\n`);
+    const server = Bun.spawn([process.execPath, 'run.js'], {
+      cwd: root,
+      env: { ...process.env, PORT: '0' },
+      stdout: 'pipe',
+    });
+    try {
+      const { value } = await server.stdout.getReader().read();
+      const get = async (path: string) => {
+        const answer = await fetch(`http://localhost:${new TextDecoder().decode(value).trim()}${path}`);
+        return [answer.status, answer.headers.get('Cache-Control'), await answer.text()];
+      };
+      expect(await get('/')).toEqual([200, 'no-cache', 'root']);
+      expect(await get('/users')).toEqual([200, 'no-cache', 'users']);
+      expect(await get('/users/')).toEqual([200, 'no-cache', 'users']);
+      expect(await get('/users/7')).toEqual([200, 'no-cache', 'root']);
+      expect(await get('/main-4mxt9xdw.js')).toEqual([200, 'max-age=31536000, immutable', 'script']);
+      expect(await get('/favicon.svg')).toEqual([200, 'no-cache', '<svg/>']);
+      expect(await get('/main-0ld0ld00.js')).toEqual([404, 'no-cache', 'root']);
+      expect((await get('/api/users'))[0]).toBe(501);
+      for (const path of ['/..%2fsecret.txt', '/%2e%2e/secret.txt', '/..%5csecret.txt', '/%2e%2e%2fsecret.txt']) {
+        expect((await get(path))[2]).toBe('root');
+      }
+    } finally {
+      server.kill();
+      await server.exited;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
 
 describe('a page that is one app', () => {

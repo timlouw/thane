@@ -401,6 +401,74 @@ test.describe('9. Query Changes', () => {
     await expect(page.getByTestId('user-tab')).toHaveText('a');
     await expect(page).toHaveURL(/\/users\/42\?tab=a$/);
   });
+
+  test('a page that replaces its own query is at the address it shows', async ({ page }) => {
+    await page.goto('/users/42?tab=a');
+    const visits = page.getByTestId('user-visit-count');
+    await expect(visits).toHaveText('1');
+    /** What a page does that keeps its filter in the address and stays on screen */
+    const replaceQuery = (tab: string) =>
+      page.evaluate((to) => history.replaceState(history.state, '', `/users/42?tab=${to}`), tab);
+
+    // A link to a section of the page, and back from it: the page stays
+    await replaceQuery('c');
+    await page.evaluate(() => {
+      const link = document.createElement('a');
+      // (The app's index.html has a `<base>`, which a bare `#section` would follow to `/`)
+      link.href = `${location.pathname}${location.search}#section`;
+      link.textContent = 'Section';
+      document.querySelector('[data-testid="user-page"]')!.append(link);
+    });
+    await page.getByText('Section').click();
+    await expect(page).toHaveURL(/\?tab=c#section$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\?tab=c$/);
+    await expect(visits).toHaveText('1');
+
+    // A link to the address the page was mounted at is another address now: it mounts the page again
+    await page.getByTestId('nav-user-tab-a').click();
+    await expect(visits).toHaveText('2');
+    await expect(page.getByTestId('user-tab')).toHaveText('a');
+
+    // And back from there gives the query the page had
+    await page.goBack();
+    await expect(page.getByTestId('user-tab')).toHaveText('c');
+  });
+
+  test('a jump back over two entries to the address the page was mounted at mounts it again', async ({ page }) => {
+    const visits = page.getByTestId('user-visit-count');
+    await page.goto('/users/42?tab=a');
+    await expect(visits).toHaveText('1');
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('page-title')).toHaveText('About');
+    await page.getByTestId('nav-user-tab-a').click();
+    await expect(visits).toHaveText('3'); // About has counted too
+
+    // The page writes its own query, and the reader goes back past it: the first entry has the address without it
+    await page.evaluate(() => history.replaceState(history.state, '', '/users/42?tab=c'));
+    await page.evaluate(() => history.go(-2));
+    await expect(page).toHaveURL(/\?tab=a$/);
+    await expect(visits).toHaveText('4');
+  });
+});
+
+test.describe('A First Visit to a Section', () => {
+  test('ends at the section, also when its page arrives after the document has loaded', async ({ page }) => {
+    // The browser looks for the section while the document loads, and this page is not there yet
+    await page.route(/\/about-[^/]*\.js$/, async (route: any) => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      await route.continue();
+    });
+    await page.goto('/about#end');
+    await expect(page.getByTestId('about-end')).toBeInViewport();
+
+    // A reload keeps the place the reader had, and not the section's
+    await page.evaluate(() => window.scrollTo(0, 100));
+    await page.waitForTimeout(300);
+    await page.reload();
+    await expect(page.getByTestId('page-title')).toHaveText('About');
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(100);
+  });
 });
 
 test.describe('8. Code Splitting', () => {
