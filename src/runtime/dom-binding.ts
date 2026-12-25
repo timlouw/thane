@@ -250,7 +250,12 @@ export function createKeyedReconciler<T>(
       }
     : undefined;
 
-  let managedItems: ManagedItem<T>[] = [];
+  const managedItems: ManagedItem<T>[] = [];
+  /** The list's rows are these from now on. They go into the one array, as a variable that is given another is slower to read */
+  const setRows = (rows: ManagedItem<T>[]): void => {
+    managedItems.length = rows.length;
+    for (let i = 0; i < rows.length; i++) managedItems[i] = rows[i]!;
+  };
   // Rows are found by key through a Map that is built the first time an operation needs
   // many lookups and kept in step from then on. Creating rows never pays for it, and the
   // first few lookups (a selection, a swap) scan the rows instead of building it.
@@ -360,7 +365,7 @@ export function createKeyedReconciler<T>(
       if (wanted === currentEl || wanted === currentEl?.nextSibling) currentEl = wanted.nextSibling;
       else container.insertBefore(wanted, currentEl);
     }
-    managedItems = next;
+    setRows(next);
     if (ROW_INDEX && trackIndex) syncIndexes!();
   };
 
@@ -396,9 +401,24 @@ export function createKeyedReconciler<T>(
     // Fast path: pure append — every existing row keeps its key and position and the new
     // items follow. Without this, appending walks the general path below: a Set of every
     // key, a Map lookup per item and a full reorder pass, to do a run of inserts at the end.
-    if (newLength > oldLength && matchInPlace(newItems, 0, oldLength, 0) === oldLength) {
-      bulkCreate(newItems, oldLength);
-      return;
+    // Its loops are written out: through `matchInPlace` an append of 1,000 rows took 5% more script time.
+    if (newLength > oldLength) {
+      let isAppend = true;
+      for (let i = 0; i < oldLength; i++) {
+        if (keyFn(newItems[i]!, i) !== managedItems[i]!.key) {
+          isAppend = false;
+          break;
+        }
+      }
+      if (isAppend) {
+        for (let i = 0; i < oldLength; i++) {
+          const managed = managedItems[i]!;
+          const newItem = newItems[i]!;
+          if (managed.value !== newItem) updateRow(managed, newItem, i);
+        }
+        bulkCreate(newItems, oldLength);
+        return;
+      }
     }
 
     // Fast path: single item removed — find missing old key by linear scan. As in the in-place
@@ -498,8 +518,7 @@ export function createKeyedReconciler<T>(
       if (retainedKeys.delete(managed.key!)) kept.push(managed);
       else removeItem(managed);
     }
-    // A list of its own: a row that is created goes into it, and `kept` is read on
-    managedItems = kept.slice();
+    setRows(kept);
     keyMap = null;
 
     const newManagedItems: ManagedItem<T>[] = [];
