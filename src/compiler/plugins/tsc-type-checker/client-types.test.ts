@@ -15,7 +15,14 @@
  * covered by scripts/check-exports.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { createTempProject, removeTempProject, runTypeCheck, type TempProject } from '../../testing/build-project.js';
+import {
+  buildAndReadJs,
+  createTempProject,
+  PROD_BUILD,
+  removeTempProject,
+  runTypeCheck,
+  type TempProject,
+} from '../../testing/build-project.js';
 
 const tsconfig = (extra: Record<string, unknown>, include: string[] = []) =>
   JSON.stringify({
@@ -47,8 +54,8 @@ afterEach(async () => {
 });
 
 /** The strict type check on a project importing `thane` and a stylesheet; returns the outcome and TS codes. */
-const typecheck = async (compilerOptions: Record<string, unknown>, include: string[] = []) => {
-  project = await createTempProject(MAIN, {
+const typecheck = async (compilerOptions: Record<string, unknown>, include: string[] = [], main = MAIN) => {
+  project = await createTempProject(main, {
     'src/x.css': '.a { color: red; }\n',
     'tsconfig.json': tsconfig(compilerOptions, include),
   });
@@ -78,5 +85,36 @@ describe('.css imports in the type check', () => {
     // What `"types": ["thane/client"]` does from an installed package: the same file, named once more.
     // Temp projects live one level below the repository root, where client.d.ts is.
     expect(await typecheck({ types: [] }, ['../client.d.ts'])).toEqual({ outcome: 'resolved', codes: [] });
+  }, 60000);
+});
+
+describe('the environment an app was built in, on `import.meta.env`', () => {
+  const reads = (type: string) =>
+    ["import { signal } from 'thane';", `export const api = signal<${type}>(import.meta.env.THANE_API_URL);`, ''].join(
+      '\n',
+    );
+
+  test('a variable is a string, or undefined when it was not set', async () => {
+    expect(await typecheck({ types: [] }, [], reads('string | undefined'))).toEqual({ outcome: 'resolved', codes: [] });
+    await removeTempProject(project!);
+    expect((await typecheck({ types: [] }, [], reads('string'))).codes).toContain('TS2345');
+  }, 60000);
+
+  test("beside Bun's own types, which have an `import.meta.env` too", async () => {
+    const bun = await typecheck({ types: ['bun'], skipLibCheck: true }, [], reads('string | undefined'));
+    expect(bun).toEqual({ outcome: 'resolved', codes: [] });
+  }, 60000);
+
+  test('its value is in the bundle, and one that is not set is undefined: a browser has no import.meta.env', async () => {
+    const define = { 'import.meta.env': '{}', 'import.meta.env.THANE_SET': '"here"' };
+    const js = await buildAndReadJs(
+      "console.log(import.meta.env.THANE_SET ?? 'none', import.meta.env.THANE_UNSET ?? 'fallback');\n",
+      { config: { ...PROD_BUILD, dropConsole: false, define } },
+    );
+    expect(js).toContain('here');
+    expect(js).not.toContain('import.meta');
+    const printed: unknown[] = [];
+    new Function('console', js)({ log: (...values: unknown[]) => printed.push(...values) });
+    expect(printed).toEqual(['here', 'fallback']);
   }, 60000);
 });

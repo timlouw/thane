@@ -352,6 +352,10 @@ export const PRERENDER_NEEDS_PROD =
   '--prerender is for a production build, which is the one that writes a page for each route. ' +
   'Add --prod: thane build --prod --prerender, or thane serve --prod --prerender.';
 
+/** What `thane dev --prod` says: it served a development build, and nothing told that it was one */
+export const DEV_HAS_NO_PROD =
+  '`thane dev` serves a development build. To build and serve the production one, write: thane serve --prod';
+
 export function createBuildConfig(options: CLIOptions): BuildConfig {
   const indexHTMLFileName = 'index.html';
   // `thane dev` is no production build, and leaves a config file's `prerender` aside without a word
@@ -385,7 +389,9 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
         'Give a path that starts with /, such as /app/, or an http(s) address.',
     );
   }
-  const envDefines: Record<string, string> = {};
+  // One that is not set reads as undefined: a browser has no `import.meta.env`, and the read would throw as the page
+  // starts. The object is empty, so that no value is in a bundle that does not name it
+  const envDefines: Record<string, string> = { 'import.meta.env': '{}' };
   for (const [key, value] of Object.entries(process.env)) {
     if (key.startsWith(envPrefix) && key !== BROWSER_VARIABLE && value !== undefined) {
       envDefines[`import.meta.env.${key}`] = JSON.stringify(value);
@@ -438,6 +444,7 @@ export function resolveCLIOptions(args: string[]): CLIOptions {
   const options: CLIOptions = { ...DEFAULT_OPTIONS, ...given };
   // A command that builds nothing reads no config
   if (exitRequested || !isBuildCommand(command)) return options;
+  if (command === 'dev' && given.prod) throw new Error(DEV_HAS_NO_PROD);
 
   const loaded = loadConfigFile(given.configPath);
   if (loaded) {
@@ -447,6 +454,7 @@ export function resolveCLIOptions(args: string[]): CLIOptions {
     const ofCommand = optionsOfConfig(config.commands?.[command], dir);
     Object.assign(options, optionsOfConfig(config, dir), ofCommand, given, { configPath: path });
   }
+  // A config file's `prod` is for the commands that have one
   if (command === 'dev') options.prod = false;
   if (command === 'dev' || command === 'serve') options.serve = true;
   for (const { key, config } of OPTIONS) {
