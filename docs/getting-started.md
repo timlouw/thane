@@ -156,7 +156,18 @@ Output goes to `dist/` by default. Production builds include:
 thane serve --prod
 ```
 
-Builds the app and serves the `dist/` directory, rebuilding on changes.
+Builds the app and serves the `dist/` directory, rebuilding on changes. A path without a file is answered with
+`index.html`, so every route opens.
+
+## Publishing
+
+An app needs no server of its own. `dist/` is files, and the browser loads the data: put the folder on any static host,
+and set `index.html` as its answer for a path without a file (many hosts call it a rewrite, or a single-page app).
+`thane build --prod --prerender` also writes a page for each route, with its content and its head
+([Prerendering](cli.md#prerendering)).
+
+A server is for what files cannot do: an API of your own, a key that must stay secret, or a real 404 status. The
+guide that `thane init` puts at the root of a project, `AGENTS.md`, has a whole one of twenty lines.
 
 ## Checking
 

@@ -57,6 +57,20 @@ a slow link, each the median of five visits.
 - **The other errors were Thane's own, and were each put right at once:** four times a prop copied once in the setup
   (THANE417), and once a typed parameter in a row (THANE010).
 
+### What Was Done About It
+
+The figures above are the sessions' as they ran. Since then:
+
+- **The guide holds what the sessions looked for:** how to run, build and publish an app, that it needs no server of its
+  own, a whole server for one that does, a filter kept in the address, a page by id with its own title, and how loading,
+  routes and styles behave. It has under 3,000 words now.
+- **Three defects of Thane that they had worked around are fixed.** `import.meta.env.THANE_…` had no type, and stopped the
+  page when the variable was not set. A link back to a page that had written its own query did nothing. A first visit
+  to a section of a page that is loaded lazily stayed at the top.
+- **One of the three apps was changed to have no server:** the browser loads the data, and `npm start` is
+  `thane serve --prod --port $PORT`. It passes all 54 tests. What a session costs with the longer guide has not been
+  measured.
+
 ## How It Was Run
 
 The spec, the tests, the data, the first line of the prompt and the measuring script are the original's. A session

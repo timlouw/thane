@@ -69,7 +69,7 @@ The evidence, and what each piece of it shows:
   specification has 75 programs about writes and async values that its checker refuses. Written in Thane, the
   build refuses 40, 16 build and are correct, 3 build and misbehave, and 16 need something Thane does not have.
 - **[A defect benchmark](docs/benchmarks/defects.md).** A coding agent builds the same features in five frameworks,
-  and hidden tests count the reactive-state defects in what it leaves. What it knows of Thane is a guide of under
+  and hidden tests count the reactive-state defects in what it leaves. What it knew of Thane was a guide of under
   2,000 words and `thane check`. In the last full set, 105 sessions with a model of middle size, every run in
   Thane, React, Solid 2.0 and Angular passed every hidden test, and 17 of 21 in ReactiveScript did. With a small
   model on the four harder features, 10 of 12 Thane runs had no defect, against 12 for Solid 2.0, 11 for React and
@@ -194,7 +194,7 @@ bunx thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts and every diagnostic with its fix, in under 2,000 words.
+The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts, how to run, build and publish an app, and every diagnostic with its fix, in under 3,000 words.
 
 Thane builds with [Bun](https://bun.sh) 1.5.0. Where there is only Node and npm, `npm install thane` and `npm install --save-dev bun@1.5.0` put both in the project, and its npm scripts run `thane`.
 

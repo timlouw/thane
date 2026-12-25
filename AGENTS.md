@@ -2,7 +2,8 @@
 
 Thane is a TypeScript UI framework: signals for state, and `html` templates compiled into DOM updates. Nothing re-renders: a component's setup runs once. No JSX, hooks or classes. Run `thane check` after every change.
 
-The examples are one app. Another form is likely an error.
+This page is all an app needs: the forms, [how to start, run, build and publish it](#start-run-build-publish), and each
+error with its fix. The examples are one app. Another form is likely an error.
 
 **Never load in an action:** a `signal()` that an action fills, called from `onMount` or a setup, is an error. Load in
 `computed(async …)`: `todos.reload()` loads again, `todos.optimistic(…, { key })` shows a change until saved; a form
@@ -14,9 +15,11 @@ import { action, computed, effect, signal, untrack } from 'thane';
 
 export type Todo = { id: number; title: string; done: boolean };
 
-const send = async (url: string, init: RequestInit) => {
-  const response = await fetch(url, init);
-  if (!response.ok) throw new Error(response.statusText);
+// Set as the app is built: THANE_API_URL=https://api.example.com thane build --prod. A visitor can read it: no secrets
+const api = import.meta.env.THANE_API_URL ?? '';
+export const send = async (path: string, init: RequestInit) => {
+  const response = await fetch(api + path, init);
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
   return response;
 };
 
@@ -144,8 +147,8 @@ In a template:
 
 ```ts
 // app/routes.ts
-import { defineRoutes, searchNumber } from 'thane/router';
-import { NotFound } from './shell.component.js';
+import { defineRoutes, searchNumber, searchString } from 'thane/router';
+import { Failed, NotFound } from './shell.component.js';
 import { todos } from './todos.store.js';
 
 export default defineRoutes({
@@ -153,11 +156,70 @@ export default defineRoutes({
   '/todos/:id': {
     component: () => import('./todo.page.js').then((m) => m.TodoPage),
     meta: (route) => ({ title: `Todo ${route.params.id}` }),
-    search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchString, searchFlag, searchOneOf
+    search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchFlag, searchOneOf
     canEnter: async () => (await todos.load()).length > 0 || '/', // true, false or a path
   },
+  '/users': {
+    component: () => import('./users.page.js').then((m) => m.UsersPage),
+    meta: { title: 'Users', description: 'Everyone' }, // also image, canonical, robots, jsonLd
+    search: { q: searchString('') },
+  },
+  '/users/:id': { component: () => import('./users.page.js').then((m) => m.UserPage) },
   '/all': { redirectTo: '/' },
   notFound: { component: NotFound },
+  error: { component: Failed }, // a page that did not load
+});
+```
+
+```ts
+// app/users.page.ts
+import { computed, definePage, effect, html, repeat, signal, when } from 'thane';
+import { href, setMeta } from 'thane/router';
+import { send } from './todos.store.js';
+
+type User = { id: number; name: string };
+
+export const UsersPage = definePage('/users', ({ route }) => {
+  const q = signal(route.search.q);
+  const users = computed(async (signal) => {
+    const response = await send(`/api/users?q=${encodeURIComponent(q())}`, { signal });
+    return (await response.json()) as User[];
+  });
+  // The address follows the field, and the page stays: navigate() to another query mounts it again
+  effect(() => history.replaceState(history.state, '', href('/users', { q: q() || undefined })));
+  return html`
+    <label>Search <input type="search" bind:value=${q} /></label>
+    ${when(
+      users,
+      html`
+        <ul>
+          ${repeat(
+            users() ?? [],
+            (user) => html`<li><a href=${href('/users/:id', { id: user.id })}>${user.name}</a></li>`,
+            { key: 'id' },
+          )}
+        </ul>
+      `,
+      { loading: html`<p>Loading</p>`, failed: html`<p>${users.error()?.message}</p>` },
+    )}
+  `;
+});
+
+export const UserPage = definePage('/users/:id', ({ route }) => {
+  const user = computed(async (signal) => {
+    const response = await send(`/api/users/${route.params.id}`, { signal });
+    return (await response.json()) as User;
+  });
+  effect(() => {
+    const loaded = user();
+    if (loaded) setMeta({ title: loaded.name }); // a head that waits for data
+  });
+  return html`
+    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
+      loading: html`<p>Loading</p>`,
+      failed: html`<h1>${user.error()?.message.startsWith('404') ? 'Not found' : 'Not loaded'}</h1>`,
+    })}
+  `;
 });
 ```
 
@@ -187,7 +249,7 @@ export const TodoPage = definePage('/todos/:id', ({ route }) => {
 
 ```ts
 // app/shell.component.ts
-import { css, defineComponent, html } from 'thane';
+import { css, defineComponent, definePage, html } from 'thane';
 import { currentPath, href, isActive, navigate } from 'thane/router';
 
 // An <a href> to a route navigates in the app; pages go into <router-outlet>
@@ -209,6 +271,7 @@ export const Shell = defineComponent(() => ({
 }));
 
 export const NotFound = defineComponent(() => html`<p>404</p>`);
+export const Failed = definePage('error', ({ route }) => html`<p>${String(route.error)}</p>`);
 ```
 
 ```ts
@@ -230,8 +293,78 @@ mount(Shell, { routes, transition: viewTransition });
 
 `mount()` returns a `MountHandle`, which `unmount(handle)` destroys. A setup gets a
 `ComponentContext` (`props`, `root`) or a `PageContext` (`route`, `root`); `root` is the host element. Other types:
-`Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. `thane/router` also has `setMeta()`,
+`Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. For head tags of your own, `thane/router` has
 `metaName()`, `metaProperty()` and `linkTag()`.
+
+How it behaves, so that you need not read Thane's source:
+
+- **Loading.** An async computed runs when something first reads it. One in a module loads once and is kept for every
+  page; one in a setup ends with its component, which aborts its request. One that needs another waits for it:
+  `const [a, b] = await Promise.all([first.load(), second.load()])`.
+- **Routes.** A new path or query mounts its page again; a new hash does not. The page on screen stays until the next
+  one is there, which starts at its top or at the address's `#id`; back and forward restore the scroll. A path
+  starts with a fixed part: `/:slug` alone is refused. The site's own head is `defineRoutes(routes, { meta: {
+  siteUrl, title, titleTemplate: '%s | Shop' } })`.
+- **Styles.** A component's rules reach the components inside it, and the pages are inside the shell: write the shell's
+  as `nav > a` or with a class. Styles for the whole document are `registerGlobalStyles(tokens, base)`, each a `css`
+  text or an imported `.css` file. `@import` does not work.
+- **A component that mounts itself** has its type written out: `const Tree: Component<{ nodes: Node[] }> =
+  defineComponent<{ nodes: Node[] }>(…)`.
+
+## Start, run, build, publish
+
+`bunx thane init my-app` writes a project, and `bun install` installs it. With npm alone, or beside files that exist,
+`npm install --save-dev thane bun@1.5.0` (the Bun this Thane needs) and write these:
+
+```text
+package.json   "type": "module", and the scripts below
+tsconfig.json  { "extends": "thane/tsconfig.json" }
+.gitignore     node_modules, dist, .thane
+index.html     the page: lang, viewport, title, description, icon, an empty <body>. The build adds the script
+src/main.ts    the entry; the app is in src/app/
+public/        copied to the site's root: public/favicon.svg is /favicon.svg
+```
+
+```json
+{
+  "dev": "thane dev",
+  "build": "thane build --prod",
+  "serve": "thane serve --prod",
+  "check": "thane check"
+}
+```
+
+- `thane dev` serves a development build on port 4200 (`--port 3000`) and updates the open pages as files change. It
+  never serves a production build.
+- `thane build --prod` writes `dist/`: `index.html` and scripts with hashed names, one for each lazy page.
+  `console.*` calls are taken out.
+- `thane serve --prod` builds that and serves it, an unknown path as `index.html`: how to run or test the finished app,
+  also as an `npm start` (`thane serve --prod --port $PORT`). `--host 0.0.0.0` opens it to other machines.
+- `thane --help` lists the options. `thane.config.json` takes them too: `{ "port": 3000 }`.
+
+**An app needs no server of its own.** `dist/` is files: put it on any static host, with `index.html` as the answer for a
+path without a file. The browser loads the data. `thane build --prod --prerender` also writes what each page shows into
+its HTML, with a Chrome or Edge on the machine. Write a server only for an API, a secret key or a real 404 status. This one is whole:
+
+```js
+// server.js, run by: bun server.js
+const files = new Set([...new Bun.Glob('**/*').scanSync('dist')].map((file) => `/${file.replaceAll('\\', '/')}`));
+const send = (file, cache = 'no-cache', status = 200) =>
+  new Response(Bun.file(`dist${file}`), { status, headers: { 'Cache-Control': cache } });
+
+Bun.serve({
+  port: Number(process.env.PORT ?? 3000),
+  fetch(request) {
+    const { pathname } = new URL(request.url);
+    if (pathname.startsWith('/api/')) return Response.json({ error: 'Your API is here' }, { status: 501 });
+    if (/-\w{8}\.js$/.test(pathname) && files.has(pathname)) return send(pathname, 'max-age=31536000, immutable');
+    // A route has a page of its own, which names its title: /users/index.html
+    const page = `${pathname.replace(/\/$/, '')}/index.html`;
+    for (const file of [pathname, page]) if (files.has(file)) return send(file);
+    return send('/index.html', 'no-cache', /\.\w+$/.test(pathname) ? 404 : 200);
+  },
+});
+```
 
 ## `thane check`
 
