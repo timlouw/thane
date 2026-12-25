@@ -250,6 +250,7 @@ Three sets of changes: the fixes found by porting a real Angular site (routing, 
 - **An app whose route table comes from a package has the whole router.** The build reads which parts of the router the app's tables use and leaves out the others. With no table to read, it keeps all of them.
 - **A build writes through no link.** A link in the place of a file it writes, or of a folder on the way to one, stops the build or leaves that file out, with a message that names the link: in the output folder, in `.thane`, and for the files of `./public`. A copied folder that a link leads out of the project is not copied, and an output folder that one leads out of the project is not emptied without `--empty-out-dir` on the command line.
 - **A prerender's browser reaches the build's own server and nothing else,** another server on the machine, a WebRTC connection and a WebTransport session among it.
+- **`THANE_BROWSER` is not one of the app's `THANE_…` variables.** The path of the browser on the machine that builds could be read as `import.meta.env.THANE_BROWSER`.
 - **A prerender that is interrupted (Ctrl+C) ends its browser and removes its profile folder,** 14 MB that stayed in the system's temporary files, and on Linux the folder the browser made for itself beside it.
 - **The script of a prerendered page is the same on every page,** so a Content-Security-Policy allows it by one hash ([CLI](docs/cli.md)). It held the page's path.
 - **`thane dev` answers a request that fails with a bare `500`,** as `thane serve` does, and serves no page of Bun's own.

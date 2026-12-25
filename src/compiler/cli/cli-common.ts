@@ -11,6 +11,7 @@ import { syncProjectTypes } from '../plugins/router-typegen/router-typegen.js';
 import { logger } from '../utils/index.js';
 import { closestName } from '../utils/closest-name.js';
 import { bunProblem, bunVersion, thaneVersion } from './own-package.js';
+import { BROWSER_VARIABLE } from './prerender/browser.js';
 import { generateComponent, initProject } from './scaffold.js';
 import { settleWorkingDirectory, withCapitalDrive } from './drive-letter.js';
 
@@ -368,7 +369,8 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
   const entryPoints = options.entry ? [options.entry] : ['./src/main.ts'];
 
   // Collect THANE_* (or custom prefix) env vars as compile-time defines. Every name starts with an empty prefix:
-  // the bundle, and any package in it, could then read every variable of the machine that builds
+  // the bundle, and any package in it, could then read every variable of the machine that builds. The browser of a
+  // prerender is the build's own setting, and a path of that machine.
   const envPrefix = options.envPrefix ?? 'THANE_';
   if (typeof envPrefix !== 'string' || envPrefix === '') {
     throw new Error(
@@ -385,7 +387,7 @@ export function createBuildConfig(options: CLIOptions): BuildConfig {
   }
   const envDefines: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
-    if (key.startsWith(envPrefix) && value !== undefined) {
+    if (key.startsWith(envPrefix) && key !== BROWSER_VARIABLE && value !== undefined) {
       envDefines[`import.meta.env.${key}`] = JSON.stringify(value);
     }
   }
