@@ -10,4 +10,4 @@ import Routes from './routes.js';
 import { PrShell } from './shell.js';
 
 mount(PrBanner, { target: document.getElementById('banner')! });
-mount(PrShell, { routes: Routes, scrollRestoration: false });
+mount(PrShell, { routes: Routes });

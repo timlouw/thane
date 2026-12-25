@@ -36,6 +36,7 @@ export const PrHome = defineComponent(() => {
         failed: html`<p class="pr-tip-failed">${tip.error()?.message}</p>`,
       })}
       <div class="pr-tall" style="height: 3000px"></div>
+      <p class="pr-end" id="end">The end</p>
     </main>
   `;
 });

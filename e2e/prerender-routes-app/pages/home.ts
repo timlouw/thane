@@ -16,5 +16,3 @@ export const PaHome = defineComponent(() => {
     `,
   };
 });
-
-export const PaNotFound = defineComponent(() => html`<p class="pa-missing">No such page</p>`);

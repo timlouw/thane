@@ -140,20 +140,25 @@ const settle = (): void => {
   document.documentElement.style.visibility = '';
 };
 
+/** A page served for another path than its own is hidden until the app shows that path (cli/prerender/page.ts) */
+const isHidden = (): boolean => document.documentElement.style.visibility === 'hidden';
+
 /**
  * The step that puts the app's content in the place of the page's. `exchange` changes the DOM (it may be left
  * to the caller, which then does so before it returns to the browser); what was typed into the page's fields
- * goes into the app's once they are all mounted, and the page is where the user had scrolled it.
+ * goes into the app's once they are all mounted, and the page is where the user had scrolled it. A hidden page
+ * nobody has scrolled: the app's is where the router puts it, at the section its address names.
  */
 export const takeOver = (target: Element, exchange?: () => void): void => {
   const typed = typedIn(target);
   const selected = selection(document.activeElement!);
   const x = scrollX;
   const y = scrollY;
+  const hidden = isHidden();
   exchange?.();
   queueMicrotask(() => {
     giveTyped(target, typed, selected);
-    if (scrollX !== x || scrollY !== y) scrollTo(x, y);
+    if (!hidden && (scrollX !== x || scrollY !== y)) scrollTo(x, y);
     settle();
   });
 };
@@ -237,21 +242,22 @@ export const placePage = (target: Element, outlet: Element): (() => void) => {
   const { typed, outlet: written, active, selected, x, y } = _held!;
   _held = undefined;
   let classes: string[] = [];
-  if (document.documentElement.style.visibility === 'hidden') outlet.textContent = '';
+  if (isHidden()) outlet.textContent = '';
   else if (written && !outlet.firstChild) {
     // The page's scoped styles name the outlet by the class of the page that was in it
     classes = [...written.classList].filter((name) => !outlet.classList.contains(name));
     outlet.classList.add(...classes);
     outlet.append(...written.childNodes);
   }
-  // An outlet of the page itself (index.html), outside the shell, holds the page's content already
-  const hand = outlet.firstChild ? takeLater(outlet) : () => takeOver(outlet);
+  // An outlet of the page itself (index.html), outside the shell, holds the page's content already. An empty one has
+  // nothing to hand over
+  const hand = outlet.firstChild ? takeLater(outlet) : undefined;
   giveTyped(target, typed, selected);
   if (active?.isConnected && document.activeElement !== active) focus(active, ...selected);
   if (scrollX !== x || scrollY !== y) scrollTo(x, y);
   queueMicrotask(settle);
   return () => {
     outlet.classList.remove(...classes);
-    hand();
+    hand?.();
   };
 };

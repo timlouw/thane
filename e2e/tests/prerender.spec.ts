@@ -238,6 +238,39 @@ test.describe('how the app takes a prerendered page over', () => {
     expect(await page.evaluate(() => scrollY)).toBe(700);
   });
 
+  test('a visit to a section ends there, and a reader who has scrolled on since stays', async ({ page }) => {
+    // Not every browser goes to the section before the page is complete, which it is once its scripts have run
+    await open(page, '/#end');
+    await takenOver(page);
+    await expect(page.locator('.pr-end')).toBeInViewport();
+
+    // The first page is lazy here: its content, written by the build, is on screen while its script is on its way
+    const release = await hold(page, /\/about-[^/]*\.js$/);
+    await open(page, '/about#more');
+    await expect(page.locator('.pr-shell-mounted')).toHaveText('true');
+    await expect(page.locator('.pr-more')).toBeInViewport();
+    await page.mouse.move(100, 100);
+    await page.mouse.wheel(0, -900);
+    await expect(page.locator('.pr-more')).not.toBeInViewport();
+    await page.waitForTimeout(300);
+    const top = await page.evaluate(() => scrollY);
+    release();
+    await takenOver(page);
+    await expect(page.locator('.pr-more')).toHaveCount(1);
+    expect(await page.evaluate(() => scrollY)).toBe(top);
+  });
+
+  test('a visit to a section of a page served for another path ends at the section', async ({ page }) => {
+    await open(page, '/users/7#posts');
+    await takenOver(page);
+    await expect(page.locator('.pr-user')).toHaveText('User 7');
+    await expect(page.locator('.pr-posts')).toBeInViewport();
+    // Routes without a shell, whose target holds the other path's content until the page is there
+    await open(page, ROUTES + '/nowhere#why');
+    await expect(page.locator('.pa-missing')).toBeAttached();
+    await expect(page.locator('.pa-why')).toBeInViewport();
+  });
+
   test('a page served for another path is hidden until the app shows that path', async ({ page }) => {
     const release = await hold(page);
     // The server has no page for the route with a parameter and answers with index.html, the page of `/`
