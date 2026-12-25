@@ -773,6 +773,22 @@ const groupBindingsBySignal = (bindings: SimpleBinding[]): Map<string, SimpleBin
 };
 
 /**
+ * Expression bindings that stand next to each other and read the same signals, together: one function writes them,
+ * with one subscription to each signal. Only neighbours, so the first writes keep the order of the template. One that
+ * is followed as it runs (TRACKED) is alone, as what it reads is its own.
+ */
+const groupNeighbours = (bindings: readonly ExpressionBinding[]): ExpressionBinding[][] => {
+  const groups: ExpressionBinding[][] = [];
+  const reads = (binding: ExpressionBinding): string => [...binding.signalNames].sort().join();
+  for (const binding of bindings) {
+    const last = groups.at(-1);
+    if (last && reads(last[0]!) === reads(binding) && !binding.signalNames.includes(TRACKED)) last.push(binding);
+    else groups.push([binding]);
+  }
+  return groups;
+};
+
+/**
  * Generate a consolidated subscription for multiple bindings of the same signal
  */
 const generateConsolidatedSubscription = (signalName: string, bindings: SimpleBinding[]): string => {
@@ -1636,23 +1652,29 @@ export const generateInitBindingsFunction = ({
     writeSimple(parts.bindings.filter((b): b is SimpleBinding => isSimpleBinding(b) && !late.includes(b)));
     // Expression bindings re-run whenever any of their signals change; the guard skips the DOM write when
     // the result is unchanged. They run once first: subscribe(…, true) skips the initial notification.
-    parts.bindings.filter(isExpressionBinding).forEach((binding, idx) => {
-      const updFn = `_upd_${binding.id}_${idx}`;
-      const guard = `_pv_${binding.id}_${idx}`;
-      const update = `() => { ${guardedWrite(guard, expressionWrite(binding), binding.expression).update}; }`;
-      // An attribute that can be left out is in the template as the empty text, which its guard starts as: a
-      // first value of undefined is then a change, and takes the attribute out
-      const first = canLeaveOut(binding) ? `${guard} = ''` : guard;
+    let nth = 0;
+    for (const together of groupNeighbours(parts.bindings.filter(isExpressionBinding))) {
+      const { id, signalNames } = together[0]!;
+      const updFn = `_upd_${id}_${nth}`;
+      const guards: string[] = [];
+      const writes = together.map((binding) => {
+        const guard = `_pv_${binding.id}_${nth++}`;
+        // An attribute that can be left out is in the template as the empty text, which its guard starts as: a
+        // first value of undefined is then a change, and takes the attribute out
+        guards.push(canLeaveOut(binding) ? `${guard} = ''` : guard);
+        return guardedWrite(guard, expressionWrite(binding), binding.expression).update;
+      });
+      const update = `() => { ${writes.join('; ')}; }`;
       // Followed as it runs (TRACKED): the function is an effect's, whose first run is the first write
-      if (binding.signalNames.includes(TRACKED)) {
-        statement(`let ${first};`);
+      if (signalNames.includes(TRACKED)) {
+        statement(`let ${guards.join(', ')};`);
         cleanup(`${use(BIND_FN.TRACK)}(${update})`);
-        return;
+        continue;
       }
-      statement(`let ${first}; const ${updFn} = ${update};`);
+      statement(`let ${guards.join(', ')}; const ${updFn} = ${update};`);
       statement(`${updFn}();`);
-      for (const sig of binding.signalNames) cleanup(`${sig}.subscribe(${updFn}, true)`);
-    });
+      for (const sig of signalNames) cleanup(`${sig}.subscribe(${updFn}, true)`);
+    }
     writeSimple(late.filter(isSimpleBinding));
 
     // A when() without an else-branch: its template is a full sub-template, with the initializer a branch has

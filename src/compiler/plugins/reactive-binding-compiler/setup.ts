@@ -122,14 +122,9 @@ export const deadProperties = (object: ts.ObjectLiteralExpression, isCompiled: b
       return { start: start - space.length, end: property.end + (comma?.[0].length ?? 0), replacement: '' };
     });
 
-/** What the return object of a setup asks of the runtime: its styles, and the hooks that do something */
-export const featuresOf = (object: ts.ObjectLiteralExpression | undefined) => {
-  const properties = object?.properties ?? [];
-  return {
-    hasStyles: properties.some((property) => propertyName(property) === 'styles'),
-    hasHooks: properties.some((property) => HOOKS.has(propertyName(property)) && !isEmptyHook(property)),
-  };
-};
+/** Whether the return object of a setup has a lifecycle hook that does something */
+export const hasHooks = (object: ts.ObjectLiteralExpression | undefined): boolean =>
+  !!object?.properties.some((property) => HOOKS.has(propertyName(property)) && !isEmptyHook(property));
 
 /**
  * The props of a component typed Fragment, read from its props type as written in the file: `defineComponent<{

@@ -52,7 +52,7 @@ const build = (mode: 'dev' | 'prod' = 'dev'): Promise<string> =>
 describe('several components in one file', () => {
   test('each is registered under its own selector, with its own template', async () => {
     const js = await build();
-    expect(js).toMatch(/var ScoreBadge = __registerComponent\("score-badge", [\s\S]*?\n\}, __tpl\);/);
+    expect(js).toMatch(/var ScoreBadge = __registerComponentLean\("score-badge", [\s\S]*?\n\}, __tpl\);/);
     expect(js).toMatch(/var ScoreTally = __registerComponentLean\("score-tally", [\s\S]*?\n\}, __tpl1\);/);
     expect(js).toMatch(/var ScoreBoard = __registerComponentLean\("score-board", [\s\S]*?\n\}, __tpl2\);/);
     // Each template is declared before its component, and holds its own signal's initial value
@@ -72,11 +72,6 @@ describe('several components in one file', () => {
     expect(board).toContain('ScoreTally.__f(_ns[3], {})');
     // Only ScoreBoard has children and a list; the others bind their own text only
     expect(js.slice(0, js.indexOf('var ScoreBoard'))).not.toMatch(/__f\(|__list/);
-  });
-
-  test('the styles are switched on once for the file', async () => {
-    const js = await build();
-    expect(js.match(/__enableComponentStyles\(\);/g)).toHaveLength(1);
   });
 
   test('a production build compiles and renames every selector of the file', async () => {

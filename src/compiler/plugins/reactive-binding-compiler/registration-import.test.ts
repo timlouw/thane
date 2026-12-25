@@ -1,6 +1,6 @@
 /**
  * The compiled component imports exactly what its registration uses: the
- * registration function it calls (lean or full), and `__enableComponentStyles` exactly when it
+ * registration function it calls (lean or full), and `__styles` exactly when it
  * calls it. Checked on transformDefineComponentSource's output, before the bundler could drop an
  * unused import.
  */
@@ -21,7 +21,7 @@ export const App = defineComponent(${setup});
   const names = /\{([^}]*)\}/.exec(runtimeImport)?.[1] ?? '';
   const imported = new Set(names.split(',').map((s) => s.trim()));
   const called = /\b(__registerComponent(?:Lean)?)\(/.exec(out)?.[1];
-  return { out, imported, called, stylesCalled: out.includes('__enableComponentStyles();') };
+  return { out, imported, called, stylesCalled: out.includes('styles: __styles(') };
 };
 
 const expectImportsFollowCalls = (r: ReturnType<typeof compile>) => {
@@ -30,24 +30,8 @@ const expectImportsFollowCalls = (r: ReturnType<typeof compile>) => {
   expect(r.imported.has(r.called!)).toBe(true);
   const other = r.called === '__registerComponent' ? '__registerComponentLean' : '__registerComponent';
   expect(r.imported.has(other)).toBe(false);
-  expect(r.imported.has('__enableComponentStyles')).toBe(r.stylesCalled);
+  expect(r.imported.has('__styles')).toBe(r.stylesCalled);
 };
-
-describe('styles are switched on before the module’s own statements', () => {
-  test('a mount() in the component’s file comes after the switch', () => {
-    const source = `import { css, defineComponent, html, mount } from 'thane';
-const App = defineComponent(() => ({ template: html\`<p>a</p>\`, styles: css\`p { color: red; }\` }));
-mount(App);
-`;
-    const out = transformDefineComponentSource(source, `/virtual/registration-${fileId++}.ts`);
-    if (out === null) throw new Error('not compiled');
-    const on = out.indexOf('__enableComponentStyles();');
-    expect(on).toBeGreaterThan(out.indexOf("from 'thane/runtime'"));
-    expect(on).toBeLessThan(out.indexOf('const App'));
-    expect(on).toBeLessThan(out.indexOf('mount(App)'));
-    expect(out.split('__enableComponentStyles();')).toHaveLength(2);
-  });
-});
 
 describe('registration import follows the registration call', () => {
   test('lean: no styles, no lifecycle', () => {
@@ -73,20 +57,20 @@ describe('registration import follows the registration call', () => {
     ['parenthesised twice', '((', '))'],
     ['parenthesised three times', '(((', ')))'],
   ] as const) {
-    test(`styles, concise body ${label}: full, called and imported`, () => {
+    test(`styles, concise body ${label}: lean, called and imported`, () => {
       const r = compile(`() => ${open}{ template: html\`<p>a</p>\`, styles: css\`p { color: red; }\` }${close}`);
       expectImportsFollowCalls(r);
-      expect([r.called, r.stylesCalled]).toEqual(['__registerComponent', true]);
+      expect([r.called, r.stylesCalled]).toEqual(['__registerComponentLean', true]);
     });
   }
 
-  test('styles shorthand in a block body: full, called and imported', () => {
+  test('styles shorthand in a block body: lean, called and imported', () => {
     const r = compile(`() => {
   const styles = css\`p { color: red; }\`;
   return { template: html\`<p>a</p>\`, styles };
 }`);
     expectImportsFollowCalls(r);
-    expect([r.called, r.stylesCalled]).toEqual(['__registerComponent', true]);
+    expect([r.called, r.stylesCalled]).toEqual(['__registerComponentLean', true]);
   });
 
   test('styles only in a later return: detection reads the last return, so called and imported', () => {
@@ -97,6 +81,6 @@ describe('registration import follows the registration call', () => {
   return { template: html\`<p>b</p>\`, styles: css\`p { color: red; }\` };
 }`);
     expectImportsFollowCalls(r);
-    expect([r.called, r.stylesCalled]).toEqual(['__registerComponent', true]);
+    expect([r.called, r.stylesCalled]).toEqual(['__registerComponentLean', true]);
   });
 });

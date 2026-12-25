@@ -6,6 +6,7 @@
 import { __endAll, __guarded, __owning, type Cleanups, type Owner } from './signal.js';
 import type { PagePattern, RouteContext, UntypedRouteContext } from './router.js';
 import type { Fragment } from './markers.js';
+import type { Scope } from './css-scope.js';
 import { hotRegister, hotRuntime, hotStyles } from './hot.js';
 import { keepText, pageContent, takeOver } from './prerendered.js';
 
@@ -119,156 +120,30 @@ export const __T = (markup: string): HTMLTemplateElement => {
 // Style Management
 // ============================================================================
 
-const skipString = (s: string, i: number): number => {
-  const q = s[i];
-  // A backslash takes the character after it: `\"` is a quote of the string, and `\\` a backslash of it
-  while (++i < s.length && s[i] !== q) if (s[i] === '\\') i++;
-  return i;
-};
-
-function splitSelectorList(selectorList: string): string[] {
-  const parts: string[] = [];
-  let start = 0;
-  let parenDepth = 0;
-  let bracketDepth = 0;
-
-  for (let i = 0; i < selectorList.length; i++) {
-    const ch = selectorList[i];
-
-    if (ch === "'" || ch === '"') {
-      i = skipString(selectorList, i);
-      continue;
-    }
-
-    if (ch === '(') parenDepth++;
-    else if (ch === ')' && parenDepth > 0) parenDepth--;
-    else if (ch === '[') bracketDepth++;
-    else if (ch === ']' && bracketDepth > 0) bracketDepth--;
-
-    if (ch === ',' && parenDepth === 0 && bracketDepth === 0) {
-      parts.push(selectorList.slice(start, i));
-      start = i + 1;
-    }
-  }
-
-  parts.push(selectorList.slice(start));
-  return parts;
-}
-
-function scopeSingleSelector(selector: string, hostSelector: string): string {
-  const trimmed = selector.trim();
-  if (!trimmed) return trimmed;
-
-  if (trimmed.includes('&')) {
-    return trimmed.replace(/&/g, hostSelector);
-  }
-
-  if (trimmed.startsWith(':host(')) {
-    const end = findMatchingBrace(trimmed, ':host'.length);
-    if (end !== -1) {
-      const hostSuffix = trimmed.slice(':host('.length, end).trim();
-      const rest = trimmed.slice(end + 1);
-      return `${hostSelector}${hostSuffix}${rest}`;
-    }
-  }
-
-  if (trimmed === ':host') return hostSelector;
-  if (trimmed.startsWith(':host')) return `${hostSelector}${trimmed.slice(':host'.length)}`;
-
-  return `${hostSelector} ${trimmed}`;
-}
-
-// The `}` or `)` that closes the `{` or `(` at openIndex, outside strings; -1 if none
-function findMatchingBrace(source: string, openIndex: number): number {
-  const open = source[openIndex];
-  const close = open === '(' ? ')' : '}';
-  let depth = 0;
-
-  for (let i = openIndex; i < source.length; i++) {
-    const ch = source[i];
-
-    if (ch === "'" || ch === '"') {
-      i = skipString(source, i);
-      continue;
-    }
-
-    if (ch === open) depth++;
-    if (ch === close) {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-
-  return -1;
-}
-
-export function scopeCssRules(cssText: string, hostSelector: string): string {
-  let out = '';
-  let cursor = 0;
-
-  while (cursor < cssText.length) {
-    const open = cssText.indexOf('{', cursor);
-    if (open === -1) {
-      out += cssText.slice(cursor);
-      break;
-    }
-
-    const prelude = cssText.slice(cursor, open);
-    const close = findMatchingBrace(cssText, open);
-    if (close === -1) {
-      out += cssText.slice(cursor);
-      break;
-    }
-
-    const body = cssText.slice(open + 1, close);
-    const preludeTrimmed = prelude.trim();
-
-    if (!preludeTrimmed) {
-      out += `${prelude}{${body}}`;
-      cursor = close + 1;
-      continue;
-    }
-
-    if (preludeTrimmed.startsWith('@')) {
-      if (/^@(media|supports|layer|container|document)/.test(preludeTrimmed)) {
-        out += `${prelude}{${scopeCssRules(body, hostSelector)}}`;
-      } else {
-        out += `${prelude}{${body}}`;
-      }
-      cursor = close + 1;
-      continue;
-    }
-
-    const scopedSelectors = splitSelectorList(prelude)
-      .map((selector) => scopeSingleSelector(selector, hostSelector))
-      .join(', ');
-
-    out += `${scopedSelectors}{${body}}`;
-    cursor = close + 1;
-  }
-
-  return out;
-}
+/** What has been added to the page: the selectors of the components with styles, and the texts of the global styles */
+const _adopted = new Set<string>();
 
 /**
- * The keyframes a component's stylesheet defines are its own: `@keyframes spin` becomes
- * `@keyframes card-spin`, and so does every `animation` or `animation-name` in the stylesheet
- * that names it. A name the stylesheet does not define, such as a global animation, stays.
+ * Adds a component's stylesheet to the page (`adoptedStyleSheets`), once: with the component's first instance, as the
+ * compiler puts the call where the setup returns `styles`. A production build scopes the text itself; `scope` is for
+ * a text it does not know whole. A global stylesheet has its own text as the key.
+ * @internal
  */
-export const scopeKeyframes = (cssText: string, scope: string): string => {
-  const names = new Set(Array.from(cssText.matchAll(/keyframes\s+([\w-]+)/g), (match) => match[1]));
-  // One pass renames the names after `keyframes` (a definition) and in an `animation` or `animation-name` value
-  return names.size
-    ? cssText.replace(
-        /(keyframes\s+|animation(?:-name)?\s*:)([^;{}]*)/g,
-        (_, head: string, rest: string) =>
-          head + rest.replace(/[\w-]+/g, (name) => (names.has(name) ? scope + '-' + name : name)),
-      )
-    : cssText;
+export const __styles = (key: string, cssText: string | undefined, scope?: Scope): void => {
+  if (!cssText) return;
+  // A page the development server serves replaces a component's sheet when its file changes
+  if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
+    hotStyles(hotRuntime()!, key, cssText, scope);
+    return;
+  }
+  if (_adopted.has(key)) return;
+  _adopted.add(key);
+  const text = scope ? scope(cssText, key) : cssText;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(text);
+  if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) keepText(sheet, text);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 };
-
-/** The texts `registerGlobalStyles()` has added: each is added once */
-const _globalRegistered = new Set<string>();
 
 /**
  * Adds stylesheets that apply to the whole page. A text is added once, however often it is registered.
@@ -276,59 +151,7 @@ const _globalRegistered = new Set<string>();
  * Tree-shakable: if no module imports this, the bundler strips it.
  */
 export function registerGlobalStyles(...styles: string[]): void {
-  for (const cssText of styles) {
-    if (!_globalRegistered.has(cssText)) {
-      _globalRegistered.add(cssText);
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(cssText);
-      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) keepText(sheet, cssText);
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    }
-  }
-}
-
-/** @internal — null when no component uses styles (zero cost). */
-let _onStyles: ((selector: string, cssText: string) => void) | null = null;
-
-/**
- * Enable component-scoped styles: each top-level selector gets the component's class before it, and the
- * sheet is adopted (`adoptedStyleSheets`).
- * Compiler injects this call in component files that use `styles`.
- * @internal
- */
-export function __enableComponentStyles(): void {
-  if (_onStyles) return;
-  const registered = new Set<string>();
-  _onStyles = (selector, cssText) => {
-    // A page the development server serves replaces a component's sheet when its file changes
-    if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
-      hotStyles(hotRuntime()!, selector, scopeCssRules(cssText, `.${selector}`));
-      return;
-    }
-    if (!registered.has(selector)) {
-      registered.add(selector);
-      const scopedCss = scopeCssRules(cssText, `.${selector}`);
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(scopedCss);
-      if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) keepText(sheet, scopedCss);
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-    }
-  };
-}
-
-let _keyframesScoped = false;
-
-/**
- * Scope the keyframes of component stylesheets as well (see scopeKeyframes). The compiler calls it
- * from each module whose stylesheet defines keyframes, so an app without any bundles none of this.
- * @internal
- */
-export function __enableKeyframeScoping(): void {
-  if (_keyframesScoped) return;
-  _keyframesScoped = true;
-  __enableComponentStyles();
-  const register = _onStyles!;
-  _onStyles = (selector, cssText) => register(selector, scopeKeyframes(cssText, selector));
+  for (const cssText of styles) __styles(cssText, cssText);
 }
 
 // ============================================================================
@@ -381,10 +204,9 @@ export function definePage(): never {
 /**
  * A component's registration.
  *
- * The compiler emits it in place of `defineComponent` for a component that has no `styles` property and no
- * lifecycle hooks, and whose setup creates nothing the component would dispose; any other goes through
- * `__registerComponent`. This one never refers to the styles or the ownership code, so the bundler leaves both
- * out of an app whose components need neither.
+ * The compiler emits it in place of `defineComponent` for a component that has no lifecycle hooks, and whose setup
+ * creates nothing the component would dispose; any other goes through `__registerComponent`. This one never refers
+ * to the ownership code, so the bundler leaves that out of an app whose components do not need it.
  *
  * @internal — emitted by the compiler; not part of the public API.
  */
@@ -415,9 +237,8 @@ export function __registerComponentLean(
 }
 
 /**
- * The registration of a component with styles or lifecycle hooks, or whose setup may create what the component
- * owns (a computed, a linked signal, an effect, an `onCleanup()` function).
- * - Styles: registered with the first instance
+ * The registration of a component with lifecycle hooks, or whose setup may create what the component owns (a
+ * computed, a linked signal, an effect, an `onCleanup()` function).
  * - Lifecycle hooks: `onMount` once the instance is bound, `onDestroy` once its bindings have ended
  * - Ownership: what the setup and `onMount` create ends with the instance, last
  *
@@ -428,17 +249,11 @@ export function __registerComponent(
   setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
-  let stylesRegistered = false;
   const whole = (ctx: SetupContext): InternalComponentResult => {
     const owned: Owner = [];
     // Development builds: an error about one of its computeds names the component
     if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = selector;
     const result = __owning(owned, () => setup(ctx)) as InternalComponentResult;
-
-    if (_onStyles && !stylesRegistered && result.styles) {
-      _onStyles(selector, result.styles);
-      stylesRegistered = true;
-    }
     return {
       __b: (_, elements, cleanups) => {
         result.__b?.(ctx, elements, cleanups);
@@ -675,8 +490,11 @@ export function mount(
   const alone = !shell && !!app && 'notFound' in app ? (app as import('./router.js').RoutesConfig) : undefined;
   const routes = shell ? options.routes : alone;
   if (routes) {
-    if (!_routerMount) throw new Error('Import defineRoutes from thane/router to use routing');
-    return _routerMount(shell, routes, options as MountOptions, target);
+    // A route table that defineRoutes() did not make, which the types refuse too
+    if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && !_routerMount) {
+      throw new Error('Import defineRoutes from thane/router to use routing');
+    }
+    return _routerMount!(shell, routes, options as MountOptions, target);
   }
   // A prerendered page's content goes as the app's own is mounted, in the one step
   if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {

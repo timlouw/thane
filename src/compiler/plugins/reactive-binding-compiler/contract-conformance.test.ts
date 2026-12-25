@@ -60,7 +60,7 @@ mount(App);
     expect(js).toContain(RUNTIME_HELPER.IF);
     expect(js).toContain(RUNTIME_HELPER.IF);
     expect(js).toContain(RUNTIME_HELPER.LIST);
-    expect(js).toContain(RUNTIME_HELPER.ENABLE_STYLES);
+    expect(js).toContain(RUNTIME_HELPER.STYLES);
     expect(js.includes(RUNTIME_HELPER.REGISTER_COMPONENT) || js.includes(RUNTIME_HELPER.REGISTER_COMPONENT_LEAN)).toBe(
       true,
     );
@@ -228,26 +228,6 @@ mount(App);
     expect(js).not.toContain('when(');
   });
 
-  test('concise-arrow components with styles use full registration helper', async () => {
-    const source = `
-import { defineComponent, mount } from 'thane';
-
-export const App = defineComponent(() => ({
-  template: html\`<div data-testid="root">hello</div>\`,
-  styles: css\`
-    [data-testid="root"] { color: rgb(0, 0, 255); }
-  \`,
-}));
-
-mount(App);
-`;
-
-    const js = await buildAndReadJs(source);
-
-    // The full helper calls the lean one, so both are in the bundle; the component calls the full one
-    expect(js).toContain(`var App = ${RUNTIME_HELPER.REGISTER_COMPONENT}(`);
-  });
-
   test('style-free concise-arrow components use lean registration helper only', async () => {
     const source = `
 import { defineComponent, signal, mount } from 'thane';
@@ -266,7 +246,7 @@ mount(App);
 
     expect(js).toContain(RUNTIME_HELPER.REGISTER_COMPONENT_LEAN);
     expect(js).not.toContain(RUNTIME_HELPER.REGISTER_COMPONENT + '(');
-    expect(js).not.toContain(RUNTIME_HELPER.ENABLE_STYLES);
+    expect(js).not.toContain(RUNTIME_HELPER.STYLES);
   });
 
   test('whenElse branch-root attr/style bindings are materialized in static bootstrap templates without raw interpolations', async () => {

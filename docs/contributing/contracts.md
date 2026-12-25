@@ -91,9 +91,11 @@ components must be rebuilt with the matching version.
 - `__rc(component, host, props) → { u, d }` mounts a child whose props are given
   again, one of a list row whose props read the row, or one whose props spread a value that reads a signal:
   `u(props)` mounts it again when one of them is not the value it has (`Object.is`), `d()` destroys it;
-  `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
-  `mountComponent(component, target?, props?)`. The two style calls stand before the module's own statements, so
-  a `mount()` in the same file finds the styles on.
+  `__sig` = `signal`; `mountComponent(component, target?, props?)`.
+- `__styles(selector, text, scope?)` adds a component's stylesheet to the page, once for a selector. The compiled
+  setup calls it where it returns `styles`: `styles: __styles('ui-card', '.ui-card .title{…}')`, with a text that the
+  build has scoped. A development build, and any build for a stylesheet it does not know whole, passes the text as it
+  is with `__scopeStyles`, which scopes it. An app without such a stylesheet does not bundle that.
 - A component's `onMount` runs when its factory has bound the copy. A row goes into the document before the
   components in it are mounted, and a list's container stays there while its rows are created, so an `onMount` finds
   its element in the document. A container that holds nothing but an empty list is moved onto its own place with

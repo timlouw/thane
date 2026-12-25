@@ -15,6 +15,7 @@
 
 import { untrack } from './signal.js';
 import type { ComponentRef } from './component.js';
+import type { Scope } from './css-scope.js';
 import type { Signal } from './types.js';
 
 /** What a mount makes: the function that destroys the instance, and its setup's signals */
@@ -62,7 +63,7 @@ interface ModuleSheets {
 /** The page's hot state, `globalThis.__thaneHot` */
 export interface HotRuntime {
   components?: Map<string, Entry>;
-  sheets?: Map<string, CSSStyleSheet>;
+  sheets?: Map<string, { sheet: CSSStyleSheet; text: string }>;
   mounting?: Mounting | undefined;
   /** The signals at the top level of component files, by module key and name */
   moduleSignals?: Map<string, Signal<unknown>>;
@@ -267,14 +268,15 @@ export const hotGlobalStyles = (hot: HotRuntime, module: string, styles: string[
   }
 };
 
-/** A selector's stylesheet: added once, and replaced when the component's file changes */
-export const hotStyles = (hot: HotRuntime, selector: string, scopedCss: string): void => {
+/** A selector's stylesheet: added once, and replaced when the component's file changes. Each instance calls this */
+export const hotStyles = (hot: HotRuntime, selector: string, text: string, scope?: Scope): void => {
   const sheets = (hot.sheets ??= new Map());
-  let sheet = sheets.get(selector);
-  if (!sheet) {
-    sheet = new CSSStyleSheet();
-    sheets.set(selector, sheet);
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  let own = sheets.get(selector);
+  if (!own) {
+    sheets.set(selector, (own = { sheet: new CSSStyleSheet(), text: '' }));
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, own.sheet];
   }
-  sheet.replaceSync(scopedCss);
+  if (own.text === text) return;
+  own.text = text;
+  own.sheet.replaceSync(scope ? scope(text, selector) : text);
 };

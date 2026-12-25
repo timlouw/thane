@@ -22,7 +22,7 @@ export const UiCard = defineComponent(() => ({
 }));
 ```
 
-At runtime, the styles are automatically scoped to the component's selector class (`.ui-card`). The CSS becomes:
+The styles are automatically scoped to the component's selector class (`.ui-card`). The CSS becomes:
 
 ```css
 .ui-card .card {
@@ -35,7 +35,8 @@ At runtime, the styles are automatically scoped to the component's selector clas
 }
 ```
 
-This scoping uses `adoptedStyleSheets` — styles are registered once per component type, regardless of how many instances exist.
+A stylesheet is added to the page once per component type (`adoptedStyleSheets`), with its first instance, regardless of how many instances exist.
+A production build writes the scoped text into the app. It needs the whole text for that: with a `${…}` in the `css` template, the app scopes the stylesheet as it runs, and bundles the code that does (about 0.6 KB in gzip). For a value that changes, use a CSS variable.
 The selectors of an app's components differ (two alike fail the build, THANE013), so one component's styles never
 apply to another's host.
 
@@ -113,7 +114,7 @@ styles: css`
 - `@layer a, b;` declares the layers' order as usual (the compiler writes it as one empty `@layer` block per name).
 - `@charset` is removed: it means nothing in a stylesheet string.
 - `@import` is removed, and the build prints a warning. Thane applies every stylesheet as a constructed stylesheet (`adoptedStyleSheets`), and browsers ignore `@import` there. Load such a stylesheet with a `<link>` in `index.html` instead.
-- `@keyframes` a component's stylesheet defines are its own: `@keyframes spin` in the `card` component becomes `card-spin`, and so does every `animation` or `animation-name` in that stylesheet that names it. Two components can each define a `spin`. An animation the stylesheet does not define, such as one from a global stylesheet, keeps its name. Global stylesheets keep their keyframe names. The scoping code (about 150 B gzipped) is bundled only when a stylesheet defines keyframes.
+- `@keyframes` a component's stylesheet defines are its own: `@keyframes spin` in the `card` component becomes `card-spin`, and so does every `animation` or `animation-name` in that stylesheet that names it. Two components can each define a `spin`. An animation the stylesheet does not define, such as one from a global stylesheet, keeps its name. Global stylesheets keep their keyframe names.
 - `@font-face` is copied as written.
 - `@namespace svg url(http://www.w3.org/2000/svg);` works as usual, so `svg|rect` selects the SVG `rect` in the component. The compiler writes an empty `{}` after the statement, which the browser ignores, so the rule after it is scoped like any other.
 

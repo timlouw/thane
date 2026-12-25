@@ -186,6 +186,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   // Templates, stylesheets and selectors are minified by the compiler as it emits them (see
   // plugins/minification); the bundler minifies the JavaScript. Nothing edits the emitted files.
   buildContext.minify = config.isProd;
+  buildContext.once = config.isProd && !config.serve;
   // `thane dev` swaps a changed component file in the open page instead of reloading it
   if (config.serve && !config.isProd) buildContext.hot = createHotState();
 

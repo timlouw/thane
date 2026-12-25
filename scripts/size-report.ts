@@ -76,8 +76,8 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
   'signal only': `import { signal } from './src/runtime/index.ts'; export const s = signal(1);`,
   'signal+computed+effect+batch': `import { signal, computed, effect, batch } from './src/runtime/index.ts'; export const x = [signal, computed, effect, batch];`,
   'lean component + mount (min app)': `import { mountComponent } from './src/runtime/internal.ts'; import { __registerComponentLean } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponentLean];`,
-  'full component + styles': `import { mountComponent, __registerComponent, __enableComponentStyles } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableComponentStyles];`,
-  'styles with keyframes': `import { mountComponent, __registerComponent, __enableKeyframeScoping } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __enableKeyframeScoping];`,
+  'full component + styles': `import { mountComponent, __registerComponent, __styles } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __styles];`,
+  'styles scoped as the app runs': `import { mountComponent, __registerComponent, __styles, __scopeStyles } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, __styles, __scopeStyles];`,
   'when()': `import { __bindIf } from './src/runtime/internal.ts'; export const x = [__bindIf];`,
   'list': `import { __list, __batchRows } from './src/runtime/internal.ts'; export const x = [__list, __batchRows];`,
   'list, keys by name, no row index': {

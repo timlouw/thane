@@ -18,14 +18,10 @@
     _subs.push(count.subscribe(v => { _b1.data = v ?? ''; }, true));
     _subs.push(v.subscribe(v => { _b3.value = (v) ?? ''; }, true));
     _subs.push(label.subscribe(v => { _b5.data = v ?? ''; }, true));
-    let _pv_b2_0; const _upd_b2_0 = () => { if (_pv_b2_0 !== (_pv_b2_0 = a() + b())) _b2.data = (_pv_b2_0) ?? ''; };
+    let _pv_b2_0, _pv_b4_1 = ''; const _upd_b2_0 = () => { if (_pv_b2_0 !== (_pv_b2_0 = a() + b())) _b2.data = (_pv_b2_0) ?? ''; if (_pv_b4_1 !== (_pv_b4_1 = `${a()}-${b()}`)) __at(_b4, 'title', _pv_b4_1); };
     _upd_b2_0();
     _subs.push(a.subscribe(_upd_b2_0, true));
     _subs.push(b.subscribe(_upd_b2_0, true));
-    let _pv_b4_1 = ''; const _upd_b4_1 = () => { if (_pv_b4_1 !== (_pv_b4_1 = `${a()}-${b()}`)) __at(_b4, 'title', _pv_b4_1); };
-    _upd_b4_1();
-    _subs.push(a.subscribe(_upd_b4_1, true));
-    _subs.push(b.subscribe(_upd_b4_1, true));
 --- static templates
   const __tpl = __T(`<p class="" style="color: "><!----> <!----> and <!----> <!----></p><input><b title=""><!----> <!----></b>`);
 === top: events with modifiers ===
@@ -159,24 +155,17 @@
     _subs.push(__bindIf(_ws_b0, _we_b0, [a], a, `<div><b title=""><!----> <!----></b></div>`, (_c, _subs) => {
       const _b1 = _c.lastElementChild;
       const _b2 = _b1.firstChild.nextSibling;
-    let _pv_b1_0 = ''; const _upd_b1_0 = () => { if (_pv_b1_0 !== (_pv_b1_0 = `${x()}-${y()}`)) __at(_b1, 'title', _pv_b1_0); };
+    let _pv_b1_0 = '', _pv_b2_1; const _upd_b1_0 = () => { if (_pv_b1_0 !== (_pv_b1_0 = `${x()}-${y()}`)) __at(_b1, 'title', _pv_b1_0); if (_pv_b2_1 !== (_pv_b2_1 = x() + y())) _b2.data = (_pv_b2_1) ?? ''; };
     _upd_b1_0();
     _subs.push(x.subscribe(_upd_b1_0, true));
     _subs.push(y.subscribe(_upd_b1_0, true));
-    let _pv_b2_1; const _upd_b2_1 = () => { if (_pv_b2_1 !== (_pv_b2_1 = x() + y())) _b2.data = (_pv_b2_1) ?? ''; };
-    _upd_b2_1();
-    _subs.push(x.subscribe(_upd_b2_1, true));
-    _subs.push(y.subscribe(_upd_b2_1, true));
     }));
     _subs.push(__bindIf(_ws_b3, _wm_b3, [c], c, `<i style="width: "><!----> <!----></i>`, (_c, _subs) => {
       const _b5 = _c;
       const _b6 = _c.firstChild.nextSibling;
-    let _pv_b5_0; const _upd_b5_0 = () => { if (_pv_b5_0 !== (_pv_b5_0 = `${w() * 2}px`)) _b5.style.setProperty('width', _pv_b5_0); };
+    let _pv_b5_0, _pv_b6_1; const _upd_b5_0 = () => { if (_pv_b5_0 !== (_pv_b5_0 = `${w() * 2}px`)) _b5.style.setProperty('width', _pv_b5_0); if (_pv_b6_1 !== (_pv_b6_1 = w() + 1)) _b6.data = (_pv_b6_1) ?? ''; };
     _upd_b5_0();
     _subs.push(w.subscribe(_upd_b5_0, true));
-    let _pv_b6_1; const _upd_b6_1 = () => { if (_pv_b6_1 !== (_pv_b6_1 = w() + 1)) _b6.data = (_pv_b6_1) ?? ''; };
-    _upd_b6_1();
-    _subs.push(w.subscribe(_upd_b6_1, true));
     }));
     _subs.push(__bindIf(_wm_b3, _we_b3, [c], () => !(c()), `<s>n</s>`, () => {}));
 --- static templates
@@ -1138,12 +1127,9 @@
         _cleanups.push(__bindIf(_ws_b3, _we_b3, [flag, it$], () => it$().on && flag(), `<i title=""><!----> <!----></i>`, (_c, _subs) => {
       const _b4 = _c;
       const _b5 = _c.firstChild.nextSibling;
-    let _pv_b4_0 = ''; const _upd_b4_0 = () => { if (_pv_b4_0 !== (_pv_b4_0 = it$().t)) __at(_b4, 'title', _pv_b4_0); };
+    let _pv_b4_0 = '', _pv_b5_1; const _upd_b4_0 = () => { if (_pv_b4_0 !== (_pv_b4_0 = it$().t)) __at(_b4, 'title', _pv_b4_0); if (_pv_b5_1 !== (_pv_b5_1 = it$().name)) _b5.data = (_pv_b5_1) ?? ''; };
     _upd_b4_0();
     _subs.push(it$.subscribe(_upd_b4_0, true));
-    let _pv_b5_1; const _upd_b5_1 = () => { if (_pv_b5_1 !== (_pv_b5_1 = it$().name)) _b5.data = (_pv_b5_1) ?? ''; };
-    _upd_b5_1();
-    _subs.push(it$.subscribe(_upd_b5_1, true));
     _b4.addEventListener('click', go);
     }));
         _cleanups.push(__bindIf(_ws_b6, _wm_b6, [it$], () => it$().done, `<s><!----> <!----></s>`, (_c, _subs) => {

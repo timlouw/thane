@@ -87,7 +87,7 @@ export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${rou
       `import { css, defineComponent } from 'thane';\nexport const UserPage = defineComponent(${setup});\n`,
     );
     expect(page).toBe(component);
-    expect(registrationHead(page)).toBe("__registerComponent('user-page', ");
+    expect(registrationHead(page)).toBe("__registerComponentLean('user-page', ");
   });
 
   test("a page's pattern that is a name, its type argument and a comment before the ( go too", () => {

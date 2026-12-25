@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import type { Plugin } from '../../bundler.js';
 import { PLUGIN_NAME } from '../../utils/index.js';
-import { KEYFRAME_SCOPING, transformCss } from '../minification/css-transform.js';
+import { transformCss } from '../minification/css-transform.js';
 import type { SelectorMap } from '../minification/selector-minifier.js';
 import { trackHotInput, type HotState } from '../component-precompiler/hot-modules.js';
 
@@ -28,17 +28,15 @@ export const GlobalCSSBundlerPlugin = (options: GlobalCSSBundlerOptions = {}): P
     build.onLoad({ filter: /\.css$/ }, async (args) => {
       try {
         const selectorMap = options.selectorMap?.();
-        let keyframes = false;
         const text = await fs.promises.readFile(args.path, 'utf8');
         if (options.hot) trackHotInput(options.hot, args.path, text);
         const cssContent = transformCss(text, {
           minify: shouldMinify,
           selectorMap: selectorMap?.hasStylesheet(args.path) ? selectorMap : undefined,
           file: args.path,
-          onKeyframes: () => (keyframes = true),
         });
         return {
-          contents: `${keyframes ? KEYFRAME_SCOPING : ''}export default ${JSON.stringify(cssContent)};`,
+          contents: `export default ${JSON.stringify(cssContent)};`,
           loader: 'ts',
         };
       } catch (error) {

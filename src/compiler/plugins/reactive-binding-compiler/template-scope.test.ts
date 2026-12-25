@@ -41,8 +41,8 @@ describe('template calls resolved in the component scope', () => {
       '<i title=${total()}>${total()}</i>',
     );
     expect(js).not.toContain('total.subscribe');
-    expect(js.match(/price\.subscribe/g)).toHaveLength(2);
-    expect(js.match(/qty\.subscribe/g)).toHaveLength(2);
+    expect(js.match(/price\.subscribe/g)).toHaveLength(1);
+    expect(js.match(/qty\.subscribe/g)).toHaveLength(1);
   });
 
   test("a helper called with arguments is followed on its arguments' signals and its own", async () => {

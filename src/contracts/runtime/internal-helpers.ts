@@ -25,8 +25,10 @@ export const RUNTIME_HELPER = {
   FOREIGN_TEMPLATE: '__tf',
   /** The initializer of a `when()` branch that stands in one (runtime/foreign.ts) */
   FOREIGN_BRANCH: '__bf',
-  ENABLE_STYLES: '__enableComponentStyles',
-  ENABLE_KEYFRAMES: '__enableKeyframeScoping',
+  /** Adds a component's stylesheet to the page, once: takes the selector, the text and, for a text the build does not know whole, `__scopeStyles` */
+  STYLES: '__styles',
+  /** Scopes a stylesheet to a component as the app runs (runtime/css-scope.ts) */
+  SCOPE_STYLES: '__scopeStyles',
   REGISTER_COMPONENT: '__registerComponent',
   REGISTER_COMPONENT_LEAN: '__registerComponentLean',
   ROW_CHILD: '__rc',

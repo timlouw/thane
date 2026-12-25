@@ -14,7 +14,7 @@ import {
   __pf,
   __pk,
   __rc,
-  __enableComponentStyles,
+  __styles,
   __registerComponent,
   __registerComponentLean,
   defineComponent,
@@ -22,6 +22,7 @@ import {
   mountComponent,
   unmount,
 } from './component.js';
+import { __scopeStyles } from './css-scope.js';
 import { computed, effect, onCleanup, signal, type Cleanups } from './signal.js';
 import type { Component } from './component.js';
 
@@ -343,36 +344,25 @@ describe('component styles', () => {
     return sheets;
   };
 
-  test('before __enableComponentStyles, styles are ignored by every factory', () => {
-    const sheets = withStyleGlobals(() => {
-      __registerComponent('s-before', () => ({ styles: ':host { a: b }' }), fakeTemplate('tpl')).__f(el());
-    });
-    expect(sheets).toEqual([]);
-  });
-
-  test('once enabled: scoped with the selector, adopted once per selector, before the template is appended', () => {
+  test('adopted once per selector, before the template is appended, and scoped when the build did not', () => {
     let adopted: unknown[] = [];
     const sheets = withStyleGlobals(() => {
-      __enableComponentStyles();
-      __enableComponentStyles(); // a second call changes nothing
-      const ref = __registerComponent(
+      const text = ':host { a: b } .x { c: d }';
+      const ref = __registerComponentLean(
         's-one',
-        loggingSetup(() => ({ styles: ':host { a: b } .x { c: d }' })) as any,
+        loggingSetup(() => ({ styles: __styles('s-one', text, __scopeStyles) })) as any,
         fakeTemplate('tpl'),
       );
       ref.__f(el());
       ref.__f(el());
-      // another registration with the same selector does not adopt a second sheet
-      __registerComponent('s-one', () => ({ styles: '.y { e: f }' }), fakeTemplate('tpl')).__f(el());
-      // another selector adopts a sheet of its own
-      __registerComponent('s-two', () => ({ styles: '.z { g: h }' }), fakeTemplate('tpl')).__f(el());
-      // the lean factory never registers styles
-      __registerComponentLean('s-lean', () => ({ styles: '.w { i: j }' }) as any, fakeTemplate('tpl')).__f(el());
-      // no styles: nothing
-      __registerComponent('s-none', () => ({}), fakeTemplate('tpl')).__f(el());
+      __styles('s-one', '.y { e: f }', __scopeStyles);
+      // Another selector adopts a sheet of its own, and a text that is scoped already is the page's as it is
+      __styles('s-two', '.s-two .z{g:h}');
+      // No styles: nothing
+      __styles('s-none', undefined);
       adopted = (globalThis as any).document.adoptedStyleSheets;
     });
-    expect(sheets).toEqual(['.s-one{ a: b }.s-one .x{ c: d }', '.s-two .z{ g: h }']);
+    expect(sheets).toEqual(['.s-one{ a: b }.s-one .x{ c: d }', '.s-two .z{g:h}']);
     expect(adopted.length).toBe(2);
     expect(log.slice(0, 4)).toEqual([
       'classList.add s-one',

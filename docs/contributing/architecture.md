@@ -37,8 +37,9 @@ src/
     signal.ts                  # signal(), computed(), linked(), effect(), batch(), untrack(), onCleanup() and ownership
     async-computed.ts          # the async computed (__ac), which only an app that writes computed(async …) bundles
     action.ts                  # action(), and the optimistic values of a call (__opt): only an app that imports action bundles it
-    component.ts               # mount(), unmount(), registration factories, style scoping; defineComponent() and
+    component.ts               # mount(), unmount(), registration factories, stylesheets; defineComponent() and
                                # definePage() throw
+    css-scope.ts               # Scopes a component's stylesheet: at build time, or as the app runs for one the build does not know whole
     dom-binding.ts             # when() conditionals, and the attribute writes that take more than one statement
     list.ts                    # the rows of a repeat(): made, updated, moved and removed by key
     fragment.ts                # mounting a compiled fragment or slot (__mf)

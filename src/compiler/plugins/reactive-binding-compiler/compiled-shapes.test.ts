@@ -1,7 +1,8 @@
 /**
  * What the compiled code leaves out because it is known not to be needed: the comparison of a value that a row can
  * never get another one of (its key), the clean-up of rows that own nothing, a function around a condition that only
- * reads a signal, and the parameters a binding function does not read.
+ * reads a signal, the parameters a binding function does not read, and a second subscription to a signal that a
+ * neighbour follows.
  */
 import { describe, expect, test } from 'bun:test';
 import { transformDefineComponentSource } from './index.js';
@@ -105,5 +106,40 @@ describe('the parameters of a binding function', () => {
 
   test('a component that binds nothing has no such function', () => {
     expect(parameters('<p>text</p>')).toBeUndefined();
+  });
+});
+
+describe('expressions that read the same signals', () => {
+  /** The writes of each update function, by the names of what they bind, and the signals it subscribes to */
+  const updates = (template: string): string[] => {
+    const out = compile(template);
+    return [...out.matchAll(/const (_upd_\w+) = \(\) => \{(.*)\};\n/g)].map(([, name, body]) => {
+      const writes = [...body!.matchAll(/!== \(_pv_\w+ = (.*?)\)\) _/g)].map((write) => write[1]);
+      const signals = [...out.matchAll(new RegExp(`(\\w+)\\.subscribe\\(${name}, true\\)`, 'g'))].map((one) => one[1]);
+      return `${writes.join(', ')} on ${signals.join(' ')}`;
+    });
+  };
+
+  test('and stand next to each other share one function, and one subscription to each signal', () => {
+    expect(updates('<p title=${n() + 1} class:odd=${n() % 2}>${n() * 2} ${n() * 3}</p>')).toEqual([
+      'n() + 1, n() % 2, n() * 2, n() * 3 on n',
+    ]);
+    expect(updates('<p title=${n() + items().length}>${items().length - n()}</p>')).toEqual([
+      'n() + items().length, items().length - n() on n items',
+    ]);
+  });
+
+  test('and stand apart keep their places: the first writes go in the order of the template', () => {
+    expect(updates('<p title=${n() + 1} lang=${items().length} id=${n() + 2}>a</p>')).toEqual([
+      'n() + 1 on n',
+      'items().length on items',
+      'n() + 2 on n',
+    ]);
+  });
+
+  test('share the first run too, and each keeps its own guard', () => {
+    const out = compile('<p title=${n() + 1}>${n() * 2}</p>');
+    expect(out.match(/_upd_b0_0\(\);/g)).toHaveLength(1);
+    expect(out).toContain("let _pv_b0_0 = '', _pv_b1_1;");
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Characterisation of string skipping in runtime style scoping.
+ * Characterisation of string skipping in style scoping.
  *
  * `splitSelectorList` and `findMatchingBrace` share one string scanner, `skipString`. scope-css.test.ts
  * pins scoping as a whole; these rows add the string shapes the scanner must treat exactly as today: one
@@ -8,7 +8,7 @@
  * list, and strings inside a grouping at-rule's body.
  */
 import { describe, expect, test } from 'bun:test';
-import { scopeCssRules } from './component.js';
+import { scopeCssRules } from './css-scope.js';
 
 const scope = (css: string): string => scopeCssRules(css, '.sel');
 
@@ -38,17 +38,17 @@ describe('scopeCssRules: strings inside rule bodies', () => {
 describe('scopeCssRules: strings inside selector lists', () => {
   table([
     // Brackets and parentheses inside a string do not change the nesting depth
-    ['[a="("], .b { c: d }', '.sel [a="("], .sel .b{ c: d }'],
-    ["[a='['], .b { c: d }", ".sel [a='['], .sel .b{ c: d }"],
-    ['[a=")"], .b { c: d }', '.sel [a=")"], .sel .b{ c: d }'],
-    [':is([a="x,y"], .b), .c { d: e }', '.sel :is([a="x,y"], .b), .sel .c{ d: e }'],
+    ['[a="("], .b { c: d }', '.sel [a="("],.sel .b{ c: d }'],
+    ["[a='['], .b { c: d }", ".sel [a='['],.sel .b{ c: d }"],
+    ['[a=")"], .b { c: d }', '.sel [a=")"],.sel .b{ c: d }'],
+    [':is([a="x,y"], .b), .c { d: e }', '.sel :is([a="x,y"], .b),.sel .c{ d: e }'],
     // An unterminated string runs to the end of the prelude: no split
     ['[a="x, .b { c: d }', '.sel [a="x, .b{ c: d }'],
     // A quote after a backslash does not close the string: no split
-    ['.a[title="\\", .b"], .c { d: e }', '.sel .a[title="\\", .b"], .sel .c{ d: e }'],
+    ['.a[title="\\", .b"], .c { d: e }', '.sel .a[title="\\", .b"],.sel .c{ d: e }'],
     // A backslash after a backslash is the string's own, and the quote after it closes
-    ['.a[title="\\\\"], .b { c: d }', '.sel .a[title="\\\\"], .sel .b{ c: d }'],
-    ['.a[title="x\\\\\\""], .b { c: d }', '.sel .a[title="x\\\\\\""], .sel .b{ c: d }'],
+    ['.a[title="\\\\"], .b { c: d }', '.sel .a[title="\\\\"],.sel .b{ c: d }'],
+    ['.a[title="x\\\\\\""], .b { c: d }', '.sel .a[title="x\\\\\\""],.sel .b{ c: d }'],
   ]);
 });
 

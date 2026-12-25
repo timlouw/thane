@@ -260,7 +260,8 @@ describe('in the child, a binding that reads a prop follows what the parent pass
       '<p class=${props.label ? "a" : "b"} title=${props.label}>${props.label} ${props.rows.length}</p>',
     );
     expect(out).toContain('const _pf = __pf(_ctx.props);');
-    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(4);
+    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(1);
+    expect(out.match(/!== \(_pv_\w+ = /g)).toHaveLength(4);
     expect(runtimeImports(out)).toContain('__pf');
   });
 
@@ -314,7 +315,8 @@ describe('in the child, a binding that reads a prop follows what the parent pass
       '<p title=${props["label"]}>${describe(props)}</p>${Card({ all: props, one: props.label })}${Card({ ...props })}',
       'const describe = (p: Props) => p.label + "!";',
     );
-    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(2);
+    expect(out.match(/_pf\.subscribe\(_upd_\w+, true\)/g)).toHaveLength(1);
+    expect(out.match(/!== \(_pv_\w+ = /g)).toHaveLength(2);
     // Handed on under a name they are the object itself; spread, they are read where the child is given its props
     expect(out).toContain('{ all: props, get one() { return props.label; }, [__pk]: _pf }');
     expect(out).toContain('__track(() => { _cp1({ ...props }); })');

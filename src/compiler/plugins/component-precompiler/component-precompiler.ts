@@ -20,12 +20,7 @@ import { createComponentResolver, type ComponentResolver } from '../../utils/com
 import { transformDefineComponentSource } from '../reactive-binding-compiler/index.js';
 import type { CompileOptions } from '../reactive-binding-compiler/types.js';
 import type { TemplateNames } from '../reactive-binding-compiler/types.js';
-import {
-  compileCssTemplate,
-  declaresOwnCssTag,
-  isCssTaggedTemplate,
-  KEYFRAME_SCOPING,
-} from '../minification/css-transform.js';
+import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate } from '../minification/css-transform.js';
 import {
   ErrorCode,
   REPORT_IT,
@@ -84,6 +79,7 @@ export const ComponentPrecompilerPlugin = (
     const compileOptions = (): CompileOptions => ({
       minify: ctx?.minify,
       selectorMap: ctx?.selectorMap,
+      once: ctx?.once,
       lists: ctx?.lists,
       types: ctx?.types,
     });
@@ -313,10 +309,8 @@ export const ComponentPrecompilerPlugin = (
       asyncEdits: readonly SourceEdit[],
       withAsync: string,
     ): { contents: string; loader: 'ts' } => {
-      let keyframes = false;
       const options = {
         ...compileOptions(),
-        onKeyframes: () => (keyframes = true),
         // `thane dev`: the components' signals keep their values through hot updates
         hotModule: ctx?.hot ? hotModuleKey(filePath, ctx.projectRoot) : undefined,
         edits: asyncEdits,
@@ -334,17 +328,12 @@ export const ComponentPrecompilerPlugin = (
           : transformed.includes(FN.HTML + '`')
             ? stripTemplateTags(transformed, filePath, options)
             : transformed;
-      // Before the module's own statements, as the styles switch is: a `mount()` of the file comes after it
-      return createLoaderResult(keyframes ? KEYFRAME_SCOPING + result : result);
+      return createLoaderResult(result);
     };
 
-    /** css`` templates compiled, and keyframe scoping added when one of them defines keyframes */
-    const compileCssOnly = (code: string, filePath: string, parsed?: ts.SourceFile): string => {
-      let keyframes = false;
-      const options = { ...compileOptions(), onKeyframes: () => (keyframes = true) };
-      const result = stripTemplateTags(code, filePath, options, parsed);
-      return keyframes ? KEYFRAME_SCOPING + result : result;
-    };
+    /** css`` templates compiled */
+    const compileCssOnly = (code: string, filePath: string, parsed?: ts.SourceFile): string =>
+      stripTemplateTags(code, filePath, compileOptions(), parsed);
 
     const load = async (args: OnLoadArgs): Promise<OnLoadResult | undefined> => {
       try {

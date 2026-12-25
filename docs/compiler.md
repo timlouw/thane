@@ -111,10 +111,10 @@ The compiler emits one of two registration functions depending on what the compo
 
 | Function                  | When emitted                                    |
 | :------------------------ | :---------------------------------------------- |
-| `__registerComponent`     | Component has styles or lifecycle hooks, or its setup may create what the component owns: a `computed()`, a `linked()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
+| `__registerComponent`     | Component has lifecycle hooks, or its setup may create what the component owns: a `computed()`, a `linked()`, an `effect()`, an `onCleanup()`, or a call to a function that may create one |
 | `__registerComponentLean` | None of those — minimal overhead                |
 
-The lean variant (`__registerComponentLean`) leaves out the style subsystem and the ownership code when no component of the app needs them. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile. A page's `definePage('/users/:id', setup)` is compiled into the same registrations: the pattern is for the types alone, and the selector derived from the page's name is written in its place, so a page costs what a component of its name and setup costs.
+The lean variant (`__registerComponentLean`) leaves out the ownership code when no component of the app needs it. The runtime `defineComponent` only throws: every call is compiled into a registration, so one that runs means a component the compiler did not compile. A page's `definePage('/users/:id', setup)` is compiled into the same registrations: the pattern is for the types alone, and the selector derived from the page's name is written in its place, so a page costs what a component of its name and setup costs.
 
 Compiled components import these helpers from `thane/runtime`, the compiler's own entry. Applications never import it.
 
@@ -132,7 +132,7 @@ An `html` const used in a template of the same file is inlined where it is used.
 
 ### Scoped Styles
 
-The `styles` property is processed by `scopeCssRules()` at runtime. Every selector is prefixed with the component's class selector:
+Every selector of a component's `styles` is prefixed with the component's class selector:
 
 ```css
 /* Input */
@@ -152,7 +152,9 @@ The `styles` property is processed by `scopeCssRules()` at runtime. Every select
 }
 ```
 
-Before that, at build time, every stylesheet (`css` templates and imported `.css` files) is prepared so the runtime scoper can read it: `:host-context(X)` is rewritten to `X &`, `@layer a, b;` becomes one empty `@layer` block per name, `@charset` is removed, `@import` is removed with a warning, and comments are removed. See [Styling](styling.md).
+A production build does this to every stylesheet it knows whole: a `css` template without a `${…}`, written in `styles` or held by a `const` that only `styles` reads, and a `.css` file imported by its path. The app holds the finished text and no code that scopes one. Any other stylesheet (one with a `${…}`, one from another module's constant, one that `registerGlobalStyles()` adds too) is scoped as the app runs, by the same function (`src/runtime/css-scope.ts`), which adds about 1.5 KB to the app (0.6 KB in gzip). A development build scopes every stylesheet as the app runs.
+
+Before that, every stylesheet (`css` templates and imported `.css` files) is prepared so the scoper can read it: `:host-context(X)` is rewritten to `X &`, `@layer a, b;` becomes one empty `@layer` block per name, `@charset` is removed, `@import` is removed with a warning, and comments are removed. See [Styling](styling.md).
 
 ### CSS File Imports
 

@@ -4,7 +4,7 @@
  * For each shape of `defineComponent` setup function this pins, in the development bundle:
  * which registration function is used (lean or full), what is left of the return object(s)
  * after dead properties are stripped, which template becomes `__tpl`, and whether
- * `__enableComponentStyles` is called and imported. Several shapes show defects; they are
+ * `__styles` is called and imported. Several shapes show defects; they are
  * pinned as they are today and named in the test titles.
  */
 import { describe, expect, test } from 'bun:test';
@@ -15,9 +15,9 @@ interface Compiled {
   registration: string;
   /** The compiled component template */
   tpl: string;
-  /** `__enableComponentStyles();` is emitted */
+  /** `__styles` is called where the setup returns `styles` */
   stylesCall: boolean;
-  /** `__enableComponentStyles` is bundled, i.e. it was imported */
+  /** `__styles` is bundled, i.e. it was imported */
   stylesImported: boolean;
 }
 
@@ -34,8 +34,8 @@ mount(App);
   return {
     registration: js.slice(start, end + ', __tpl);'.length),
     tpl: /var __tpl = __T\(`([^`]*)`\);/.exec(js)?.[1] ?? '<none>',
-    stylesCall: js.includes('__enableComponentStyles();'),
-    stylesImported: /function __enableComponentStyles\(/.test(js),
+    stylesCall: js.includes('styles: __styles('),
+    stylesImported: js.includes('var __styles = '),
   };
 };
 
@@ -152,37 +152,47 @@ describe('setup shapes: parenthesised bodies', () => {
     );
   });
 
-  test('parenthesised twice with styles: full, styles called and imported', async () => {
+  test('parenthesised twice with styles: lean, styles called and imported', async () => {
     // Before it was fixed, the import came from an early styles walk that looked through one level of
     // parentheses only, while the call followed the strip pass, which unwraps any number: the
-    // module called `__enableComponentStyles` without importing it (ReferenceError at mount).
+    // module called its styles helper without importing it (ReferenceError at mount).
     const r = await compile(`export const App = defineComponent(() => (({
   template: html\`<p>a</p>\`,
   styles: css\`p { color: red; }\`,
 })));`);
     expect(r.registration).toBe(
-      ['var App = __registerComponent("app", () => ({', '  styles: `p { color: red; }`', '}), __tpl);'].join('\n'),
+      [
+        'var App = __registerComponentLean("app", () => ({',
+        '  styles: __styles("app", `p { color: red; }`, __scopeStyles)',
+        '}), __tpl);',
+      ].join('\n'),
     );
     expect([r.stylesCall, r.stylesImported]).toEqual([true, true]);
   });
 
-  test('parenthesised once with styles: full, styles called and imported', async () => {
+  test('parenthesised once with styles: lean, styles called and imported', async () => {
     const r = await compile(`export const App = defineComponent(() => ({
   template: html\`<p>a</p>\`,
   styles: css\`p { color: red; }\`,
 }));`);
     expect(r.registration).toBe(
-      ['var App = __registerComponent("app", () => ({', '  styles: `p { color: red; }`', '}), __tpl);'].join('\n'),
+      [
+        'var App = __registerComponentLean("app", () => ({',
+        '  styles: __styles("app", `p { color: red; }`, __scopeStyles)',
+        '}), __tpl);',
+      ].join('\n'),
     );
     expect([r.stylesCall, r.stylesImported]).toEqual([true, true]);
   });
 });
 
 describe('setup shapes: styles', () => {
-  test('styles shorthand: full, kept, styles called and imported', async () => {
+  test('styles shorthand: lean, styles called and imported', async () => {
     const r = await compile(`const styles = css\`p { color: red; }\`;
 export const App = defineComponent(() => ({ template: html\`<p>a</p>\`, styles }));`);
-    expect(r.registration).toBe('var App = __registerComponent("app", () => ({ styles }), __tpl);');
+    expect(r.registration).toBe(
+      'var App = __registerComponentLean("app", () => ({ styles: __styles("app", styles, __scopeStyles) }), __tpl);',
+    );
     expect([r.stylesCall, r.stylesImported]).toEqual([true, true]);
   });
 });

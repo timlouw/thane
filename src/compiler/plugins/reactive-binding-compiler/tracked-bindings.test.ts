@@ -83,7 +83,8 @@ describe('a binding that calls a function the compiler cannot read', () => {
     expect(out).not.toContain('__track');
     expect(out).toContain('label.subscribe(');
     expect(out).toContain('isActive.subscribe(');
-    expect(out.match(/n\.subscribe\(/g)).toHaveLength(4);
+    // Neighbours that read `n` share a function and its subscription
+    expect(out.match(/n\.subscribe\(/g)).toHaveLength(2);
   });
 
   test('a handler is not a binding: it is compiled as before', () => {

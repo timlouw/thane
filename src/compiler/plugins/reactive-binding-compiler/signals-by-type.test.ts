@@ -212,7 +212,7 @@ describe('a call without arguments of a member', () => {
     );
     // In the branch, which is rendered while there is a value
     expect(out).toContain('_subs.push(owner.nick.subscribe(_upd_b1_0, true));');
-    expect(out).toContain('_subs.push(owner.nick.subscribe(_upd_b2_1, true));');
+    expect(out).toContain('owner.nick() + "!"))');
     expect(tracked(out)).toBe(0);
   });
 

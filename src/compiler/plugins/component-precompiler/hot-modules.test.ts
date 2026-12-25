@@ -401,7 +401,7 @@ describe('the updates of a change', () => {
     expect(update!.key).toBe('src/label.ts');
     expect(update!.code).toContain('require("__thane_module__:src/store.ts")');
     expect(update!.code).toContain('require("__thane_package__:thane/runtime")');
-    expect(update!.code).toContain('__registerComponent("hot-label"');
+    expect(update!.code).toContain('__registerComponentLean("hot-label"');
     // Its stylesheet is part of it
     expect(update!.code).toContain('b { color: red; }');
     expect(update!.code).not.toMatch(/__thaneModules|__thane_hot_self/);
@@ -409,7 +409,7 @@ describe('the updates of a change', () => {
     // registers them), and the compiler's
     expect(update!.needs).toEqual({
       'thane': ['defineComponent', 'html'],
-      'thane/runtime': ['__registerComponent', '__enableComponentStyles', '__T'],
+      'thane/runtime': ['__registerComponentLean', '__styles', '__scopeStyles', '__T'],
     });
   });
 
