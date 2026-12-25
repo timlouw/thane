@@ -13,6 +13,7 @@ example-apps/store/thane/bun.lock
 
 # Benchmark harness output (bench/README.md)
 bench/.build
+bench/.remote.json
 bench/results
 bench/traces
 

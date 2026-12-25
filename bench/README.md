@@ -97,6 +97,7 @@ bun run bench --app nested --label p1-w1-n --interleave p0-next-n
 | `--iterations <n>`    | Iterations per CPU benchmark (default 15, the official count; select row adds 10) |
 | `--quick`             | 5 iterations and no extras, for a fast signal while iterating                    |
 | `--no-build`          | Reuse `bench/.build/<label>` instead of rebuilding from the working tree          |
+| `--build-only`        | Build `bench/.build/<label>` and stop, for a computer that measures (see below)   |
 | `--chrome <path>`     | Chrome executable (also `BENCH_CHROME` in the environment)                        |
 | `--headed`            | Show the browser window                                                           |
 | `--port <n>`          | Port for the local server (default 8787)                                          |
@@ -328,6 +329,40 @@ against v020, load against load of the same round: median difference in ms, with
 - Numbers drift with the Chrome version and differ between machines. Compare labels measured on
   the same machine and browser; `compare` warns when the browsers differ. For placement against
   other frameworks, run the official repository.
+
+## On another computer
+
+A computer that does nothing else gives steadier numbers, and this one can build and test meanwhile.
+`bench:remote` runs a tool of this folder there over SSH:
+
+```bash
+bun run bench:remote setup bench@192.168.1.50            # once
+bun run bench:remote run --label mine --interleave base  # builds here, measures there, prints it here
+bun run bench:remote micro base mine
+bun run bench:remote first-paint base mine
+```
+
+The arguments are the tool's own. One connection takes the builds they name and this folder's scripts there (about
+0.3 MB), prints what the tool prints as it prints it, and brings the results back into
+`bench/results/remote/<time>-<tool>-<id>/`: `log.txt` and the result files. The command ends with the run, and with its exit
+code. A run waits there for the one before it, and until the computer has been idle for two seconds (under 5% of
+its processors busy), so several can be started at once. A run that is stopped here stops there too, and nothing of a run
+stays over there but the installed Playwright.
+
+Compare only labels of one run: another computer is another scale, so the baseline is always measured there too.
+
+**What the other computer needs:**
+
+1. Linux or Windows, on the mains, that does not go to sleep. On Linux, set the processor to its full speed
+   (`sudo cpupower frequency-set -g performance`); on Windows, the power plan "High performance".
+2. An SSH server that lets this computer in with a key: `sudo apt install openssh-server`, or on Windows the optional
+   feature "OpenSSH Server". Put this computer's public key into `~/.ssh/authorized_keys` there (`ssh-copy-id
+   bench@192.168.1.50`) and connect once by hand, which remembers the host. A run never asks for a password: it fails
+   where SSH would.
+3. The same Bun as here, and Chrome (or `BENCH_CHROME` with the path of one).
+
+Give it a user of its own without administrator rights: whoever has this computer's key can run programs as that user.
+The address is kept in `bench/.remote.json`, which is not in the repository.
 
 ## Getting stable numbers
 

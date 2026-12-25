@@ -83,6 +83,7 @@
     "bench:micro": "bun bench/micro.ts",
     "bench:same": "bun bench/same.ts",
     "bench:first-paint": "bun bench/first-paint.ts",
+    "bench:remote": "bun bench/remote.ts",
     "snapshot:output": "bun scripts/snapshot/output.ts",
     "snapshot:compare": "bun scripts/snapshot/compare.ts",
     "snapshot:statements": "bun scripts/snapshot/statements.ts",
