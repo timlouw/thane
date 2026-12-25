@@ -1,7 +1,7 @@
 /**
  * A row whose own bindings call the item (`row().name`: the item is a signal, the Signal<Signal<T>[]>
  * pattern) follows the item: it subscribes its update to the item, unsubscribes in its cleanups, and moves
- * the subscription when the reconciler gives the row another item. What the row nests (a when(), an inner
+ * the subscription when the list gives the row another item. What the row nests (a when(), an inner
  * list, a child in either) reads the item's value from a signal of the row, `row$v`, which that update
  * writes. A row that never calls its item is compiled as before. The browser tests are in
  * e2e/tests/hardening.spec.ts ("rows whose items are signals, bound in the row itself").
@@ -34,8 +34,8 @@ describe('a row whose bindings call the item', () => {
 
   test('subscribes one function, which writes what the bindings show now, to the item', () => {
     expect(out).toContain(
-      'const _follow = () => { if (_p0 !== (_p0 = row().on ? "on" : "")) _e0.className = _p0; ' +
-        "if (_p1 !== (_p1 = row().name)) __at(_e0, 'title', _p1); " +
+      'const _follow = () => { if (_p0 !== (_p0 = row().on ? "on" : "")) _el.className = _p0; ' +
+        "if (_p1 !== (_p1 = row().name)) __at(_el, 'title', _p1); " +
         "if (_p2 !== (_p2 = row().name)) (_t0 ??= _e1.firstChild) ? (_t0.nodeValue = _p2 ?? '') : (_e1.textContent = _p2 ?? ''); " +
         "if (_p3 !== (_p3 = row().id)) _c0.data = (_p3) ?? ''; };",
     );
@@ -44,18 +44,18 @@ describe('a row whose bindings call the item', () => {
 
   test("unsubscribes in the row's cleanups", () => {
     expect(out).toMatch(
-      /const _cleanups = \[\];\s+const _follow = [^\n]+\n\s+let _unfollow = [^\n]+\n\s+_cleanups\.push\(\(\) => _unfollow\?\.\(\)\);\s+return \{ el: _el, cleanups: _cleanups, value: row,/,
+      /const _cleanups = \[\];\s+const _follow = [^\n]+\n\s+let _unfollow = [^\n]+\n\s+_cleanups\.push\(\(\) => _unfollow\?\.\(\)\);\s+return \{ el: _el, value: row, key: [^\n]+, cleanups: _cleanups \};/,
     );
   });
 
   test('moves the subscription when the row is given another item, and writes what that one holds', () => {
     expect(out).toContain(
-      'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };',
+      'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); }, cleanups: _cleanups };',
     );
   });
 
-  test('is not one of the rows that share an update and an empty cleanups array', () => {
-    expect(out).not.toMatch(/_bind_b\d+|_update_b\d+|__batchRows|__nc/);
+  test('is not one of the rows that share an update', () => {
+    expect(out).not.toMatch(/_bind_b\d+|_update_b\d+|__batchRows/);
   });
 });
 
@@ -63,18 +63,18 @@ describe('what else a row that follows its item holds', () => {
   test('the index: the update assigns it before the bindings are written', () => {
     const out = compile('rows(), (row, i) => html`<li>${i}: ${row().name}</li>`');
     expect(out).toContain(
-      'update: (_it, _ix) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; i = _ix; _follow(); } };',
+      'update: (_it, _ix) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; i = _ix; _follow(); }, cleanups: _cleanups };',
     );
-    expect(out).toMatch(/\(_, i\) => i, undefined, true\);/);
+    expect(out).toMatch(/\(_, i\) => i, true\);/);
   });
 
   test('a binding beside another signal: that subscription stays, and the item is followed too', () => {
     const out = compile('rows(), (row) => html`<li>${row().name + count()}</li>`, { key: (row) => row().id }');
     expect(out).toContain(
-      "_cleanups.push(count.subscribe(() => { if (_p0 !== (_p0 = row().name + count())) _m0.textContent = (_p0) ?? ''; }, true));",
+      "_cleanups.push(count.subscribe(() => { if (_p0 !== (_p0 = row().name + count())) _el.textContent = (_p0) ?? ''; }, true));",
     );
     expect(out).toContain(
-      "const _follow = () => { if (_p0 !== (_p0 = row().name + count())) _m0.textContent = (_p0) ?? ''; };",
+      "const _follow = () => { if (_p0 !== (_p0 = row().name + count())) _el.textContent = (_p0) ?? ''; };",
     );
   });
 
@@ -83,7 +83,9 @@ describe('what else a row that follows its item holds', () => {
       'rows(), (row) => html`<li @click.self=${() => pick(row().id)}>${when(row().on, html`<b>x</b>`)}${row().name}</li>`, { key: (row) => row().id }',
     );
     expect(out).toContain('let _unfollow = row.subscribe?.(_follow, true);');
-    expect(out).toMatch(/update: \(_it\) => \{ if \(row !== _it\) \{ [^}]+ \} row = _it; _follow\(\); \} \};/);
+    expect(out).toMatch(
+      /update: \(_it\) => \{ if \(row !== _it\) \{ [^}]+ \} row = _it; _follow\(\); \}, cleanups: _cleanups \};/,
+    );
   });
 
   // A prop that reads a signal is live (see child-props.ts): it reads the item's value from the row's signal,
@@ -94,7 +96,7 @@ describe('what else a row that follows its item holds', () => {
     expect(out).toContain('const _lv0_0 = __sig(), _lt0_0 = __track(() => { _lv0_0(row$v().name); });');
     expect(out).toContain('const _follow = () => { row$v(row()); };');
     expect(out).toContain(
-      'cleanups: [_lt0_0, __dc(Card.__f(_cm0, { get label() { return _lv0_0(); }, [__pk]: _lv0_0 })), () => _unfollow?.()], value: row, update: (_it) => { if (row !== _it)',
+      'row = _it; _follow(); }, cleanups: [_lt0_0, Card.__f(_cm0, { get label() { return _lv0_0(); }, [__pk]: _lv0_0 }), () => _unfollow?.()] };',
     );
   });
 
@@ -104,7 +106,7 @@ describe('what else a row that follows its item holds', () => {
     expect(out).toContain('const _lv_b0_0 = __sig(), _lt_b0_0 = __track(() => { _lv_b0_0(row$v().name); });');
     expect(out).toContain('const _follow = () => { row$v(row()); };');
     expect(out).toContain(
-      'cleanups: [_lt_b0_0, __dc(Card.__f(_el, { get label() { return _lv_b0_0(); }, [__pk]: _lv_b0_0 })), () => _unfollow?.()], value: row, update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };',
+      'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); }, cleanups: [_lt_b0_0, Card.__f(_el, { get label() { return _lv_b0_0(); }, [__pk]: _lv_b0_0 }), () => _unfollow?.()] };',
     );
   });
 
@@ -112,7 +114,7 @@ describe('what else a row that follows its item holds', () => {
     const out = compile('rows(), (_row) => html`<li>${_row().name}</li>`, { key: (_row) => _row().id }');
     expect(out).toContain('let _unfollow = _item.subscribe?.(_follow, true);');
     expect(out).toContain(
-      'update: (_it) => { if (_item !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } _item = _it; _follow(); } };',
+      'update: (_it) => { if (_item !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } _item = _it; _follow(); }, cleanups: _cleanups };',
     );
   });
 });
@@ -120,14 +122,14 @@ describe('what else a row that follows its item holds', () => {
 describe('what a row nests reads the value of the item the row has now', () => {
   const FOLLOWS = 'const _follow = () => { row$v(row()); };';
   const MOVES =
-    'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); } };';
+    'update: (_it) => { if (row !== _it) { _unfollow?.(); _unfollow = _it.subscribe?.(_follow, true); } row = _it; _follow(); }, cleanups: _cleanups };';
 
   test("a when() in the row's element: its condition reads the row signal that holds the value", () => {
     const out = compile(
       'rows(), (row) => html`<li>${when(row().on, html`<b>x</b>`)}</li>`, { key: (row) => row().id }',
     );
     expect(out).toContain('const row$v = __sig(row());');
-    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
+    expect(out).toMatch(/__bindIf\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
     expect(out).toContain(FOLLOWS);
     expect(out).toContain('let _unfollow = row.subscribe?.(_follow, true);');
     expect(out).toContain(MOVES);
@@ -140,8 +142,8 @@ describe('what a row nests reads the value of the item the row has now', () => {
     const out = compile(
       'rows(), (row) => html`<li>${when(row().on, html`<b>${row().name}</b>`, html`<i>${row().id}</i>`)}</li>`',
     );
-    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
-    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$v\], \(\) => !\(row\$v\(\)\.on\),/);
+    expect(out).toMatch(/__bindIf\(\w+, \w+, \[row\$v\], \(\) => row\$v\(\)\.on,/);
+    expect(out).toMatch(/__bindIf\(\w+, \w+, \[row\$v\], \(\) => !\(row\$v\(\)\.on\),/);
     expect(out).toMatch(/_pv_b\d+_0 = row\$v\(\)\.name\)/);
     expect(out).toMatch(/_pv_b\d+_0 = row\$v\(\)\.id\)/);
     expect(out.match(/row\$v\.subscribe\(_upd_b\d+_0, true\)/g)).toHaveLength(2);
@@ -152,8 +154,8 @@ describe('what a row nests reads the value of the item the row has now', () => {
     const out = compile(
       'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => html`<li>${row().name}/${tag}</li>`)}</ol></li>`',
     );
-    expect(out).toMatch(/const _items_b\d+ = \(\) => row\$v\(\)\.tags;/);
-    expect(out).toMatch(/const _rsrc_b\d+_0 = row\$v;/);
+    expect(out).toMatch(/const _up_b\d+ = \(\) => _sh_b\d+\(row\$v\(\)\.tags\);/);
+    expect(out).toMatch(/_cleanups\.push\(row\$v\.subscribe\(_up_b\d+, true\)\);/);
     expect(out).toMatch(
       /_cleanups\.push\(row\$v\.subscribe\(\(\) => \{ \w+\.data = \(row\$v\(\)\.name\) \?\? ''; \}, true\)\);/,
     );
@@ -171,12 +173,12 @@ describe('what a row nests reads the value of the item the row has now', () => {
     );
     expect(inInnerRow).toContain('const tag$ = __sig(tag);');
     expect(inInnerRow).toContain('__track(() => { _lv0_0(row$v().name + tag$()); })');
-    expect(inInnerRow).toContain('value: tag, update: (tag) => { tag$(tag); } };');
+    expect(inInnerRow).toContain('value: tag, key: _idx, update: (tag) => { tag$(tag); }, cleanups: [_lt0_0, ');
     const innerRow = compile(
       'rows(), (row) => html`<li><ol>${repeat(row().tags, (tag) => Card({ label: row().name + tag }))}</ol></li>`',
     );
     expect(innerRow).toMatch(/__track\(\(\) => \{ _lv_b\d+_0\(row\$v\(\)\.name \+ tag\$\(\)\); \}\)/);
-    expect(innerRow).toContain('value: tag, update: (tag) => { tag$(tag); } };');
+    expect(innerRow).toContain('value: tag, key: _idx, update: (tag) => { tag$(tag); }, cleanups: [_lt_b');
   });
 
   test('a handler in a branch that writes the item: the item itself is a second signal of the row', () => {
@@ -198,7 +200,7 @@ describe('what a row nests reads the value of the item the row has now', () => {
 
   test('an item that is an object has no value signal', () => {
     const out = compile('plain(), (row) => html`<li>${when(row.on, html`<b>${row.name}</b>`)}</li>`, { key: "id" }');
-    expect(out).toMatch(/__bindIfExpr\(\w+, \w+, \[row\$\], \(\) => row\$\(\)\.on,/);
+    expect(out).toMatch(/__bindIf\(\w+, \w+, \[row\$\], \(\) => row\$\(\)\.on,/);
     expect(out).not.toMatch(/row\$v|_follow/);
   });
 });
@@ -210,15 +212,16 @@ describe('a row that never calls its item is compiled as before', () => {
     return out;
   };
 
-  test('an item that is an object: the rows share an update and an empty cleanups array', () => {
+  test('an item that is an object: the rows share an update and own no cleanups', () => {
     const out = notFollowed('plain(), (row) => html`<li class=${row.on ? "on" : ""}>${row.name}</li>`, { key: "id" }');
-    expect(out).toMatch(/__batchRows\(16, _tc_b\d+, _bind_b\d+, _update_b\d+\)\);/);
-    expect(out).toMatch(/cleanups: __nc, value: row, key: undefined/);
+    expect(out).toMatch(/__batchRows\(_tc_b\d+, _bind_b\d+\), 'id'\);/);
+    expect(out).toMatch(/value: row, key: row\.id, update: _update_b\d+,/);
+    expect(out).not.toContain('cleanups');
   });
 
   test('a method of the item is not the item', () => {
     const out = notFollowed('plain(), (row) => html`<li>${row.label()}</li>`, { key: "id" }');
-    expect(out).toMatch(/_update_b\d+ = \(_m, row, _idx\) =>/);
+    expect(out).toMatch(/_update_b\d+ = \(row, _idx, _m\) =>/);
   });
 
   test('a handler that calls the item reads it when it runs', () => {

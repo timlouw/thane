@@ -30,12 +30,9 @@ describe('Rows without cleanups are bound by a standalone function and created i
     );
     // The row binder takes an already-cloned element
     expect(js).toMatch(/const _bind_b\d+ = \(_el, item, _idx\) => \{/);
-    // The single-row factory clones, binds and inserts
-    expect(js).toMatch(
-      /\(item, _idx, _ref\) => \{\s*const _el = _cloneNode\.call\(_tc_b\d+, true\);\s*const _m = _bind_b\d+\(_el, item, _idx\);\s*_insertBefore\.call\(_ct_b\d+, _el, _ref\);\s*return _m;\s*\}/,
-    );
-    // The reconciler gets the batch helper, built on the same template node
-    expect(js).toMatch(/"id",\s*__batchRows\(16, _tc_b\d+, _bind_b\d+, _update_b\d+\)/);
+    // The list makes its rows with the batch helper, one row or many: there is no second way to make one
+    expect(js).toMatch(/__list\(_rs_b\d+, _a_b\d+, __batchRows\(_tc_b\d+, _bind_b\d+\), "id"\)/);
+    expect(js).not.toMatch(/_new_b\d+/);
   });
 
   test('lean rows keep guard state on the record and share one update function', async () => {
@@ -46,21 +43,22 @@ describe('Rows without cleanups are bound by a standalone function and created i
       ),
     );
     // No per-row update closure: the record carries the guards, the lazily resolved text node
-    // and the comment-marker text nodes, and key is pre-declared so its shape is stable
+    // and the comment-marker text nodes
     expect(js).not.toMatch(/update: \(item\) =>/);
     expect(js).toMatch(
-      /return \{ el: _el, cleanups: __nc, value: item, key: undefined, p0: _p0, p1: _p1, p2: _p2, p3: _p3, t0: undefined, c0: _c0, c1: _c1 \}/,
+      /return \{ el: _el, value: item, key: item\.id, i: idx, update: _update_b\d+, p0: _p0, p1: _p1, p2: _p2, t0: undefined, c0: _c0, c1: _c1 \}/,
     );
     // One update per list, given the current index; it navigates from the row element only
     // inside the guard of a binding that changed, and the text node cache makes that one-time
-    expect(js).toMatch(/const _update_b\d+ = \(_m, item, idx\) => \{\s*const _el = _m\.el;\s*if \(/);
-    expect(js).not.toMatch(/const _update_b\d+ = [^]*?const _e0 = _el;[^]*?\};\s*const _rc_/);
-    expect(js).toMatch(/if \(_m\.p0 !== \(_m\.p0 = item\.id\)\)\s+__at\(_el, "data-id", _m\.p0\)/);
+    expect(js).toMatch(/const _update_b\d+ = \(item, idx, _m\) => \{\s*const _el = _m\.el;\s*if \(/);
+    expect(js).not.toMatch(/const _update_b\d+ = [^]*?const _e0 = _el[^]*?\};\s*const _rs_/);
+    // The id is the list's key, so a row never gets another one: written once, and guarded by nothing
+    expect(js.match(/"data-id"/g)).toHaveLength(1);
+    expect(js).toMatch(/__at\(_el, "data-id", item\.id\)/);
     expect(js).toMatch(
-      /\(_m\.t0 \?\?= _el\.firstElementChild\.firstChild\) \? _m\.t0\.nodeValue = _m\.p1 \?\? "" : _el\.firstElementChild\.textContent = _m\.p1 \?\? ""/,
+      /\(_m\.t0 \?\?= _el\.firstElementChild\.firstChild\) \? _m\.t0\.nodeValue = _m\.p0 \?\? "" : _el\.firstElementChild\.textContent = _m\.p0 \?\? ""/,
     );
-    expect(js).toMatch(/if \(_m\.p3 !== \(_m\.p3 = idx\)\)\s+_m\.c1\.data = _m\.p3/);
-    expect(js).toMatch(/__batchRows\(16, _tc_b\d+, _bind_b\d+, _update_b\d+\)/);
+    expect(js).toMatch(/if \(_m\.p2 !== \(_m\.p2 = idx\)\)\s+_m\.c1\.data = _m\.p2/);
     // The text node is the record's `t0`: the row declares no variable for it, which nothing would read
     expect(js).not.toMatch(/\blet _t\d+\b/);
   });
@@ -76,7 +74,9 @@ describe('Rows without cleanups are bound by a standalone function and created i
     const js = await buildAndReadJs(
       app("<li class=${selected() === item.id ? 'on' : ''}>${item.label}</li>", '', 'const selected = signal(0);'),
     );
-    expect(js).toMatch(/return \{ el: _el, cleanups: __nc, value: item, key: undefined, p0: _p0, t0: undefined \}/);
+    expect(js).toMatch(
+      /return \{ el: _el, value: item, key: item\.id, update: _update_b\d+, p0: _p0, t0: undefined \}/,
+    );
   });
 
   test('a row with a nested when() keeps the inline factory and no batching', async () => {
@@ -84,6 +84,7 @@ describe('Rows without cleanups are bound by a standalone function and created i
     expect(js).not.toMatch(/_bind_b\d+/);
     // No list batches, so the batch helper is not bundled
     expect(js).not.toContain('__batchRows');
-    expect(js).toMatch(/\(item, _idx, _ref\) => \{\s*const _el = _cloneNode\.call/);
+    expect(js).toMatch(/const _new_b\d+ = \(item, _idx, _ref\) => \{\s*const _el = _tc_b\d+\.cloneNode\(true\)/);
+    expect(js).toMatch(/__eachRow\(_new_b\d+\)/);
   });
 });

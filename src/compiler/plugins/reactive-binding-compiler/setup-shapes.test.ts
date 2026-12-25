@@ -52,7 +52,7 @@ describe('setup shapes: the template returned alone', () => {
   return html\`<button @click=\${() => n(n() + 1)}>\${n()}</button>\`;
 });`);
     expect(r.registration).toMatch(
-      /^var App = __registerComponentLean\("app", \(\) => \{\n  const n = signal\(1\);\n  return \{\n    __b: \(_ctx, _ns\) => \{/,
+      /^var App = __registerComponentLean\("app", \(\) => \{\n  const n = signal\(1\);\n  return \{\n    __b: \(_ctx, _ns, _subs\) => \{/,
     );
     expect(r.tpl).toBe('<button><!---->1<!----></button>');
   });

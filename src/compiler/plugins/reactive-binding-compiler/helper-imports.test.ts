@@ -2,8 +2,7 @@
  * A compiled component imports exactly the runtime helpers its code calls: every
  * helper used in transformDefineComponentSource's output is imported from 'thane/runtime',
  * and nothing else is. Checked before the bundler, which would drop an unused import and hide a
- * missing one until the code runs (a when() that showed child-component rows failed with
- * `__dc is not defined`).
+ * missing one until the code runs (a when() that showed child-component rows once failed that way).
  */
 import { describe, expect, test } from 'bun:test';
 import { RUNTIME_HELPER } from '../../../contracts/index.js';
@@ -28,15 +27,14 @@ export const App = defineComponent(() => {
   const importLine = out.split('\n').find((line) => line.includes("from 'thane/runtime'")) ?? '';
   const imported = (/\{([^}]*)\}/.exec(importLine)?.[1] ?? '').split(',').map((s) => s.trim());
   const code = out.replace(importLine, '');
-  // Called, or referenced as a value (the rows' shared `__nc`)
   const called = Object.values(RUNTIME_HELPER).filter((name) => new RegExp(`\\b${name}\\b`).test(code));
   return { out, imported: [...imported].sort(), called: [...called].sort() };
 };
 
 describe('runtime helper imports follow the emitted code', () => {
-  test('child-component rows inside a when() import __dc, and __rc for props that read the row', () => {
+  test('child-component rows inside a when() import what ends them, and __rc for props that read the row', () => {
     for (const [props, helper] of [
-      ['{ label: n() }', RUNTIME_HELPER.DESTROY_CHILD],
+      ['{ label: n() }', RUNTIME_HELPER.END_ROWS],
       ['{ label: i.n }', RUNTIME_HELPER.ROW_CHILD],
     ] as const) {
       const r = compile(
@@ -47,9 +45,9 @@ describe('runtime helper imports follow the emitted code', () => {
     }
   });
 
-  test('child-component rows inside a when() branch import __dc, and __rc for props that read the row', () => {
+  test('child-component rows inside a when() branch import what ends them, and __rc for props that read the row', () => {
     for (const [props, helper] of [
-      ['{ label: n() }', RUNTIME_HELPER.DESTROY_CHILD],
+      ['{ label: n() }', RUNTIME_HELPER.END_ROWS],
       ['{ label: i.n }', RUNTIME_HELPER.ROW_CHILD],
     ] as const) {
       const r = compile(

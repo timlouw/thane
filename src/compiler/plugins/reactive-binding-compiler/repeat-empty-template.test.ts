@@ -28,11 +28,11 @@ mount(H54App, { target: document.getElementById('app')! });
 const build = (list: string): Promise<string> => buildAndReadJs(app(list), DEV);
 
 /** The markup of the list's empty template, or undefined when it has none. */
-const emptyTemplateOf = (js: string): string | undefined => /_empty_b\d+ \?\?= __T\(`([^`]*)`\)/.exec(js)?.[1];
+const emptyTemplateOf = (js: string): string | undefined => /__empty\(_a_b\d+, \(\) => __T\(`([^`]*)`\)/.exec(js)?.[1];
 
 /** How the list keys its rows: by index, or by the property a key function reads. */
 const keyOf = (js: string): string | undefined =>
-  /\}, \(_, i\) => i[,)]/.test(js) ? 'index' : /\}, "(\w+)"[,)]/.exec(js.slice(js.indexOf('_ct_b0,')))?.[1];
+  /\), \(_, i\) => i\)/.test(js) ? 'index' : /__batchRows\(_tc_b0, _bind_b0\), "(\w+)"\)/.exec(js)?.[1];
 
 const TIMEOUT = 60_000;
 
@@ -248,9 +248,9 @@ describe("repeat()'s row", () => {
   );
 
   for (const [what, row, rowCode] of [
-    ['the item', '(it) => html`<li>${it.label}</li>`', '(it, _idx, _ref) =>'],
-    ['the item without parentheses', 'it => html`<li>${it.label}</li>`', '(it, _idx, _ref) =>'],
-    ['the item and its index', '(it, i) => html`<li>${i} ${it.label}</li>`', '(it, i, _ref) =>'],
+    ['the item', '(it) => html`<li>${it.label}</li>`', '(_el, it, _idx) =>'],
+    ['the item without parentheses', 'it => html`<li>${it.label}</li>`', '(_el, it, _idx) =>'],
+    ['the item and its index', '(it, i) => html`<li>${i} ${it.label}</li>`', '(_el, it, i) =>'],
     ['no parameter', '() => html`<li>row</li>`', '(_item, _idx, _ref) =>'],
   ] as const) {
     test(

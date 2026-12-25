@@ -77,7 +77,7 @@ describe('when() for an async computed', () => {
       '<div>${when(user, html`<p>${user()?.name}</p>`, { loading: html`<i>wait</i>`, failed: html`<b>no</b>` })}</div>',
     );
     expect(templateOf(out)).toBe('<div><!----><!----><!----><!----><!----><!----></div>');
-    expect(out.match(/__bindIfExpr\(/g)).toHaveLength(3);
+    expect(out.match(/__bindIf\(/g)).toHaveLength(3);
     expect(out).toContain(`[user.error, user.loading], () => ${LOADING}, \`<i>wait</i>\``);
     expect(out).toContain(`[user.error, user.loading], () => ${READY}, \`<p>`);
     expect(out).toContain(`[user.error], () => ${FAILED}, \`<b>no</b>\``);
@@ -86,7 +86,7 @@ describe('when() for an async computed', () => {
   test('an option that is left out is a conditional that is not written', () => {
     const ready = compile('<div>${when(user, html`<p>a</p>`)}</div>');
     expect(templateOf(ready)).toBe('<div><!----><!----></div>');
-    expect(ready.match(/__bindIfExpr\(/g)).toHaveLength(1);
+    expect(ready.match(/__bindIf\(/g)).toHaveLength(1);
     expect(ready).toContain(`() => ${READY}, \`<p>a</p>\``);
 
     const withLoading = compile('<div>${when(user, html`<p>a</p>`, { loading: html`<i>wait</i>` })}</div>');
@@ -100,7 +100,7 @@ describe('when() for an async computed', () => {
     expect(withFailed).not.toContain(LOADING);
 
     const none = compile('<div>${when(user, html`<p>a</p>`, {})}</div>');
-    expect(none.match(/__bindIfExpr\(/g)).toHaveLength(1);
+    expect(none.match(/__bindIf\(/g)).toHaveLength(1);
   });
 
   test("a function as ready reads the computed's value wherever it reads its parameter", () => {
@@ -167,8 +167,8 @@ describe('when() for an async computed', () => {
 
   test('a condition stays a conditional', () => {
     const out = compile('<div>${when(open(), html`<p>a</p>`)}${when(user(), (u) => html`<p>${u.name}</p>`)}</div>');
-    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, open, `<p>a<\/p>`/);
-    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, user, `<p>/);
+    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[open\], open, `<p>a<\/p>`/);
+    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[user\], user, `<p>/);
     expect(out).not.toContain('_l');
   });
 });

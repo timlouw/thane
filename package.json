@@ -59,11 +59,6 @@
       "import": "./dist/runtime/router-exports.js",
       "default": "./dist/runtime/router-exports.js"
     },
-    "./runtime/dom": {
-      "types": "./dist/runtime/dom-prototype.d.ts",
-      "import": "./dist/runtime/dom-prototype.js",
-      "default": "./dist/runtime/dom-prototype.js"
-    },
     "./runtime/hot": {
       "types": "./dist/runtime/hot-exports.d.ts",
       "import": "./dist/runtime/hot-exports.js",

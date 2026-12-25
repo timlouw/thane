@@ -1,26 +1,34 @@
 export const PUBLIC_RUNTIME_SPECIFIER = 'thane';
 export const INTERNAL_RUNTIME_SPECIFIER = 'thane/runtime';
-/** Where a compiled file with a list imports Node's `cloneNode` and `insertBefore` from, as `_cloneNode` and `_insertBefore` */
-export const DOM_RUNTIME_SPECIFIER = 'thane/runtime/dom';
 /** Where a `thane dev` build's compiled code imports the helpers of HOT_RUNTIME_HELPER from: no built app imports it */
 export const HOT_RUNTIME_SPECIFIER = 'thane/runtime/hot';
 
 export const RUNTIME_HELPER = {
+  /** A branch of a `when()` (runtime/dom-binding.ts) */
   IF: '__bindIf',
-  IF_EXPR: '__bindIfExpr',
-  KEYED_RECONCILER: 'createKeyedReconciler',
+  /** The rows of a `repeat()`: gives the function that shows items as them (runtime/list.ts, as all up to SELECT) */
+  LIST: '__list',
+  /** Makes the rows of a list whose rows have nothing to clean up, several at a time */
   BATCH_ROWS: '__batchRows',
+  /** Makes the rows of any other list one by one */
+  EACH_ROW: '__eachRow',
+  /** Ends what a list's rows own */
+  END_ROWS: '__endRows',
+  /** Shows a list's `empty` while it has no item */
+  EMPTY: '__empty',
+  /** The row an event happened in */
+  ROW_OF: '__rowOf',
+  /** A binding that compares a signal with the row's key: one subscription for the list */
+  SELECT: '__select',
   TEMPLATE: '__T',
   /** `__T` for the markup of a row, a fragment or an empty list that stands in an `<svg>` or a `<math>` (runtime/foreign.ts) */
   FOREIGN_TEMPLATE: '__tf',
   /** The initializer of a `when()` branch that stands in one (runtime/foreign.ts) */
   FOREIGN_BRANCH: '__bf',
-  NO_CLEANUPS: '__nc',
   ENABLE_STYLES: '__enableComponentStyles',
   ENABLE_KEYFRAMES: '__enableKeyframeScoping',
   REGISTER_COMPONENT: '__registerComponent',
   REGISTER_COMPONENT_LEAN: '__registerComponentLean',
-  DESTROY_CHILD: '__dc',
   ROW_CHILD: '__rc',
   MOUNT_FRAGMENT: '__mf',
   SIGNAL: '__sig',

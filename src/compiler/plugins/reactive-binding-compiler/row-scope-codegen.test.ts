@@ -30,10 +30,10 @@ describe('Nested directives inside rows read the row through row-scoped signals'
     expect(js).toMatch(/const row\$ = signal\(row\);/);
     expect(js).toMatch(/row\$\(row\);/);
     // The condition reads it and is subscribed to it
-    expect(js).toMatch(/__bindIfExpr\(_w[se]_b\d+, _w[me]_b\d+, \[row\$\], \(\) => row\$\(\)\.on,/);
+    expect(js).toMatch(/__bindIf\(_w[se]_b\d+, _w[me]_b\d+, \[row\$\], \(\) => row\$\(\)\.on,/);
     // Bound elements inside the content are reached by path from the content's root: here the
     // bound element is the root itself. The content is bound by the branch initializer.
-    expect(js).toMatch(/\(_c\) => \{\s+const _b\d+ = _c;/);
+    expect(js).toMatch(/\(_c, _subs\) => \{\s+const _b\d+ = _c;/);
     expect(js).not.toMatch(/_q\(/);
     // The host attribute is a guarded expression binding on the row signal
     expect(js).toMatch(/if \(_pv_b\d+_0 !== \(_pv_b\d+_0 = row\$\(\)\.name\)\)\s+__at\(_b\d+, "title", _pv_b\d+_0\)/);
@@ -52,17 +52,18 @@ describe('Nested directives inside rows read the row through row-scoped signals'
       app('<li>${when(row.on, html`<b>${row.name}</b>`, html`<i>${row.name}!</i>`)}</li>'),
     );
     expect(js).toMatch(/const row\$ = signal\(row\);/);
-    expect(js).toMatch(/__bindIfExpr\(_w[se]_b\d+, _w[me]_b\d+, \[row\$\], \(\) => row\$\(\)\.on,/);
-    expect(js).toMatch(/__bindIfExpr\(_wm_b\d+, _we_b\d+, \[row\$\], \(\) => !row\$\(\)\.on,/);
+    expect(js).toMatch(/__bindIf\(_w[se]_b\d+, _w[me]_b\d+, \[row\$\], \(\) => row\$\(\)\.on,/);
+    expect(js).toMatch(/__bindIf\(_wm_b\d+, _we_b\d+, \[row\$\], \(\) => !row\$\(\)\.on,/);
     expect(js).toMatch(/if \(_pv_b\d+_0 !== \(_pv_b\d+_0 = row\$\(\)\.name\)\)\s+_b\d+\.data = _pv_b\d+_0 \?\? ""/);
   });
 
-  test('a nested repeat over item data re-reconciles on row update and its rows read the outer item', async () => {
+  test('a nested repeat over item data shows the new data on row update and its rows read the outer item', async () => {
     const js = await buildAndReadJs(app('<li>${repeat(row.tags, (t) => html`<i>${row.name}:${t}</i>`)}</li>'));
     expect(js).toMatch(/const row\$ = signal\(row\);/);
     // Inner list driven by the row signal, generated like any list, its subscription in the row's cleanups
-    expect(js).toMatch(/const _items_b\d+ = \(\) => row\$\(\)\.tags;/);
-    expect(js).toMatch(/const _rsrc_b\d+_0 = row\$;\s*_cleanups\.push\(typeof _rsrc_b\d+_0\?\.subscribe/);
+    expect(js).toMatch(
+      /const (_up_b\d+) = \(\) => _sh_b\d+\(row\$\(\)\.tags\);\s*\1\(\);\s*_cleanups\.push\(row\$\.subscribe\(\1, true\)\);/,
+    );
     // Inner rows write the member, not the object, and subscribe to the row signal
     expect(js).toMatch(/_st\d+\.data = row\$\(\)\.name/);
     expect(js).toMatch(/_cleanups\.push\(row\$\.subscribe\(/);
@@ -74,7 +75,7 @@ describe('Nested directives inside rows read the row through row-scoped signals'
     // the update takes the row's current index
     expect(js).toMatch(/update: \(row, i\) => \{/);
     expect(js).toMatch(/i\$\(i\);/);
-    expect(js).toMatch(/__bindIfExpr\(_ws_b\d+, _we_b\d+, \[i\$\], \(\) => i\$\(\) > 0,/);
+    expect(js).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[i\$\], \(\) => i\$\(\) > 0,/);
   });
 
   test('rows without nested directives declare no row signal', async () => {

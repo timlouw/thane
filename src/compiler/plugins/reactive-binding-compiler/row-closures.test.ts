@@ -32,20 +32,20 @@ describe('a delegated handler that reads the index', () => {
     '<ul>${repeat(items(), (it, i) => html`<li @click=${() => pick(i)}>${it.n}</li>`, { key: "id" })}</ul>',
   );
 
-  test('reads it from the row element, which the row keeps current', () => {
-    expect(out).toContain('const it = _row.__d; const i = _row.__i; pick(i);');
-    expect(out).toMatch(/_el\.__i = i;[\s\S]*_el\.__i = i/);
+  test('reads it from the row, whose index the list keeps current', () => {
+    expect(out).toContain('const it = _row.value; const i = _row.i; pick(i);');
+    expect(out).toContain('key: it.id, i: i,');
   });
 
-  test('asks the reconciler to update rows that move', () => {
-    expect(out).toMatch(/__batchRows\(16, _tc_b\d+, _bind_b\d+, _update_b\d+\), true\)/);
+  test('has the list update rows that move', () => {
+    expect(out).toMatch(/__batchRows\(_tc_b\d+, _bind_b\d+\), 'id', true\)/);
   });
 
   test('a handler that does not read it adds nothing', () => {
     const plain = compile(
       '<ul>${repeat(items(), (it, i) => html`<li @click=${() => pick(it)}>${it.n}</li>`, { key: "id" })}</ul>',
     );
-    expect(plain).not.toContain('__i');
+    expect(plain).not.toMatch(/_row\.i\b|\bi: i\b|, true\);\n\s+_sh_b/);
   });
 });
 
@@ -53,7 +53,7 @@ describe("the row's update assigns its new item for the code the row keeps", () 
   test('a binding that reads the item and another signal: its subscription reads the new item', () => {
     const out = compile('<ul>${repeat(items(), (it) => html`<li>${it.n + suffix()}</li>`, { key: "id" })}</ul>');
     expect(out).toContain(
-      "suffix.subscribe(() => { if (_p0 !== (_p0 = it.n + suffix())) _m0.textContent = (_p0) ?? ''; }, true)",
+      "suffix.subscribe(() => { if (_p0 !== (_p0 = it.n + suffix())) _el.textContent = (_p0) ?? ''; }, true)",
     );
     expect(out).toMatch(/update: \(_it\) => \{ it = _it; if \(_p0 !== \(_p0 = it\.n \+ suffix\(\)\)\)/);
   });
@@ -63,14 +63,16 @@ describe("the row's update assigns its new item for the code the row keeps", () 
       '<ul>${repeat(items(), (it, i) => html`<li>${it.id}: ${it.n + suffix()} ${i + suffix()}</li>`, { key: "id" })}</ul>',
     );
     expect(out).toContain(
-      "_cleanups.push(suffix.subscribe(() => { if (_p1 !== (_p1 = it.n + suffix())) _c1.data = (_p1) ?? ''; }, true));",
+      "_cleanups.push(suffix.subscribe(() => { if (_p0 !== (_p0 = it.n + suffix())) _c0.data = (_p0) ?? ''; }, true));",
     );
     expect(out).toContain(
-      "_cleanups.push(suffix.subscribe(() => { if (_p2 !== (_p2 = i + suffix())) _c2.data = (_p2) ?? ''; }, true));",
+      "_cleanups.push(suffix.subscribe(() => { if (_p1 !== (_p1 = i + suffix())) _c1.data = (_p1) ?? ''; }, true));",
     );
-    // The text that reads the item alone has no subscription, and the update assigns the new item and index first
+    // The text of the key alone has no subscription, and no update: a row keeps its key
     expect(out.match(/suffix\.subscribe\(/g)).toHaveLength(2);
-    expect(out).toContain('update: (_it, _ix) => { it = _it; i = _ix; if (_p0 !== (_p0 = it.id))');
+    expect(out).toContain("_ck0.data = it.id ?? '';");
+    // The update assigns the new item and index first
+    expect(out).toContain('update: (_it, _ix) => { it = _it; i = _ix; if (_p0 !== (_p0 = it.n + suffix()))');
   });
 
   test('a text beside other text that reads a signal alone is written as one value, whatever its operators', () => {
@@ -96,7 +98,7 @@ describe("the row's update assigns its new item for the code the row keeps", () 
   test('a row whose code keeps nothing of the item has an update of the item, as before', () => {
     const out = compile('<ul>${repeat(items(), (it) => html`<li class=${it.n}>${it.n}</li>`, { key: "id" })}</ul>');
     expect(out).not.toMatch(/\b_it\b/);
-    expect(out).toMatch(/_update_b\d+ = \(_m, it, _idx\) =>/);
+    expect(out).toMatch(/_update_b\d+ = \(it, _idx, _m\) =>/);
     const kept = compile('<ul>${repeat(items(), (it) => html`<li>${it.n}${suffix()}</li>`, { key: "id" })}</ul>');
     expect(kept).not.toMatch(/\b_it\b/);
   });
@@ -112,7 +114,7 @@ describe("the row's update assigns its new item for the code the row keeps", () 
     const out = compile(
       '<ul>${repeat(items(), (it) => html`<li>${Card({ label: suffix() })}</li>`, { key: "id" })}</ul>',
     );
-    expect(out).toContain('__dc(Card.__f(');
+    expect(out).toContain('Card.__f(');
     expect(out).not.toContain('__rc');
   });
 });
@@ -152,7 +154,7 @@ describe("a child in a row's branch or inner list follows the row", () => {
 
   test('a child in a branch at component level reads no row and is mounted once', () => {
     const out = compile('${when(show(), html`${Card({ label: suffix() })}`)}');
-    expect(out).toContain('__dc(Card.__f(');
+    expect(out).toContain('Card.__f(');
     expect(out).not.toContain('__rc');
   });
 });

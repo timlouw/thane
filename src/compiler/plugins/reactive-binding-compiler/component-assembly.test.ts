@@ -120,8 +120,8 @@ export const Count = defineComponent(() => {
   };
 });
 `);
-    expect(out).toContain('  return {\n  __b: (_ctx, _ns) => {\n  const _subs = [];\n');
-    expect(out).toMatch(/_subs\[i\]\(\); \};\n {2}\},\n {2}\};\n\}, __tpl\);/);
+    expect(out).toContain('  return {\n  __b: (_ctx, _ns, _subs) => {\n');
+    expect(out).toMatch(/_subs\.push\(n\.subscribe\([^\n]+\n {2}\},\n {2}\};\n\}, __tpl\);/);
   });
 });
 
@@ -165,12 +165,12 @@ describe("child placeholders come from the file's one parse", () => {
     expect(out).toContain(
       '<div><x-card></x-card><i class="spin"></i><!----><!----><!----><i class="spin"></i><!----></div>',
     );
-    expect(out).toMatch(/__dc\(Card\.__f\([\w$\[\]]+, \{ n: 1 \}\)\)/);
+    expect(out).toMatch(/Card\.__f\([\w$\[\]]+, \{ n: 1 \}\)/);
     expect(out).toMatch(/__mf\([\w$]+, Badge\)/);
     // The when() then-branch is a template of Card's host, the else-branch Spinner's markup
-    expect(out).toMatch(/__bindIfExpr\([^)]*\[open\], \(\) => open\(\), `<x-card><\/x-card>`/);
+    expect(out).toMatch(/__bindIf\([^)]*\[open\], open, `<x-card><\/x-card>`/);
     expect(out).toContain('() => !(open()), `<i class="spin"></i>`');
-    expect(out).toMatch(/__dc\(Card\.__f\([\w$]+, \{ n: 3 \}\)\)/);
+    expect(out).toMatch(/Card\.__f\([\w$]+, \{ n: 3 \}\)/);
   });
 
   test('a template the compiler does not compile is empty at run time, so a child call in it never runs', () => {

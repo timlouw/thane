@@ -30,7 +30,7 @@ import { compileCssTemplate, declaresOwnCssTag, isCssTaggedTemplate } from '../m
 import { checkBindingNames } from './binding-names.js';
 import { placeChildHosts } from './child-hosts.js';
 import { childProps, throughRows } from './child-props.js';
-import { generateInitBindingsFunction, generateStaticTemplate, generateUpdatedImport } from './codegen.js';
+import { CLEANUPS, generateInitBindingsFunction, generateStaticTemplate, generateUpdatedImport } from './codegen.js';
 import { isRow, templatesOf, type PlacedTemplate } from './directive-tree.js';
 import { signalsHeldAtBind } from './held-signals.js';
 import { asWritten, plainTemplates } from './plain-code.js';
@@ -55,11 +55,9 @@ const HELPER_IMPORT_ORDER: readonly string[] = [
   BIND_FN.REGISTER_COMPONENT,
   BIND_FN.REGISTER_COMPONENT_LEAN,
   BIND_FN.IF,
-  BIND_FN.IF_EXPR,
-  BIND_FN.KEYED_RECONCILER,
+  BIND_FN.LIST,
   BIND_FN.SIGNAL,
   BIND_FN.ENABLE_STYLES,
-  BIND_FN.DESTROY_CHILD,
   BIND_FN.ROW_CHILD,
 ];
 const importRank = (helper: string): number => {
@@ -245,20 +243,8 @@ const transformComponent = (
   ];
   if (errors.length > 0) throw TemplateError.together(errors);
 
-  // A file with a list imports Node's cloneNode and insertBefore from thane/runtime/dom, which every such
-  // file of the app shares. One that imports thane by a path of its own (a test) declares the pair, once,
-  // before its first component or fragment at the top level.
   const servicesImport = findServicesImport(sourceFile);
-  const spec = servicesImport?.moduleSpecifier ?? '';
   const helpers = new Set(compiled.flatMap((component) => [...component.helpers]));
-  const domPrototype = helpers.has(BIND_FN.KEYED_RECONCILER);
-  const importsDomPrototype = domPrototype && (spec === 'thane' || spec.startsWith('thane/'));
-  if (domPrototype && !importsDomPrototype) {
-    const inOrder = [...compiled].sort((a, b) => a.statement.pos - b.statement.pos);
-    const first = inOrder.find((component) => component.statement.parent === sourceFile) ?? inOrder[0]!;
-    first.declarations += '\n  const { cloneNode: _cloneNode, insertBefore: _insertBefore } = Node.prototype;';
-  }
-
   const keepsSignals = servicesImport !== null && options.hotModule !== undefined && keepSignalsHot(file, components);
 
   for (const { statement, declarations } of compiled) {
@@ -277,7 +263,7 @@ const transformComponent = (
     };
     // The registration functions, the styles switch, and exactly the helpers the binding code calls
     const required = [...helpers].sort((a, b) => importRank(a) - importRank(b));
-    const newImport = generateUpdatedImport(filteredImport, required, importsDomPrototype, keepsSignals);
+    const newImport = generateUpdatedImport(filteredImport, required, keepsSignals);
     edits.push({
       start: servicesImport.start,
       end: servicesImport.end,
@@ -334,8 +320,6 @@ interface CompiledTemplate {
   hasMarkup: boolean;
   /** What its binding function does; '' when there is nothing to bind */
   bindings: string;
-  /** The bindings read the template's elements (`_ns`) */
-  elementList: boolean;
   /** The runtime helpers that the bindings call */
   helpers: Set<string>;
 }
@@ -350,9 +334,13 @@ interface TemplateUse {
   held?: ReadonlySet<string>;
 }
 
-/** The binding function of a compiled template. It is passed the template's elements when it reaches them by position */
-const bindingFunction = ({ elementList, bindings }: CompiledTemplate): string =>
-  `(${elementList ? '_ctx, _ns' : '_ctx'}) => {\n  ${bindings}\n  }`;
+/** The binding function of a compiled template: takes the context, the template's elements and the list of its cleanups */
+const bindingFunction = ({ bindings }: CompiledTemplate): string => {
+  const parameters = ['_ctx', '_ns', CLEANUPS];
+  // Without the last ones that it does not read
+  while (parameters.length > 1 && !new RegExp(`\\b${parameters.at(-1)}\\b`).test(bindings)) parameters.pop();
+  return `(${parameters.join(', ')}) => {\n  ${bindings}\n  }`;
+};
 
 /** The value that a fragment's template becomes, which another template mounts (see runtime/fragment.ts) */
 const fragmentValue = (name: string, compiled: CompiledTemplate): string =>
@@ -477,7 +465,6 @@ const compileTemplateOf = (
     ].join('\n'),
     hasMarkup: part.template !== '',
     bindings: isBound ? generated.code.trim() : '',
-    elementList: generated.elementList,
     helpers: new Set([...generated.helpers, ...mounts.helpers, ...slots.flatMap((slot) => [...slot.helpers])]),
   };
 };
@@ -525,7 +512,7 @@ const compileComponent = (
       compiled.helpers.add(BIND_FN.PROPS_FOLLOWED);
     }
     // A template that reads one of the binding code's own names would read the compiler's value (THANE012)
-    checkBindingNames(setup, compiled.bindings);
+    checkBindingNames(setup, bindingFunction(compiled));
   }
 
   // The lean registration function is for a component without styles and lifecycle hooks, so that the bundler leaves

@@ -115,7 +115,7 @@ export const Counter = defineComponent(() => {
 const __tpl = __T(`<button> Clicks: <!---->0<!----></button>`);
 
 // _ns: the clone's elements, in document order
-__b: (_ctx, _ns) => {
+__b: (_ctx, _ns, _subs) => {
   // A compile-time path to the text node, no search
   const _b0 = _ns[0].lastChild.previousSibling;
 

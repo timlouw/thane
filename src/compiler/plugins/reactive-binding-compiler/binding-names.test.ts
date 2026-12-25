@@ -27,7 +27,7 @@ describe('names in templates and the compiled bindings', () => {
       '<p>${r()}</p><p>${ctx.props.x ?? i()}</p><p>${v()}</p><ul>${repeat(items(), (it) => html`<li>${it.id}</li>`)}</ul>',
     );
     // The component root is the compiler's `_r`, the binding function's context `_ctx`
-    expect(js).toMatch(/__b: \(_ctx, _ns\) =>/);
+    expect(js).toMatch(/__b: \(_ctx, _ns, _subs\) =>/);
     // The template holds `R`: the binding has no first write, and its subscription is to the setup's `r`
     expect(js).toMatch(/\br\.subscribe\(\((\w+)\) => \{\s+_b\d+\.data = \1 \?\? ""/);
     expect(js).toMatch(/_pv_b\d+_0 = ctx\.props\.x \?\? i\(\)/);

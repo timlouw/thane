@@ -64,7 +64,7 @@ export interface EmitOptions {
   /** The name a component selector is emitted under: itself, or its production short name */
   selector: (name: string) => string;
   /**
-   * What the build's runtime keeps of the keyed reconciler: in a production build, what its read of the app's
+   * What the build's runtime keeps of its code for lists: in a production build, what its read of the app's
    * lists found (list-features.ts); undefined when the runtime keeps all of it
    */
   lists?: ListFeatures | undefined;
@@ -76,7 +76,7 @@ export interface CompileOptions {
   minify?: boolean | undefined;
   /** Selector renames planned for this build (see minification/selector-minifier.ts) */
   selectorMap?: SelectorMap | undefined;
-  /** What the build's runtime keeps of the keyed reconciler (see list-features.ts); all of it when undefined */
+  /** What the build's runtime keeps of its code for lists (see list-features.ts); all of it when undefined */
   lists?: ListFeatures | undefined;
   /** Called when a compiled stylesheet defines `@keyframes` */
   onKeyframes?: (() => void) | undefined;
@@ -175,7 +175,7 @@ export interface RepeatBlock extends Directives {
   /** A row that is a component call */
   componentRow?: ChildCall | undefined;
   emptyTemplate?: string | undefined; // HTML template shown when list is empty
-  trackByFn?: string | undefined; // Custom trackBy function source: the reconciler's row key (its property name for `(x) => x.prop`)
+  trackByFn?: string | undefined; // Custom trackBy function source: the row's key (its property name for `(x) => x.prop`)
   itemBindings: ItemBinding[]; // Bindings inside item template that reference item/index
   itemEvents: ItemEventBinding[]; // Event handlers inside item template
   signalBindings: SimpleBinding[]; // Component-level signal bindings inside repeat items (always simple)

@@ -32,7 +32,7 @@ const run = (body: string): unknown => {
     };
     const errors = [];
     globalThis.queueMicrotask = (cb) => { try { cb(); } catch (e) { errors.push(e.message); } };
-    const { __bindIfExpr } = await import(${JSON.stringify(internalUrl)});
+    const { __bindIf } = await import(${JSON.stringify(internalUrl)});
     const { signal } = await import(${JSON.stringify(signalUrl)});
     const root = new Node_('div');
     const start = root.appendChild(new Node_('start'));
@@ -53,7 +53,7 @@ describe('dom-binding remount semantics', () => {
         const show = signal(false);
         let inits = 0;
         let cleanups = 0;
-        const dispose = __bindIfExpr(start, end, [show], () => show(), 'div', () => { inits++; return [() => cleanups++]; });
+        const dispose = __bindIf(start, end, [show], () => show(), 'div', (_first, added) => { inits++; added.push(() => cleanups++); });
         const steps = [{ inits, cleanups, shown: range().length }];
         show(true);
         const first = range()[0];
@@ -88,7 +88,7 @@ describe('a branch template with no element', () => {
         const show = signal(false);
         const inits = [];
         let cleanups = 0;
-        const dispose = __bindIfExpr(start, end, [show], () => show(), '#text', (first) => { inits.push(first.name); return [() => cleanups++]; });
+        const dispose = __bindIf(start, end, [show], () => show(), '#text', (first, added) => { inits.push(first.name); added.push(() => cleanups++); });
         const seen = [];
         for (let i = 0; i < 3; i++) {
           show(true);

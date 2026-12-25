@@ -1,11 +1,11 @@
 /**
- * What an app's lists ask of the keyed reconciler (`createKeyedReconciler`), read from the `repeat()` calls of
- * the modules its entry points reach, before the build starts: the bundler's constants are fixed then. A production
+ * What an app's lists ask of the runtime (`__list`, runtime/list.ts), read from the `repeat()` calls of the
+ * modules its entry points reach, before the build starts: the bundler's constants are fixed then. A production
  * build defines `__THANE_ROW_INDEX__` and `__THANE_KEY_FUNCTIONS__` from them, and the runtime's code for what no
  * list asks is left out of the bundle.
  *
  * The read errs on the side of the code: a call it cannot read asks for both. The compiler checks each list it
- * compiles against the build's answer, and stops the build on one the read missed (codegen.ts, reconcilerArgs).
+ * compiles against the build's answer, and stops the build on one the read missed (codegen.ts).
  */
 import * as ts from 'typescript/ast';
 import { collectModuleGraph, createModuleResolver } from '../../utils/module-graph.js';
@@ -15,9 +15,9 @@ import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } 
 import { FN } from '../../utils/constants.js';
 
 export interface ListFeatures {
-  /** A row reads its index: the reconciler keeps each row's position, and updates the rows that move */
+  /** A row reads its index: the list keeps each row's position, and updates the rows that move */
   rowIndex: boolean;
-  /** A list keys its rows by a function, or by position when it has no key: the reconciler calls it */
+  /** A list keys its rows by a function, or by position when it has no key: the list calls it */
   keyFunctions: boolean;
   /** The app has a list */
   lists: boolean;
@@ -34,7 +34,7 @@ const SIMPLE_KEY = /^\s*\(?\s*(\w+)\s*\)?\s*=>\s*\1\.(\w+)\s*$/;
 
 /**
  * The property a key function reads when it does nothing else (`(row) => row.id`, and `key: 'id'`, which is read
- * as that function): the list passes the reconciler the name, which reads it from each item.
+ * as that function): compiled code gives the list the name, which it reads from each item.
  */
 export const keyProperty = (trackByFn: string): string | null => SIMPLE_KEY.exec(trackByFn)?.[2] ?? null;
 
@@ -53,7 +53,7 @@ const keyOption = (options: ts.Expression): ts.Expression | undefined | null => 
   return key;
 };
 
-/** Adds what one file's `repeat()` calls ask of the reconciler to `features`. */
+/** Adds what one file's `repeat()` calls ask of the runtime to `features`. */
 export const readLists = (file: ts.SourceFile, features: ListFeatures): void => {
   const read = (call: ts.CallExpression): void => {
     features.lists = true;
@@ -79,7 +79,7 @@ export const readLists = (file: ts.SourceFile, features: ListFeatures): void => 
   visit(file);
 };
 
-/** What the lists of the modules the entry points reach ask of the reconciler. */
+/** What the lists of the modules the entry points reach ask of the runtime. */
 export const listFeaturesOf = async (entryPoints: string[], projectRoot: string): Promise<ListFeatures> => {
   const features = noListFeatures();
   for (const file of await collectModuleGraph(entryPoints, createModuleResolver(projectRoot))) {

@@ -28,16 +28,16 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
   test('an attribute on the row root (the documented `data-id` example)', async () => {
     const js = await buildAndReadJs(app('<li data-id=${item.id}><span>${item.label}</span></li>'));
     expect(rowTemplate(js)).toBe('<li data-id=""><span></span></li>');
-    expect(js).toMatch(/const _e0 = _el;/);
-    expect(js).toMatch(/const _e1 = _e0\.firstElementChild;/);
-    expect(js).toMatch(/__at\(_e0, "data-id", _p\d+\)/);
+    expect(js).toMatch(/const _e1 = _el\.firstElementChild;/);
+    // The list's key: a row never gets another one, so the value is written once and nothing guards it
+    expect(js).toMatch(/__at\(_el, "data-id", item\.id\)/);
     expect(js).toMatch(/_e1\.textContent = \(_p\d+ = item\.label\) \?\? ""/);
   });
 
   test('an attribute as the only binding in the row', async () => {
     const js = await buildAndReadJs(app('<li data-id=${item.id}>static</li>'));
     expect(rowTemplate(js)).toBe('<li data-id="">static</li>');
-    expect(js).toMatch(/__at\(_e0, "data-id", _p\d+\)/);
+    expect(js).toMatch(/__at\(_el, "data-id", item\.id\)/);
   });
 
   test('an attribute on an element below the row root, sharing the element with a text binding', async () => {
@@ -59,7 +59,7 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
     expect(js).toMatch(/const _e1 = _e0\.nextElementSibling;/);
     expect(js).toMatch(/__at\(_e0, "href", _p\d+\)/);
     expect(js).toMatch(/__at\(_e0, "title", _p\d+\)/);
-    expect(js).toMatch(/__at\(_e1, "data-id", _p\d+\)/);
+    expect(js).toMatch(/__at\(_e1, "data-id", item\.id\)/);
   });
 
   test('an attribute next to a delegated event handler on the same element', async () => {
@@ -73,16 +73,16 @@ describe('Item attribute bindings in repeat() rows use the optimised row path', 
   test('an index-variable attribute', async () => {
     const js = await buildAndReadJs(app('<li data-index=${idx}>${item.label}</li>', '(item, idx)'));
     expect(rowTemplate(js)).toBe('<li data-index=""></li>');
-    expect(js).toMatch(/__at\(_e0, "data-index", _p\d+\)/);
+    expect(js).toMatch(/__at\(_el, "data-index", _p\d+\)/);
   });
 
   test('a lifted selection binding below the row root navigates to its own element', async () => {
     const js = await buildAndReadJs(app("<li><a class=${selected() === item.id ? 'on' : ''}>${item.label}</a></li>"));
     expect(rowTemplate(js)).toBe('<li><a class=""></a></li>');
     // The list-level subscription rewrites the <a>, not the row element
-    expect(js).toMatch(/_o\.el\.firstElementChild\.className = ""/);
-    expect(js).toMatch(/_n\.el\.firstElementChild\.className = "on"/);
-    expect(js).not.toMatch(/_o\.el\.className/);
+    expect(js).toMatch(
+      /__select\(_rs_b\d+, selected, \(_el, _on\) => \{\s*_el\.firstElementChild\.className = _on \? "on" : "";\s*\}\)/,
+    );
   });
 });
 
@@ -100,7 +100,7 @@ describe('Developer ids on bound row elements', () => {
     expect(rowTemplate(withEvent)).toBe('<li><a id="link"></a></li>');
     const onRoot = await buildAndReadJs(app('<li id="row">${item.label}</li>'));
     expect(rowTemplate(onRoot)).toBe('<li id="row"></li>');
-    expect(onRoot).toMatch(/_e0\.textContent = \(_p\d+ = item\.label\) \?\? ""/);
+    expect(onRoot).toMatch(/_el\.textContent = \(_p\d+ = item\.label\) \?\? ""/);
   });
 });
 

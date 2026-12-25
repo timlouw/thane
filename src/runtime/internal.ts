@@ -6,7 +6,6 @@ export {
   __registerComponentLean,
   __enableComponentStyles,
   __enableKeyframeScoping,
-  __dc,
   __rc,
   __pk,
   __pf,
@@ -14,7 +13,8 @@ export {
   __T,
   mountComponent,
 } from './component.js';
-export { __bindIf, __bindIfExpr, createKeyedReconciler, __batchRows, __nc, __at, __sv } from './dom-binding.js';
+export { __bindIf, __at, __sv } from './dom-binding.js';
+export { __list, __batchRows, __eachRow, __endRows, __empty, __rowOf, __select } from './list.js';
 export { __mf } from './fragment.js';
 export { __tf, __bf } from './foreign.js';
 export { __ac } from './async-computed.js';

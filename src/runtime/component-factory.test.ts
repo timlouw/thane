@@ -1,5 +1,5 @@
 /**
- * Characterisation of the component factories, `__dc`, `__rc`, `__pf`, `__any` and `mountComponent`.
+ * Characterisation of the component factories, `__rc`, `__pf`, `__any` and `mountComponent`.
  *
  * component.ts has little other unit coverage: its behaviour is covered by the
  * e2e contract and destroy suites. These tests pin, with an operation log over a fake DOM, what
@@ -11,7 +11,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   __any,
-  __dc,
   __pf,
   __pk,
   __rc,
@@ -23,7 +22,7 @@ import {
   mountComponent,
   unmount,
 } from './component.js';
-import { computed, effect, onCleanup, signal } from './signal.js';
+import { computed, effect, onCleanup, signal, type Cleanups } from './signal.js';
 import type { Component } from './component.js';
 
 // ─────────────────────────────────────────────────────────────
@@ -100,9 +99,9 @@ const loggingSetup =
   };
 
 const fullResult = (ctx: any, extra: Record<string, unknown> = {}) => ({
-  __b: (bctx: any, elements: any) => {
+  __b: (bctx: any, elements: any, cleanups: Cleanups) => {
     log.push(`__b sameCtx=${bctx === ctx} elements=${elements?.[0]}`);
-    return () => log.push('bindingsCleanup');
+    cleanups.push(() => log.push('bindings end'));
   },
   onMount: () => log.push('onMount'),
   onDestroy: () => log.push('onDestroy'),
@@ -127,7 +126,7 @@ describe('__registerComponent', () => {
   test('factory order: class, setup, clone and append, __b, onMount', () => {
     const ref = __registerComponent('x-a', loggingSetup(fullResult) as any, fakeTemplate('tpl'));
     const target = el();
-    const instance = ref.__f(target, { p: 1 });
+    const destroy = ref.__f(target, { p: 1 });
     expect(log).toEqual([
       'classList.add x-a',
       'setup',
@@ -137,11 +136,9 @@ describe('__registerComponent', () => {
       '__b sameCtx=true elements=tpl-clone-elements',
       'onMount',
     ]);
-    expect(instance.root).toBe(target);
-    expect(Object.keys(instance)).toEqual(['root', '__bindingsCleanup', '__onDestroy']);
-    instance.__bindingsCleanup();
-    instance.__onDestroy();
-    expect(log.slice(-2)).toEqual(['bindingsCleanup', 'onDestroy']);
+    log = [];
+    destroy();
+    expect(log).toEqual(['bindings end', 'onDestroy']);
   });
 
   test('context: root is the target, props are passed through or default to a fresh {}', () => {
@@ -176,23 +173,15 @@ describe('__registerComponent', () => {
     expect(seen.ctx.route).toBeUndefined();
   });
 
-  test('instance keys follow what the setup returns; every instance has a destroy, for what it owns', () => {
-    const cases: Array<[Record<string, unknown>, string[]]> = [
-      [{}, ['root', '__onDestroy']],
-      [{ __b: () => undefined }, ['root', '__onDestroy']],
-      [{ __b: () => () => {} }, ['root', '__bindingsCleanup', '__onDestroy']],
-      [{ onDestroy: () => {} }, ['root', '__onDestroy']],
-      [{ onMount: () => {} }, ['root', '__onDestroy']],
-    ];
-    for (const [result, keys] of cases) {
+  test('whatever its setup returns, an instance has a destroy, which runs its onDestroy', () => {
+    for (const result of [{}, { __b: () => {} }, { onDestroy: () => {} }, { onMount: () => {} }]) {
       const ref = __registerComponent('x-a', () => result as any, fakeTemplate('tpl'));
-      expect(Object.keys(ref.__f(el()))).toEqual(keys);
+      expect(ref.__f(el())).toBeFunction();
     }
-    // The destroy runs the setup's onDestroy
     const ref = __registerComponent('x-a', () => ({ onDestroy: () => log.push('onDestroy') }), fakeTemplate('tpl'));
-    const instance = ref.__f(el());
+    const destroy = ref.__f(el());
     log = [];
-    instance.__onDestroy();
+    destroy();
     expect(log).toEqual(['onDestroy']);
   });
 });
@@ -210,9 +199,9 @@ describe('__registerComponent owns what its setup and onMount create', () => {
       },
       fakeTemplate('tpl'),
     );
-    const instance = ref.__f(el());
+    const destroy = ref.__f(el());
     log = [];
-    instance.__onDestroy();
+    destroy();
     expect(log).toEqual(['onDestroy', 'setup cleanup', 'onMount cleanup']);
   });
 
@@ -230,7 +219,7 @@ describe('__registerComponent owns what its setup and onMount create', () => {
     const instances = [ref.__f(el()), ref.__f(el())];
     source(2);
     expect(log.filter((l) => l.startsWith('effect'))).toEqual(['effect 2', 'effect 2', 'effect 4', 'effect 4']);
-    for (const instance of instances) instance.__onDestroy();
+    for (const destroy of instances) destroy();
     log = [];
     source(3);
     expect(log).toEqual([]);
@@ -246,9 +235,9 @@ describe('__registerComponent owns what its setup and onMount create', () => {
       },
       fakeTemplate('tpl'),
     );
-    const instance = ref.__f(el());
-    instance.__onDestroy();
-    instance.__onDestroy();
+    const destroy = ref.__f(el());
+    destroy();
+    destroy();
     expect(log.filter((l) => l === 'cleanup')).toEqual(['cleanup']);
   });
 
@@ -277,7 +266,7 @@ describe('__registerComponentLean', () => {
   test('factory order: class, setup, clone and append, __b; lifecycle hooks are ignored', () => {
     const ref = __registerComponentLean('x-l', loggingSetup(fullResult) as any, fakeTemplate('tpl'));
     const target = el();
-    const instance = ref.__f(target);
+    const destroy = ref.__f(target);
     expect(log).toEqual([
       'classList.add x-l',
       'setup',
@@ -286,8 +275,9 @@ describe('__registerComponentLean', () => {
       'target.append tpl-clone',
       '__b sameCtx=true elements=tpl-clone-elements',
     ]);
-    expect(instance.root).toBe(target);
-    expect(Object.keys(instance)).toEqual(['root', '__bindingsCleanup']);
+    log = [];
+    destroy();
+    expect(log).toEqual(['bindings end']);
   });
 
   test('context: root, props, explicit route', () => {
@@ -304,9 +294,12 @@ describe('__registerComponentLean', () => {
     expect(seen.ctx.props).toEqual({});
   });
 
-  test('no __b: the instance is { root } only', () => {
+  test('no __b: the destroy has nothing to end', () => {
     const ref = __registerComponentLean('x-l', () => ({}), fakeTemplate('tpl'));
-    expect(Object.keys(ref.__f(el()))).toEqual(['root']);
+    const destroy = ref.__f(el());
+    log = [];
+    destroy();
+    expect(log).toEqual([]);
   });
 });
 
@@ -390,37 +383,13 @@ describe('component styles', () => {
   });
 });
 
-// ─────────────────────────────────────────────────────────────
-//  __dc
-// ─────────────────────────────────────────────────────────────
-
-describe('__dc', () => {
-  test('returns a thunk; nothing runs until it is called', () => {
-    const instance = { root: el(), __bindingsCleanup: () => log.push('b'), __onDestroy: () => log.push('d') };
-    const thunk = __dc(instance as any);
-    expect(typeof thunk).toBe('function');
-    expect(log).toEqual([]);
-    thunk();
-    expect(log).toEqual(['b', 'd']);
-    thunk();
-    expect(log).toEqual(['b', 'd', 'b', 'd']);
-  });
-
-  test('missing hooks are skipped', () => {
-    __dc({ root: el() } as any)();
-    __dc({ root: el(), __onDestroy: () => log.push('d') } as any)();
-    __dc({ root: el(), __bindingsCleanup: () => log.push('b') } as any)();
-    expect(log).toEqual(['d', 'b']);
-  });
-});
-
 describe('__rc', () => {
   /** A child whose factory logs the props it mounts with and whose destroy logs them too */
   const child = {
     __f: (host: any, props: { label: string; item?: object }) => {
       log.push(`mount ${props.label}`);
       host.textContent = props.label;
-      return { root: host, __onDestroy: () => log.push(`destroy ${props.label}`) };
+      return () => void log.push(`destroy ${props.label}`);
     },
   };
   const host = (): any => ({ textContent: '' });
@@ -537,14 +506,14 @@ describe('__pf and __any: what the props of a child follow', () => {
 //  mountComponent, unmount, mount(component)
 // ─────────────────────────────────────────────────────────────
 
-/** A component ref whose factory logs its arguments and returns the given instance fields. */
-const fakeRef = (fields: Record<string, unknown> = {}, seen: { args?: unknown[] } = {}): Component<any> =>
+/** A component ref whose factory logs its arguments and gives `destroy` */
+const fakeRef = (destroy: () => void = () => {}, seen: { args?: unknown[] } = {}): Component<any> =>
   ({
     __f: function (target: any, ...rest: unknown[]) {
       seen.args = [target, ...rest];
       log.push(`__f argc=${arguments.length}`);
       target.classList.add('comp');
-      return { root: target, ...fields };
+      return destroy;
     },
   }) as unknown as Component<any>;
 
@@ -564,75 +533,35 @@ describe('mountComponent', () => {
     const target = el();
     const props = { a: 1 };
     const route = { path: '/x' } as any;
-    const handle = mountComponent(fakeRef({}, seen), target, props, route);
+    const handle = mountComponent(fakeRef(undefined, seen), target, props, route);
     expect(seen.args).toEqual([target, props, route]);
     expect(log).toEqual(['__f argc=3', 'classList.add comp']);
     expect(Object.keys(handle)).toEqual(['root', 'destroy']);
     expect(handle.root).toBe(target);
   });
 
-  test('destroy: bindings cleanup, onDestroy, class restored, content cleared, in that order', () => {
+  test('destroy: the instance ends, the class is restored, the content cleared, in that order', () => {
     const target = el('target', 'outlet');
     let seenByOnDestroy = '';
     const handle = mountComponent(
-      fakeRef({
-        __bindingsCleanup: () => log.push('bindingsCleanup'),
-        __onDestroy: () => {
-          seenByOnDestroy = (target as any).className;
-          log.push('onDestroy');
-        },
+      fakeRef(() => {
+        seenByOnDestroy = (target as any).className;
+        log.push('instance ends');
       }),
       target,
     );
     log = [];
     handle.destroy();
-    expect(log).toEqual(['bindingsCleanup', 'onDestroy', 'target.className = "outlet"', 'target.innerHTML = ""']);
+    expect(log).toEqual(['instance ends', 'target.className = "outlet"', 'target.innerHTML = ""']);
     expect(seenByOnDestroy).toBe('outlet comp');
   });
 
-  test('destroy without hooks restores the class and clears the content only', () => {
+  test('destroy of an instance with nothing to end restores the class and clears the content', () => {
     const target = el('target', '');
     const handle = mountComponent(fakeRef(), target);
     log = [];
     handle.destroy();
     expect(log).toEqual(['target.className = ""', 'target.innerHTML = ""']);
-  });
-
-  test('destroy twice runs everything twice (there is no guard)', () => {
-    const target = el();
-    const handle = mountComponent(
-      fakeRef({ __bindingsCleanup: () => log.push('b'), __onDestroy: () => log.push('d') }),
-      target,
-    );
-    log = [];
-    handle.destroy();
-    handle.destroy();
-    expect(log).toEqual([
-      'b',
-      'd',
-      'target.className = ""',
-      'target.innerHTML = ""',
-      'b',
-      'd',
-      'target.className = ""',
-      'target.innerHTML = ""',
-    ]);
-  });
-
-  test('destroy restores the class on the instance root, captured before the factory ran', () => {
-    const target = el('target', 'a');
-    const other = el('other', 'z');
-    const ref = {
-      __f: (t: any) => {
-        t.classList.add('comp');
-        return { root: other };
-      },
-    } as unknown as Component<any>;
-    const handle = mountComponent(ref, target);
-    expect(handle.root).toBe(other);
-    log = [];
-    handle.destroy();
-    expect(log).toEqual(['other.className = "a"', 'other.innerHTML = ""']);
   });
 
   test('the target defaults to document.body', () => {
@@ -642,7 +571,7 @@ describe('mountComponent', () => {
     g.document = { body };
     try {
       const seen: { args?: unknown[] } = {};
-      const handle = mountComponent(fakeRef({}, seen));
+      const handle = mountComponent(fakeRef(undefined, seen));
       expect(seen.args![0]).toBe(body);
       expect(handle.root).toBe(body);
     } finally {
@@ -662,7 +591,7 @@ describe('mount(component)', () => {
     const seen: { args?: unknown[] } = {};
     const target = el();
     const props = { a: 1 };
-    const handle = mount(fakeRef({}, seen), { target, props });
+    const handle = mount(fakeRef(undefined, seen), { target, props });
     expect(seen.args).toEqual([target, props, undefined]);
     expect(log[0]).toBe('__f argc=3');
     expect(handle.root).toBe(target);
@@ -693,7 +622,7 @@ describe('mount(component)', () => {
     g.document = { body };
     try {
       const seen: { args?: unknown[] } = {};
-      mount(fakeRef({}, seen));
+      mount(fakeRef(undefined, seen));
       expect(seen.args![0]).toBe(body);
     } finally {
       g.document = saved;

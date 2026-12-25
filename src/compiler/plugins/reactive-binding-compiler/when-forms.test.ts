@@ -41,13 +41,13 @@ describe('when() in content', () => {
   test('without an else-branch: one conditional over two anchors, bound on the signal itself', () => {
     const out = compile('<div>${when(open(), html`<p>${n()}</p>`)}</div>');
     expect(templateOf(out)).toBe('<div><!----><!----></div>');
-    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, open, `<p><!---->1<!----><\/p>`, \(_c\) => \{/);
-    expect(out).not.toContain('__bindIfExpr');
+    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[open\], open, `<p><!---->1<!----><\/p>`, \(_c, _subs\) => \{/);
+    expect(out.match(/__bindIf\(/g)).toHaveLength(1);
   });
 
-  test('without an else-branch, over an expression: one __bindIfExpr', () => {
+  test('without an else-branch, over an expression: one __bindIf', () => {
     const out = compile('<div>${when(n() > 1, html`<p>many</p>`)}</div>');
-    expect(out.match(/__bindIfExpr\(/g)).toHaveLength(1);
+    expect(out.match(/__bindIf\(/g)).toHaveLength(1);
     expect(out).toContain('() => n() > 1, `<p>many</p>`');
   });
 
@@ -60,7 +60,7 @@ describe('when() in content', () => {
   test('with an else-branch: two bindings over three anchors, the initial branch pre-rendered', () => {
     const out = compile('<div>${when(open(), html`<p>on</p>`, html`<p>off</p>`)}</div>');
     expect(templateOf(out)).toBe('<div><!----><!----><p>off</p><!----></div>');
-    expect(out).toContain('() => open(), `<p>on</p>`');
+    expect(out).toContain('[open], open, `<p>on</p>`');
     expect(out).toContain('() => !(open()), `<p>off</p>`');
   });
 
@@ -115,7 +115,7 @@ describe("THANE016: a when() in an element's tag", () => {
   test('the line compiles, and to what the element in a conditional is', () => {
     const line = lineOf(refused('<div><p class="a" ${when(open())}>Hello ${n()}</p></div>'));
     const out = compile(`<div>${line}</div>`);
-    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, open, `<p class="a">Hello <!---->1<!----><\/p>`/);
+    expect(out).toMatch(/__bindIf\(_ws_b\d+, _we_b\d+, \[open\], open, `<p class="a">Hello <!---->1<!----><\/p>`/);
   });
 
   test('wherever the directive is among the attributes, the element is written without it', () => {

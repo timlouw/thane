@@ -68,10 +68,10 @@ describe('several components in one file', () => {
     const js = await build();
     const board = js.slice(js.indexOf('var ScoreBoard'));
     expect(board).toMatch(/__rc\(ScoreBadge, _cm\d+, \{ label: item\.label \}\)/);
-    expect(board).toContain('__dc(ScoreBadge.__f(_ns[2], { label: "top" }))');
-    expect(board).toContain('__dc(ScoreTally.__f(_ns[3], {}))');
+    expect(board).toContain('ScoreBadge.__f(_ns[2], { label: "top" })');
+    expect(board).toContain('ScoreTally.__f(_ns[3], {})');
     // Only ScoreBoard has children and a list; the others bind their own text only
-    expect(js.slice(0, js.indexOf('var ScoreBoard'))).not.toMatch(/__f\(|createKeyedReconciler/);
+    expect(js.slice(0, js.indexOf('var ScoreBoard'))).not.toMatch(/__f\(|__list/);
   });
 
   test('the styles are switched on once for the file', async () => {
@@ -165,12 +165,8 @@ describe('several components compiled by transformDefineComponentSource', () => 
     '',
   ].join('\n');
 
-  test("Node's cloneNode and insertBefore are declared once, before the first component", () => {
+  test("the lists' ids are the file's: the second component's list does not reuse the first's", () => {
     const out = transformDefineComponentSource(TWO_LISTS, '/virtual/two-lists.ts')!;
-    const declaration = 'const { cloneNode: _cloneNode, insertBefore: _insertBefore } = Node.prototype;';
-    expect(out.split(declaration)).toHaveLength(2);
-    expect(out.indexOf(declaration)).toBeLessThan(out.indexOf('const One'));
-    // The lists' ids are the file's: the second component's list does not reuse the first's
     const rowTemplates = [...out.matchAll(/const (__tpl_\w+) = /g)].map((m) => m[1]);
     expect(rowTemplates).toHaveLength(2);
     expect(new Set(rowTemplates).size).toBe(2);
@@ -181,7 +177,7 @@ describe('several components compiled by transformDefineComponentSource', () => 
     const imports = out.split('\n').filter((line) => line.startsWith('import '));
     expect(imports).toEqual([
       "import { signal } from '../runtime/index.js';",
-      "import { __registerComponentLean, createKeyedReconciler, __T, __nc, __batchRows } from '../runtime/index.js';",
+      "import { __registerComponentLean, __list, __T, __batchRows } from '../runtime/index.js';",
     ]);
   });
 

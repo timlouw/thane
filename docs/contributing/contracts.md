@@ -21,7 +21,6 @@ What holds the compiler and the runtime together is `RUNTIME_HELPER` and two tes
 - The compiler emits and imports every runtime helper through `RUNTIME_HELPER` (`BIND_FN` in `src/compiler/utils/constants.ts` is the same object), from `INTERNAL_RUNTIME_SPECIFIER` (`thane/runtime`).
 - `src/runtime/internal-contract.test.ts` checks that `thane/runtime` exports a helper under every `RUNTIME_HELPER` name.
 - A helper that only a `thane dev` build's compiled code calls is in `HOT_RUNTIME_HELPER`, and is imported from `HOT_RUNTIME_SPECIFIER` (`thane/runtime/hot`, `src/runtime/hot-exports.ts`): `__hotGlobalStyles` and `__hotSignal`. The same test checks that the entry exports exactly those names. No built app imports the entry, so its files are in no production bundle.
-- A compiled file with a list imports `_cloneNode` and `_insertBefore` (Node's `cloneNode` and `insertBefore`) from `DOM_RUNTIME_SPECIFIER` (`thane/runtime/dom`), a module of its own: it reads `Node.prototype` when it loads, so only an app with a list includes it, and `thane/runtime` still loads where there is no DOM. Every such file shares the one read. A file that imports `thane` by a path of its own (a test) declares the pair itself instead.
 - `src/compiler/plugins/reactive-binding-compiler/contract-conformance.test.ts` builds components and checks that the compiled output calls the helpers by those names; `helper-imports.test.ts` checks that a component imports exactly the helpers its code calls.
 
 The runtime imports nothing from `src/contracts/`: the bundler does not inline object properties, so an import would cost bytes in every app. The runtime writes the helper names itself, and the tests keep the two sides in step.
@@ -32,12 +31,17 @@ Compiled components and the runtime of the same Thane version agree on these cal
 components must be rebuilt with the matching version.
 
 - `__registerComponent(selector, setup, template)` / `__registerComponentLean(selector, setup, template)`
-  return `{ __f(target, props?, route?) }` (the route is the router's, for the page it mounts). The factory clones `template`, lists the clone's elements
+  return `{ __f(target, props?, route?) → destroy }` (the route is the router's, for the page it mounts). The factory clones `template`, lists the clone's elements
   (`querySelectorAll('*')`, before the clone is inserted, because the target may hold other nodes),
-  appends the clone to `target` and calls the setup result's `__b(ctx, elements)`. `__registerComponent`
+  appends the clone to `target` and calls the setup result's `__b(ctx, elements, cleanups)`. `destroy()` runs the
+  cleanups; the host element stays, for whoever mounted the component to remove. `__registerComponent`
   also owns what the setup and `onMount` create (computeds, linked signals, effects, `onCleanup()` functions) and disposes them
   when the instance is destroyed, after `onDestroy`; the compiler emits it for a setup that may create one.
-- `__b(ctx, elements) → cleanup?`: the component's binding function. `elements[i]` is the template's
+- Cleanups: what makes bindings is given an array, and adds to it a function for each thing that ends with them
+  (a subscription, a child's `destroy`, a branch). The runtime makes the array and calls what is in it, in order,
+  once. The component's binding function, a `when()` branch's and a fragment's are all of this one form, and a
+  parameter that one of them does not read is left out where it is the last.
+- `__b(ctx, elements, cleanups)`: the component's binding function. `elements[i]` is the template's
   i-th element in document order; compiled code reaches every node it binds by that position or by a
   path from it, never by id. Inside a `when()` branch, the branch initializer reaches
   its nodes by path from the branch's first node, and a row factory from the row's element.
@@ -46,38 +50,45 @@ components must be rebuilt with the matching version.
   element is in the template where the child was written, or, where the browser's parser would not keep
   an element there (directly in a table row, inside svg), an empty comment that the compiled code
   replaces with a host it creates.
-- `__bindIf(start, end, signal, template, initNested)` and
-  `__bindIfExpr(start, end, signals, evalExpr, template, initNested)`: a `when()` branch
+- `__bindIf(start, end, signals, shown, markup, bind) → stop`: one branch of a `when()`. The branch
   is everything between the comment anchors `start` and `end` (a `when()` with two branches has three
   anchors, its branches share the middle one), with any number of root nodes. Whatever is between them when the
-  binding starts is the pre-rendered branch. Show inserts `template` before `end`; hide removes every
-  node between the anchors, then runs the branch's cleanups. `initNested(first)` receives the branch's
-  first node and returns its cleanups.
-- `createKeyedReconciler(container, anchor, createRow, keyFnOrProp, batch?, trackIndex?)` →
-  `{ reconcile, clearAll, get }`, where `anchor` is the list's anchor node in `container` (a comment),
-  `createRow(item, index, refNode)` returns the row's record (`el`, `cleanups`, `update`, `value`), and
-  `keyFnOrProp` is the key property's name, a key function, or `(_, i) => i` when the list has no key.
-- `__batchRows(size, row, bind, update?)` → the `batch` argument of `createKeyedReconciler`: rows are
-  cloned `size` at a time from a fragment of `row`, bound one by one with `bind(el, item, index)` and
-  inserted together; `update(record, item, index)` is the one update function every row shares.
-  Compiled code passes it only for lists whose rows need no cleanups, so apps without such a list do not
-  bundle it.
+  binding starts is the pre-rendered branch. `shown()` says whether the branch is in the page, and is asked again
+  when one of `signals` changes; a condition that only reads a signal is that signal. Show inserts `markup`
+  before `end`; hide removes every node between the anchors, then runs the branch's cleanups.
+  `bind(first, cleanups)` receives the branch's first node.
+- `__list(rows, anchor, create, key, trackIndex?) → show(items)`: the rows of a `repeat()`, which stand before
+  `anchor`, a comment. `rows` is an empty array of the compiled code's, which the list keeps equal to the rows on
+  the page, in their order; `key` is the key property's name, a key function, or `(_, i) => i` when the list has no
+  key; `trackIndex` is for rows that read their index. A row is one object, with the name of each field written
+  in full: `{ el, value, key, i?, update(item, index, row), cleanups?, … }`. It is made whole, with its key, and
+  holds what the row's update compares with (`p0`…) and the text nodes it writes (`t0`, `c0`…). `i` is there
+  only with `trackIndex`, and `cleanups` only where rows own something.
+- `create` is made by one of two helpers. `__batchRows(row, bind)` is for rows that own nothing: they are cloned
+  from `row` sixteen at a time, each made with `bind(el, item, index)`, and inserted together. For rows with
+  cleanups it is `__eachRow(make)`, whose `make(item, index, before)` clones, inserts and binds one row. An app
+  bundles only the one its lists use.
+- What else a list needs, each a helper that only an app with a use for it bundles: `__endRows(rows)` runs what
+  the rows own when the component goes; `__empty(anchor, make, show)` is `show` with the list's `empty` element in
+  the page while there is no item; `__rowOf(rows, container, node)` is the row an event happened in, for the one
+  listener a list has per event; `__select(rows, signal, write)` is a binding that compares a signal with the row's
+  key, as one subscription for the list.
 - `__T(html) → HTMLTemplateElement`: builds a compiled template (a component's, a row's, a list's empty
-  template). `__nc`: the one empty cleanups array shared by rows that have no cleanups.
+  template).
 - `__tf(html)` is `__T` for a template whose markup is SVG or MathML, which the compiler writes inside an
-  `<svg _>` or a `<math _>` of its own: the outer element is taken off. `__bf(initNested)` does the same for a
-  `when()` branch, around its `initNested`. An app without such a template bundles neither.
+  `<svg _>` or a `<math _>` of its own: the outer element is taken off. `__bf(bind)` does the same for a
+  `when()` branch, around its `bind`. An app without such a template bundles neither.
 - `__at(el, name, value)`: writes the attribute a binding gives. `null` and `undefined` remove it; anything else
   is written as text, `true` and `false` as those words.
 - `__sv(select, value)`: writes the value of a `<select>` whose options a binding makes, and writes it again when they
   change, which it learns from a `MutationObserver`. A select with all its options in the template has a plain write.
 - An exported fragment (`` export const Badge = html`…` ``) compiles to `{ t, b? }`: `t` its template, `b(ctx,
-  elements) → cleanup` its binding function, which reaches its nodes in the copy (`ctx.root`, `elements` as for
+  elements, cleanups)` its binding function, which reaches its nodes in the copy (`ctx.root`, `elements` as for
   `__b`), calls `ctx.place()` to insert the copy, then binds. `__mf(anchor, fragment) → cleanup` mounts a copy
   before `anchor`, a comment that stays; the nodes are removed with the template around them. A template a parent
   passes to a child as a prop (a slot) compiles to the same `{ t, b? }`, bound in the parent, and the child mounts it
   with `__mf`, which takes `undefined` for a slot the parent left out.
-- `__dc(instance) → destroy`; `__rc(component, host, props) → { u, d }` mounts a child whose props are given
+- `__rc(component, host, props) → { u, d }` mounts a child whose props are given
   again, one of a list row whose props read the row, or one whose props spread a value that reads a signal:
   `u(props)` mounts it again when one of them is not the value it has (`Object.is`), `d()` destroys it;
   `__sig` = `signal`; `__enableComponentStyles()`; `__enableKeyframeScoping()` (called by a module whose stylesheet defines `@keyframes`; it enables component styles too);
@@ -93,7 +104,7 @@ components must be rebuilt with the matching version.
   reads a signal through a value that changes. It is an `effect` that no setup and no running effect owns: `fn`
   runs now and when a signal it read has changed, and only `dispose` ends it, which the compiled code keeps among
   the cleanups of the component, the branch or the row. A `when()` or a `repeat()` over such an expression gets a
-  signal of its own (`__sig()`), which a `__track` writes and `__bindIf`, `__bindIfExpr` or the list's subscription
+  signal of its own (`__sig()`), which a `__track` writes and `__bindIf` or the list's subscription
   reads, and so does a child's prop over one. An app without such a binding does not bundle it.
 - A child's props. A prop whose value reads a signal is passed as a getter, and what the props follow is passed
   under `__pk`, a symbol: `{ get label() { return count() > 5 ? 'big' : 'small'; }, [__pk]: count }`.
@@ -122,7 +133,7 @@ components must be rebuilt with the matching version.
   - `failed`: `user.error() !== undefined && !(user._l > 1)`.
 
   In a branch of a condition on the computed's own `loading()`, `ready` and `failed` leave the `_l > 1` part out.
-  Each is an ordinary `__bindIfExpr` over the computed's `error` and `loading` signals, with two anchors of its own.
+  Each is an ordinary `__bindIf` over the computed's `error` and `loading` signals, with two anchors of its own.
 - `__opt() → (computed, next) => void`: the optimistic values of one call of an action
   ([Actions](../api-reference.md#actions)). The compiled function of an action takes it before anything else of
   it runs, `const _o = __opt();` (`_o1`… where the file writes `_o`), and each `user.optimistic(next)` written in

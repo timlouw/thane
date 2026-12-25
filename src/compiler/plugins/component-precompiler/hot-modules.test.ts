@@ -208,7 +208,7 @@ describe('the package bindings a module reads, and registers in the page', () =>
   // The compiler's imports of its helpers, as it emits them
   const code =
     "import { __registerComponentLean, __bindIf } from 'thane/runtime'\n" +
-    "import { _cloneNode, _insertBefore } from 'thane/runtime/dom'\n" +
+    "import { __hotGlobalStyles, __hotSignal } from 'thane/runtime/hot'\n" +
     text;
   const read = (dynamic?: boolean) =>
     Object.fromEntries(
@@ -228,7 +228,7 @@ describe('the package bindings a module reads, and registers in the page', () =>
       'formats': ['format'],
       'lazy-package': ['*'],
       'thane/runtime': ['__registerComponentLean', '__bindIf'],
-      'thane/runtime/dom': ['_cloneNode', '_insertBefore'],
+      'thane/runtime/hot': ['__hotGlobalStyles', '__hotSignal'],
     });
     // A package imported with import() alone is not registered
     expect(read(false)['lazy-package']).toBeUndefined();
@@ -246,7 +246,7 @@ describe('the package bindings a module reads, and registers in the page', () =>
       'import * as __thane_hot_6 from "some-package";',
       'import { format as __thane_hot_7 } from "formats";',
       'import { __registerComponentLean as __thane_hot_8, __bindIf as __thane_hot_9 } from "thane/runtime";',
-      'import { _cloneNode as __thane_hot_10, _insertBefore as __thane_hot_11 } from "thane/runtime/dom";',
+      'import { __hotGlobalStyles as __thane_hot_10, __hotSignal as __thane_hot_11 } from "thane/runtime/hot";',
       '{',
       '  const modules = (globalThis.__thaneModules ??= new Map());',
       '  const register = (key, bindings) => modules.set(key, Object.assign(modules.get(key) ?? {}, bindings));',
@@ -260,7 +260,7 @@ describe('the package bindings a module reads, and registers in the page', () =>
       '  modules.set("pkg*:some-package", true);',
       '  register("pkg:formats", { format: __thane_hot_7 });',
       '  register("pkg:thane/runtime", { __registerComponentLean: __thane_hot_8, __bindIf: __thane_hot_9 });',
-      '  register("pkg:thane/runtime/dom", { _cloneNode: __thane_hot_10, _insertBefore: __thane_hot_11 });',
+      '  register("pkg:thane/runtime/hot", { __hotGlobalStyles: __thane_hot_10, __hotSignal: __thane_hot_11 });',
       // The import of each project module it imports with import(), for a hot update of it to load the module with
       '  modules.set("lazy:src/dialog.ts", () => import("./dialog.js"));',
       // Last: a module the page loads after a hot update that held it runs its part of the update then

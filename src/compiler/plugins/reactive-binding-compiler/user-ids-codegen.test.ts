@@ -68,10 +68,8 @@ describe('Developer ids are kept on bound elements and not used to find them', (
     expect(componentTemplate(js)).toMatch(
       /^<div><!----><div id="on-panel"><!---->on<!----><\/div><!----><!----><\/div>$/,
     );
-    expect(js).toMatch(/__bindIfExpr\(_ws_(b\d+), _wm_\1, \[show\], \(\) => show\(\), `<div id="on-panel">/);
-    expect(js).toMatch(
-      /__bindIfExpr\(_wm_(b\d+), _we_\1, \[show\], \(\) => !show\(\), `<div id="off-panel">off<\/div>`/,
-    );
+    expect(js).toMatch(/__bindIf\(_ws_(b\d+), _wm_\1, \[show\], show, `<div id="on-panel">/);
+    expect(js).toMatch(/__bindIf\(_wm_(b\d+), _we_\1, \[show\], \(\) => !show\(\), `<div id="off-panel">off<\/div>`/);
   });
 
   test('an id of the compiler form is a developer id like any other (THANE406 is retired)', async () => {

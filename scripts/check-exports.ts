@@ -113,29 +113,29 @@ const KEPT: Record<string, EntrySurface> = {
       '__batchRows',
       '__bf',
       '__bindIf',
-      '__bindIfExpr',
-      '__dc',
-      '__rc',
+      '__eachRow',
+      '__empty',
       '__enableComponentStyles',
       '__enableKeyframeScoping',
+      '__endRows',
+      '__list',
       '__mf',
-      '__nc',
       '__opt',
       '__pf',
       '__pk',
+      '__rc',
       '__registerComponent',
       '__registerComponentLean',
+      '__rowOf',
+      '__select',
       '__sig',
       '__sv',
       '__tf',
       '__track',
-      'createKeyedReconciler',
       'mountComponent',
     ],
     types: [],
   },
-  // Node's cloneNode and insertBefore, for compiled lists (it reads Node.prototype when it loads)
-  'thane/runtime/dom': { values: ['_cloneNode', '_insertBefore'], types: [] },
   // What only a `thane dev` build's compiled code calls
   'thane/runtime/hot': { values: ['__hotGlobalStyles', '__hotSignal'], types: [] },
 };
@@ -251,12 +251,10 @@ try {
 
   // Runtime: the value exports of each entry, exactly
   const probe = join(project, 'probe-values.ts');
-  // thane/runtime/dom reads Node.prototype, which Bun does not have: a stub, loaded before it
-  writeFileSync(join(project, 'node-stub.ts'), '(globalThis as { Node?: unknown }).Node ??= class {};\n');
   writeFileSync(
     probe,
-    [`import './node-stub.ts';`]
-      .concat(Object.keys(KEPT).map((entry, i) => `import * as m${i} from '${entry}';`))
+    Object.keys(KEPT)
+      .map((entry, i) => `import * as m${i} from '${entry}';`)
       .concat(
         `console.log(JSON.stringify({ ${Object.keys(KEPT)
           .map((entry, i) => `'${entry}': Object.keys(m${i}).sort()`)

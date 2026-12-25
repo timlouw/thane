@@ -3,7 +3,7 @@
  * Uses native DOM (no Shadow DOM). Scoped styles via adoptedStyleSheets.
  */
 
-import { __guarded, __owning, type Owner } from './signal.js';
+import { __endAll, __guarded, __owning, type Cleanups, type Owner } from './signal.js';
 import type { PagePattern, RouteContext, UntypedRouteContext } from './router.js';
 import type { Fragment } from './markers.js';
 import { hotRegister, hotRuntime, hotStyles } from './hot.js';
@@ -88,9 +88,10 @@ export type ComponentReturnType = {
 interface InternalComponentResult extends ComponentReturnType {
   /**
    * Compiler-injected binding initializer (short name for bundle size). It receives the elements
-   * of the template it binds, in document order, taken from the clone before it is inserted.
+   * of the template it binds, in document order, taken from the clone before it is inserted, and
+   * adds what ends with the component to `cleanups`.
    */
-  __b?: (ctx: ComponentContext, elements: NodeListOf<Element>) => (() => void) | void;
+  __b?: (ctx: ComponentContext, elements: NodeListOf<Element>, cleanups: Cleanups) => void;
 }
 
 /** A component's setup: its template, styles and hooks, or its template alone (`() => html`…``) */
@@ -102,16 +103,9 @@ type SetupFunction<P = {}> = (ctx: ComponentContext<P>) => ComponentReturnType |
  */
 type SetupContext = ComponentContext<any> & { route: UntypedRouteContext | undefined };
 
-/** @internal */
-interface ComponentInstance {
-  root: ComponentRoot;
-  __onDestroy?: () => void;
-  __bindingsCleanup?: () => void;
-}
-
-/** @internal */
-interface ComponentRef {
-  __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => ComponentInstance;
+/** @internal — A component: `__f` makes an instance in `target`, and gives the function that destroys it. */
+export interface ComponentRef {
+  __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => () => void;
 }
 
 /** @internal — A `<template>` holding `markup`: every compiled template (component, list row, empty list) is one. */
@@ -385,15 +379,47 @@ export function definePage(): never {
 }
 
 /**
- * A component's registration, with everything a component can have.
+ * A component's registration.
  *
- * The compiler emits `__registerComponent` in place of `defineComponent` or `definePage` for a component
- * with styles or lifecycle hooks, or whose setup may create what the component owns (a computed, a linked
- * signal, an effect, an `onCleanup()` function). Any other component gets `__registerComponentLean`.
- * - Styles registration (guarded, zero-cost when no styles)
- * - Lifecycle hooks (guarded, zero-cost when absent)
- * - Ownership: what the setup and `onMount` create is disposed with the instance
- * - Pre-compiled templates (always provided by the compiler)
+ * The compiler emits it in place of `defineComponent` for a component that has no `styles` property and no
+ * lifecycle hooks, and whose setup creates nothing the component would dispose; any other goes through
+ * `__registerComponent`. This one never refers to the styles or the ownership code, so the bundler leaves both
+ * out of an app whose components need neither.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export function __registerComponentLean(
+  selector: string,
+  setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
+  compiledTemplate: HTMLTemplateElement,
+): any {
+  const component: ComponentRef = {
+    __f: (target, props, route) => {
+      target.classList.add(selector);
+      const ctx: SetupContext = { root: target as ComponentRoot, props: props || {}, route };
+      const result = setup(ctx) as InternalComponentResult;
+      // The template's elements are listed before the clone is inserted: the target may hold other nodes
+      const clone = compiledTemplate.content.cloneNode(true) as DocumentFragment;
+      const elements = clone.querySelectorAll('*');
+      target.append(clone);
+      const cleanups: Cleanups = [];
+      result.__b?.(ctx, elements, cleanups);
+      return () => __endAll(cleanups);
+    },
+  };
+  // In a page the development server serves, a component is swapped when its file changes
+  if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
+    return hotRegister(hotRuntime()!, selector, component);
+  }
+  return component;
+}
+
+/**
+ * The registration of a component with styles or lifecycle hooks, or whose setup may create what the component
+ * owns (a computed, a linked signal, an effect, an `onCleanup()` function).
+ * - Styles: registered with the first instance
+ * - Lifecycle hooks: `onMount` once the instance is bound, `onDestroy` once its bindings have ended
+ * - Ownership: what the setup and `onMount` create ends with the instance, last
  *
  * @internal — emitted by the compiler; not part of the public API.
  */
@@ -403,21 +429,7 @@ export function __registerComponent(
   compiledTemplate: HTMLTemplateElement,
 ): any {
   let stylesRegistered = false;
-
-  const factory = (
-    target: HTMLElement,
-    props?: Record<string, any>,
-    route?: UntypedRouteContext,
-  ): ComponentInstance => {
-    target.classList.add(selector);
-    const root = target as ComponentRoot;
-
-    const ctx: SetupContext = {
-      root,
-      props: (props || {}) as Readonly<any>,
-      route,
-    };
-    // What the setup and onMount create (computeds, effects, onCleanup functions) is destroyed with the component
+  const whole = (ctx: SetupContext): InternalComponentResult => {
     const owned: Owner = [];
     // Development builds: an error about one of its computeds names the component
     if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = selector;
@@ -427,93 +439,19 @@ export function __registerComponent(
       _onStyles(selector, result.styles);
       stylesRegistered = true;
     }
-
-    // The template's elements are listed before the clone is inserted: the target may hold other nodes
-    const clone = compiledTemplate.content.cloneNode(true) as DocumentFragment;
-    const elements = clone.querySelectorAll('*');
-    root.append(clone);
-    const bindingsCleanup = result.__b?.(ctx, elements);
-    if (result.onMount) __owning(owned, result.onMount);
-
-    const instance: ComponentInstance = { root };
-    if (bindingsCleanup) {
-      instance.__bindingsCleanup = bindingsCleanup;
-    }
-    // Its destroy: onDestroy, then what the setup and onMount own, each once, in the order they were made
-    instance.__onDestroy = () => {
-      if (result.onDestroy) __guarded(() => result.onDestroy!());
-      for (const cleanup of owned.splice(0)) cleanup();
+    return {
+      __b: (_, elements, cleanups) => {
+        result.__b?.(ctx, elements, cleanups);
+        if (result.onMount) __owning(owned, result.onMount);
+        cleanups.push(() => {
+          if (result.onDestroy) __guarded(() => result.onDestroy!());
+          __endAll(owned);
+        });
+      },
     };
-    return instance;
   };
-
-  // In a page the development server serves, a component is swapped when its file changes
-  if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
-    return hotRegister(hotRuntime()!, selector, { __f: factory });
-  }
-  return { __f: factory };
+  return __registerComponentLean(selector, whole, compiledTemplate);
 }
-
-/**
- * Lean component registration — no styles, no lifecycle hooks, nothing owned.
- *
- * The compiler emits this variant for a component that has no `styles` property and no lifecycle hooks,
- * and whose setup creates nothing the component would dispose. Because the lean function never references
- * `_onStyles` or the ownership code, the bundler can tree-shake the styles subsystem and the ownership code
- * when no component in the app uses them.
- *
- * @internal — emitted by the compiler; not part of the public API.
- */
-export function __registerComponentLean(
-  selector: string,
-  setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
-  compiledTemplate: HTMLTemplateElement,
-): any {
-  const factory = (
-    target: HTMLElement,
-    props?: Record<string, any>,
-    route?: UntypedRouteContext,
-  ): ComponentInstance => {
-    target.classList.add(selector);
-    const root = target as ComponentRoot;
-    const ctx: SetupContext = {
-      root,
-      props: (props || {}) as Readonly<any>,
-      route,
-    };
-    const result = setup(ctx) as InternalComponentResult;
-    // The template's elements are listed before the clone is inserted: the target may hold other nodes
-    const clone = compiledTemplate.content.cloneNode(true) as DocumentFragment;
-    const elements = clone.querySelectorAll('*');
-    root.append(clone);
-    const bindingsCleanup = result.__b?.(ctx, elements);
-    const instance: ComponentInstance = { root };
-    if (bindingsCleanup) instance.__bindingsCleanup = bindingsCleanup;
-    return instance;
-  };
-  if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
-    return hotRegister(hotRuntime()!, selector, { __f: factory });
-  }
-  return { __f: factory };
-}
-
-/**
- * Destroy-child helper — returns a cleanup thunk for a child ComponentInstance.
- *
- * The compiler injects `_subs.push(__dc(Child.__f(el, props)))` so that the
- * parent's cleanup chain automatically tears down every child.
- *
- * Only imported when the component actually has child mounts — otherwise
- * the bundler tree-shakes it entirely.
- *
- * @internal — emitted by the compiler; not part of the public API.
- */
-export const __dc =
-  (i: ComponentInstance): (() => void) =>
-  () => {
-    if (i.__bindingsCleanup) i.__bindingsCleanup();
-    if (i.__onDestroy) i.__onDestroy();
-  };
 
 type Props = Record<string, unknown>;
 
@@ -539,13 +477,13 @@ export const __rc = (
   host: HTMLElement,
   props: Props,
 ): { u: (props: Props) => void; d: () => void } => {
-  let destroy = __dc(child.__f(host, props));
+  let destroy = child.__f(host, props);
   return {
     u: (next) => {
       if (sameProps(props, next)) return;
       destroy();
       host.textContent = '';
-      destroy = __dc(child.__f(host, (props = next)));
+      destroy = child.__f(host, (props = next));
     },
     d: () => destroy(),
   };
@@ -584,7 +522,7 @@ export const __any = (...signals: Followed[]): Followed => ({
   subscribe: (callback, skipInitial) => {
     const stops = signals.map((signal) => signal.subscribe(callback, skipInitial));
     return () => {
-      for (const stop of stops) stop();
+      __endAll(stops);
     };
   },
 });
@@ -620,21 +558,22 @@ export function mountComponent(
   props?: Record<string, any>,
   route?: UntypedRouteContext,
 ): MountHandle {
-  // Both registrations (__registerComponent, __registerComponentLean) store the factory as __f on the ref.
-  const factory = (component as unknown as ComponentRef | undefined)?.__f;
-  if (!factory) {
+  // Whoever calls it with something else has a type error too, so a built app does without the check
+  if (
+    (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) &&
+    !(component as Partial<ComponentRef> | undefined)?.__f
+  ) {
     throw new Error('Invalid mount component');
   }
 
-  const originalClassName = target.className;
-  const instance = factory(target, props, route);
+  const { className } = target;
+  const destroy = (component as unknown as ComponentRef).__f(target, props, route);
   return {
-    root: instance.root,
+    root: target as ComponentRoot,
     destroy: () => {
-      if (instance.__bindingsCleanup) instance.__bindingsCleanup();
-      if (instance.__onDestroy) instance.__onDestroy();
-      instance.root.className = originalClassName;
-      instance.root.innerHTML = '';
+      destroy();
+      target.className = className;
+      target.innerHTML = '';
     },
   };
 }

@@ -59,15 +59,14 @@ export const Counter = __registerComponentLean('counter', () => {
   const count = signal(0);
   return ({
     // _ns: the clone's elements in document order, listed before it is inserted
-    __b: (_ctx, _ns) => {
-      const _subs = [];
+    // _subs: what ends when the component is destroyed
+    __b: (_ctx, _ns, _subs) => {
       // Each bound node is reached by a path computed at build time
       const _b0 = _ns[0].lastChild.previousSibling;
       // Signal subscription — updates only the text node
       _subs.push(count.subscribe(v => { _b0.data = v ?? ''; }, true));
       // Direct event binding: the call runs on the event
       _ns[0].addEventListener('click', () => { count(count() + 1); });
-      return () => { for (let i = 0; i < _subs.length; i++) _subs[i](); };
     },
   });
 }, __tpl);
@@ -98,10 +97,10 @@ The compiler detects and generates different binding types from the contracts:
 | Style       | `style=${expr}`                  | `el.style.cssText = v`, or `el.style.setProperty(name, v)` per declaration |
 | Event       | `@click=${handler}`              | `el.addEventListener('click', handler)`; modifiers are written into the listener |
 | Ref         | `<input ${input}>`               | `input.el = el`                                                  |
-| Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signal, template, initNested)`             |
-| Branches    | `${when(c, a, b)}`               | `__bindIfExpr(start, end, signals, evalExpr, …)`, once per branch |
-| States      | `${when(user, a, { loading, failed })}` | `__bindIfExpr(…)`, once per state, over the async computed's `loading()` and `error()` |
-| Repeat      | `${repeat(...)}`                 | `createKeyedReconciler(container, anchor, ...)`                  |
+| Conditional | `${when(c, a)}`                  | `__bindIf(start, end, signals, shown, markup, bind)`             |
+| Branches    | `${when(c, a, b)}`               | `__bindIf(…)`, once per branch                                  |
+| States      | `${when(user, a, { loading, failed })}` | `__bindIf(…)`, once per state, over the async computed's `loading()` and `error()` |
+| Repeat      | `${repeat(...)}`                 | `__list(rows, anchor, create, key)`, which gives the function that shows items |
 | Slot        | `${props.body}`                  | the parent's compiled template, mounted at a comment (`__mf`)      |
 
 A branch sits between two empty comments, `start` and `end`; the two branches of a `when()` share the comment between them, and each state of an async computed's `when()` has two of its own. A list's rows go before its anchor comment. A ternary, an `&&` and a `.map()` of templates are not compiled: each is a build error (THANE404) whose message is the `when()` or the `repeat()` to write.

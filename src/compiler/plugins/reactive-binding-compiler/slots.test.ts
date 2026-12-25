@@ -52,7 +52,7 @@ describe('the parent compiles a template it passes as a prop, in its own scope',
 
   test('into the value the child mounts: its static template, and a binding function closed over the setup', () => {
     expect(out).toContain('const __tpl_s0 = __T(`<p>count <!---->1<!----></p>`);');
-    expect(out).toMatch(/Card\.__f\(_ns\[\d+\], \{ title: 'T', body: \{ t: __tpl_s0, b: \(_ctx, _ns\) => \{/);
+    expect(out).toMatch(/Card\.__f\(_ns\[\d+\], \{ title: 'T', body: \{ t: __tpl_s0, b: \(_ctx, _ns, _subs\) => \{/);
     // Its bindings read the parent's signal, and its handler is the parent's
     expect(out).toContain("_subs.push(n.subscribe(v => { _b0.data = v ?? ''; }, true));");
     expect(out).toContain("_ns[0].addEventListener('click', bump);");

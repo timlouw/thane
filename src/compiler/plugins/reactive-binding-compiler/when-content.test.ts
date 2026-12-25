@@ -134,14 +134,14 @@ describe('generated initializer for when() content', () => {
       ]),
     );
 
-    expect(code).toMatch(/__bindIf\(_ws_b0, _we_b0, show, /);
+    expect(code).toMatch(/__bindIf\(_ws_b0, _we_b0, \[show\], show, /);
     // The initializer reaches the button by path from the content's root element
     expect(code).toMatch(
-      /\(_c\) => \{\s+const (_b\d+) = _c\.firstElementChild;[\s\S]*\1\.addEventListener\('click', a\)/,
+      /\(_c, _subs\) => \{\s+const (_b\d+) = _c\.firstElementChild;[\s\S]*\1\.addEventListener\('click', a\)/,
     );
     // The nested when() is bound over anchors the when() content's initializer reached from `_c`
-    expect(code).toContain('__bindIfExpr(_ws_b1, _wm_b1, [inner], () => inner()');
-    expect(code).toContain('__bindIfExpr(_wm_b1, _we_b1, [inner], () => !(inner())');
+    expect(code).toContain('__bindIf(_ws_b1, _wm_b1, [inner], inner');
+    expect(code).toContain('__bindIf(_wm_b1, _we_b1, [inner], () => !(inner())');
     // The text binding writes its text node, reached by path from the button
     expect(code).toMatch(
       /const (_b\d+) = _b\d+\.nextSibling\.firstChild\.nextSibling;[\s\S]*count\.subscribe\(v => \{ \1\.data = v \?\? ''; \}, true\)/,
@@ -170,6 +170,6 @@ export const NestedApp = defineComponent(() => {
     expect(runtimeImport).toBeDefined();
     // The only simple when() lives inside a whenElse branch — it still needs __bindIf
     expect(runtimeImport).toMatch(/\b__bindIf\b/);
-    expect(runtimeImport).toMatch(/\b__bindIfExpr\b/);
+    expect(runtimeImport).toMatch(/\b__bindIf\b/);
   });
 });
