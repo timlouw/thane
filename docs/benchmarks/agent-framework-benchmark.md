@@ -1,0 +1,79 @@
+# The Agent Framework Benchmark
+
+What it costs a coding agent to build one complete app in Thane, Next.js, SvelteKit and Angular, and what a browser
+downloads of the result.
+
+The benchmark is [Nolan Lawson's](https://nolanlawson.com/2026/10/28/the-ai-cost-of-javascript-frameworks/)
+([its repository](https://github.com/nolanlawson/agent-framework-benchmark), read at commit `b95ada0`). An agent gets
+a written spec of a Pokédex, with a list, filters, pages of details, reference screenshots and design tokens, and
+builds it in the framework it is told to use until the 54 tests pass. The tests drive the app through its
+accessibility tree. Thane is not in the published run, so it was run here on 25 December 2026: four frameworks,
+three sessions of each, one model.
+
+## The Results
+
+Medians of three sessions. The script and the times are Lighthouse's, on the home page, with its default of a phone on
+a slow link, each the median of five visits.
+
+|                                | SvelteKit | Next.js |   Thane | Angular |
+| :----------------------------- | --------: | ------: | ------: | ------: |
+| Sessions that pass all 54      |    3 of 3 |  3 of 3 |  3 of 3 |  3 of 3 |
+| Cost, at the model's list price |     $3.63 |   $3.79 |   $4.42 |   $4.48 |
+| Least and most                 | 3.15–3.86 | 3.36–5.14 | 4.05–4.61 | 4.17–4.61 |
+| Minutes                        |      13.9 |    14.1 |    15.1 |    17.2 |
+| Tokens, in millions            |      5.26 |    5.35 |    7.05 |    6.85 |
+| Tokens written, in thousands   |        68 |      79 |      88 |      92 |
+| Lines of code                  |     1,521 |   1,537 |   1,695 |   2,068 |
+| **Script, KiB**                |        47 |     144 |  **18** |     102 |
+| Largest content, ms            |     1,242 |   1,881 |   1,657 |   1,955 |
+| First content, ms              |     1,058 |     801 |     903 |   1,355 |
+| Blocked by script, ms          |         0 |      55 |       0 |      72 |
+| Lighthouse, performance        |       100 |      99 |     100 |      99 |
+| Lighthouse, accessibility      |       100 |     100 |     100 |     100 |
+
+- **All twelve apps are right.** Each passed the whole suite again in a new sandbox that had only its `app` folder.
+- **The Thane apps send the least script:** 18 KiB, against 47 for the next one. It blocks nothing.
+- **A Thane session costs about a fifth more than one with SvelteKit or Next.js,** and as much as one with Angular.
+  Its three sessions all cost more than SvelteKit's three. Next.js's reach from under Thane's least to over its most,
+  so three sessions do not separate those two.
+- **SvelteKit shows its largest content first.** It draws the page on the server. The Thane apps send the page's data
+  inside its HTML and draw in the browser.
+
+## What the Thane Sessions Ran Into
+
+- **They read Thane's source.** A model has seen a great deal of the other three and nothing of Thane. After the
+  guide of 2,000 words, each session read more than 100 KB of the package's own types and source: the whole router,
+  the command line's options, async computeds and how styles are bundled. The package does not hold the documentation,
+  where all of that is written.
+- **They wrote a server.** The app has to answer 404 for a page that is not there, and join several answers of an
+  API into one page. Next.js, SvelteKit and Angular have a server for that. Thane has none, and each session wrote
+  its own for Node, of about 500 lines.
+- **All three met one error without an answer.** A component that mounts itself, as a tree of evolutions does, has no
+  type that TypeScript can work out. It printed three errors, and none said what to write. The build now prints one,
+  with the type to write, and [the docs have the example](../components.md).
+- **The other errors were Thane's own, and were each put right at once:** four times a prop copied once in the setup
+  (THANE417), and once a typed parameter in a row (THANE010).
+
+## How It Was Run
+
+The spec, the tests, the data, the first line of the prompt and the measuring script are the original's. A session
+was a fresh one, with no memory of another, in a Linux sandbox with its own files, processes and network and four
+processors. No session ran a command outside its sandbox. Where the framework's authors publish skills for coding
+agents, the session had them (Next.js, Angular and SvelteKit do; Thane has its guide). Cost and tokens are read from
+each session's transcript.
+
+What is not as in the original:
+
+- **The model is a newer one,** so the figures compare with each other and not with the published table.
+- **Three sessions a framework, not five,** and up to four at once.
+- **The servers and plugins that some frameworks offer to a coding agent's client were left out,** which may cost
+  Next.js, Angular and SvelteKit something.
+- **Thane was installed from a file:** its next version, which npm does not have yet.
+- **The sandbox is not the original's container,** and the prompt has a few lines on how to reach it.
+- **Lighthouse ran on two apps at a time,** each on processors of its own, with the frameworks mixed.
+
+For scale, the published medians of the three, with the older model and five sessions each: Next.js $3.14 and 142 KiB
+of script, SvelteKit $4.28 and 36 KiB, Angular $4.97 and 93 KiB. The published table has nine more frameworks; its
+least script is 0 KiB (Astro), then 7 (no framework), 8 (Gracile with Lit) and 18 (Hono with htmx).
+
+← [Back to Docs](../README.md)
