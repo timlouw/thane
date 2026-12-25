@@ -538,6 +538,21 @@ describe('router lifecycle', () => {
     ]);
   });
 
+  test('a first visit to a section ends at the section, and one to a page is left where the browser has it', async () => {
+    const b = install('http://app.test/a#install');
+    b.document.elements.set('install', { scrollIntoView: () => log.push('section in view') });
+    startRouter(routes(), new FakeElement('outlet') as any);
+    await settle();
+    expect(log.filter((line) => /^scrollTo|section/.test(line))).toEqual(['section in view']);
+    stopRouter();
+
+    log = [];
+    install('http://app.test/a');
+    startRouter(routes(), new FakeElement('outlet') as any);
+    await settle();
+    expect(log.filter((line) => /^scrollTo|section/.test(line))).toEqual([]);
+  });
+
   test('navigate to the current URL does nothing', async () => {
     install('http://app.test/a?q=1#h');
     startRouter(routes(), new FakeElement('outlet') as any, { scrollRestoration: false });

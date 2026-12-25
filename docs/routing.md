@@ -338,6 +338,21 @@ A flag that is on is written as its name with no value (`sale=`), and one that i
 `undefined`, is left out. A value the schema does not declare is a type error. A production build leaves the parsing and the writing
 out when no route has a `search` schema.
 
+`navigate()` to another query mounts the page again. A page that changes its own query as the reader types keeps its
+state and its focus when it writes the address itself, with `history.replaceState`:
+
+```typescript
+export const ProductsPage = definePage('/products', ({ route }) => {
+  const text = signal(route.search.q ?? '');
+  // The address follows the filter, so a reload, a shared link and "back" show the same list
+  effect(() => history.replaceState(history.state, '', href('/products', { q: text() || undefined })));
+
+  return { template: html`<input type="search" aria-label="Search" bind:value=${text} />` };
+});
+```
+
+The router takes the new address for the page's own: a link to `/products` without the query opens the whole list.
+
 ## Route Context
 
 A page's setup receives its route, `definePage('/users/:id', ({ route }) => …)`:
@@ -589,6 +604,8 @@ The router manages scroll position automatically:
 
 - **On navigate:** Scrolls to top (0, 0), or to the section the address names: `<a href="/docs#install">` ends at the
   element with the id `install`, when the page has it as it mounts
+- **On a first visit:** Scrolls to the section the address names, also when the page is loaded lazily and arrives after
+  the document. Without one, the browser decides
 - **On back/forward:** Restores the saved scroll position, also from a section of the page to where the reader was
 
 The position is saved when the scrolling pauses and before each navigation, not while the page scrolls: a browser

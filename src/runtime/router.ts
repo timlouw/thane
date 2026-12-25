@@ -529,6 +529,13 @@ let _navigationId = 0;
 /** True while the next route's component is being fetched: the URL is the new entry's, the page on screen is not */
 let _routePending = false;
 const locationUrl = (): string => window.location.pathname + window.location.search;
+/**
+ * Before the address changes: the page on screen is at the address it shows, which is not the one it was mounted at
+ * when it has replaced its own query (`history.replaceState()`, a filter that is kept in the address)
+ */
+const keepLoadedUrl = (): void => {
+  if (!_routePending && _currentHandle) _loadedUrl = locationUrl();
+};
 let _previousHistoryScrollRestoration: History['scrollRestoration'] | null = null;
 let _scrollPersistTimer: ReturnType<typeof setTimeout> | undefined;
 let _scrollPositions = new Map<string, Offset>();
@@ -708,6 +715,12 @@ const applyScrollPosition = (pathname: string, action: ScrollAction, popScrollPo
       ? { left: _scrollConfig.left, top: _scrollConfig.top }
       : undefined);
 
+  // A link to a section of another page, `/docs#install`, ends at the section, as a full page load does. So does a
+  // first visit to one: the browser looks for the section while the document loads, and a lazy page comes later
+  const section =
+    (action === 'init' || (action === 'navigate' && target)) &&
+    document.getElementById(decodeParam(window.location.hash.slice(1)));
+  if (section) return section.scrollIntoView();
   if (!target) return;
 
   const apply = () => {
@@ -718,10 +731,7 @@ const applyScrollPosition = (pathname: string, action: ScrollAction, popScrollPo
   // The first write is synchronous: the new page is already in the DOM, so it is painted at its
   // final position instead of at the previous page's offset for one frame. A restored position
   // is applied again once content that arrives late (images, data) has had a chance to grow the page.
-  // A link to a section of another page, `/docs#install`, ends at the section, as a full page load does
-  const section = action === 'navigate' && document.getElementById(decodeParam(window.location.hash.slice(1)));
-  if (section) section.scrollIntoView();
-  else apply();
+  apply();
   if (action === 'pop') {
     requestAnimationFrame(apply);
     _restoreTimer = setTimeout(apply, 100);
@@ -1040,6 +1050,7 @@ export function navigate(path: string, params?: Record<string, string | number |
   const target = new URL(path, window.location.href);
   if (target.pathname + target.search + target.hash === locationUrl() + window.location.hash) return;
   persistCurrentScrollPosition();
+  keepLoadedUrl();
   // The entry carries the position to restore only when the router restores scroll positions
   window.history.pushState(
     _scrollConfig.enabled ? { [SCROLL_STATE_KEY]: { left: _scrollConfig.left, top: _scrollConfig.top } } : null,
@@ -1107,8 +1118,8 @@ const followLink = (event: MouseEvent): void => {
   // An SVG link has no href property, so the attribute is read, resolved against the page
   const url = new URL(link.getAttribute('href')!, window.location.href);
   // A hash on this page is the browser's to follow, an empty one (`href="#"`, the top of the page) too
-  if (url.origin !== window.location.origin || (url.href.includes('#') && url.pathname + url.search === locationUrl()))
-    return;
+  if (url.origin !== window.location.origin) return;
+  if (url.href.includes('#') && url.pathname + url.search === locationUrl()) return keepLoadedUrl();
   if (!_config || !matchRoute(url.pathname, _config.routes)) return;
   event.preventDefault();
   navigate((url.pathname + url.search + url.hash) as RoutePaths);
