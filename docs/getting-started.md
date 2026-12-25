@@ -2,7 +2,8 @@
 
 ## Prerequisites
 
-- [Bun](https://bun.sh) 1.5.0, the version this Thane builds with ([each Thane has its own](cli.md#the-bun-a-thane-builds-with))
+- [Bun](https://bun.sh) 1.5.0, the version this Thane builds with ([each Thane has its own](cli.md#the-bun-a-thane-builds-with)).
+  Where there is only Node and npm, `npm install --save-dev bun@1.5.0` puts it in the project
 
 ## A New Project
 
