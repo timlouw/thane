@@ -29,6 +29,7 @@ export const RouterShell = defineComponent(() => {
         <a data-testid="nav-plain-about" href="/about">About (plain link)</a>
         <a data-testid="nav-slash-about" href="/about/">About (as a folder)</a>
         <a data-testid="nav-file" href="/robots.txt">A file</a>
+        <a data-testid="nav-note" href="/notes/1">Note 1</a>
       </nav>
       <div data-testid="current-path">${currentPath()}</div>
       <div data-testid="shell-visit-count">${visitCount()}</div>

@@ -60,6 +60,15 @@ export interface PageContext<Pattern extends string = string> {
   route: RouteContext<Pattern>;
 }
 
+/**
+ * What the setup of a page that loads its data receives: a page's context, and what the load returned. A load that
+ * returns null or undefined shows the `notFound` route instead, so a setup never receives either.
+ */
+export interface LoadedPageContext<Pattern extends string, Data> extends PageContext<Pattern> {
+  /** What the page's load returned, loaded again for each navigation that mounts the page */
+  data: NonNullable<Data>;
+}
+
 declare const pageOf: unique symbol;
 
 /**
@@ -107,7 +116,11 @@ type SetupContext = ComponentContext<any> & { route: UntypedRouteContext | undef
 /** @internal — A component: `__f` makes an instance in `target`, and gives the function that destroys it. */
 export interface ComponentRef {
   __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => () => void;
+  /** What loads a page's data: the router calls it before the page mounts, and puts what it gives on the route */
+  __l?: PageLoad;
 }
+
+type PageLoad = (route: UntypedRouteContext, signal: AbortSignal) => unknown;
 
 /** @internal — A `<template>` holding `markup`: every compiled template (component, list row, empty list) is one. */
 export const __T = (markup: string): HTMLTemplateElement => {
@@ -193,6 +206,27 @@ export function definePage<const Pattern extends PagePattern>(
   pattern: Pattern,
   setup: (ctx: PageContext<Pattern>) => ComponentReturnType | Fragment,
 ): Page<Pattern>;
+/**
+ * Define a page that shows loaded data. `load` gets the route and a signal that aborts when the visitor goes
+ * elsewhere meanwhile, and the setup gets what it returned as `data`. The page on screen stays until the load is
+ * done, so the next one shows whole: no loading state, and the scroll position and the address's `#id` find their
+ * place. A load that returns null or undefined shows the `notFound` route, and one that throws the `error` route.
+ *
+ * @example
+ * export const UserPage = definePage(
+ *   '/users/:id',
+ *   ({ params }, signal) => fetchUser(params.id, signal),
+ *   ({ data }) => {
+ *     setMeta({ title: data.name });
+ *     return html`<h1>${data.name}</h1>`;
+ *   },
+ * );
+ */
+export function definePage<const Pattern extends PagePattern, Data>(
+  pattern: Pattern,
+  load: (route: RouteContext<Pattern>, signal: AbortSignal) => Data | Promise<Data>,
+  setup: (ctx: LoadedPageContext<Pattern, Data>) => ComponentReturnType | Fragment,
+): Page<Pattern>;
 export function definePage(): never {
   throw new Error(
     "[thane] definePage() ran uncompiled. The compiler turns each page's definePage() call into the page's " +
@@ -266,6 +300,23 @@ export function __registerComponent(
     };
   };
   return __registerComponentLean(selector, whole, compiledTemplate);
+}
+
+/**
+ * The registration of a page that loads its data, `definePage('/users/:id', load, ({ data }) => …)`: the router
+ * calls `load` before it mounts the page, and hands over what it gave as the route's `data`.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export function __registerPage(
+  selector: string,
+  load: PageLoad,
+  setup: (ctx: SetupContext & { data: unknown }) => ComponentReturnType | Fragment,
+  compiledTemplate: HTMLTemplateElement,
+): any {
+  const page = __registerComponent(selector, (ctx) => setup({ ...ctx, data: ctx.route!.data }), compiledTemplate);
+  page.__l = load;
+  return page;
 }
 
 type Props = Record<string, unknown>;

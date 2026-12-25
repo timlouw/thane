@@ -90,6 +90,20 @@ export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${rou
     expect(registrationHead(page)).toBe("__registerComponentLean('user-page', ");
   });
 
+  test('a page that loads its data keeps its load, before its setup, in a registration of its own', () => {
+    const page = (load: string) => `import { definePage } from 'thane';
+import { loadUser } from './users.js';
+export const UserPage = definePage('/users/:id', ${load}, ({ data }) => html\`<h1>\${data.name}</h1>\`);
+`;
+    for (const load of ['loadUser', 'async ({ params }, signal) => loadUser(params.id, signal)']) {
+      const out = compile(page(load));
+      expect(out).not.toContain('/users/:id');
+      expect(out).toContain(`export const UserPage = __registerPage('user-page', ${load}, ({ data }) => ({`);
+      expect(out).toContain('import { __registerPage');
+      expect(out).toContain('data.name');
+    }
+  });
+
   test("a page's pattern that is a name, its type argument and a comment before the ( go too", () => {
     const out = compile(`import { definePage } from 'thane';
 const PATTERN = '/users/:id';

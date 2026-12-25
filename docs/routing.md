@@ -274,6 +274,51 @@ A route whose page reads nothing of the route takes a plain component, `defineCo
 component with a required prop is refused as a route's `component`, given or loaded: `The router gives a page no
 props, and this component needs some`. Make it a page that reads the route, or call it from the page's template.
 
+### Loading a Page's Data
+
+A page that is about one thing, a user, a product, an article, loads it before it shows. `definePage()` then takes
+three arguments: the pattern, the load, and the setup, which gets what the load returned as `data`:
+
+```typescript
+// pages/product.ts
+import { definePage, html } from 'thane';
+import { setMeta } from 'thane/router';
+
+type Product = { name: string; summary: string };
+
+export const ProductPage = definePage(
+  '/products/:id',
+  async ({ params }, signal) => {
+    const response = await fetch(`/api/products/${params.id}`, { signal });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`The product could not be loaded: ${response.status}`);
+    return (await response.json()) as Product;
+  },
+  ({ data }) => {
+    setMeta({ title: data.name, description: data.summary });
+    return html`<h1>${data.name}</h1><p>${data.summary}</p>`;
+  },
+);
+```
+
+- **The load gets the route and a signal.** The route is the one the setup reads as `route`, typed from the pattern;
+  the signal is aborted when the visitor goes elsewhere before the load is done. A `fetch()` in it that is not given
+  the signal is a warning ([THANE424](lint-rules.md#thane424)).
+- **The page on screen stays until the load is done,** as it does while a page's code is fetched, and then the next
+  one shows whole. It has no loading state to write, the address's `#section` and a restored scroll position find
+  their place, and `setMeta()` sets the head from the data as the page is set up.
+- **`null` or `undefined` shows the `notFound` route,** at the address as it is. `data` is therefore never either, in
+  its type as well.
+- **A load that throws shows the `error` route,** with what it threw as `route.error`.
+- **It runs for each navigation that mounts the page:** a new path, a new query, and back or forward to one. What a
+  page should not ask for twice is kept by the function that asks, in a `Map` of its module.
+- **`data` is a value, not a signal.** What changes while the page is on screen, a search, a list that is edited, is
+  an [async computed](async.md) in the setup, with its loading and its failure in the template.
+- **Several requests are one load:** `const [user, posts] = await Promise.all([…]); return user && { user, posts };`.
+
+The load runs after the page's chunk has arrived, and after the route's `canEnter`, which decides whether the page may
+be entered and does not load for it.
+
 ## Route Parameters
 
 Define parameters with `:param` syntax:
@@ -435,35 +480,27 @@ end (`https://example.com/about`) however the page was reached, or with one when
 
 An app whose routes set nothing but titles gets the title alone, as before: no other tag is added.
 
-### Data that arrives later
+### A head from data
 
-A page whose head depends on data it loads sets it with `setMeta()` once the data is there. The fields go
-over the route's own and hold until the next route loads. The data is an [async computed](async.md), and an
-effect that reads it sets the head when it has loaded:
+A page whose head depends on the data it loads sets it with `setMeta()` in its setup, which has the data
+([Loading a Page's Data](#loading-a-pages-data)). The fields go over the route's own and hold until the next route
+loads:
 
 ```typescript
-import { computed, definePage, effect, html, when } from 'thane';
+import { definePage, html } from 'thane';
 import { setMeta } from 'thane/router';
 
-export const ProductPage = definePage('/products/:id', ({ route }) => {
-  const product = computed(async (signal) => api.product(route.params.id, signal));
-
-  effect(() => {
-    const loaded = product();
-    if (loaded) setMeta({ title: loaded.name, description: loaded.summary, image: loaded.photo });
-  });
-
-  return html`
-    ${when(product, (p) => html`<h1>${p.name}</h1>`, {
-      loading: html`<p>Loading…</p>`,
-      failed: html`<p>The product could not be loaded.</p>`,
-    })}
-  `;
-});
+export const ArticlePage = definePage(
+  '/articles/:id',
+  ({ params }, signal) => api.article(params.id, signal),
+  ({ data }) => {
+    setMeta({ title: data.name, description: data.summary, image: data.photo });
+    return html`<h1>${data.name}</h1>`;
+  },
+);
 ```
 
-The computed and the effect belong to the page: when the router leaves it, the request is aborted and the effect
-is disposed, so a late answer does not set the head of the next page.
+A head that follows a signal is set in an `effect()` that reads it: `effect(() => setMeta({ title: draft() }))`.
 
 ### Custom Fields
 
@@ -577,7 +614,8 @@ The URL and `currentPath()` change as soon as a navigation starts, so an active 
 
 - **A newer navigation cancels an older one.** If the user clicks another link while a chunk is still loading, only the latest page mounts; the overtaken one never appears.
 - **Going back to the page on screen keeps it.** If the user returns (back button, or the same link) before the next page has arrived, the load is cancelled and the current page is not re-created, so its state survives.
-- **A chunk that fails to load**, a loader that gives no page, a guard or a `meta` function that throws, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
+- **A page's own data is waited for as its chunk is**, when it [loads it](#loading-a-pages-data): the page on screen stays, and a newer navigation aborts the load.
+- **A chunk that fails to load**, a load of a page's data that throws, a loader that gives no page, a guard or a `meta` function that throws, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
 
 ### The Error Route
 

@@ -17,7 +17,7 @@ import {
   type ComponentDeclaration,
   type FragmentDeclaration,
 } from '../../utils/index.js';
-import { getSetupFunction } from '../../utils/ast-utils.js';
+import { getSetupFunction, pageLoad } from '../../utils/ast-utils.js';
 import {
   PROPS,
   foreignByName,
@@ -55,6 +55,7 @@ import type {
 const HELPER_IMPORT_ORDER: readonly string[] = [
   BIND_FN.REGISTER_COMPONENT,
   BIND_FN.REGISTER_COMPONENT_LEAN,
+  BIND_FN.REGISTER_PAGE,
   BIND_FN.IF,
   BIND_FN.LIST,
   BIND_FN.SIGNAL,
@@ -515,9 +516,12 @@ const compileComponent = (
   }
 
   // The lean registration function is for a component without lifecycle hooks, and whose setup creates nothing it
-  // would have to dispose
-  const register =
-    hasHooks(object) || (setup && createsOwned(setup)) ? BIND_FN.REGISTER_COMPONENT : BIND_FN.REGISTER_COMPONENT_LEAN;
+  // would have to dispose. A page that loads data has its own, which takes the load before the setup
+  const register = pageLoad(call)
+    ? BIND_FN.REGISTER_PAGE
+    : hasHooks(object) || (setup && createsOwned(setup))
+      ? BIND_FN.REGISTER_COMPONENT
+      : BIND_FN.REGISTER_COMPONENT_LEAN;
 
   // `defineComponent<…>(` becomes the registration call, and the selector goes in as its first argument, under its own
   // name or the short one planned for this build. A page's own first argument, its route's pattern, is for the types:

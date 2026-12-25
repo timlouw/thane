@@ -1351,9 +1351,13 @@ src/stores/search.ts:6:26 - warning THANE424: `fetch(`/api/search?q=${encodeURIC
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane424
 ```
 
+The load of a page ([Loading a Page's Data](routing.md#loading-a-pages-data)) gets a signal too, aborted when the
+visitor goes elsewhere before the page shows: `async ({ params }, signal) => … fetch(url, { signal }) …`.
+
 It is a warning because the value is right either way: the answer of an overtaken run is dropped. It reports a
-call of `fetch` (`window.fetch`, `globalThis.fetch` and `self.fetch` too) in the function of an async computed,
-with no second argument, or with options written in the call that have no `signal`.
+call of `fetch` (`window.fetch`, `globalThis.fetch` and `self.fetch` too) in the function of an async computed, or
+in a load written in the page's call, with no second argument, or with options written in the call that have no
+`signal`.
 
 Not reported:
 

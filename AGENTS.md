@@ -5,9 +5,10 @@ Thane is a TypeScript UI framework: signals for state, and `html` templates comp
 This page is all an app needs: the forms, [how to start, run, build and publish it](#start-run-build-publish), and each
 error with its fix. The examples are one app. Another form is likely an error.
 
-**Never load in an action:** a `signal()` that an action fills, called from `onMount` or a setup, is an error. Load in
-`computed(async …)`: `todos.reload()` loads again, `todos.optimistic(…, { key })` shows a change until saved; a form
-edits `linked(() => todo()?.title ?? '')`.
+**Where data loads.** What a page is about loads in the page's `load`, before it shows:
+`definePage(pattern, load, ({ data }) => …)`. What loads again while it is on screen (a search, a list that is
+edited) is a `computed(async …)`: `todos.reload()` loads again, `todos.optimistic(…, { key })` shows a change until saved.
+Never load in an action, `onMount` or a setup.
 
 ```ts
 // app/todos.store.ts
@@ -16,7 +17,7 @@ import { action, computed, effect, signal, untrack } from 'thane';
 export type Todo = { id: number; title: string; done: boolean };
 
 // Set as the app is built: THANE_API_URL=https://api.example.com thane build --prod. A visitor can read it: no secrets
-const api = import.meta.env.THANE_API_URL ?? '';
+export const api = import.meta.env.THANE_API_URL ?? '';
 export const send = async (path: string, init: RequestInit) => {
   const response = await fetch(api + path, init);
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -64,7 +65,8 @@ import styles from './todo-list.component.css'; // or styles: css`…`; both sco
 // A signal prop is typed Signal or ReadonlySignal
 const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
 
-// `export const Name` gives the selector (todo-list). Props are the generic; a Fragment prop is a slot
+// `export const Name` gives the selector (todo-list). Props are the generic; a Fragment prop is a slot.
+// Read a prop where it is used, props.heading: what a setup works out from one is a computed(() => …), not a const
 export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(({ props }) => {
   const draft = signal('');
   const input = ref<HTMLInputElement>();
@@ -136,8 +138,8 @@ In a template:
   `e.currentTarget` is typed; in a row, cast `e.target`. Modifiers chain (`@keydown.enter.prevent`): `.prevent`,
   `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`,
   `.space`, `.up`, `.down`, `.left`, `.right`.
-- A `repeat()` row is one element or one child component call; `key` is a property's name or `(item) => id`. A
-  child given the row's item is mounted again for a new item object: keep a row's state in the list's component
+- A `repeat()` row is one element or one child component call, and its parameters are plain names, `(todo, index)`;
+  `key` is a property's name or `(item) => id`. A child given the row's item is mounted again for a new item object: keep a row's state in the list's component
   or a store.
 - In `` when(value, (v) => html`…`) `` `v` is the value while truthy (not `0`, `''`); given `todos` itself, what
   it loaded. A hidden branch's components are destroyed.
@@ -175,7 +177,7 @@ export default defineRoutes({
 // app/users.page.ts
 import { computed, definePage, effect, html, repeat, signal, when } from 'thane';
 import { href, setMeta } from 'thane/router';
-import { send } from './todos.store.js';
+import { api, send } from './todos.store.js';
 
 type User = { id: number; name: string };
 
@@ -205,22 +207,20 @@ export const UsersPage = definePage('/users', ({ route }) => {
   `;
 });
 
-export const UserPage = definePage('/users/:id', ({ route }) => {
-  const user = computed(async (signal) => {
-    const response = await send(`/api/users/${route.params.id}`, { signal });
-    return (await response.json()) as User;
-  });
-  effect(() => {
-    const loaded = user();
-    if (loaded) setMeta({ title: loaded.name }); // a head that waits for data
-  });
-  return html`
-    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
-      loading: html`<p>Loading</p>`,
-      failed: html`<h1>${user.error()?.message.startsWith('404') ? 'Not found' : 'Not loaded'}</h1>`,
-    })}
-  `;
-});
+// definePage(pattern, load, setup): the page on screen stays until the load is done, and this one shows whole.
+// null shows the notFound route, a throw the error route. The load gets the route, and may await many requests:
+// Promise.all(ids.map((id) => …))
+export const UserPage = definePage(
+  '/users/:id',
+  async ({ params }, signal) => {
+    const response = await fetch(`${api}/api/users/${params.id}`, { signal });
+    return response.status === 404 ? null : ((await response.json()) as User);
+  },
+  ({ data }) => {
+    setMeta({ title: data.name });
+    return html`<h1>${data.name}</h1>`; // plain values: no when(), no loading state
+  },
+);
 ```
 
 ```ts
@@ -292,7 +292,7 @@ mount(Shell, { routes, transition: viewTransition });
 ```
 
 `mount()` returns a `MountHandle`, which `unmount(handle)` destroys. A setup gets a
-`ComponentContext` (`props`, `root`) or a `PageContext` (`route`, `root`); `root` is the host element. Other types:
+`ComponentContext` (`props`, `root`) or a `PageContext` (`route`, `root`; `LoadedPageContext` adds `data`); `root` is the host element. Other types:
 `Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. For head tags of your own, `thane/router` has
 `metaName()`, `metaProperty()` and `linkTag()`.
 
@@ -301,9 +301,8 @@ How it behaves, so that you need not read Thane's source:
 - **Loading.** An async computed runs when something first reads it. One in a module loads once and is kept for every
   page; one in a setup ends with its component, which aborts its request. One that needs another waits for it:
   `const [a, b] = await Promise.all([first.load(), second.load()])`.
-- **Routes.** A new path or query mounts its page again; a new hash does not. The page on screen stays until the next
-  one is there, which starts at its top or at the address's `#id`; back and forward restore the scroll. A path
-  starts with a fixed part: `/:slug` alone is refused. The site's own head is `defineRoutes(routes, { meta: {
+- **Routes.** A new path or query loads and mounts its page again; a new hash does not. A page starts at its top or at
+  the address's `#id`; back and forward restore the scroll. A path starts with a fixed part: `/:slug` alone is refused. The site's own head is `defineRoutes(routes, { meta: {
   siteUrl, title, titleTemplate: '%s | Shop' } })`.
 - **Styles.** A component's rules reach the components inside it, and the pages are inside the shell: write the shell's
   as `nav > a` or with a class. Styles for the whole document are `registerGlobalStyles(tokens, base)`, each a `css`
@@ -339,12 +338,14 @@ public/        copied to the site's root: public/favicon.svg is /favicon.svg
 - `thane build --prod` writes `dist/`: `index.html` and scripts with hashed names, one for each lazy page.
   `console.*` calls are taken out.
 - `thane serve --prod` builds that and serves it, an unknown path as `index.html`: how to run or test the finished app,
-  also as an `npm start` (`thane serve --prod --port $PORT`). `--host 0.0.0.0` opens it to other machines.
+  also as an `npm start`: `THANE_API_URL=$API_URL thane serve --prod --port $PORT`. `--host 0.0.0.0` lets others
+  in.
 - `thane --help` lists the options. `thane.config.json` takes them too: `{ "port": 3000 }`.
 
 **An app needs no server of its own.** `dist/` is files: put it on any static host, with `index.html` as the answer for a
-path without a file. The browser loads the data. `thane build --prod --prerender` also writes what each page shows into
-its HTML, with a Chrome or Edge on the machine. Write a server only for an API, a secret key or a real 404 status. This one is whole:
+path without a file. The pages load their data in the browser, from many addresses too. `thane build --prod --prerender`
+also writes what each page shows into its HTML (it needs Chrome or Edge). Write a server only for an API of your own, a
+secret key or a real 404 status. This one is whole:
 
 ```js
 // server.js, run by: bun server.js
@@ -358,7 +359,7 @@ Bun.serve({
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/api/')) return Response.json({ error: 'Your API is here' }, { status: 501 });
     if (/-\w{8}\.js$/.test(pathname) && files.has(pathname)) return send(pathname, 'max-age=31536000, immutable');
-    // A route has a page of its own, which names its title: /users/index.html
+    // Each route has its page: /users/index.html
     const page = `${pathname.replace(/\/$/, '')}/index.html`;
     for (const file of [pathname, page]) if (files.has(file)) return send(file);
     return send('/index.html', 'no-cache', /\.\w+$/.test(pathname) ? 404 : 200);
@@ -403,7 +404,7 @@ Bun.serve({
 - THANE421 an action whose `error()` nothing reads, or a `catch` around its call: show `toggle.error()`; `if (await toggle(todo))`.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
 - THANE423 a signal written in `.then()` or after an `await` outside an `action()`: load in `computed(async …)`, save in `action()`.
-- THANE424 a `fetch()` in an async computed without its `signal`: `fetch(url, { signal })`.
+- THANE424 a `fetch()` in an async computed or a page's load without its `signal`: `fetch(url, { signal })`.
 - THANE425 `todos.optimistic()` outside an action: in the function given to `action()`.
 - THANE426 `for await` or a generator in an async computed: a `signal()` an `effect()` writes.
 - THANE427 `todos()` in another async computed: `await todos.load()`.

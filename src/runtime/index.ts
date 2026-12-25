@@ -20,6 +20,7 @@ export {
   type ComponentContext,
   type Component,
   type MountHandle,
+  type LoadedPageContext,
   type PageContext,
 } from './component.js';
 export type { RoutePaths } from './router.js';

@@ -640,6 +640,96 @@ test.describe('10. Route Swap', () => {
 //  11. Route Transitions
 // ─────────────────────────────────────────────────────────────
 
+test.describe('10a. Pages That Load Their Data', () => {
+  type Answer = { status?: number; after?: Promise<void> };
+
+  /** Answer `/api/notes/<id>` as a server would, each note once its `after` is done. The ids asked for are listed. */
+  const serveNotes = async (page: any, answers: Record<string, Answer> = {}): Promise<string[]> => {
+    const asked: string[] = [];
+    await page.route('**/api/notes/*', async (route: any) => {
+      const id = route.request().url().split('/').at(-1);
+      asked.push(id);
+      const { status = 200, after } = answers[id] ?? {};
+      await after;
+      await route
+        .fulfill({ status, json: status === 200 ? { title: `Note ${id}`, lines: ['one', 'two'] } : {} })
+        // The page has gone elsewhere, and its request with it
+        .catch(() => {});
+    });
+    return asked;
+  };
+  const gate = () => {
+    let open!: () => void;
+    const after = new Promise<void>((resolve) => (open = resolve));
+    return { after, open };
+  };
+
+  test('a first visit shows the page with its data, its title and the section in the address', async ({ page }) => {
+    const { after, open } = gate();
+    await serveNotes(page, { 1: { after } });
+    await goto(page, '/notes/1#end');
+    await expect(page.getByTestId('current-path')).toHaveText('/notes/1');
+    await expect(page.getByTestId('note-page')).toHaveCount(0);
+    open();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+    await expect(page.getByTestId('note-id')).toHaveText('1');
+    await expect(page.getByTestId('note-line')).toHaveText(['one', 'two']);
+    await expect(page).toHaveTitle('Note 1');
+    await expect(page.getByTestId('note-end')).toBeInViewport();
+  });
+
+  test('the page on screen stays until the data is there, and back restores the scroll', async ({ page }) => {
+    const { after, open } = gate();
+    const asked = await serveNotes(page, { 2: { after } });
+    await goto(page, '/notes/1');
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await page.waitForTimeout(200);
+    await page.getByTestId('note-next').evaluate((link: HTMLElement) => link.click());
+    await expect.poll(() => asked).toEqual(['1', '2']);
+    await expect(page.getByTestId('current-path')).toHaveText('/notes/2');
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+    open();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 2');
+    await expect(page).toHaveTitle('Note 2');
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.goBack();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(900);
+    expect(asked).toEqual(['1', '2', '1']);
+  });
+
+  test('a load that finds nothing shows the notFound route, and one that throws the error route', async ({ page }) => {
+    await serveNotes(page, { 7: { status: 404 }, 8: { status: 500 } });
+    await goto(page, '/notes/7');
+    await expect(page.getByTestId('not-found-page')).toBeVisible();
+    await expect(page).toHaveTitle('404 — Not Found');
+    await expect(page).toHaveURL(/\/notes\/7$/);
+    await goto(page, '/notes/8');
+    await expect(page.getByTestId('error-message')).toHaveText('Note 8: 500');
+    await page.getByTestId('nav-note').click();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+  });
+
+  test('a load that a newer navigation overtakes is aborted, and its page never shows', async ({ page }) => {
+    const { after, open } = gate();
+    const asked = await serveNotes(page, { 1: { after } });
+    const errors: string[] = [];
+    page.on('console', (message: any) => message.type() === 'error' && errors.push(message.text()));
+    await goto(page, '/');
+    const failed = page.waitForEvent('requestfailed');
+    await page.getByTestId('nav-note').click();
+    await expect.poll(() => asked).toEqual(['1']);
+    await page.getByTestId('nav-about').click();
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    expect((await failed).url()).toMatch(/\/api\/notes\/1$/);
+    open();
+    await page.waitForTimeout(200);
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
 test.describe('11. Route Transitions', () => {
   type Seen = {
     /** The page title before the browser was asked for the transition, and once its update was done */

@@ -19,7 +19,7 @@
  *     Thane commands; a page's `route.params` is typed from the pattern its `definePage()` is given.
  */
 
-import type { MountHandle, Component, Page } from './component.js';
+import type { MountHandle, Component, ComponentRef, Page } from './component.js';
 import { mountComponent, unmount, __setRouterMount } from './component.js';
 import type { MountOptions } from './component.js';
 import { signal } from './signal.js';
@@ -197,6 +197,8 @@ export interface UntypedRouteContext extends RouteContextBase<string, Record<str
   readonly params: Record<string, string>;
   /** On the error route: what failed */
   readonly error?: unknown;
+  /** @internal What the page's load gave, for its setup */
+  readonly data?: unknown;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -526,8 +528,10 @@ let _metaOverrides: RouteMeta & Record<string, unknown> = {};
 let _loadedUrl: string | null = null;
 /** Ticket of the newest route load. A load that finds a newer ticket once its component has arrived stands down. */
 let _navigationId = 0;
-/** True while the next route's component is being fetched: the URL is the new entry's, the page on screen is not */
+/** True while the next route's component and data are being fetched: the URL is the new entry's, the page on screen is not */
 let _routePending = false;
+/** Aborts the newest load of a page's data, which a newer navigation overtakes */
+let _dataLoad: AbortController | undefined;
 const locationUrl = (): string => window.location.pathname + window.location.search;
 /**
  * Before the address changes: the page on screen is at the address it shows, which is not the one it was mounted at
@@ -839,6 +843,7 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
   // Every load takes a ticket, also one that turns out to have nothing to do: taking it is
   // what cancels a load that is still waiting for its component.
   const navigationId = ++_navigationId;
+  _dataLoad?.abort();
 
   _currentPath(pathname);
 
@@ -865,6 +870,7 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
     // one painted frame even when it was already cached: the document collapsed to the shell,
     // the footer jumped to the top and the page flashed.
     let component: EagerRouteComponent | undefined;
+    let data: unknown;
     let failure: unknown;
     let failed = false;
     const route = match.route;
@@ -915,6 +921,18 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
             : `The route "${match.pattern}" gave no page.`,
         );
       }
+
+      // The page's data comes while the page on screen stays, as its code does. A page whose data is not there is
+      // the notFound route's
+      const load = (component as unknown as ComponentRef).__l;
+      if (load && navigationId === _navigationId) {
+        _dataLoad = new AbortController();
+        data = await load(routeContext(match), _dataLoad.signal);
+        if (data == null && navigationId === _navigationId && match !== notFound) {
+          match = notFound;
+          continue;
+        }
+      }
     } catch (error) {
       failure = error;
       failed = true;
@@ -960,7 +978,8 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
       }
 
       if (component) {
-        _currentHandle = mountComponent(component, target, undefined, routeContext(match));
+        const context = routeContext(match);
+        _currentHandle = mountComponent(component, target, undefined, data == null ? context : { ...context, data });
         if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) {
           document.documentElement.setAttribute('data-thane-route', match.pattern);
         }
@@ -1187,8 +1206,9 @@ export function startRouter(
 export function stopRouter(): void {
   if (!_target) return;
 
-  // A load still waiting for its component stands down when it resumes
+  // A load still waiting for its component or its data stands down when it resumes
   _navigationId++;
+  _dataLoad?.abort();
   _routePending = false;
   // No page will take the place of a prerendered page's content: it goes with the outlet, and its styles with it
   if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) showOwn();

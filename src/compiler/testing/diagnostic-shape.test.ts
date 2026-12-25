@@ -306,13 +306,15 @@ ${'settle'.repeat(20)}(load(), ${'profile'.repeat(20)});
 ${'settle'.repeat(20)}(load(), (found) => ${'profile'.repeat(20)}(${LONG_CALL}));
 load().then(${'keep'.repeat(20)});`,
   ],
-  // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
+  // A fetch without the run's signal, in each wording: in a computed that has a name, in one that has none, and in
+  // the load of a page
   [
     ErrorCode.FETCH_WITHOUT_SIGNAL,
     `import { computed } from 'thane';
 const user = computed(async () => (await fetch(${LONG_CALL})).json());
 const ${'profile'.repeat(20)} = computed(async () => fetch('/api/profile', { method: 'POST' }));
-const list = [computed(async () => fetch('/api/list'))];`,
+const list = [computed(async () => fetch('/api/list'))];
+export const UserPage = definePage('/users/:id', async () => (await fetch('/api/user')).json(), UserSetup);`,
   ],
   [
     ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,

@@ -921,6 +921,17 @@ use(computed(async () => fetch('/api/user')));
     ]);
   });
 
+  test('in the load of a page', () => {
+    const source = `const Page = definePage('/users/:id', async ({ params }) => (await fetch(\`/api/\${params.id}\`)).json(), ({ data }) => html\`\${data.name}\`);
+const Aborts = definePage('/a', async (route, signal) => (await fetch('/api/a', { signal })).json(), () => html\`\`);
+const Later = definePage('/b', loadB, () => ({ template: html\`\`, onMount: () => void fetch('/seen') }));
+`;
+    expect(lint(fetchWithoutSignal, source)).toEqual([
+      '1: `fetch(`/api/${params.id}`)` in the load of a page is not given its `signal`: the request goes on when the visitor has gone elsewhere. ' +
+        'Take the signal and pass it on: `async (route, signal) => … fetch(url, { signal }) …`.',
+    ]);
+  });
+
   test('is a warning', () => {
     expect(fetchWithoutSignal.severity).toBe('warning');
   });

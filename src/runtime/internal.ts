@@ -4,6 +4,7 @@ export { signal as __sig, __track } from './signal.js';
 export {
   __registerComponent,
   __registerComponentLean,
+  __registerPage,
   __styles,
   __rc,
   __pk,

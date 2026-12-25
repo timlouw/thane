@@ -9,6 +9,7 @@ const Routes = defineRoutes({
     meta: { title: 'User' },
     search: { tab: searchString('none') },
   },
+  '/notes/:id': { component: () => import('./pages/note.js').then((m) => m.NotePage) },
   '/old-about': { redirectTo: '/about' },
   '/members/:id': { redirectTo: (route) => `/users/${route.params.id}` },
   // Entered only when the query says so; otherwise sent home

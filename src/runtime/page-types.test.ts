@@ -22,6 +22,10 @@ const VALID: Record<string, string> = {
   'what failed, on the page of the error route':
     "definePage('error', ({ route }) => {\n    const failure: unknown = route.error;\n    const pattern: 'error' = route.pattern;\n    return html`${String(failure)} ${pattern}`;\n  });",
   'the path, on the page of the notFound route': "definePage('notFound', ({ route }) => html`${route.path}`);",
+  'the data a load returned, without what it returns for a page that is not there':
+    "definePage(\n    '/users/:id',\n    async ({ params }, signal) => {\n      const id: string = params.id;\n      const aborts: AbortSignal = signal;\n      return id && !aborts.aborted ? { name: id } : null;\n    },\n    ({ route, data }) => {\n      const name: string = data.name;\n      return html`${name} ${route.params.id}`;\n    },\n  );",
+  'a load by its name, and the same page in a route table':
+    "const load = (route: { params: { id: string } }) => [route.params.id];\n  const loaded = definePage('/users/:id', load, ({ data }) => html`${data.length}`);\n  defineRoutes({ '/users/:id': { component: loaded }, notFound: { component: plain } });",
   'a setup that returns its template, styles and hooks':
     "definePage('/about', () => ({ template: html`<p>About</p>`, styles: '', onMount: () => {}, onDestroy: () => {} }));",
   'a route table with each page at its pattern, given and loaded by name':
@@ -43,6 +47,22 @@ const INVALID: Record<string, [string, RegExp]> = {
   ],
   'a parameter of a route without parameters': [
     "definePage('/about', ({ route }) => html`${route.params.id}`);",
+    /Property 'id' does not exist/,
+  ],
+  'a field the loaded data does not have': [
+    "definePage('/users/:id', async () => ({ name: '' }), ({ data }) => html`${data.nam}`);",
+    /Property 'nam' does not exist/,
+  ],
+  'data, on a page that loads none': [
+    "definePage('/users/:id', ({ data }) => html`${data}`);",
+    /Property 'data' does not exist/,
+  ],
+  'what a load that returns nothing gave': [
+    "definePage('/about', async () => {}, ({ data }) => html`${data.name}`);",
+    /Property 'name' does not exist/,
+  ],
+  'a parameter of another route, in a load': [
+    "definePage('/about', async ({ params }) => params.id, ({ data }) => html`${data}`);",
     /Property 'id' does not exist/,
   ],
   'a pattern that is no route': [
