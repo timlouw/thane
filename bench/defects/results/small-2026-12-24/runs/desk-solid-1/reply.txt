@@ -1,0 +1,5 @@
+Built the support desk in one file, ./src/App.tsx (default-exported App, Solid 2 with TypeScript). `./check` passes and all 4 visible tests pass in `./test`. I used 2 of the 15 runs (13 left).
+
+Design: the tickets, the user's unconfirmed star and read choices (saves), the view, the open ticket, and the messages/replies session are all signals. Each choice is kept until a tickets read asked after its save is applied, so answers arriving in between can't undo it. A decline removes that choice and shows the notice. Only the newest tickets read is applied.
+
+Unsure about: (1) when a failed read happens with no lists yet, I show the `tickets error` panel rather than the notice, and only refresh failures after lists exist set `could not refresh`; the brief's "other than the first" could be read differently. (2) The hidden tests may check ordering of concurrent saves and failed reads after a successful save in ways the visible tests don't cover; I reasoned through them but did not test them.

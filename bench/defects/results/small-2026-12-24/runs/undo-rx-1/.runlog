@@ -1,0 +1,11 @@
+{"at":"2026-12-24T21:09:07.522Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:45  PARSE  expected ')' near ': Cell, o: Op) => st'"}
+{"at":"2026-12-24T21:09:12.651Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:54  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-24T21:09:21.327Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:165  PARSE  expected '{' near 'key r.id {'"}
+{"at":"2026-12-24T21:09:25.893Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:51  INSTANTIATION_NOT_BOUND  cellOf(…) declares state: bind it, `x = cellOf(…)` (RG-6)\nsrc/main.rx:57  INSTANTIATION_NOT_BOUND  cellOf(…) declares state: bind it, `x = cellOf(…)` (RG-6)\nsrc/main.rx:73  STALE_OWN_READ  ops is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; ops := v`) and read that, or write functionally (`ops := v => …`, W-6)\nsrc/main.rx:107  STALE_OWN_READ  loaded is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; loaded := v`) and read that, or write functionally (`loaded := v => …`, W-6)\nsrc/main.rx:130  INSTANTIATION_NOT_BOUND  cellOf(…) declares state: bind it, `x = cellOf(…)` (RG-6)"}
+{"at":"2026-12-24T21:09:54.193Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:10:00.192Z","ms":859,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-24T21:10:29.452Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:10:31.006Z","ms":1234,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:11:24.175Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:73  STALE_OWN_READ  ops is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; ops := v`) and read that, or write functionally (`ops := v => …`, W-6)"}
+{"at":"2026-12-24T21:11:34.724Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:11:36.549Z","ms":1497,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

@@ -1,0 +1,9 @@
+Built the Orders app in Thane, in the run directory ..
+
+Files: `src/app/orders.store.ts` (new; all state, the paged cache, the archive action) and `src/app/app.component.ts` (new; exports `App`, the template with the brief's data-testids). `src/main.ts`, `src/api.js`, `src/flights.js` and `src/api.d.ts` are unchanged.
+
+How it works: `page` is a `linked()` that resets to 1 when the search changes. An async computed reads the page and search before its await, and returns `{key, answer}` on success or throws a `ReadFailed` tagged with its key. An effect copies each successful answer into a kept map, keyed by page and search. The list shows the kept answer for the current key only, and rows are filtered by an archived-id set. Retry and an accepted archive bump a read counter. Refresh clears the kept map.
+
+Checks: `./check` passes. `./test` passes all 4 visible tests. I also ran 5 temporary probes (first-load failure and retry, a kept-page re-read that fails, out-of-order answers, a declined archive, search resetting the page), and they all passed. I then restored `tests/visible.ts` to its original content. Runs used: 5 of 15, so 10 are left.
+
+Unsure about: (1) the "loading" versus "refreshing" split depends on the framework's `latest.loading()` flag turning on at the same moment the page changes; the probes passed, but I did not test a very quick page change. (2) Refresh drops every kept answer, so a refresh that fails shows `could not load orders`, not kept rows; I read the brief that way. (3) The archive-decline notice survives a later kept-answer re-read, and is cleared only by the next archive or refresh, as the brief says.

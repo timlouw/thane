@@ -1,0 +1,15 @@
+{"at":"2026-12-24T21:32:21.006Z","ms":13,"cmd":"check","ok":false,"out":"src/main.rx:103  PARSE  expected ')' near '$0 == \"string\" && lo'"}
+{"at":"2026-12-24T21:32:38.814Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:32:43.193Z","ms":1514,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T21:33:07.897Z","ms":1537,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-24T21:33:51.289Z","ms":113,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-24T21:34:10.909Z","ms":1709,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-24T21:34:42.389Z","ms":186,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-24T21:34:50.097Z","ms":1741,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:35:09.693Z","ms":1769,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:35:31.179Z","ms":2272,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:35:51.774Z","ms":1477,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-24T21:36:26.699Z","ms":3713,"cmd":"test","ok":false,"build":true,"passed":7,"total":8}
+{"at":"2026-12-24T21:36:42.525Z","ms":2605,"cmd":"test","ok":false,"build":true,"passed":7,"total":8}
+{"at":"2026-12-24T21:36:57.521Z","ms":2609,"cmd":"test","ok":false,"build":true,"passed":7,"total":8}
+{"at":"2026-12-24T21:37:04.002Z","ms":1701,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

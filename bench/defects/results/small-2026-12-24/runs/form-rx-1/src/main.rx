@@ -1,0 +1,168 @@
+import pure { fetchPeople, fetchPerson } from "./api"
+import { savePerson, Person, Profile, FieldErrors } from "./api"
+
+fn validEmail(s: string): boolean =>
+  s.split("@").length == 2 && s.split("@")[0] != "" && !s.includes(" ") &&
+  s.split("@")[1].indexOf(".") > 0 && s.split("@")[1].indexOf(".") < s.split("@")[1].length - 1
+
+export default component App() {
+  source peopleList: Person[] | null := null
+  source peopleError: string | null := null
+  source refreshError: string | null := null
+  // each ask of the list bumps this; the effect below asks the server
+  source askedPeople: number := 0
+  // the picked person's id, and `attempt`: counts picks and retries, and is the generation of a pick
+  source selected: number := 0
+  source attempt: number := 0
+  // a save's answers carry the generation they were made in, so only the shown pick can read them
+  source saved: { gen: number; profile: Profile } | null := null
+  source outcome: { gen: number; text: string; errors: FieldErrors } | null := null
+  source savesInAir: number[] := []
+
+  action loadPeople() {
+    let had = peopleList != null
+    onFlush(() => {
+      peopleError := null
+      refreshError := null
+    })
+    try {
+      let people = await fetchPeople()
+      peopleList := people
+    } catch (e) {
+      if (had) {
+        refreshError := e.message
+      } else {
+        peopleError := e.message
+      }
+    }
+  }
+
+  effect (askedPeople) {
+    loadPeople()
+  }
+
+  profile = selected == 0 || attempt < 0 ? null : await fetchPerson(selected)
+  baseline = (saved?.gen == attempt ? saved?.profile : null) ?? profile
+  source draftName = baseline?.name ?? ""
+  source draftEmail = baseline?.email ?? ""
+
+  action saveProfile(id: number, name: string, email: string) {
+    let gen = attempt
+    onFlush(() => {
+      savesInAir := ids => [...ids, id]
+      outcome := null
+    })
+    try {
+      let answer = await savePerson(id, name, email)
+      if (answer.ok) {
+        saved := { gen: gen, profile: answer.person }
+        outcome := { gen: gen, text: "saved", errors: {} }
+        askedPeople := n => n + 1
+      } else {
+        outcome := { gen: gen, text: "please fix the marked fields", errors: answer.errors }
+      }
+    } catch (e) {
+      outcome := { gen: gen, text: `could not save: ${e.message}`, errors: {} }
+    }
+    savesInAir := ids => ids.filter(x => x != id)
+  }
+
+  <main>
+    <section data-testid="people">
+      {if peopleList == null {
+        if peopleError == null {
+          <p>loading people</p>
+        } else {
+          <p>people error: {peopleError}</p>
+          <button data-testid="retry-people" onClick={() => { askedPeople := n => n + 1 }}>retry</button>
+        }
+      } else {
+        <ul>
+          {for p in peopleList ?? [] {
+            <li>
+              <button
+                data-testid="person"
+                aria-current={p.id == selected ? "true" : undefined}
+                onClick={() => {
+                  selected := p.id
+                  attempt := attempt + 1
+                }}
+              >{p.name}</button>
+            </li>
+          }}
+        </ul>
+      }}
+      {if refreshError != null {
+        <p>could not refresh: {refreshError}</p>
+      }}
+      <button data-testid="refresh" onClick={() => { askedPeople := n => n + 1 }}>refresh</button>
+    </section>
+
+    <section data-testid="profile">
+      {if selected == 0 {
+        <p>pick a person</p>
+      } else {
+        loading on(attempt) fallback { <p>loading profile</p> } {
+          errored fallback(e) {
+            <p>profile error: {e.message}</p>
+            <button data-testid="retry-profile" onClick={() => { attempt := attempt + 1 }}>retry</button>
+          } {
+            current = outcome?.gen == attempt ? outcome : null
+            nameMsg = (current?.errors.name) ?? (draftName.trim() == "" ? "name is required" : "")
+            emailMsg = (current?.errors.email) ?? (draftEmail.trim() == "" ? "email is required" : validEmail(draftEmail) ? "" : "email is not valid")
+            dirty = draftName != (baseline?.name ?? "") || draftEmail != (baseline?.email ?? "")
+            busy = savesInAir.includes(selected)
+            canSave = nameMsg == "" && emailMsg == "" && dirty && !busy
+
+            <p data-testid="changes">{dirty ? "unsaved changes" : "no unsaved changes"}</p>
+            <label>
+              Name
+              <input
+                data-testid="name"
+                value={draftName}
+                disabled={busy}
+                onInput={(e) => {
+                  onFlush(() => {
+                    outcome := o => o == null ? null : { ...o, text: "", errors: { ...o.errors, name: undefined } }
+                  })
+                  draftName := e.target.value
+                }}
+              />
+            </label>
+            <p data-testid="name-message">{nameMsg}</p>
+            <label>
+              Email
+              <input
+                data-testid="email"
+                value={draftEmail}
+                disabled={busy}
+                onInput={(e) => {
+                  onFlush(() => {
+                    outcome := o => o == null ? null : { ...o, text: "", errors: { ...o.errors, email: undefined } }
+                  })
+                  draftEmail := e.target.value
+                }}
+              />
+            </label>
+            <p data-testid="email-message">{emailMsg}</p>
+            <button
+              data-testid="save"
+              disabled={!canSave}
+              onClick={() => { saveProfile(selected, draftName, draftEmail) }}
+            >save</button>
+            <button
+              data-testid="reset"
+              disabled={busy}
+              onClick={() => {
+                onFlush(() => { outcome := null })
+                draftName := baseline?.name ?? ""
+                draftEmail := baseline?.email ?? ""
+              }}
+            >reset</button>
+            <p data-testid="status">{busy ? "saving" : (current?.text ?? "")}</p>
+          }
+        }
+      }}
+    </section>
+  </main>
+}

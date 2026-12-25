@@ -1,0 +1,14 @@
+{
+  "model": "small",
+  "ms": 84734,
+  "turns": 8,
+  "toolCalls": 11,
+  "tokens": {
+    "input": 16,
+    "cacheWrite": 54974,
+    "cacheRead": 371599,
+    "output": 15879
+  },
+  "usd": 0.0185,
+  "outside": []
+}

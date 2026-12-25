@@ -123,8 +123,8 @@ literal would not.
 
 ### A Feed, Opened and Closed
 
-The defect benchmark has a reference app for each of its three briefs in four frameworks, and each passes the same
-50 hidden tests ([The Defect Benchmark](benchmarks/defects.md)). This is the same effect in each stock watcher: it
+The defect benchmark has a reference app for each of its briefs in every framework it runs, and each passes the
+hidden tests of its brief ([The Defect Benchmark](benchmarks/defects.md)). This is the same effect in each stock watcher: it
 opens a live feed for the product that is watched, and closes it when that product changes, when the feed is
 paused and when the panel goes.
 
@@ -354,8 +354,8 @@ or follows something:
 | App       | React 19 | Solid 2.0 | ReactiveScript |  Thane |
 | :-------- | -------: | --------: | -------------: | -----: |
 | catalogue |  67.0 KB |   23.4 KB |        50.2 KB | 5.9 KB |
-| cart      |  67.3 KB |   34.9 KB |        50.1 KB | 5.5 KB |
-| stock     |  66.9 KB |   22.8 KB |        49.9 KB | 5.3 KB |
+| cart      |  67.3 KB |   34.9 KB |        50.1 KB | 5.6 KB |
+| stock     |  66.9 KB |   22.8 KB |        49.9 KB | 5.4 KB |
 
 How they were built, and what is in them:
 
@@ -467,7 +467,7 @@ something Solid 2.0's own documentation gives as a rule to remember or a diagnos
 | A failure nothing handles       | Halts the graph as it happens (`REACTIVITY_HALTED`) [BOUND]                                              | A build error                                                         |
 | When async is not used          | In the bundle: "we can't tree shake it" [HN-RC]                                                          | Not in the bundle                                                     |
 
-Two of these rows are what the defect benchmark met. With the smaller of its two models, four of five
+Two of these rows are what the defect benchmark met. In its second set, with a small model, four of five
 ReactiveScript carts failed the same hidden test: the message of a failed refresh was still on the page while the
 next refresh was out. A question that is asked again keeps its failure until the new answer, and a write that an
 action makes is held until the action has finished
@@ -488,7 +488,7 @@ expressed using the target's own lazy-loading primitive" [TSRX-F].
 ## What the Others Have That Thane Does Not
 
 - **React** has the ecosystem, and the experience of every model with it. In the defect benchmark a React session
-  wrote about half the output of a Thane session and passed its first check more often
+  wrote about two thirds of the output of a Thane session and passed its first check more often
   ([What a Session Took](benchmarks/defects.md#what-a-session-took)). It renders on a server, and Thane does not.
 - **Solid 2.0 holds the screen.** After the first load it keeps a whole frame on its old values until the new
   async value has arrived, so the screen "never mixes old and new" [ASYNC]. Thane does not hold: the region that
@@ -519,35 +519,25 @@ refuses, each written in Thane and built
 | Builds, and misbehaves  |        3 |
 | No equivalent in Thane  |       16 |
 
-**The defect benchmark, a pilot.** A coding agent builds the same three features in four frameworks, and hidden
-tests count the reactive-state defects in what it built: 60 sessions on each of two models
-([the page](benchmarks/defects.md)). Runs with no defect, of 15:
+**The defect benchmark.** A coding agent builds the same features in each framework, and hidden tests count the
+reactive-state defects in what it built. [The page](benchmarks/defects.md) has twelve sets of sessions; these are the
+latest two that ran all five frameworks:
 
-| Model            | React 19 | Solid 2.0 | ReactiveScript | Thane |
-| :--------------- | -------: | --------: | -------------: | ----: |
-| Large model      |       15 |        14 |             14 |    15 |
-| Small model      |       15 |        14 |              9 |    15 |
+|                                                                | React 19 | Solid 2.0 | Angular 22 | ReactiveScript |   Thane |
+| :------------------------------------------------------------- | -------: | --------: | ---------: | -------------: | ------: |
+| **Seven features, a model of the size between, 105 sessions**  |          |           |            |                |         |
+| Runs with no defect, of 21                                     |       21 |        21 |         21 |             17 |      21 |
+| Output tokens                                                  |  168,600 |   206,870 |    198,242 |        326,700 | 248,176 |
+| **The four harder features, a small model, 60 sessions**       |          |           |            |                |         |
+| Runs with no defect, of 12                                     |       11 |        12 |         11 |              2 |      10 |
+| Sessions whose first check passed                              |       12 |        12 |         12 |              1 |       5 |
+| Output tokens                                                  |  417,848 |   430,364 |    420,881 |        780,376 | 566,321 |
 
-What that shows is narrow, and the page says so at length. Both models are at the suite's ceiling in three of the
-four frameworks, so the pilot does not rank React, Solid 2.0 and Thane. For Thane it shows this: an agent that
-had never seen the framework, with a guide of 1,999 words and `thane check`, shipped no more defects in it than in
-React. It took more work to get there: about twice the output tokens, and with the smaller model the first check
-passed in 3 of 15 sessions. Thane's author wrote the tests.
-
-A third set ran ReactiveScript and Thane alone, 15 sessions each, with a model of the size between
-([A Third Set](benchmarks/defects.md#a-third-set-reactivescript-and-thane)): 10 and 12 runs with no defect, which
-does not tell the two apart, and the Thane sessions took 57% of the output tokens and 56% of the time. The first
-check passed in 2 of 15 sessions and in 8 of 15. The set also found two bugs in Thane, fixed since. Two more
-sets ran Thane alone, before and after the function a `when()` takes was given the value in both of its forms
-([Two More Sets](benchmarks/defects.md#two-more-sets-thane-alone)): 13 and 15 runs with no defect, and the first
-check passed in 7 and in 11 sessions of 15.
-
-The largest set is the latest: seven features in five frameworks, 105 sessions, with a newer version of the model of
-the size between ([A Tenth Set](benchmarks/defects.md#a-tenth-set-five-frameworks-and-a-newer-model)). React, Solid
-2.0, Thane and Angular 22 each finished 21 of 21 runs with no failed hidden test, and ReactiveScript 17. The suite is
-too easy for that model to tell the four apart by their defects. They differ in what a session takes: 168,600 output
-tokens for the 21 React sessions, 198,242 for Angular's, 206,870 for Solid 2.0's, 248,176 for Thane's and 326,700 for
-ReactiveScript's.
+What that shows is narrow, and the page says so at length. It does not rank React, Solid 2.0, Angular and Thane: with
+the one model none of the four has a defect left, and with the other they are within two runs of each other. For
+Thane it shows this: an agent that had never seen the framework, with a guide of under 2,000 words and `thane check`,
+ships about as few defects in it as in the frameworks its model knows. It takes more work to get there, 1.36 to 1.47
+times what a React session writes. Thane's author wrote the tests.
 
 **Size** is [above](#size).
 

@@ -1,0 +1,15 @@
+{"at":"2026-12-24T21:27:40.213Z","ms":25,"cmd":"check","ok":false,"out":"src/main.rx:8  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T21:27:52.450Z","ms":8,"cmd":"check","ok":false,"out":"src/main.rx:67  PARSE  expected ')' near 'as number) : null'"}
+{"at":"2026-12-24T21:28:01.525Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:74  PARSE  expected ')' near 'instanceof Error) {'"}
+{"at":"2026-12-24T21:28:08.660Z","ms":7,"cmd":"check","ok":false,"out":"src/main.rx:74  PARSE  expected ')' near '$0 === \"string\") {'"}
+{"at":"2026-12-24T21:28:44.871Z","ms":21,"cmd":"check","ok":false,"out":"src/main.rx:113  UNCAUGHT_ACTION_FAILURE  action save in <ProfileForm> reads props.profile, which can fail with Error here (line 113), and does not catch it"}
+{"at":"2026-12-24T21:28:53.973Z","ms":18,"cmd":"check","ok":false,"out":"src/main.rx:114  UNCAUGHT_ACTION_FAILURE  action save in <ProfileForm> reads props.profile, which can fail with Error here (line 114), and does not catch it"}
+{"at":"2026-12-24T21:29:06.170Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:29:13.293Z","ms":3944,"cmd":"test","ok":false,"build":true,"passed":0,"total":4}
+{"at":"2026-12-24T21:30:22.167Z","ms":189,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-24T21:30:31.271Z","ms":4296,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:31:34.533Z","ms":3796,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:32:27.413Z","ms":1410,"cmd":"test","ok":false,"build":true,"passed":2,"total":4}
+{"at":"2026-12-24T21:32:56.885Z","ms":3764,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:33:48.465Z","ms":1541,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T21:33:51.390Z","ms":5,"cmd":"check","ok":true,"out":"ok"}

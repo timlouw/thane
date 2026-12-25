@@ -1,0 +1,3 @@
+I built the cart in `src/app/cart.store.ts` and `src/app/app.component.ts`, using Thane's async computed, plus a keyed optimistic action for saves; `./check` passed, and the 4 visible tests and 4 temporary edge-case tests of mine passed (`tests/visible.ts` is restored).
+
+I was unsure about two readings of the brief. If the latest change to a line is declined while an earlier save is still unanswered, the line goes back to the server's last quantity rather than the earlier pending choice (Thane's default). The automatic re-read after an accepted save also does not clear a previous failure message; only a new change, `refresh` or retry does.

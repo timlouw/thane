@@ -1,0 +1,8 @@
+{"at":"2026-12-24T21:16:08.762Z","ms":10,"cmd":"check","ok":false,"out":"src/main.rx:4  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T21:16:16.964Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:112  ASSIGNMENT  expression near '= (e.target as HTMLI' — a source is written with `:=`, as a statement in a handler or action: `x := x + 1`, or `x := v => v + 1` (W-1, W-6); .rx has no `=`, `+=` or `++` on state"}
+{"at":"2026-12-24T21:16:19.713Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:44  UNCAUGHT_ACTION_FAILURE  action save can fail with Error and does not catch it: a handler cannot (it does not await the action) — `try { … } catch (e) { … }` in the body\nsrc/main.rx:68  LOADING_ON_OUTSIDE_HOLD  `current` is read here, outside the `loading on(pickedReq)` region that waits on it: when `pickedReq` changes this read holds the change, so the region's fallback never shows and the old content stays up with no sign of the wait — move the read under the region, or read `latest current` here"}
+{"at":"2026-12-24T21:16:32.205Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:16:36.537Z","ms":1270,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:16:43.147Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:16:44.621Z","ms":1181,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T21:17:18.517Z","ms":2885,"cmd":"test","ok":true,"build":true,"passed":10,"total":10}

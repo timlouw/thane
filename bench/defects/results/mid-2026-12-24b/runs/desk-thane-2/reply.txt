@@ -1,0 +1,6 @@
+I built the support desk in `src/app/` (`desk.store.ts`, `app.component.ts`, `ticket-list.component.ts`, `ticket-view.component.ts`). `./check` passes; the 4 visible tests passed, as did 3 temporary tests of my own (declined saves, refresh failures, `next`, feeds, retry, filter) that I then removed, with 9 runs left.
+
+Unsure about these readings of the brief:
+- If a ticket's star is changed again while the first save is pending and the newer save is declined, it shows the earlier, still-pending choice rather than the server's last value.
+- A failed retry or refresh after a failed first load also sets `could not refresh: …` in the notice.
+- A failed read that a newer read had already replaced is ignored.

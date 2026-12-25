@@ -1,0 +1,5 @@
+Built the task list in one file, src/main.rx (the only file I wrote). `./check` passes and all 4 visible tests pass (`./test`). I used 11 of the 15 runs, so 4 are left.
+
+What it does: the screen is the last server read, with a log of changes laid over it in the order they were made. A change shows at once, and a declined one is removed so the screen returns to what it would show without it. Undo keeps the last five undoable changes, each recording what its task showed before it, and an undo is saved as a change of its own. Reads are dropped if an older one lands after a newer one.
+
+Unsure, and not covered by the visible tests: (1) when a declined undo is put back into the undo stack and the stack already holds five changes, I drop the oldest; (2) when an earlier change is declined, I recompute the "before" state only for later undo entries, so an edge case with two changes on one task may differ from the brief; (3) the first failed load and a failed reload after a save are told apart by whether a list has loaded yet, and the first-load failure is shown in the `tasks` element.

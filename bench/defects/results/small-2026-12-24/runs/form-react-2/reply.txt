@@ -1,0 +1,9 @@
+Built the profile form in `src/App.tsx` (default-exported `App`, plain React with `useReducer` and refs, no react-query). `./check` passes, and `./test` passes all 4 visible tests (13 of 15 runs left). The people list, profile loading/error/retry, live field checks, server messages, unsaved-changes, save/reset and status follow the brief. Async answers are ignored unless they belong to the latest request or pick, so stale answers can't overwrite the form.
+
+Points I was unsure about:
+- Email validation uses `[^\s@]`, so a tab counts as a space too; the brief says "space" only.
+- Clicking the already-picked person is a no-op, so typed edits are kept.
+- Save and reset are disabled while a save of that person's profile is in the air, keyed by person id, so a re-picked person's form is also locked until the old save answers.
+- The initial list request is guarded by a ref so StrictMode does not ask twice.
+- During a refresh no "loading" text is shown; the rows just stay until the answer.
+- The `arm` and `spec` files in the run directory were left unread.

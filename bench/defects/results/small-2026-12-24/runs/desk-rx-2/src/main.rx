@@ -1,0 +1,207 @@
+import pure { fetchTickets, fetchMessages } from "./api"
+import { setStarred, markRead, watchReplies, Ticket, Message } from "./api"
+
+type Shown = { id: number; subject: string; unread: boolean; starred: boolean }
+type Pend = { key: number; id: number; field: string; value: boolean }
+type Reply = { ticket: number | null; msg: Message }
+
+// The server's last answer, and what the user has chosen while saves are in flight (laid over it).
+source base: Ticket[] | null := null
+source loadError: string | null := null
+source notice: string := ""
+source pend: Pend[] := []
+source seq: number := 0
+source tab: string := "inbox"
+source openId: number | null := null
+source filter: string := ""
+source replies: Reply[] := []
+source msgTry: number := 0
+
+fn lastFor(ps: Pend[], id: number, field: string, dflt: boolean): boolean =>
+  ps.reduce((v, p) => (p.id == id && p.field == field ? p.value : v), dflt)
+
+fn marksOf(t: Shown): string =>
+  t.unread && t.starred ? " (unread, starred)" : t.unread ? " (unread)" : t.starred ? " (starred)" : ""
+
+shown = (base ?? []).map(t => ({
+  id: t.id,
+  subject: t.subject,
+  unread: lastFor(pend, t.id, "unread", t.unread),
+  starred: lastFor(pend, t.id, "star", t.starred),
+}))
+unreadCount = shown.filter(t => t.unread).length
+starredList = shown.filter(t => t.starred)
+starredCount = starredList.length
+visibleInbox = shown.filter(t => t.subject.toLowerCase().includes(filter.toLowerCase()))
+openShown = shown.filter(t => t.id == openId)
+nextShown = shown.filter((t, i) => i == shown.findIndex(x => x.id == openId) + 1)
+
+// The ticket whose feed is open: only while the Ticket view shows one.
+feedId = tab == "ticket" ? openId : null
+msgKey = feedId == null ? -1 : feedId * 1000 + msgTry
+messages = feedId == null ? [] : msgTry < 0 ? [] : await fetchMessages(feedId)
+repliesNow = replies.filter(r => r.ticket == feedId)
+
+// Re-reads the tickets; a failure keeps the lists as they are (or shows the first load's error).
+action reread() {
+  try {
+    let t = await fetchTickets()
+    base := t
+  } catch (e) {
+    notice := `could not refresh: ${e.message}`
+  }
+}
+
+export action loadTickets() {
+  onFlush(() => { loadError := null })
+  let first = base == null
+  try {
+    let t = await fetchTickets()
+    base := t
+  } catch (e) {
+    if (first) {
+      loadError := e.message
+    } else {
+      notice := `could not refresh: ${e.message}`
+    }
+  }
+}
+
+export action setStar(id: number, starred: boolean) {
+  let k = seq
+  onFlush(() => {
+    seq := k + 1
+    notice := ""
+    pend := ps => [...ps, { key: k, id: id, field: "star", value: starred }]
+  })
+  try {
+    await setStarred(id, starred)
+    await reread()
+  } catch (e) {
+    notice := `could not save star: ${e.message}`
+  }
+  pend := ps => ps.filter(p => p.key != k)
+}
+
+export action markAsRead(id: number) {
+  let k = seq
+  onFlush(() => {
+    seq := k + 1
+    pend := ps => [...ps, { key: k, id: id, field: "unread", value: false }]
+  })
+  try {
+    await markRead(id)
+    await reread()
+  } catch (e) {
+    notice := `could not mark read: ${e.message}`
+  }
+  pend := ps => ps.filter(p => p.key != k)
+}
+
+export default component App() {
+  effect (1) { loadTickets() }
+
+  // The feed of the open ticket: closed when the view is left or another ticket opens.
+  effect (feedId) {
+    replies := []
+    let close = feedId == null ? () => {} : watchReplies(feedId, r => {
+      replies := rs => [...rs, { ticket: feedId, msg: r }]
+    })
+    if (feedId != null && peek(shown).some(t => t.id == feedId && t.unread)) {
+      markAsRead(feedId)
+    }
+    return () => { close() }
+  }
+
+  <div>
+    <header>
+      <span data-testid="unread-count">{`${unreadCount} unread`}</span>{" "}
+      <span data-testid="starred-count">{`${starredCount} starred`}</span>{" "}
+      <button data-testid="tab-inbox" onClick={() => { tab := "inbox" }}>Inbox</button>{" "}
+      <button data-testid="tab-starred" onClick={() => { tab := "starred" }}>Starred</button>{" "}
+      <button data-testid="refresh" onClick={() => {
+        onFlush(() => { notice := "" })
+        loadTickets()
+      }}>refresh</button>
+      <p data-testid="notice">{notice}</p>
+    </header>
+
+    {if tab == "inbox" {
+      <section data-testid="inbox">
+        <input data-testid="filter" value={filter} onInput={(e) => { filter := e.target.value }} />
+        {if base == null {
+          if loadError == null {
+            <p>loading tickets</p>
+          } else {
+            <p>{`tickets error: ${loadError}`}</p>
+            <button data-testid="retry-tickets" onClick={() => { loadTickets() }}>retry</button>
+          }
+        } else {
+          {if visibleInbox.length == 0 {
+            <p>no tickets</p>
+          } else {
+            <ul>
+              {for t in visibleInbox {
+                <li>
+                  <span data-testid="ticket" onClick={() => { openId := t.id; tab := "ticket" }}>{t.subject + marksOf(t)}</span>{" "}
+                  <button data-testid="star" onClick={() => { setStar(t.id, !t.starred) }}>{t.starred ? "unstar" : "star"}</button>
+                </li>
+              }}
+            </ul>
+          }}
+        }}
+      </section>
+    } else if tab == "starred" {
+      <section data-testid="starred">
+        {if base == null {
+          if loadError == null {
+            <p>loading tickets</p>
+          } else {
+            <p>{`tickets error: ${loadError}`}</p>
+            <button data-testid="retry-tickets" onClick={() => { loadTickets() }}>retry</button>
+          }
+        } else {
+          {if starredList.length == 0 {
+            <p>no starred tickets</p>
+          } else {
+            <ul>
+              {for t in starredList {
+                <li>
+                  <span data-testid="ticket" onClick={() => { openId := t.id; tab := "ticket" }}>{t.subject + marksOf(t)}</span>{" "}
+                  <button data-testid="star" onClick={() => { setStar(t.id, !t.starred) }}>{t.starred ? "unstar" : "star"}</button>
+                </li>
+              }}
+            </ul>
+          }}
+        }}
+      </section>
+    } else {
+      <section data-testid="ticket-view">
+        {for t in openShown {
+          <h2 data-testid="subject">{t.subject}</h2>
+          <button data-testid="star" onClick={() => { setStar(t.id, !t.starred) }}>{t.starred ? "unstar" : "star"}</button>
+        }}
+        <div data-testid="messages">
+          {loading on(msgKey) fallback { <p>loading messages</p> } {
+            errored fallback(e) {
+              <p>{`messages error: ${e.message}`}</p>
+              <button data-testid="retry-messages" onClick={() => { msgTry := msgTry + 1 }}>retry</button>
+            } {
+              <ul>
+                {for m in messages {
+                  <li data-testid="message">{`${m.author}: ${m.text}`}</li>
+                }}
+                {for r in repliesNow {
+                  <li data-testid="message">{`${r.msg.author}: ${r.msg.text}`}</li>
+                }}
+              </ul>
+            }
+          }}
+        </div>
+        {for n in nextShown {
+          <button data-testid="next" onClick={() => { openId := n.id }}>next</button>
+        }}
+      </section>
+    }}
+  </div>
+}

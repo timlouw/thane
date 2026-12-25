@@ -1,0 +1,8 @@
+{"at":"2026-12-24T21:08:47.523Z","ms":10,"cmd":"check","ok":false,"out":"src/main.rx:4  PARSE  expression near '/^[^\\s@]+@[^\\s@]+\\.['"}
+{"at":"2026-12-24T21:08:57.591Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:125  INSTANTIATION_NOT_BOUND  validEmail(…) declares state: bind it, `x = validEmail(…)` (RG-6)"}
+{"at":"2026-12-24T21:09:02.608Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:09:07.113Z","ms":1286,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:09:56.851Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:09:58.205Z","ms":1048,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:10:16.718Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:10:18.273Z","ms":1228,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

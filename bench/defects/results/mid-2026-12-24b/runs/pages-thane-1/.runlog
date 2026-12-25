@@ -1,0 +1,9 @@
+{"at":"2026-12-24T20:32:50.901Z","ms":222,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-24T20:32:52.573Z","ms":1365,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T20:33:07.068Z","ms":2099,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T20:33:16.920Z","ms":1129,"cmd":"test","ok":false,"build":true,"passed":0,"total":1}
+{"at":"2026-12-24T20:33:25.177Z","ms":761,"cmd":"test","ok":false,"build":true,"passed":3,"total":5}
+{"at":"2026-12-24T20:33:38.092Z","ms":246,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-24T20:33:39.437Z","ms":999,"cmd":"test","ok":false,"build":true,"passed":2,"total":3}
+{"at":"2026-12-24T20:33:46.208Z","ms":267,"cmd":"check","ok":true,"out":"[component-compiler] Found 1 component(s)\n[type-check] Running TypeScript type check...\n[component-compiler] Optimised mount() → mountComponent() in ./src/main.ts\nCheck passed."}
+{"at":"2026-12-24T20:34:00.588Z","ms":3034,"cmd":"test","ok":true,"build":true,"passed":9,"total":9}

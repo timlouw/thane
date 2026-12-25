@@ -1,0 +1,3 @@
+{"at":"2026-12-24T21:13:52.473Z","ms":10,"cmd":"check","ok":false,"out":"src/main.rx:55  STALE_OWN_READ  base is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; base := v`) and read that, or write functionally (`base := v => …`, W-6)"}
+{"at":"2026-12-24T21:13:59.580Z","ms":7,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:14:03.160Z","ms":997,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

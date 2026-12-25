@@ -1,0 +1,5 @@
+I built the task list in `src/app/tasks.store.ts` and `src/app/app.component.ts`: a log of changes is laid over the last list read, and saving, undo (five-change limit, declines replayed) and the editors all work from that. `./check` passes and `./test` passed 8/8 (the 4 visible tests plus 4 temporary ones of mine, since removed), using 7 of the 15 runs.
+
+One possible Thane bug: `when(reads, ready, { failed })` nested inside an outer `when()` replaced the rows with `failed` when a reload failed after a successful load (two reloads had been asked, the first overtaken), although the guide says `ready` stays. I did not isolate the cause and worked around it by testing `reads() === undefined` myself.
+
+Unsure about: an older `fetchTasks()` answer overtaken by a newer request is never shown (Thane's "last load wins"). Also, if a change is declined after it was already undone, the undo's own save still stands.
