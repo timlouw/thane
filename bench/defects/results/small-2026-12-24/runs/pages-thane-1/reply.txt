@@ -1,0 +1,7 @@
+Built the Orders app in Thane under .. `./check` passes and all 4 visible tests pass on `./test`. 12 of 15 runs are left.
+
+Files I wrote:
+- `src/app/orders.store.ts`: the state and the reads. `search` is a signal bound to the input, and `page` is a `linked()` that resets to 1 when the search changes. `reading` is an async `computed` that calls `fetchOrders` for the page shown, and it re-runs on a page or search change or on an `again` bump (retry, refresh, accepted archive). Answers go into a `kept` record keyed by page and search through a `remember` action. A run-sequence guard per key means only the newest read's answer is kept. `archive` is an action that hides the row at once, calls `archiveOrder`, and on decline un-hides it and sets `notice`. Archived ids are filtered out of every answer.
+- `src/app/app.component.ts`: the template, with all the `data-testid`s from the brief.
+
+Unsure about: I did not test the failure paths (retry, "could not load", "could not refresh", a declined archive), since the visible tests cover none of them. I am relying on Thane's `reading.error()` reporting only the latest run's failure, and on a failed read that was superseded by a newer run not leaving an error behind. The `remember.error()` line in the template is there only to satisfy the THANE421 lint rule. `check` does not complain about any of the other lint rules.

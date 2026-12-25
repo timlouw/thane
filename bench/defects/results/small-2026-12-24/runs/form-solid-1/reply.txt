@@ -1,0 +1,8 @@
+Built the profile form in `src/App.tsx` (the only file I added or changed; `src/api.js`, `src/flights.js` and `src/api.d.ts` untouched). It is a single Solid 2 component with plain signals, and every fetch and save carries a counter so that only the latest pick's answers, or the latest list request's answer, are applied. `./check` passes, and all 4 visible tests pass in `./test`. 13 of 15 runs are left.
+
+Points I was unsure about, where the brief leaves room:
+- Save is disabled for a person while a save of that person is in the air (by id), but the answer is applied to the form and status only if the form still shows the session that made the save. So returning to Ann while her earlier save is in the air keeps Save and the fields disabled until that answer comes back.
+- Clicking the person already picked does nothing, so typed changes are not dropped by a re-click.
+- Status, changes, save and reset are rendered in the profile section even with no one picked (save and reset disabled then), and the inputs are removed while a profile loads.
+- The email check uses `\s` rather than a literal space, so tabs also count as invalid.
+- The "could not refresh" message is cleared as soon as the list is asked for again, and the refresh button is always visible.

@@ -1,0 +1,5 @@
+Built the task-list app in Solid 2.0 + TypeScript in the run directory. `src/App.tsx` default-exports the root component and renders the page; `src/model.ts` (new) holds the logic as a journal of single-field changes (title, done, deleted). Each change, user or undo, shows at once and is saved on its own. The page shows the latest change that is not declined, and falls back to the server's value once a list read that followed its save has arrived. List reads are applied only in the order they were asked, so late answers are ignored. Undo is a stack capped at five, and a declined change is removed from it. A declined undo puts its target back in place.
+
+`./check` passes and `./test` passes all 4 visible tests. I used 2 of 15 runs (13 left), and I did not write extra tests.
+
+Less certain: the hidden tests may read the undo-value rule differently: "the value before a change" is computed from the live journal, so a declined earlier change is handled by walking back through the journal. Also, the message after a failed reload is cleared only by the next change or undo, as the brief says. `src/api.js`, `src/flights.js` and `src/api.d.ts` are unchanged.

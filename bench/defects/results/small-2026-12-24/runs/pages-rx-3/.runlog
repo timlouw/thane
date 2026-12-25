@@ -1,0 +1,10 @@
+{"at":"2026-12-24T21:20:12.977Z","ms":12,"cmd":"check","ok":false,"out":"src/main.rx:31  PARSE  field near '[a.key]: { data: a.d'"}
+{"at":"2026-12-24T21:20:19.312Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:56  UNBOUND  Math is not declared here (a component sees its declaration site, not its caller — RG-7a)"}
+{"at":"2026-12-24T21:20:24.078Z","ms":5,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:20:27.963Z","ms":1398,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:20:43.559Z","ms":1260,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:20:53.492Z","ms":1276,"cmd":"test","ok":false,"build":true,"passed":3,"total":4}
+{"at":"2026-12-24T21:21:08.656Z","ms":114,"cmd":"test","ok":false,"build":false,"passed":0,"total":4}
+{"at":"2026-12-24T21:21:12.938Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:89  ASYNC_OUTSIDE_LOADING_BOUNDARY  a reader of statusText (in <App>) can have no value yet, and no `loading` region above it holds it on some path that renders it: in a client-only build the first load would show nothing until it answers — put it under `loading fallback { … } { … }`, or give the await a first paint (`await f() -> v`). Later answers are transitions and need no region"}
+{"at":"2026-12-24T21:21:25.272Z","ms":1130,"cmd":"test","ok":false,"build":true,"passed":1,"total":4}
+{"at":"2026-12-24T21:21:47.422Z","ms":1551,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

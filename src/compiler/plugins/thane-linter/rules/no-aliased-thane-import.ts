@@ -13,11 +13,9 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter } from './lint-utils.js';
+import { lintRule } from './lint-utils.js';
 
 /** The names the compiler reads a construct by, for each module that exports them */
 const COMPILED_BY_NAME: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -25,9 +23,7 @@ const COMPILED_BY_NAME: Readonly<Record<string, ReadonlySet<string>>> = {
   'thane/router': new Set(['defineRoutes']),
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_ALIASED_THANE_IMPORT, 'error');
-
+export const noAliasedThaneImport = lintRule(ErrorCode.NO_ALIASED_THANE_IMPORT, 'error', ({ sourceFile, report }) => {
   /** The module each namespace import reads */
   const namespaces = new Map<string, string>();
   for (const statement of sourceFile.statements) {
@@ -68,17 +64,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
     };
     visit(sourceFile);
   }
-
-  return diagnostics;
-};
-
-export const noAliasedThaneImport: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_ALIASED_THANE_IMPORT,
-    name: 'no-aliased-thane-import',
-    severity: 'error',
-    description:
-      'The template markers, defineComponent, definePage and defineRoutes are imported under their own names.',
-  },
-  check,
-};
+});

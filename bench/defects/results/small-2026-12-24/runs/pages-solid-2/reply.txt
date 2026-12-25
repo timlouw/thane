@@ -1,0 +1,5 @@
+Built the Orders app in `src/App.tsx` (the only file I added; `api.js`, `flights.js` and `api.d.ts` untouched). `./check` passes (strict TypeScript and the Solid v2 ESLint rules), and `./test` passes all 4 visible tests. I used 2 of the 15 runs, so 13 are left.
+
+How it works: one effect reads `fetchOrders(page, search)` every time the shown page or search changes, or when a bump signal fires (retry, accepted archive). Answers and read state are kept per page and search, and the list, pager and count show only the entry for the shown key. Each read gets an id and a refresh generation, so older or pre-refresh answers are ignored. Archived ids are hidden from the moment of the click until a decline, and a decline puts the row back and sets `notice`.
+
+Unsure about: the brief does not say what happens when a refresh or archive leaves the current page past its last page, so I left the empty page as it is. I also took "the latest answer" to mean the answer to the most recent read of that key, which can be ignored if a newer read for it has been issued. The hidden tests cover the race and failure cases, and I have not run them.

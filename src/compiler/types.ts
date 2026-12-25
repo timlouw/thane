@@ -3,8 +3,6 @@
  * These types are used internally by the compiler.
  */
 
-import type * as ts from 'typescript/ast';
-
 /**
  * Log level for compiler output
  */
@@ -62,15 +60,6 @@ export interface FragmentDefinition {
   staticText: string | null;
 }
 
-/**
- * Template info from AST analysis
- */
-export interface TemplateInfo {
-  node: ts.TaggedTemplateExpression;
-  templateStart: number;
-  templateEnd: number;
-}
-
 /** A start/end character range for source positions and overlap checking. */
 export interface Range {
   start: number;
@@ -93,14 +82,10 @@ export interface ImportInfo {
  * The filesystem scan results are populated once and read by ComponentPrecompiler.
  */
 export interface BuildContext {
-  /** All .ts files discovered by the shared scan */
-  tsFiles: string[];
   /** The project folder: its tsconfig.json decides how imports resolve */
   projectRoot: string;
   /** Every component definition the scan found; several may share a name in different files */
   components: ComponentDefinition[];
-  /** Component definitions found during the scan, keyed by selector */
-  componentsBySelector: Map<string, ComponentDefinition>;
   /** Production build: templates and stylesheets are minified where the compiler emits them */
   minify?: boolean;
   /** Selector renames, planned by MinificationPlugin before each build and applied by the compiler */

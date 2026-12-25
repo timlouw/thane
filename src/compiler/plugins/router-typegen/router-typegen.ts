@@ -2,67 +2,20 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as ts from 'typescript/ast';
-import { collectFilesRecursively, refuseLinks, sourceCache } from '../../utils/index.js';
+import { collectFilesRecursively, isInside, refuseLinks, safeReadFile, upwards } from '../../utils/index.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
-import { readRouteTableHeads } from './route-head.js';
+import { escapeTypeLiteral, readRouteTableHeads, type SearchTypes } from './route-head.js';
 
 const GENERATED_ROOT_DIR = '.thane';
 const GENERATED_TYPES_DIR = 'types';
 const GENERATED_ROUTER_DIR = 'router';
 const GENERATED_CLIENT_FILE_NAME = 'client.d.ts';
 
-const getPropertyNameText = (name: ts.PropertyName | ts.PrivateIdentifier): string | null => {
-  if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name)) {
-    return name.text;
-  }
-  return null;
-};
-
-const escapeTypeLiteral = (value: string): string => {
-  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-};
-
-/** One route's search values: each parameter and the type of its parsed value */
-type SearchTypes = Array<[pattern: string, fields: Array<[key: string, type: string]>]>;
-
-/**
- * The type of the value a search parser gives, from the source: the helpers' by their arguments, a
- * function's from its return type annotation, `unknown` otherwise.
- */
-const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): string => {
-  let node = parser;
-  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) node = node.expression;
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-    const [first, second] = node.arguments;
-    const optional = (type: string, fallback: ts.Expression | undefined) => (fallback ? type : `${type} | undefined`);
-    switch (node.expression.text) {
-      case 'searchString':
-        return optional('string', first);
-      case 'searchNumber':
-        return optional('number', first);
-      case 'searchFlag':
-        return 'boolean';
-      case 'searchOneOf': {
-        let list = first;
-        while (list && (ts.isAsExpression(list) || ts.isParenthesizedExpression(list))) list = list.expression;
-        const values =
-          list && ts.isArrayLiteralExpression(list) && list.elements.every(ts.isStringLiteral)
-            ? list.elements.map((element) => `'${escapeTypeLiteral((element as ts.StringLiteral).text)}'`).join(' | ')
-            : 'string';
-        return optional(values || 'never', second);
-      }
-    }
-  }
-  if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && node.type) return node.type.getText(sourceFile);
-  return 'unknown';
-};
-
 const generateFileContent = (
   tableKey: string,
   routePaths: string[],
   customMeta: Array<[string, string]>,
-  search: SearchTypes = [],
+  search: SearchTypes,
 ): string => {
   // The paths are written out as string literals. Deriving them from `typeof Routes` made the
   // global `navigate()` depend on the type of the route table, which depends on the type of
@@ -116,136 +69,35 @@ const clientTypesReference = (generatedFile: string): string => {
   return `/// <reference path="${path.relative(path.dirname(generatedFile), packaged).replace(/\\/g, '/')}" />\n`;
 };
 
-/** The tsconfig.json that owns `filePath`, searching upwards but never above `projectRoot`. */
-const getProjectConfigPath = (filePath: string, projectRoot: string): string | null => {
-  const rootDir = path.resolve(projectRoot);
-  const sameDir = (a: string, b: string): boolean =>
-    process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-  let dir = path.dirname(path.resolve(filePath));
-  for (;;) {
-    const candidate = path.join(dir, 'tsconfig.json');
-    if (existsSync(candidate)) return candidate;
-    if (sameDir(dir, rootDir)) return null;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
+/** Writes a generated file, below the `.thane` folder of the project `owner`, when its content is another */
+const writeIfChanged = async (owner: string, file: string, content: string): Promise<void> => {
+  refuseLinks(owner, file);
+  if ((await safeReadFile(file)) === content) return;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, content, 'utf8');
 };
 
-const getGeneratedOutputPath = (projectConfigPath: string, routesFilePath: string): string => {
-  const projectRoot = path.dirname(projectConfigPath);
-  const relativeRoutePath = path.relative(projectRoot, routesFilePath);
-  const generatedRelativePath = relativeRoutePath.replace(/\.[^.]+$/u, '.generated.d.ts');
-
-  return path.join(projectRoot, GENERATED_ROOT_DIR, GENERATED_TYPES_DIR, GENERATED_ROUTER_DIR, generatedRelativePath);
-};
-
-const getGeneratedClientTypesPath = (projectConfigPath: string): string => {
-  const projectRoot = path.dirname(projectConfigPath);
-  return path.join(projectRoot, GENERATED_ROOT_DIR, GENERATED_TYPES_DIR, GENERATED_CLIENT_FILE_NAME);
-};
-
-const ensureGeneratedDirectory = async (filePath: string): Promise<void> => {
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-};
-
-const writeGeneratedFile = async (
-  filePath: string,
-  tableKey: string,
-  routePaths: Set<string>,
-  customMeta: Array<[string, string]>,
-  search: SearchTypes,
-): Promise<void> => {
-  const nextContent = generateFileContent(tableKey, Array.from(routePaths), customMeta, search);
-  const previousContent = await fs.readFile(filePath, 'utf8').catch(() => null);
-
-  if (previousContent === nextContent) {
-    return;
-  }
-
-  await ensureGeneratedDirectory(filePath);
-  await fs.writeFile(filePath, nextContent, 'utf8');
-};
-
-const writeGeneratedClientTypesFile = async (filePath: string, content: string): Promise<void> => {
-  const previousContent = await fs.readFile(filePath, 'utf8').catch(() => null);
-  if (previousContent === content) {
-    return;
-  }
-
-  await ensureGeneratedDirectory(filePath);
-  await fs.writeFile(filePath, content, 'utf8');
-};
-
-const collectRouteTyping = async (
-  routesFilePath: string,
+/** The content of the generated route types of a file, or null when it has no route table that can be read */
+const routeTypesOf = async (
+  file: string,
+  owner: string,
   generatedFile: string,
   resolve: ModuleResolver,
-): Promise<{
-  routePaths: Set<string>;
-  customMeta: Array<[string, string]>;
-  search: SearchTypes;
-} | null> => {
-  const cached = await sourceCache.get(routesFilePath);
-  if (!cached || !cached.source.includes('defineRoutes(')) {
-    return null;
-  }
-
-  const routePaths = new Set<string>();
-  const search: SearchTypes = [];
-  let foundRoutes = false;
-
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'defineRoutes') {
-      const [firstArg] = node.arguments;
-      if (firstArg && ts.isObjectLiteralExpression(firstArg)) {
-        foundRoutes = true;
-
-        for (const property of firstArg.properties) {
-          if (!ts.isPropertyAssignment(property)) continue;
-          const routeKey = getPropertyNameText(property.name);
-          if (!routeKey) continue;
-
-          if (routeKey !== 'notFound' && routeKey !== 'error') {
-            routePaths.add(routeKey);
-          }
-
-          if (!ts.isObjectLiteralExpression(property.initializer)) {
-            continue;
-          }
-
-          for (const routeProp of property.initializer.properties) {
-            if (!ts.isPropertyAssignment(routeProp)) continue;
-            const routePropName = getPropertyNameText(routeProp.name);
-            if (routePropName === 'search' && ts.isObjectLiteralExpression(routeProp.initializer)) {
-              const fields: Array<[string, string]> = [];
-              for (const field of routeProp.initializer.properties) {
-                const key = ts.isPropertyAssignment(field) ? getPropertyNameText(field.name) : null;
-                if (key)
-                  fields.push([key, searchValueType((field as ts.PropertyAssignment).initializer, cached.sourceFile)]);
-              }
-              search.push([routeKey, fields]);
-            }
-          }
-        }
-      }
-    }
-
-    node.forEachChild(visit);
-  };
-
-  visit(cached.sourceFile);
-
-  if (!foundRoutes) return null;
-
+): Promise<string | null> => {
+  const tables = await readRouteTableHeads(file, resolve, generatedFile);
+  if (!tables.some((table) => table.readable)) return null;
+  const paths = new Set(tables.flatMap((table) => table.routes.map((route) => route.path)));
   // Helpers take a string; a function takes what its parameter's type says
-  const customMeta: Array<[string, string]> = [];
-  for (const table of await readRouteTableHeads(routesFilePath, resolve, generatedFile)) {
-    for (const [key, field] of Object.entries(table.custom)) {
-      customMeta.push([key, field.kind === 'function' ? field.valueType : 'string']);
-    }
-  }
-  return { routePaths, customMeta, search };
+  const customMeta = tables.flatMap((table) =>
+    Object.entries(table.custom).map(([key, field]): [string, string] => [
+      key,
+      field.kind === 'function' ? field.valueType : 'string',
+    ]),
+  );
+  // The table's key: its file, relative to the project that owns it
+  const tableKey = path.relative(owner, file).split(path.sep).join('/');
+  const search = tables.flatMap((table) => table.search);
+  return generateFileContent(tableKey, [...paths], customMeta, search);
 };
 
 /**
@@ -254,62 +106,48 @@ const collectRouteTyping = async (
  * generated types into another.
  */
 export const syncProjectTypes = async (projectRoot: string = process.cwd()): Promise<number> => {
+  projectRoot = path.resolve(projectRoot);
   const tsFiles = await collectFilesRecursively(
     projectRoot,
     (fileName) => fileName.endsWith('.ts') && !fileName.endsWith('.d.ts'),
   );
   const generatedRoot = path.join(projectRoot, GENERATED_ROOT_DIR);
   refuseLinks(projectRoot, path.join(generatedRoot, GENERATED_TYPES_DIR, GENERATED_ROUTER_DIR));
-  const generatedFiles = (await fs
-    .stat(generatedRoot)
-    .then(() => true)
-    .catch(() => false))
-    ? await collectFilesRecursively(generatedRoot, (fileName) => fileName.endsWith('.d.ts'))
-    : [];
-  const nextGeneratedFiles = new Set<string>();
-  const projectConfigPaths = new Set<string>();
-  let generatedCount = 0;
+  const stale = new Set(await collectFilesRecursively(generatedRoot, (fileName) => fileName.endsWith('.d.ts')));
 
-  for (const filePath of tsFiles) {
-    const projectConfigPath = getProjectConfigPath(filePath, projectRoot);
-    if (projectConfigPath) {
-      projectConfigPaths.add(projectConfigPath);
-    }
-  }
+  /** The folder of the tsconfig.json that owns a file: the nearest, and none above the root */
+  const ownerOf = (file: string): string | undefined =>
+    upwards(path.dirname(path.resolve(file)))
+      .filter((folder) => isInside(projectRoot, folder))
+      .find((folder) => existsSync(path.join(folder, 'tsconfig.json')));
+  const owned = tsFiles.flatMap((file) => {
+    const owner = ownerOf(file);
+    return owner ? [{ file, owner }] : [];
+  });
 
-  for (const projectConfigPath of projectConfigPaths) {
-    const clientTypesPath = getGeneratedClientTypesPath(projectConfigPath);
-    refuseLinks(path.dirname(projectConfigPath), clientTypesPath);
-    nextGeneratedFiles.add(clientTypesPath);
-    await writeGeneratedClientTypesFile(clientTypesPath, clientTypesReference(clientTypesPath));
+  for (const owner of new Set(owned.map((source) => source.owner))) {
+    const clientTypes = path.join(owner, GENERATED_ROOT_DIR, GENERATED_TYPES_DIR, GENERATED_CLIENT_FILE_NAME);
+    stale.delete(clientTypes);
+    await writeIfChanged(owner, clientTypes, clientTypesReference(clientTypes));
   }
 
   const resolve = createModuleResolver(projectRoot);
-  for (const filePath of tsFiles) {
-    const projectConfigPath = getProjectConfigPath(filePath, projectRoot);
-    if (!projectConfigPath) {
-      continue;
-    }
-
-    const outputPath = getGeneratedOutputPath(projectConfigPath, filePath);
-    const routeTyping = await collectRouteTyping(filePath, outputPath, resolve);
-    if (!routeTyping) {
-      continue;
-    }
-
-    refuseLinks(path.dirname(projectConfigPath), outputPath);
-    nextGeneratedFiles.add(outputPath);
-    // The table's key: its file, relative to the project that owns it
-    const tableKey = path.relative(path.dirname(projectConfigPath), filePath).split(path.sep).join('/');
-    await writeGeneratedFile(outputPath, tableKey, routeTyping.routePaths, routeTyping.customMeta, routeTyping.search);
+  let generatedCount = 0;
+  for (const { file, owner } of owned) {
+    const generated = path.join(
+      owner,
+      GENERATED_ROOT_DIR,
+      GENERATED_TYPES_DIR,
+      GENERATED_ROUTER_DIR,
+      path.relative(owner, file).replace(/\.[^.]+$/u, '.generated.d.ts'),
+    );
+    const content = await routeTypesOf(file, owner, generated, resolve);
+    if (content === null) continue;
+    stale.delete(generated);
+    await writeIfChanged(owner, generated, content);
     generatedCount++;
   }
 
-  for (const staleFile of generatedFiles) {
-    if (!nextGeneratedFiles.has(staleFile)) {
-      await fs.rm(staleFile, { force: true });
-    }
-  }
-
+  for (const file of stale) await fs.rm(file, { force: true });
   return generatedCount;
 };

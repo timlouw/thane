@@ -56,6 +56,20 @@ describe('names in templates and the compiled bindings', () => {
     expect(js).toMatch(/addEventListener\("click", \(_e\) =>/);
   });
 
+  for (const [what, handler] of [
+    ['a method of an object', 'pick({ _subs() {} })'],
+    ['an accessor of an object', 'pick({ get _subs() { return 1; } })'],
+    ["a handler's own variable", '{ const _subs = 2; pick(_subs); }'],
+  ] as const) {
+    test(`${what} may have one of the compiler's names`, async () => {
+      const js = await build(
+        '  const pick = (value: unknown) => value;',
+        `<button @click=\${() => ${handler}}>x</button>`,
+      );
+      expect(js).toContain('_subs');
+    });
+  }
+
   for (const [what, setup, template, name] of [
     ['a setup variable named _subs', '  const _subs = signal(1);', '<p>${_subs()}</p>', '_subs'],
     ['a setup variable named like a bound element, _b0', '  const _b0 = signal(1);', '<p title=${_b0()}>x</p>', '_b0'],

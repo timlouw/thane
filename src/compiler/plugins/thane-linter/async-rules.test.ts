@@ -17,24 +17,22 @@ import {
   type TempProject,
 } from '../../testing/build-project.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
-import {
-  asyncWriteOutsideAction,
-  fetchWithoutSignal,
-  plainReadInAsyncComputed,
-  staleWriteAfterAwait,
-  unhandledActionFailure,
-  unhandledAsyncFailure,
-  type LintRuleDefinition,
-} from './rules/index.js';
+import { asyncWriteOutsideAction } from './rules/async-write-outside-action.js';
+import { fetchWithoutSignal } from './rules/fetch-without-signal.js';
+import { plainReadInAsyncComputed } from './rules/plain-read-in-async-computed.js';
+import { staleWriteAfterAwait } from './rules/stale-write-after-await.js';
+import { unhandledActionFailure } from './rules/unhandled-action-failure.js';
+import { unhandledAsyncFailure } from './rules/unhandled-async-failure.js';
+import type { LintRule } from './rules/lint-utils.js';
 import { isAppSource } from './thane-linter.js';
 
 /** What a rule reports for a source: each diagnostic as its line and its two sentences */
-const lint = (rule: LintRuleDefinition, source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {
+const lint = (rule: LintRule, source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {
   const sourceFile = parse(path, source);
   const diagnostics = rule.check(sourceFile, path, types);
   for (const diagnostic of diagnostics) {
-    expect(diagnostic.code).toBe(rule.meta.code);
-    expect(diagnostic.severity).toBe(rule.meta.severity);
+    expect(diagnostic.code).toBe(rule.code);
+    expect(diagnostic.severity).toBe(rule.severity);
   }
   return diagnostics.map((diagnostic) => `${diagnostic.location?.line}: ${diagnostic.message} ${diagnostic.fix}`);
 };
@@ -150,6 +148,18 @@ describe('THANE420: an async computed that is read again, with a `failed` templa
     ).toEqual([SILENT]);
   });
 
+  test('one that throws the failure of its first load, and gives a later one in its value', () => {
+    const later = (given: string): string[] =>
+      check(
+        `  let last;\n  const user = computed(async () => {\n    try {\n      return (last = { user: await api.user() });\n    } catch (error) {\n      if (!last) throw error;\n      ${given}\n    }\n  });`,
+        '${when(user, html`<p>in</p>`, { failed: html`<p>no</p>` })}<button @click=${user.reload()}>Again</button>',
+      );
+    expect(later('return { ...last, problem: String(error) };')).toEqual([]);
+    // What loaded before, and nothing of the failure
+    expect(later('return last;')).toHaveLength(1);
+    expect(later('return { ...last, error: true };')).toHaveLength(1);
+  });
+
   test('the `failed` template of another computed’s `when()` is outside its own', () => {
     const setup = `${USER}\n  const team = computed(async () => api.team());`;
     expect(
@@ -199,6 +209,54 @@ export const App = defineComponent(() => html\`<p>\${user()?.name}</p>\`);
     expect(
       lint(unhandledAsyncFailure, source.replace('export const user', 'const user') + 'export { user };\n'),
     ).toEqual([]);
+  });
+
+  const giving = (body: string): string[] =>
+    check(`  const user = computed(async (signal) => {\n${body}\n  });`, '<p>${user()?.name}</p>');
+
+  test('one that catches its own failure and gives it as a part of its value', () => {
+    expect(
+      giving(
+        '    const id = props.id();\n    try {\n      return { id, user: await api.user(id, signal) };\n    } catch (error) {\n      return { id, problem: String(error) };\n    }',
+      ),
+    ).toEqual([]);
+    // Nothing to load is no failure, and what the `catch` keeps may be given after it
+    expect(
+      giving(
+        "    if (props.id() === undefined) return undefined;\n    let problem = '';\n    try {\n      return { user: await api.user(props.id(), signal) };\n    } catch (error) {\n      problem = String(error);\n    }\n    return { problem };",
+      ),
+    ).toEqual([]);
+    expect(
+      giving("    try {\n      return await api.user(signal);\n    } catch {\n      return 'not loaded';\n    }"),
+    ).toEqual([]);
+  });
+
+  test('and not one whose `catch` gives nothing, or lets a failure through', () => {
+    const caught = (given: string): string[] =>
+      giving(`    try {\n      return await api.user(signal);\n    } catch (error) {\n      ${given}\n    }`);
+    for (const given of [
+      'return undefined;',
+      'return;',
+      'return null;',
+      "return '';",
+      'return [];',
+      'if (left) return [];',
+      'throw error;',
+      'return { again: await api.user(signal) };',
+      'return api.user(signal);',
+    ]) {
+      expect(caught(given)).toEqual([`3: ${UNSHOWN_FAILURE('user')}`]);
+    }
+    expect(
+      giving(
+        '    try {\n      return await api.user(signal);\n    } catch (error) {\n      console.error(error);\n    }\n    return { none: true };',
+      ),
+    ).toHaveLength(1);
+    expect(
+      giving(
+        '    const found = await api.find(signal);\n    try {\n      return { user: await api.user(found) };\n    } catch {\n      return { failed: true };\n    }',
+      ),
+    ).toHaveLength(1);
   });
 
   test('a computed that is not async, and a member of another object with its name', () => {
@@ -277,6 +335,32 @@ describe('THANE421: a failure that is read', () => {
     ).toEqual([]);
   });
 
+  test('an action whose `catch` tells what it caught and throws it on, so that its optimistic choice is given up', () => {
+    const caught = (body: string, name = ' (error)'): string[] =>
+      check(
+        `  const failed = signal('');\n  const save = action(async () => {\n    rows.optimistic((all) => all, { key: 1 });\n    try {\n      await api.save();\n    } catch${name} {\n${body}\n    }\n  });`,
+        '<p>${failed()}</p>',
+      );
+    expect(caught('      failed(String(error));\n      throw error;')).toEqual([]);
+    expect(caught('      const { message } = error as Error;\n      failed(message);\n      throw error;')).toEqual([]);
+    // Still reported: it takes something back and says nothing of the failure, only logs it, or tells on one path
+    const unread = [`4: ${UNREAD_FAILURE('save')}`];
+    expect(caught('      rows(before);\n      throw error;')).toEqual(unread);
+    expect(caught('      console.error(error);\n      throw error;')).toEqual(unread);
+    expect(caught('      throw new Error(String(error));')).toEqual(unread);
+    expect(caught('      if (left) throw error;\n      failed(String(error));')).toEqual(unread);
+    expect(caught("      throw new Error('no');", '')).toEqual(unread);
+  });
+
+  test('a function that throws on what it told rejects still, so an action that waits for it is asked about', () => {
+    expect(
+      check(
+        "  const failed = signal('');\n  const send = async () => {\n    try {\n      await api.save();\n    } catch (error) {\n      failed(String(error));\n      throw error;\n    }\n  };\n  const save = action(async () => {\n    await send();\n  });",
+        '<p>${failed()}</p>',
+      ),
+    ).toEqual([`12: ${UNREAD_FAILURE('save')}`]);
+  });
+
   test('an action that waits for another action of the file, whose call never rejects', () => {
     const both = (
       body: string,
@@ -326,15 +410,15 @@ describe('THANE421: a failure that is read', () => {
         `  const read = async () => ${CAUGHT};\n  const readAgain = async () => {\n    return await read();\n  };`,
       ),
     ).toEqual([]);
-    // Still reported: a function that may reject, one that another may take the place of, one whose name a second
-    // function has that may reject, and a parameter of that name
-    expect(waiting('  const readAgain = async () => {\n    return await api.load();\n  };')).toHaveLength(1);
-    expect(waiting(`  let readAgain = async () => ${CAUGHT};`)).toHaveLength(1);
+    // Another function of that name, in a scope the action does not read it from
     expect(
       waiting(
         `  const readAgain = async () => ${CAUGHT};\n  const other = () => {\n    const readAgain = async () => api.load();\n    return readAgain;\n  };`,
       ),
-    ).toHaveLength(1);
+    ).toEqual([]);
+    // Still reported: a function that may reject, one that another may take the place of, and a parameter of that name
+    expect(waiting('  const readAgain = async () => {\n    return await api.load();\n  };')).toHaveLength(1);
+    expect(waiting(`  let readAgain = async () => ${CAUGHT};`)).toHaveLength(1);
     expect(
       waiting(
         `  const readAgain = async () => ${CAUGHT};`,
@@ -838,7 +922,7 @@ use(computed(async () => fetch('/api/user')));
   });
 
   test('is a warning', () => {
-    expect(fetchWithoutSignal.meta.severity).toBe('warning');
+    expect(fetchWithoutSignal.severity).toBe('warning');
   });
 });
 
@@ -982,7 +1066,7 @@ let project: TempProject;
 let types: CalleeKinds;
 let endBuild: () => void;
 
-const lintFile = (rule: LintRuleDefinition, file: string): string[] =>
+const lintFile = (rule: LintRule, file: string): string[] =>
   lint(rule, TYPED[`src/${file}`]!, join(project.srcDir, file), types);
 
 beforeAll(async () => {

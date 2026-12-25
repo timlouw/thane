@@ -15,24 +15,21 @@ import { describe, expect, test } from 'bun:test';
 import { parse } from '../../typescript.js';
 import { ErrorCode, docsFor } from '../../errors.js';
 import type { Diagnostic } from '../../types.js';
-import type { LintRuleDefinition } from './rules/types.js';
-import {
-  noDefaultExportComponent,
-  requireConstTaggedTemplates,
-  noNestedHtmlTags,
-  noConditionalTemplateInit,
-  componentConstDeclaration,
-  noAliasedComponentExport,
-  duplicateMountTarget,
-  singleReturnObject,
-  noAliasedThaneImport,
-} from './rules/index.js';
+import type { LintRule } from './rules/lint-utils.js';
+import { noDefaultExportComponent } from './rules/no-default-export-component.js';
+import { requireConstTaggedTemplates } from './rules/require-const-tagged-templates.js';
+import { noNestedHtmlTags } from './rules/no-nested-html-tags.js';
+import { noConditionalTemplateInit } from './rules/no-conditional-template-init.js';
+import { componentConstDeclaration } from './rules/component-const-declaration.js';
+import { noAliasedComponentExport } from './rules/no-aliased-component-export.js';
+import { duplicateMountTarget } from './rules/duplicate-mount-target.js';
+import { singleReturnObject } from './rules/single-return-object.js';
+import { noAliasedThaneImport } from './rules/no-aliased-thane-import.js';
 
 /** The path passed to the rule. The source is parsed as 'parsed.ts', so the reported file must come from here. */
 const FILE = 'C:/app/src/widget.ts';
 
-const run = (rule: LintRuleDefinition, src: string[]): Diagnostic[] =>
-  rule.check(parse('parsed.ts', src.join('\n')), FILE);
+const run = (rule: LintRule, src: string[]): Diagnostic[] => rule.check(parse('parsed.ts', src.join('\n')), FILE);
 
 /** A diagnostic at the first occurrence of `needle` on 1-based line `line` of `src`. */
 const diag =

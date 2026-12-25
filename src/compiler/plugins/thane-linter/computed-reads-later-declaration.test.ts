@@ -9,7 +9,7 @@ import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
 import { computed } from '../../../runtime/signal.js';
 import { checkFiles } from '../../testing/examples.js';
-import { computedReadsLaterDeclaration } from './rules/index.js';
+import { computedReadsLaterDeclaration } from './rules/computed-reads-later-declaration.js';
 
 /** What the rule reports for a source: each diagnostic as its line and its two sentences */
 const lint = (source: string): string[] => {

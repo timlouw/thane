@@ -10,25 +10,19 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { getSetupFunction } from '../../../utils/component-ast.js';
 import { closestName } from '../../../utils/closest-name.js';
-import { findReturnObjects } from '../../reactive-binding-compiler/index.js';
-import { createReporter, isDefineComponentExpr } from './lint-utils.js';
-import { propertyName } from '../../../utils/ast-utils.js';
+import { lintRule, isDefineComponentExpr } from './lint-utils.js';
+import { bare, getSetupFunction, propertyName, valuesReturned } from '../../../utils/ast-utils.js';
 
 /** The keys of a setup's return object */
-export const COMPONENT_KEYS: readonly string[] = ['template', 'styles', 'onMount', 'onDestroy'];
+const COMPONENT_KEYS: readonly string[] = ['template', 'styles', 'onMount', 'onDestroy'];
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_UNKNOWN_COMPONENT_KEY, 'error');
-
+export const noUnknownComponentKey = lintRule(ErrorCode.NO_UNKNOWN_COMPONENT_KEY, 'error', ({ sourceFile, report }) => {
   const visit = (node: ts.Node) => {
     const setup = isDefineComponentExpr(node) ? getSetupFunction(node) : undefined;
-    for (const returned of setup ? findReturnObjects(setup) : []) {
-      for (const property of returned.properties) {
+    for (const returned of setup ? valuesReturned(setup).map(bare) : []) {
+      for (const property of ts.isObjectLiteralExpression(returned) ? returned.properties : []) {
         const key = propertyName(property);
         if (key === undefined || COMPONENT_KEYS.includes(key)) continue;
         const near = closestName(key, COMPONENT_KEYS);
@@ -45,15 +39,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   };
 
   visit(sourceFile);
-  return diagnostics;
-};
-
-export const noUnknownComponentKey: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_UNKNOWN_COMPONENT_KEY,
-    name: 'no-unknown-component-key',
-    severity: 'error',
-    description: 'A setup returns template, styles, onMount and onDestroy, and no other key.',
-  },
-  check,
-};
+});

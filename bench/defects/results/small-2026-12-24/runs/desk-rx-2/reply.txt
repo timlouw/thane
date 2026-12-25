@@ -1,0 +1,5 @@
+I built the support desk in one file, `src/main.rx`, in the task directory; `src/api.js`, `src/flights.js` and `src/api.d.rx` are untouched. `./check` now passes, and the 4 visible tests pass in `./test`. I used 3 of the 15 runs, so 12 are left.
+
+The design keeps the server's last answer in one source and each in-flight star or read-mark in a list laid over it. Each save is an action that adds its entry in `onFlush`, calls the backend, re-reads the tickets, and removes its entry only after that re-read lands. A failed save only shows its notice, and the entry is removed so the ticket falls back to the server's value. Opening a ticket opens its feed in an effect, which also clears the replies and marks an unread ticket read.
+
+I am not sure about these points, which the visible tests do not cover: the effect that marks a ticket read calls an action, and a listener writes a source from a closure, and the checker accepted both. A failed refresh while the first load is still pending shows the "tickets error" message rather than "could not refresh". Two saves on the same ticket that fail in an unusual order may leave the wrong value shown for a moment.

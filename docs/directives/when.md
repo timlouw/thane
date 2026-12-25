@@ -219,7 +219,9 @@ html`
 
 While a run is in flight this shows `Loading…` and nothing else, and when it has ended, the value or the failure.
 Nothing of the computed was on screen through the run, so a reload that fails has nothing to leave there: in a
-branch of a condition on the computed's own `loading()`, `failed` shows for every failure.
+branch that the computed's own `loading()` takes off the page on every run, `failed` shows for every failure. A
+condition that is `true` on the first run only, `user.loading() && !user()`, takes nothing off, and what has loaded
+stays through a reload that fails.
 
 **Saying that a reload failed.** A page with a refresh button, or with a change that is saved, reads the
 computed again, and shows a failure of that beside what it keeps on screen:

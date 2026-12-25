@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { DevServer, isAllowedHost, readRelayMessage, resolveRequestPath } from './dev-server.js';
+import { resolveRequestPath } from '../../utils/index.js';
+import { DevServer, isAllowedHost, readRelayMessage } from './dev-server.js';
 
 describe('Dev server request paths', () => {
   const dist = join(process.cwd(), 'some', 'dist');

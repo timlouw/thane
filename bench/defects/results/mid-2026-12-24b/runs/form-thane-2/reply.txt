@@ -1,0 +1,3 @@
+I built the profile editor in `src/app/app.component.ts` and `src/app/profile.store.ts`; `./check` passes, and `./test` passed 8/8, the 4 visible tests plus 4 temporary ones of my own that I removed afterwards (3 of 15 runs used).
+
+Judgement calls on the brief: Save stays disabled for a person whose earlier save is still in the air, even after switching away and back, although that new form is otherwise untouched; clicking the already picked row does nothing; and field checks apply to loaded values too, so an invalid profile from the server would show a message before any typing.

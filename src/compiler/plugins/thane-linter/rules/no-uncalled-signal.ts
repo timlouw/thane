@@ -33,19 +33,11 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { FN } from '../../../utils/constants.js';
-import { UNTYPED, isSignalKind, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import {
-  createReporter,
-  declaredSignal,
-  eventOfSlot,
-  isTaggedWith,
-  readsDeclaredSignal,
-  slotsOf,
-} from './lint-utils.js';
+import { isHtmlTemplate, unwrapParens } from '../../../utils/ast-utils.js';
+import { isSignalKind, type CalleeKind } from '../../../utils/callee-kinds.js';
+import { declaredSignal, eventOfSlot, lintRule, slotsOf } from './lint-utils.js';
 
 /** A name or a member that may be a signal: `count`, `cart.count`, `props.label` */
 type Named = ts.Identifier | ts.PropertyAccessExpression;
@@ -66,11 +58,6 @@ export interface UncalledSignal {
   message: string;
   fix: string;
 }
-
-const unwrap = (node: ts.Expression): ts.Expression => {
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return node;
-};
 
 /** Whether an expression is only asked whether it is truthy: in a condition, under `!`, or left of `&&` or `||` */
 const isTested = (node: ts.Expression): boolean => {
@@ -93,7 +80,7 @@ const isPlus = (node: ts.Node): node is ts.BinaryExpression =>
 
 /** Whether a `+` puts a text together: a string or a template literal is one of what it adds up */
 const addsText = (node: ts.Expression): boolean => {
-  const value = unwrap(node);
+  const value = unwrapParens(node);
   return isPlus(value)
     ? addsText(value.left) || addsText(value.right)
     : ts.isStringLiteralLikeNode(value) || ts.isTemplateExpression(value);
@@ -135,19 +122,18 @@ const isInJson = (node: ts.Expression): boolean => {
 
 /**
  * Every place where a template of the file is given a signal itself, and every condition, text and
- * `JSON.stringify()` that is. `isSignal` says whether a name is one, and
- * `isAsync` whether it is an async computed, which `when()` takes itself.
+ * `JSON.stringify()` that is. `kindOf` says what a name is; `when()` takes an async computed itself.
  */
 export const uncalledSignals = (
   sourceFile: ts.SourceFile,
-  isSignal: (node: Named) => boolean,
-  isAsync: (node: Named) => boolean,
+  kindOf: (node: ts.Expression) => CalleeKind,
 ): UncalledSignal[] => {
+  const isSignal = (node: Named): boolean => isDeclaredSignal(node) || isSignalKind(kindOf(node));
   const found: UncalledSignal[] = [];
 
   /** The expression when it is a bare name or member that is a signal */
   const signalItself = (node: ts.Expression | undefined): Named | undefined => {
-    const bare = node && unwrap(node);
+    const bare = node && unwrapParens(node);
     return bare && (ts.isIdentifier(bare) || ts.isPropertyAccessExpression(bare)) && isSignal(bare) ? bare : undefined;
   };
   const written = (node: ts.Node): string => snippet(node.getText(sourceFile), 40);
@@ -159,7 +145,7 @@ export const uncalledSignals = (
       const directive = node.expression.text;
       const argument = directive === FN.WHEN || directive === FN.REPEAT ? node.arguments[0] : undefined;
       const signal = signalItself(argument);
-      if (signal && argument && !(directive === FN.WHEN && isAsync(signal))) {
+      if (signal && argument && !(directive === FN.WHEN && kindOf(signal) === 'async-computed')) {
         const name = written(signal);
         found.push({
           node: signal,
@@ -199,7 +185,7 @@ export const uncalledSignals = (
   const visit = (node: ts.Node): void => {
     if (ts.isTypeNode(node)) return;
     if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node)) visitName(node);
-    if (isTaggedWith(node, [FN.HTML])) {
+    if (isHtmlTemplate(node)) {
       for (const slot of slotsOf(node)) {
         // A two-way binding takes the signal itself: bind:value=${name}, and a bind: there is not is the
         // compiler's to report (THANE017). A `${…}` alone in a tag is the place of an element ref, and the
@@ -242,58 +228,25 @@ export const uncalledSignals = (
   return found;
 };
 
-/** Whether the type check knows a name of the file for a signal or a computed */
-export const isSignalByType =
-  (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) =>
-  (node: Named): boolean => {
-    return isSignalKind(types.kindAt(filePath, node.getStart(sourceFile), node.end));
-  };
-
 /** Whether the file declares the name as a signal or a computed */
-export const isDeclaredSignal = (node: Named): boolean => ts.isIdentifier(node) && readsDeclaredSignal(node);
+const isDeclaredSignal = (node: Named): boolean => ts.isIdentifier(node) && !!declaredSignal(node);
 
-/**
- * Whether a name is an async computed: what the type check knows for one, and where it has no answer, a name
- * the file declares as `computed(async …)`
- */
-export const isAsyncComputed =
-  (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds) =>
-  (node: Named): boolean => {
-    const kind = types.kindAt(filePath, node.getStart(sourceFile), node.end);
-    if (kind !== 'unknown') return kind === 'async-computed';
-    return ts.isIdentifier(node) && declaredSignal(node) === 'async-computed';
-  };
-
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.NO_UNCALLED_SIGNAL, 'error');
-  const byType = isSignalByType(sourceFile, filePath, types);
-  const sites = uncalledSignals(
-    sourceFile,
-    (node) => isDeclaredSignal(node) || byType(node),
-    isAsyncComputed(sourceFile, filePath, types),
-  );
-  for (const site of sites) {
-    if (types.reportedUncalled(filePath, site.start)) continue;
-    // A signal by its type alone may be one that is missing, and `when(found, …)` then asks whether it is there
-    if (site.call?.expression.getText(sourceFile) === FN.WHEN && !isDeclaredSignal(site.node)) continue;
-    if (
-      site.position === 'condition' &&
-      !isDeclaredSignal(site.node) &&
-      types.mayBeMissing(filePath, site.node.getStart(sourceFile), site.node.end)
-    ) {
-      continue;
+export const noUncalledSignal = lintRule(
+  ErrorCode.NO_UNCALLED_SIGNAL,
+  'error',
+  ({ sourceFile, filePath, types, kindOf, text, report }) => {
+    for (const site of uncalledSignals(sourceFile, kindOf)) {
+      if (types.reportedUncalled(filePath, site.start)) continue;
+      // A signal by its type alone may be one that is missing, and `when(found, …)` then asks whether it is there
+      if (site.call && text(site.call.expression) === FN.WHEN && !isDeclaredSignal(site.node)) continue;
+      if (
+        site.position === 'condition' &&
+        !isDeclaredSignal(site.node) &&
+        types.mayBeMissing(filePath, site.node.getStart(sourceFile), site.node.end)
+      ) {
+        continue;
+      }
+      report(site.node, site.message, site.fix);
     }
-    report(site.node, site.message, site.fix);
-  }
-  return diagnostics;
-};
-
-export const noUncalledSignal: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.NO_UNCALLED_SIGNAL,
-    name: 'no-uncalled-signal',
-    severity: 'error',
-    description: 'A signal is read by calling it, in a template, a condition and a text: ${count()}, not ${count}.',
   },
-  check,
-};
+);

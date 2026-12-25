@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runBuild } from '../../cli/build.js';
 import { createTempProject, createTestBuildConfig, removeTempProject } from '../../testing/build-project.js';
+import { syncProjectTypes } from './router-typegen.js';
 
 const TSCONFIG = JSON.stringify({
   compilerOptions: {
@@ -68,6 +69,30 @@ describe('Generated route types', () => {
     // page that calls navigate() depend on its own type through the route table.
     expect(generated).toContain("routePaths: '/' | '/about';");
     expect(generated).not.toContain('import type Routes');
+  });
+
+  test('a table inside parentheses, `as const` or `satisfies` has its types too', async () => {
+    const page = '{ component: () => import("./home.js") }';
+    const table = (rest: string) =>
+      `import { defineRoutes } from 'thane/router';\nexport default defineRoutes(${rest});\n`;
+    const project = await createTempProject('', {
+      'src/a.ts': table(`({ '/a': ${page}, notFound: ${page} })`),
+      'src/b.ts': table(`{ '/b': ${page}, notFound: ${page} } as const`),
+      'src/c.ts': table(
+        `{ '/c': { ...${page}, search: ({ q: searchString() }) }, notFound: ${page} } satisfies object`,
+      ),
+      'src/d.ts': table('routes'),
+    });
+    try {
+      expect(await syncProjectTypes(project.root)).toBe(3);
+      const generated = (name: string) =>
+        readFile(join(project.root, '.thane', 'types', 'router', 'src', `${name}.generated.d.ts`), 'utf8');
+      expect(await generated('a')).toContain("routePaths: '/a';");
+      expect(await generated('b')).toContain("routePaths: '/b';");
+      expect(await generated('c')).toContain("'/c': { 'q': string | undefined; };");
+    } finally {
+      await removeTempProject(project);
+    }
   });
 
   test('navigate() still rejects a path that is not in the route table', async () => {

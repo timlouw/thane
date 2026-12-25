@@ -5,7 +5,7 @@
  * `whenElse` calls at the three levels, simple-binding writes, the directive walkers, and the
  * signal-binding sections of outer and nested rows (the nested-row paths had no test before).
  *
- * The analysis runs for real (`processHtmlTemplateWithConditionals`, ids from 0); child mounts are
+ * The analysis runs for real (`processTemplate`, ids from 0); child mounts are
  * given the way `transformDefineComponentSource` partitions them, and their hosts placed as it
  * places them. The output is compared with
  * `codegen-characterisation.golden.txt`, one `=== <case> ===` section per case.
@@ -15,11 +15,10 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { processHtmlTemplateWithConditionals } from './template-processing.js';
+import { processTemplate } from './template-processing.js';
 import { generateInitBindingsFunction, generateStaticTemplate } from './codegen.js';
 import { placeChildHosts } from './child-hosts.js';
-import type { ConditionalBlock, EmitOptions, WhenElseBlock } from './types.js';
-import type { ChildMountInfo } from './types.js';
+import type { ChildMount, EmitOptions, TemplatePart } from './types.js';
 
 const GOLDEN = join(import.meta.dir, 'codegen-characterisation.golden.txt');
 const UPDATE = process.env['UPDATE_GOLDEN'] === '1';
@@ -34,8 +33,8 @@ interface Mount {
   anchorId: string;
   componentName: string;
   propsExpression: string;
-  /** Which directive owns the mount, by the directive's position in the analysis result (null: none) */
-  owner: (r: ReturnType<typeof processHtmlTemplateWithConditionals>) => string | null;
+  /** Which directive owns the mount, by the directive's position in the template ('': none) */
+  owner: (part: TemplatePart) => string;
 }
 
 interface Case {
@@ -46,9 +45,9 @@ interface Case {
   mounts?: Mount[];
 }
 
-const firstRepeat: Mount['owner'] = (r) => r.repeatBlocks[0]!.id;
-const firstCond: Mount['owner'] = (r) => r.conditionals[0]!.id;
-const topLevel: Mount['owner'] = () => null;
+const firstRepeat: Mount['owner'] = (r) => r.repeats[0]!.id;
+const firstCond: Mount['owner'] = (r) => r.conditionals[0]!.then.id;
+const topLevel: Mount['owner'] = () => '';
 
 const cases: Case[] = [
   // ── Top level: simple and expression bindings, events ──
@@ -215,7 +214,7 @@ const cases: Case[] = [
         anchorId: 'b900',
         componentName: 'Kid',
         propsExpression: '{}',
-        owner: (r) => (r.whenElseBlocks[0] as WhenElseBlock).thenId,
+        owner: (r) => r.whenElse[0]!.then.id,
       },
     ],
   },
@@ -349,53 +348,24 @@ const cases: Case[] = [
 
 const render = (c: Case): string => {
   const emit = c.emit ?? DEV;
-  const r = processHtmlTemplateWithConditionals(c.template, new Map(c.initializers ?? []), 0);
-  let mounts: Map<string, { cm: ChildMountInfo; globalIndex: number }[]> | undefined;
-  const topLevelMounts: { cm: ChildMountInfo; globalIndex: number }[] = [];
-  const cms: ChildMountInfo[] = [];
-  if (c.mounts) {
-    mounts = new Map();
-    c.mounts.forEach((m, globalIndex) => {
-      const owner = m.owner(r);
-      const cm: ChildMountInfo = {
-        componentName: m.componentName,
-        selector: `x-${m.componentName.toLowerCase()}`,
-        propsExpression: m.propsExpression,
-        anchorId: m.anchorId,
-      };
-      cms.push(cm);
-      if (owner === null) topLevelMounts.push({ cm, globalIndex });
-      else mounts!.set(owner, [...(mounts!.get(owner) ?? []), { cm, globalIndex }]);
-    });
+  const part = processTemplate(c.template, new Map(c.initializers ?? []), { next: 0 });
+  const mounts = new Map<string, ChildMount[]>();
+  for (const [index, { owner, ...child }] of (c.mounts ?? []).entries()) {
+    const id = owner(part);
+    const mount = { ...child, index, selector: `x-${child.componentName.toLowerCase()}` };
+    mounts.set(id, [...(mounts.get(id) ?? []), mount]);
   }
   // The hosts go into the templates as transformDefineComponentSource puts them
-  const component = { template: r.processedContent };
-  const hosts = placeChildHosts(
-    cms,
-    component,
-    { conditionals: r.conditionals, whenElse: r.whenElseBlocks, repeats: r.repeatBlocks },
-    emit,
-  );
-  const out = generateInitBindingsFunction(
-    r.bindings,
-    r.conditionals as ConditionalBlock[],
-    r.whenElseBlocks,
-    r.repeatBlocks,
-    r.eventBindings,
-    emit,
-    mounts,
-    topLevelMounts,
-    component.template,
-    hosts,
-  );
+  const childHosts = placeChildHosts([...mounts.values()].flat(), part, emit);
+  const out = generateInitBindingsFunction({ part, emit, mounts, childHosts });
   return [
     '--- template',
-    component.template,
+    part.template,
     '--- binding function body',
     out.code,
     '--- static templates',
-    generateStaticTemplate(component.template).replace(/^\n/, ''),
-    ...(out.staticTemplates ?? []),
+    generateStaticTemplate(part.template).replace(/^\n/, ''),
+    ...out.staticTemplates,
   ].join('\n');
 };
 

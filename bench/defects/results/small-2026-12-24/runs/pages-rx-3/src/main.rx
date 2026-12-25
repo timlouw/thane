@@ -1,0 +1,117 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder } from "./api"
+import { OrderPage } from "./api"
+
+type Attempt = { key: string; asked: number; data: OrderPage | null; error: string }
+type Entry = { key: string; data: OrderPage | null; error: string }
+
+// What the user has typed and chosen: each handler writes these in its own instant (onFlush), so the screen
+// never waits for an answer to show what was typed or clicked.
+source search: string := ""
+source page: number := 1
+// bumped by refresh and retry: asks the page shown again
+source gen: number := 0
+// the latest answer (or failure) kept for each page and search, keyed by pageKey
+source kept: Entry[] := []
+// orders archived or being archived: never shown again
+source hidden: number[] := []
+source notice: string := ""
+// counts the archives the server accepted; the read of the page shown is asked again after each
+source archived: number := 0
+effect (archived) {
+  let n = $0
+  if (n > 0) { gen := g => g + 1 }
+}
+
+fn pageKey(p: number, s: string): string => `${p}|${s}`
+fn answered(k: string, asked: number, r: OrderPage): Attempt => ({ key: k, asked: asked, data: r, error: "" })
+fn failed(k: string, asked: number, message: string): Attempt => ({ key: k, asked: asked, data: null, error: message })
+fn money(n: number): string => "R" + n.toFixed(2)
+fn pageCount(total: number): number => total <= 5 ? 1 : (total % 5 == 0 ? total / 5 : (total - total % 5) / 5 + 1)
+fn entryOf(ks: Entry[], k: string): Entry => ks.filter(e => e.key == k)[0] ?? { key: k, data: null, error: "" }
+
+// The read of the page shown. It is asked again when the page, the search or gen changes; a failure is a value.
+attempt = (gen < 0 ? failed(pageKey(page, search), gen, "") : answered(pageKey(page, search), gen, await fetchOrders(page, search))) catch (e) => failed(pageKey(page, search), gen, e.message)
+
+// Keeps every answer that lands, for its own page and search.
+effect (attempt) {
+  let a = $0
+  kept := ks => [...ks.filter(e => e.key != a.key), { key: a.key, data: a.data ?? entryOf(ks, a.key).data, error: a.error }]
+}
+
+export action archiveRow(id: number) {
+  onFlush(() => {
+    notice := ""
+    hidden := h => [...h, id]
+  })
+  try {
+    await archiveOrder(id)
+    archived := a => a + 1
+  } catch (e) {
+    hidden := h => h.filter(x => x != id)
+    notice := `could not archive #${id}: ${e.message}`
+  }
+}
+
+export default component App() {
+  cur = pageKey(page, search)
+  entry = entryOf(kept, cur)
+  data = entry.data
+  err = entry.error
+  busy = pending? attempt
+  total = data == null ? 0 : data.total
+  pages = pageCount(total)
+  shownRows = data == null ? [] : data.rows.filter(o => !hidden.some(h => h == o.id))
+  retry = err != "" && !busy
+  msgText = data != null ? (shownRows.length == 0 ? "no orders" : "") : (retry ? `could not load orders: ${err}` : "loading orders")
+  statusText = data != null && busy ? "refreshing" : (data != null && err != "" ? `could not refresh: ${err}` : "")
+  pagerText = data != null ? `Page ${page} of ${pages}` : `Page ${page}`
+  countText = data != null ? `${total} ${total == 1 ? "order" : "orders"}` : ""
+
+  <main>
+    <input data-testid="search" value={search} onInput={(e) => {
+      let v = e.target.value
+      onFlush(() => {
+        search := v
+        page := 1
+      })
+    }} />
+    <button data-testid="refresh" onClick={() => {
+      onFlush(() => {
+        kept := []
+        notice := ""
+        gen := g => g + 1
+      })
+    }}>refresh</button>
+    {if retry {
+      <button data-testid="retry" onClick={() => { onFlush(() => { gen := g => g + 1 }) }}>retry</button>
+    }}
+    <p data-testid="status">{statusText}</p>
+    <div data-testid="orders">
+      {if msgText != "" { <p>{msgText}</p> }}
+      {if shownRows.length > 0 {
+        <ul>
+          {for o in shownRows {
+            <li>
+              <span data-testid="order">{`#${o.id} ${o.customer} ${money(o.amount)}`}</span>{" "}
+              <button data-testid="archive" onClick={() => { archiveRow(o.id) }}>archive</button>
+            </li>
+          }}
+        </ul>
+      }}
+    </div>
+    <nav>
+      <button data-testid="prev" disabled={page <= 1} onClick={() => {
+        let p = page
+        onFlush(() => { page := p - 1 })
+      }}>prev</button>
+      <span data-testid="pager">{pagerText}</span>
+      <button data-testid="next" disabled={data == null || page >= pages} onClick={() => {
+        let p = page
+        onFlush(() => { page := p + 1 })
+      }}>next</button>
+    </nav>
+    <span data-testid="count">{countText}</span>
+    <p data-testid="notice">{notice}</p>
+  </main>
+}

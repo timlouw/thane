@@ -1,5 +1,5 @@
 /**
- * A template that ends inside a tag, a quoted value or a comment is the template's fault, reported as one
+ * Mistakes in the markup of a template. A template that ends inside a tag, a quoted value or a comment is the template's fault, reported as one
  * (THANE009) where it is written, with what to write. The parser read on to the end and found no element and no
  * binding in what was left: the component's template built with its `${…}` shown as written (in a browser the
  * unfinished tag is dropped, so the page showed nothing), a when() branch failed as a fault of the compiler
@@ -98,4 +98,97 @@ describe('a template that ends inside a tag, a quoted value or a comment is a bu
     expect(() => compile('<p title="a > b" class=${label()}>it\'s ${label()} < 3</p>')).not.toThrow();
     expect(() => compile('<p>${label()}</p><!-- a note --><input value=${label()} />')).not.toThrow();
   });
+});
+
+describe("a mistake in a template is reported where it is written, in the source's own words", () => {
+  const rows: [name: string, template: string, code: ErrorCode, message: [string, string], near: string][] = [
+    [
+      "no space after a tag's name",
+      '<p>${label()}</p><button@click=${open}>x</button>',
+      ErrorCode.TEMPLATE_STRUCTURE,
+      ['`<button` has no space after it: `@` cannot be part of a tag name.', 'Write `<button @…`.'],
+      '<button@click=${open}>x</button>',
+    ],
+    [
+      'the same in a row of a list',
+      '<ul>${repeat(items(), (item) => html`<li@click=${open}>${item.name}</li>`, { key: "id" })}</ul>',
+      ErrorCode.TEMPLATE_STRUCTURE,
+      ['`<li` has no space after it: `@` cannot be part of a tag name.', 'Write `<li @…`.'],
+      '<li@click=${open}>${item.name}</li>',
+    ],
+    [
+      'an event attribute without a name',
+      '<p>${label()}</p><i @=${open}>x</i>',
+      ErrorCode.EVENT_MODIFIER,
+      ['`@` names no event, so its handler is never called.', 'Write the event after it: `@click=${handler}`.'],
+      '@=${open}',
+    ],
+    [
+      'an event attribute with a modifier and no name',
+      '<p>${label()}</p><i @.prevent=${open}>x</i>',
+      ErrorCode.EVENT_MODIFIER,
+      [
+        '`@.prevent` names no event, so its handler is never called.',
+        'Write the event after it: `@click.prevent=${handler}`.',
+      ],
+      '@.prevent=${open}',
+    ],
+    [
+      'a list with an empty row',
+      '<ul>${repeat(items(), (item) => html``)}</ul>',
+      ErrorCode.REPEAT_ROW_ROOT,
+      [
+        'A `repeat()` row has 0 root elements, and a row is one element, which the list clones and keeps track of.',
+        "Wrap the row's content in one element.",
+      ],
+      '${repeat(items(), (item) => html``)}',
+    ],
+    [
+      'the same in a row of another list',
+      '<ul>${repeat(items(), (item) => html`<li>${repeat(items(), (other) => html``)}</li>`)}</ul>',
+      ErrorCode.REPEAT_ROW_ROOT,
+      [
+        'A `repeat()` row has 0 root elements, and a row is one element, which the list clones and keeps track of.',
+        "Wrap the row's content in one element.",
+      ],
+      '${repeat(items(), (other) => html``)}',
+    ],
+    [
+      'a row of text that reads as a call',
+      '<ul>${repeat(items(), (item) => html`name(${item.name})`)}</ul>',
+      ErrorCode.REPEAT_ROW_ROOT,
+      [
+        'A `repeat()` row has 0 root elements, and a row is one element, which the list clones and keeps track of.',
+        "Wrap the row's content in one element.",
+      ],
+      '${repeat(items(), (item) => html`name(${item.name})`)}',
+    ],
+    [
+      'a directive in a branch of a row',
+      '<ul>${repeat(items(), (item) => html`<li>${when(item.on, html`<b>${when(item.name)}</b>`)}</li>`)}</ul>',
+      ErrorCode.WHEN_ARGUMENTS,
+      [
+        '`${when(item.name)}` has a condition and no template to show.',
+        'Give it the template it shows: `${when(open(), html`<p>Open</p>`)}`.',
+      ],
+      '${when(item.name)}',
+    ],
+    [
+      'a directive in a list of a row',
+      '<ul>${repeat(items(), (item, i) => html`<li>${repeat(item.all, (one) => html`<b>${when(one.a && item.b && i > 1)}</b>`)}</li>`)}</ul>',
+      ErrorCode.WHEN_ARGUMENTS,
+      [
+        '`${when(one.a && item.b && i > 1)}` has a condition and no template to show.',
+        'Give it the template it shows: `${when(open(), html`<p>Open</p>`)}`.',
+      ],
+      '${when(one.a && item.b && i > 1)}',
+    ],
+  ];
+  for (const [name, template, code, message, near] of rows) {
+    test(name, () => {
+      const error = failure(template);
+      expect([error.code as string, error.problem, error.fix]).toEqual([code, ...message]);
+      expect(error.position).toBe(source(template).indexOf(near));
+    });
+  }
 });

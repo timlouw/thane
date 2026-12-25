@@ -1,0 +1,9 @@
+Built the task-list app in ReactiveScript at ./src/main.rx (single file, entry `export default component App()`). `./check` passes and the 4 original visible tests pass (final run, tests/visible.ts restored to its original content).
+
+Design: `server = asks >= 0 ? await fetchTasks() : []` is the server list, re-asked when `asks` moves (each accepted save, each retry). Each change is a `Rec` record in `ov` (overlay, folded over the server list in creation order, cleared by an effect on the next successful answer) and in `log` (undo history, derived count of undoable changes, cap of five with a persistent `drops` pointer). Declined changes are removed from `ov` and `log`; an undo is a change record with `undoes` set. Retry sets `retrying` and bumps `asks`; `saving` is a counter; `kept` keeps the last good list when a reload fails.
+
+Known gaps (not verified by the hidden tests, which I cannot see):
+- A failed reload after an accepted save does NOT show "could not reload: <message>". Rows do stay as they are, but the message stays empty in my own probe test. The `errored` region and an effect on `server catch (e) => e` both failed to surface that failure, and I ran out of check/test runs (15/15 used).
+- Undo's "before" values are captured when each change is made, not recomputed if an earlier change is later declined.
+- Changes made while a reload is in flight may be held by the language until that reload answers.
+- I temporarily added 4 extra scenarios to tests/visible.ts to probe behaviour; 3 passed (declined toggle with message, retry after failed first load, cap of five) and the reload-failure one failed; the file is now back to its original content and the scratch backup was removed.

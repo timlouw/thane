@@ -27,39 +27,24 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isDefineComponentCall } from '../../../utils/ast-utils.js';
+import {
+  isTaggedWith,
+  isHtmlTemplate,
+  isDefineComponentCall,
+  isLogical,
+  isWrittenFunction,
+  wrapped,
+} from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
-import { TEMPLATE_TAGS, createReporter, declarationKeyword, isTaggedWith } from './lint-utils.js';
-
-/** What leaves a value as it is: parentheses, `as`, `satisfies`, `!` */
-const isWrapper = (node: ts.Node): boolean =>
-  ts.isParenthesizedExpression(node) ||
-  ts.isAsExpression(node) ||
-  ts.isSatisfiesExpression(node) ||
-  ts.isNonNullExpression(node);
-
-/** `node` with the wrappers around it */
-const wrapped = (node: ts.Node): ts.Node => {
-  while (isWrapper(node.parent)) node = node.parent;
-  return node;
-};
+import { TEMPLATE_TAGS, lintRule, reassignable } from './lint-utils.js';
 
 /** A choice between values that is made when the code runs: a ternary, `&&`, `||`, `??` */
-const isChoice = (node: ts.Node): boolean =>
-  ts.isConditionalExpression(node) ||
-  (ts.isBinaryExpression(node) &&
-    (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
-      node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
-      node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken));
+const isChoice = (node: ts.Node): node is ts.Expression => ts.isConditionalExpression(node) || isLogical(node);
 
 /** Whether a function is the setup of a component or a page: an argument of its definition */
 const isSetup = (fn: ts.Node): boolean =>
-  (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) &&
-  ts.isCallExpression(fn.parent) &&
-  isDefineComponentCall(fn.parent);
+  isWrittenFunction(fn) && ts.isCallExpression(fn.parent) && isDefineComponentCall(fn.parent);
 
 /**
  * Whether `value` is what a setup returns: the body of its arrow, or what a `return` of it gives. A `return`
@@ -107,61 +92,40 @@ const isCompiledWhereItStands = (template: ts.TaggedTemplateExpression): boolean
   return isSetupResult(isTemplateProperty ? wrapped(parent.parent) : value);
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(
-    sourceFile,
-    filePath,
-    ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
-    'error',
-  );
-
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableStatement(node)) {
-      const keyword = declarationKeyword(node.declarationList);
-
-      if (keyword !== 'const') {
-        for (const decl of node.declarationList.declarations) {
-          if (decl.initializer && isTaggedWith(decl.initializer, TEMPLATE_TAGS)) {
-            const tagName = decl.initializer.tag.text;
-            report(
-              decl,
-              `\`${decl.name.getText(sourceFile)}\` holds ${tagName === 'html' ? 'an' : 'a'} \`${tagName}\` template and is declared with \`${keyword}\`, so the compiler cannot read it at build time.`,
-              'Declare it with `const`.',
-            );
-          }
+export const requireConstTaggedTemplates = lintRule(
+  ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
+  'error',
+  ({ sourceFile, text, report }) => {
+    const visit = (node: ts.Node) => {
+      for (const { declaration, keyword } of reassignable(node)) {
+        if (declaration.initializer && isTaggedWith(declaration.initializer, TEMPLATE_TAGS)) {
+          const tagName = declaration.initializer.tag.text;
+          report(
+            declaration,
+            `\`${text(declaration.name)}\` holds ${tagName === 'html' ? 'an' : 'a'} \`${tagName}\` template and is declared with \`${keyword}\`, so the compiler cannot read it at build time.`,
+            'Declare it with `const`.',
+          );
         }
       }
-    }
 
-    if (isTaggedWith(node, [FN.HTML])) {
-      if (!isCompiledWhereItStands(node)) {
-        const directive = directiveAround(node);
-        report(
-          node,
-          `The template \`${snippet(node.getText(sourceFile), 32)}\` stands where the compiler does not compile it, and a template is no value when the code runs.`,
-          directive
-            ? `Write the \`${directive}()\` in the component's own template, where it is shown: \`\${${directive}(…)}\`.`
-            : 'Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.',
-        );
+      if (isHtmlTemplate(node)) {
+        if (!isCompiledWhereItStands(node)) {
+          const directive = directiveAround(node);
+          report(
+            node,
+            `The template \`${snippet(text(node), 32)}\` stands where the compiler does not compile it, and a template is no value when the code runs.`,
+            directive
+              ? `Write the \`${directive}()\` in the component's own template, where it is shown: \`\${${directive}(…)}\`.`
+              : 'Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.',
+          );
+        }
+        // What is inside a template is compiled with it, or is THANE404's to report
+        return;
       }
-      // What is inside a template is compiled with it, or is THANE404's to report
-      return;
-    }
 
-    node.forEachChild(visit);
-  };
+      node.forEachChild(visit);
+    };
 
-  visit(sourceFile);
-  return diagnostics;
-};
-
-export const requireConstTaggedTemplates: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.REQUIRE_CONST_TAGGED_TEMPLATES,
-    name: 'require-const-tagged-templates',
-    severity: 'error',
-    description:
-      "html`` and css`` templates use 'const' declarations, and an html`` template stands where it is compiled.",
+    visit(sourceFile);
   },
-  check,
-};
+);

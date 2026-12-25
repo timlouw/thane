@@ -1,0 +1,3 @@
+I built the profile editor in `src/app/`: `app.component.ts` (the people list, plus a new form for each person picked), `profile-form.component.ts` and `people.store.ts`. `./check` passes and the 4 visible tests pass; 4 temporary tests of my own for failures, retries, stale answers and late saves also passed, after which I restored `tests/visible.ts` (3 of the 15 runs used).
+
+The one judgment call: clicking the already-picked person does nothing (no refetch, typed text is kept), since the brief does not say what that should do.

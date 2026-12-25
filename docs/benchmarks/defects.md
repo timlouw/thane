@@ -1,32 +1,38 @@
-# The Defect Benchmark: a Pilot
+# The Defect Benchmark
 
 How many reactive-state defects does a coding agent ship when it builds the same feature in React 19, Solid 2.0,
-[ReactiveScript](https://github.com/solidjs/reactivescript) and Thane?
+Angular 22, [ReactiveScript](https://github.com/solidjs/reactivescript) and Thane?
 
 A fresh agent session gets a brief, a fake backend, its framework's checker and four visible tests, and builds the
 app. What it leaves is run against hidden tests, which drive the same brief under adversarial timing: answers that
 arrive out of order, requests that fail, a live feed that has to be closed. A hidden test that fails is one defect,
 counted under the kind of defect the test looks for.
 
-The method is the one of ReactiveScript's own evaluation (`eval/` in its repository), with Solid 2.0 and Thane
-added as arms and the defects counted by kind. The harness, the briefs, the tests, a reference app for every
+The method is the one of ReactiveScript's own evaluation (`eval/` in its repository), with Solid 2.0, Angular 22 and
+Thane added as arms and the defects counted by kind. The harness, the briefs, the tests, a reference app for every
 brief in every framework, and every app the sessions left are in
 [`bench/defects`](../../bench/defects/README.md), whose README has the method in full.
 
-This is a pilot: three specs, four frameworks and five runs of each, which is 60 sessions. It was made twice on
-2026-12-10, with a large model and with a small one. A third set, on 2026-12-15, ran ReactiveScript and Thane
-alone with a model of the size between: [A Third Set](#a-third-set-reactivescript-and-thane). A fourth and a
-fifth, on 2026-12-19, ran Thane alone, before and after a change the fourth pointed to:
-[Two More Sets](#two-more-sets-thane-alone). A sixth, the same day, is the suite made larger: seven specs and
-Angular 22 as a fifth framework, 105 sessions: [A Sixth Set](#a-sixth-set-five-frameworks-seven-specs). A
-seventh ran its 21 Thane sessions again, after what the sixth found was fixed:
-[A Seventh Set](#a-seventh-set-thane-alone-after-the-sixth). An eighth and a ninth, on 2026-12-20, ran them
-twice more, before and after the text of one rule was put right:
-[An Eighth and a Ninth Set](#an-eighth-and-a-ninth-set-thane-alone-around-one-rules-text). A tenth, on
-2026-12-24, is the sixth run again in full, 105 sessions, with a newer version of the model:
-[A Tenth Set](#a-tenth-set-five-frameworks-and-a-newer-model).
+Twelve sets of sessions were run. Each is on this page, in order, with what it found in Thane:
 
-## The Result
+| Set                                                                                     | Day        | Model                  |  Sessions | Runs with no defect                                                |
+| :-------------------------------------------------------------------------------------- | :--------- | :--------------------- | --------: | :----------------------------------------------------------------- |
+| [First](#the-first-two-sets-the-pilot), three specs                                     | 2026-12-10 | Large                  |        60 | Of 15: React 15, Solid 14, ReactiveScript 14, Thane 15             |
+| [Second](#the-first-two-sets-the-pilot), the same                                       | 2026-12-10 | Small                  |        60 | Of 15: React 15, Solid 14, ReactiveScript 9, Thane 15              |
+| [Third](#a-third-set-reactivescript-and-thane), the same                                | 2026-12-15 | Of the size between    |        30 | Of 15: ReactiveScript 10, Thane 12                                 |
+| [Fourth, fifth](#two-more-sets-thane-alone), the same                                   | 2026-12-19 | Of the size between    | 15 and 15 | Of 15: Thane 13, then 15                                           |
+| [Sixth](#a-sixth-set-five-frameworks-seven-specs), seven specs                          | 2026-12-19 | Of the size between    |       105 | Of 21: React 18, Solid 18, ReactiveScript 10, Thane 17, Angular 19 |
+| [Seventh](#a-seventh-set-thane-alone-after-the-sixth), the same                         | 2026-12-19 | Of the size between    |        21 | Of 21: Thane 16                                                    |
+| [Eighth, ninth](#an-eighth-and-a-ninth-set-thane-alone-around-one-rules-text), the same | 2026-12-20 | Of the size between    | 21 and 21 | Of 21: Thane 13, then 18                                           |
+| [Tenth](#a-tenth-set-five-frameworks-and-a-newer-model), the same                       | 2026-12-24 | A newer version of it  |       105 | Of 21: React 21, Solid 21, ReactiveScript 17, Thane 21, Angular 21 |
+| [Eleventh](#the-eleventh-more-words-about-overlapping-loads-and-saves), the same        | 2026-12-24 | The same newer version |        21 | Of 21: Thane 21                                                    |
+| [Twelfth](#the-twelfth-five-frameworks-and-a-small-model), the four harder specs        | 2026-12-24 | Small                  |        60 | Of 12: React 11, Solid 12, ReactiveScript 2, Thane 10, Angular 11  |
+
+A set compares its frameworks with each other. Two sets compare only when their model is the same version.
+
+## The First Two Sets: the Pilot
+
+Three specs, four frameworks and five runs of each, with a large model and with a small one.
 
 | Model            |                     | React 19 | Solid 2.0 | ReactiveScript |    Thane |
 | :--------------- | :------------------ | -------: | --------: | -------------: | -------: |
@@ -804,6 +810,93 @@ As the sixth ([above](#how-the-sixth-set-was-run)), with these differences:
 - **Nothing was scored twice.** No hidden test failed once and passed when it was run again.
 - **Cost.** $27.70 at list prices.
 
+## An Eleventh and a Twelfth Set: a Longer Guide, and a Small Model
+
+Both were run on the evening of 2026-12-24, after the tenth.
+
+### The Eleventh: More Words About Overlapping Loads and Saves
+
+The tenth set left one thing open: 14 of 21 Thane sessions opened the framework's source, mostly to see what
+happens when two loads or two saves overlap or one fails. For the eleventh the guide said it in a list of four
+points, and the 21 Thane sessions were run again with the same model. Before the first session it was fixed what
+would keep the words: no more than 5 sessions that open the source, and no more than 215,000 output tokens.
+
+| Thane, 21 sessions                    | Tenth set, the guide as it is | Eleventh set, with the four points |
+| :------------------------------------ | ----------------------------: | ---------------------------------: |
+| Runs with no defect                   |                      21 of 21 |                           21 of 21 |
+| Hidden tests failed                   |                      0 of 450 |                           0 of 450 |
+| Sessions whose first `./check` passed |                      14 of 21 |                           15 of 21 |
+| Sessions that opened Thane's source   |                      14 of 21 |                           12 of 21 |
+| All 21 sessions: output tokens        |                       248,176 |                            269,812 |
+| All 21 sessions: cost                 |                         $6.21 |                              $6.45 |
+
+**The words did not help, and the guide does not have them.** A session that is told how two saves are put in order
+still opens the source to see it.
+
+### The Twelfth: Five Frameworks and a Small Model
+
+60 sessions: the four harder specs (pages, desk, form and undo), five frameworks, three runs of each, with a small
+model. The suite is at its ceiling with the model of the size between, and the question was whether a smaller one
+tells the frameworks apart. Thane is commit `7bd25ee`, with the guide of the tenth set.
+
+|                                                        |   React 19 |  Solid 2.0 | ReactiveScript |      Thane | Angular 22 |
+| :----------------------------------------------------- | ---------: | ---------: | -------------: | ---------: | ---------: |
+| Runs with no defect                                    |   11 of 12 |   12 of 12 |        2 of 12 |   10 of 12 |   11 of 12 |
+| Hidden tests failed                                    |   2 of 300 |   0 of 300 |      31 of 300 |   6 of 300 |   1 of 300 |
+| Sessions whose first `./check` passed                  |   12 of 12 |   12 of 12 |        1 of 12 |    5 of 12 |   12 of 12 |
+| Runs of `./check` that failed                          |    0 of 12 |    0 of 13 |       30 of 53 |    8 of 20 |    0 of 13 |
+| Runs of `./test` that failed                           |    0 of 12 |    0 of 12 |       34 of 50 |    2 of 15 |    1 of 13 |
+| Runs of `./check` and `./test`: median (least to most) | 2 (2 to 2) | 2 (2 to 3) |    8 (3 to 15) | 3 (2 to 5) | 2 (2 to 4) |
+| Minutes: median                                        |        2.8 |        2.6 |            5.0 |        3.4 |        2.4 |
+| All 12 sessions: output tokens                         |    417,848 |    430,364 |        780,376 |    566,321 |    420,881 |
+| All 12 sessions: cost                                  |      $0.35 |      $0.40 |          $0.81 |      $0.53 |      $0.38 |
+
+The defects of each of a cell's three runs:
+
+| Spec  | Hidden tests | React 19 | Solid 2.0 | ReactiveScript | Thane   | Angular 22 |
+| :---- | -----------: | :------- | :-------- | :------------- | :------ | :--------- |
+| pages |           23 | 0, 0, 0  | 0, 0, 0   | 0, 4, 4        | 0, 0, 0 | 0, 0, 0    |
+| desk  |           26 | 0, 0, 0  | 0, 0, 0   | 4, 0, 1        | 0, 0, 0 | 0, 0, 0    |
+| form  |           25 | 0, 0, 0  | 0, 0, 0   | 1, 3, 7        | 0, 0, 0 | 0, 0, 0    |
+| undo  |           26 | 2, 0, 0  | 0, 0, 0   | 3, 2, 2        | 4, 0, 2 | 0, 0, 1    |
+
+- **ReactiveScript is behind the other four, and those four are not told apart.** 10 of its 12 runs have a defect.
+  Among the others the most and the least are two runs of twelve apart, which chance gives as easily.
+- **Every defect of the four is in the undo list.** One Thane run left a change that the server declined in the
+  list of what Undo can take back, which fails four tests. Another lost an older save that was still in the air when
+  its change was undone, which fails two: the same two that one React run failed, and one of which an Angular run did.
+  Each is a mistake in the app's own list of changes, which no framework keeps for it.
+- **Thane costs a small model more than React does too:** 1.36 times the output tokens, and $0.53 against $0.35. The
+  difference is in the first check. It passed in every session of React, Solid 2.0 and Angular, and in 5 of Thane's 12.
+- **Four of those seven failed checks named THANE420 for code that was right**
+  ([below](#what-the-two-sets-found-in-thane)).
+
+### What the Two Sets Found in Thane
+
+Four things, all fixed since. The first two were found by the eleventh set and fixed before the twelfth.
+
+- **An async computed could load twice for one change.** It did when a `batch()`, or two writes in a row, changed two
+  of the signals it reads and something read it in between.
+- **A reload that failed took what was on screen away,** in a `when()` whose condition is `user.loading() && !user()`,
+  "loading for the first time". It was taken for a condition that is true on every load.
+- **THANE420 asked for a `failed` template that could never show.** The async computed caught its own failure and gave
+  it as a part of its value, `catch (error) { return { key, problem: message(error) } }`, and the sessions rewrote
+  working code to pass the check. The rule leaves such a computed alone now. One whose `catch` gives nothing, or an
+  empty list, is still reported.
+- **THANE421 asked for a second element for a failure that was shown.** The action's `catch` wrote the failure to a
+  signal and threw it on, so that its optimistic choice was given up. It is left alone now too.
+
+### How the Two Sets Were Run
+
+As the tenth ([above](#how-the-tenth-set-was-run)), with these differences:
+
+- **The prompt.** A session was started with one sentence that names a file, and read its prompt there. The prompts
+  are the same as before, and the way is the same for all five frameworks.
+- **The audit.** One session of the twelfth set, a Solid 2.0 undo list, read its own output where the client had saved
+  it. It counts. Three of the eleventh are named for an expression in a shell command that reads as a path.
+- **Nothing was scored twice,** and every run built.
+- **Cost.** $6.45 for the eleventh set and $2.48 for the twelfth, at list prices.
+
 ## How It Was Run
 
 - **The sessions.** Each run was a fresh session of a coding agent's command-line client, started as a subagent
@@ -846,9 +939,10 @@ bun bench/defects/harness/report.ts bench/defects/results/large-2026-12-10/resul
 bun bench/defects/harness/report.ts bench/defects/results/small-2026-12-10/results.json
 bun bench/defects/harness/report.ts bench/defects/results/mid-2026-12-15/results.json
 bun bench/defects/harness/report.ts bench/defects/results/mid-2026-12-19c/results.json
+bun bench/defects/harness/report.ts bench/defects/results/small-2026-12-24/results.json
 ```
 
-The last four print the tables of this page from the scores. `bench/defects/results/` has every set: each run as
+The last five print the tables of this page from the scores. `bench/defects/results/` has every set: each run as
 its session left it, with its run log, its reply and what the session cost.
 [The README](../../bench/defects/README.md) has the commands that make a run and score it.
 

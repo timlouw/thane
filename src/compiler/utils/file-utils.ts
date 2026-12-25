@@ -106,13 +106,11 @@ export const createBuildContext = async (projectRoot?: string): Promise<BuildCon
   const tsFilter = (name: string) => name.endsWith('.ts') && !name.endsWith('.d.ts');
 
   const components: ComponentDefinition[] = [];
-  const componentsBySelector = new Map<string, ComponentDefinition>();
 
   // The source cache checks each file's modification time, so a rescan parses only what changed
   const roots = new Set([workspaceRoot, path.resolve(projectRoot ?? workspaceRoot)]);
   const found = await Promise.all([...roots].map((root) => collectFilesRecursively(root, tsFilter)));
-  const tsFiles = [...new Set(found.flat())];
-  for (const filePath of tsFiles) {
+  for (const filePath of new Set(found.flat())) {
     const cached = await sourceCache.get(filePath);
     if (cached) {
       let definitions = definitionsByFile.get(cached.sourceFile);
@@ -120,14 +118,11 @@ export const createBuildContext = async (projectRoot?: string): Promise<BuildCon
         definitions = extractComponentDefinitions(cached.sourceFile, filePath);
         definitionsByFile.set(cached.sourceFile, definitions);
       }
-      for (const def of definitions) {
-        components.push(def);
-        componentsBySelector.set(def.selector, def);
-      }
+      components.push(...definitions);
     }
   }
 
-  return { tsFiles, projectRoot: projectRoot ?? workspaceRoot, components, componentsBySelector };
+  return { projectRoot: projectRoot ?? workspaceRoot, components };
 };
 
 /**
@@ -135,10 +130,13 @@ export const createBuildContext = async (projectRoot?: string): Promise<BuildCon
  * is found. The context is updated in place, since every plugin of the build holds it.
  */
 export const refreshBuildContext = async (context: BuildContext): Promise<void> => {
-  const next = await createBuildContext(context.projectRoot);
-  context.tsFiles = next.tsFiles;
-  context.components = next.components;
-  context.componentsBySelector = next.componentsBySelector;
+  context.components = (await createBuildContext(context.projectRoot)).components;
+};
+
+/** `folder` and every folder above it, the nearest first */
+export const upwards = (folder: string): string[] => {
+  const above = path.dirname(folder);
+  return above === folder ? [folder] : [folder, ...upwards(above)];
 };
 
 /**
@@ -149,15 +147,9 @@ export const refreshBuildContext = async (context: BuildContext): Promise<void> 
  */
 export const resolveProjectRoot = (entryFile: string): string => {
   const entryDir = path.dirname(path.resolve(entryFile));
-  let dir = entryDir;
-  for (;;) {
-    if (fs.existsSync(path.join(dir, 'tsconfig.json')) || fs.existsSync(path.join(dir, 'package.json'))) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return entryDir;
-    dir = parent;
-  }
+  const owns = (dir: string): boolean =>
+    ['tsconfig.json', 'package.json'].some((name) => fs.existsSync(path.join(dir, name)));
+  return upwards(entryDir).find(owns) ?? entryDir;
 };
 
 /**
@@ -208,4 +200,24 @@ export const projectRootWarning = (projectRoot: string, cwd: string = process.cw
     `${cwd} has no package.json or tsconfig.json, so it builds as part of ${projectRoot}: the type check ` +
     'and the generated .thane types cover that whole folder. Add a package.json here to build this folder on its own.'
   );
+};
+
+/**
+ * The file a request path points at inside `distDir`, or null when the path is malformed or
+ * leaves the directory. A URL pathname is percent-encoded (`My%20Logo.png`); it is decoded
+ * before it is resolved, so file names with spaces or non-ASCII characters are found, and the
+ * containment check runs on the decoded path, so an encoded `..%2F` cannot slip past it.
+ */
+export const resolveRequestPath = (distDir: string, pathname: string): string | null => {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  // No file has a NUL in its name, and the file system throws for one
+  if (decoded.includes('\0')) return null;
+  const root = path.resolve(distDir);
+  const requested = path.resolve(root, '.' + decoded);
+  return isInside(root, requested) ? requested : null;
 };

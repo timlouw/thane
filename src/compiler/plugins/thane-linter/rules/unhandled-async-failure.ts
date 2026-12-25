@@ -28,35 +28,39 @@
  * a `when()` in a branch of a condition on the computed's `loading()`, which shows loading on every run, shows
  * `failed` for every failure: that one is enough.
  *
+ * An async computed that catches its own failures and gives them as a part of its value never fails, and is not
+ * reported (givesItsFailures). One whose `catch` gives nothing, or an empty list, is: the page then shows a failure
+ * as if there were nothing to show. One that throws the failure of its first load, for the `failed` template, and gives
+ * a later one in its value (givesLaterFailures) is not asked to show `error()` for the second.
+ *
+ *   const user = computed(async (signal) => {
+ *     try { return { user: await api.user(id(), signal) }; } catch (error) { return { problem: `${error}` }; }  // ✅
+ *   });
+ *
  * The uses are those of every file, from the build's type check. A computed that is handed on (a prop, an
  * argument, a member of an object) may be shown with its failure wherever it arrives, and is not reported.
  * Without a type check the rule knows the one file, and says nothing of a computed the file exports.
  */
 
-import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isAsyncComputedCall } from '../../../utils/ast-utils.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
+import { bare, isAsyncComputedCall, isFunctionCall } from '../../../utils/ast-utils.js';
+import { FN } from '../../../utils/constants.js';
+import { lintRule } from './lint-utils.js';
 import { declaredBy, usesOf } from './async-utils.js';
+import { givesItsFailures, givesLaterFailures } from './own-failures.js';
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.UNHANDLED_ASYNC_FAILURE, 'error');
-
+export const unhandledAsyncFailure = lintRule(ErrorCode.UNHANDLED_ASYNC_FAILURE, 'error', ({ report, ...file }) => {
   // An async computed by its function, or, for a function given by name, by the type of the call
   const asyncComputeds = declaredBy(
-    sourceFile,
+    file.sourceFile,
     (call) =>
-      isAsyncComputedCall(call) ||
-      (ts.isIdentifier(call.expression) &&
-        call.expression.text === 'computed' &&
-        types.kindAt(filePath, call.getStart(sourceFile), call.end) === 'async-computed'),
+      isAsyncComputedCall(call) || (isFunctionCall(call, FN.COMPUTED) && file.kindOf(call) === 'async-computed'),
   );
 
-  for (const { name } of asyncComputeds) {
-    const uses = usesOf(name, sourceFile, filePath, types);
+  for (const { name, call } of asyncComputeds) {
+    const load = call.arguments[0] && bare(call.arguments[0]);
+    if (givesItsFailures(load)) continue;
+    const uses = usesOf(name, file);
     if (!uses || !uses.has('shown')) continue;
     if (uses.has('error') || uses.has('load') || uses.has('passed') || uses.has('failed')) continue;
     const written = snippet(name.text, 24);
@@ -66,7 +70,7 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
         `\`${written}\` is shown in a template, and nothing shows that it failed: no \`failed\` template, and no read of \`${written}.error()\`.`,
         `Give its \`when()\` one, \`when(${written}, ready, { loading, failed })\`, or show \`${written}.error()\`.`,
       );
-    } else if (uses.has('reread')) {
+    } else if (uses.has('reread') && !givesLaterFailures(load)) {
       report(
         name,
         `\`${written}\` is read again while it is shown, and a read that fails then keeps what loaded on screen: nothing says that it failed.`,
@@ -74,16 +78,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds =
       );
     }
   }
-  return diagnostics;
-};
-
-export const unhandledAsyncFailure: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.UNHANDLED_ASYNC_FAILURE,
-    name: 'unhandled-async-failure',
-    severity: 'error',
-    description:
-      'An async computed that a template shows has its failure shown too: a failed template, or its error(), and its error() when it is read again.',
-  },
-  check,
-};
+});

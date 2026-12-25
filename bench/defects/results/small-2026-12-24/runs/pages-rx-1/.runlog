@@ -1,0 +1,3 @@
+{"at":"2026-12-24T21:04:25.326Z","ms":11,"cmd":"check","ok":false,"out":"src/main.rx:27  UNBOUND  Math is not declared here (a component sees its declaration site, not its caller — RG-7a)"}
+{"at":"2026-12-24T21:04:29.468Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:04:33.850Z","ms":1407,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

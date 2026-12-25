@@ -29,7 +29,7 @@
  */
 import { bundle } from '../src/compiler/bundler.ts';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { apps, buildApp, buildFramework, repoRoot } from './snapshot/apps.ts';
@@ -56,6 +56,17 @@ const SECTION_TITLES: Record<SizeRow['section'], string> = {
   apps: 'built apps, prod (total .js)',
 };
 
+const ROUTER_FEATURES = ['HEAD', 'GUARDS', 'LINKS', 'SEARCH', 'TRANSITIONS'] as const;
+
+/** An app with routes: `uses` is the one feature it has, whose code its production build keeps */
+const router = (uses?: (typeof ROUTER_FEATURES)[number], names: string[] = [], more = '') => ({
+  contents:
+    `import { mount } from './src/runtime/index.ts'; import { ${['defineRoutes', 'navigate', ...names].join(', ')} } from './src/runtime/router.ts'; ` +
+    `${more && `import { ${more} } from './src/runtime/router-${uses!.toLowerCase()}.ts'; `}` +
+    `export const x = [${['mount', 'defineRoutes', 'navigate', ...names, ...(more ? [more] : [])].join(', ')}];`,
+  define: Object.fromEntries(ROUTER_FEATURES.map((name) => [`__THANE_${name}__`, String(name === uses)])),
+});
+
 // Feature sets an app can import, with the build constants a production build would define for them.
 // Paths are relative to the repository root.
 const FEATURE_SETS: Record<string, string | { contents: string; define: Record<string, string> }> = {
@@ -73,66 +84,12 @@ const FEATURE_SETS: Record<string, string | { contents: string; define: Record<s
     define: { __THANE_ROW_INDEX__: 'false', __THANE_KEY_FUNCTIONS__: 'false' },
   },
   'keyed reconciler + full component': `import { mountComponent, __registerComponent, createKeyedReconciler } from './src/runtime/internal.ts'; export const x = [mountComponent, __registerComponent, createKeyedReconciler];`,
-  'router (defineRoutes+navigate+mount)': {
-    contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate } from './src/runtime/router.ts'; export const x = [mount, defineRoutes, navigate];`,
-    define: {
-      __THANE_HEAD__: 'false',
-      __THANE_GUARDS__: 'false',
-      __THANE_LINKS__: 'false',
-      __THANE_SEARCH__: 'false',
-      __THANE_TRANSITIONS__: 'false',
-    },
-  },
-  'router with guards and redirects': {
-    contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate } from './src/runtime/router.ts'; export const x = [mount, defineRoutes, navigate];`,
-    define: {
-      __THANE_HEAD__: 'false',
-      __THANE_GUARDS__: 'true',
-      __THANE_LINKS__: 'false',
-      __THANE_SEARCH__: 'false',
-      __THANE_TRANSITIONS__: 'false',
-    },
-  },
-  'router with link handling': {
-    contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate } from './src/runtime/router.ts'; export const x = [mount, defineRoutes, navigate];`,
-    define: {
-      __THANE_HEAD__: 'false',
-      __THANE_GUARDS__: 'false',
-      __THANE_LINKS__: 'true',
-      __THANE_SEARCH__: 'false',
-      __THANE_TRANSITIONS__: 'false',
-    },
-  },
-  'router with typed search': {
-    contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate } from './src/runtime/router.ts'; import { searchNumber } from './src/runtime/router-search.ts'; export const x = [mount, defineRoutes, navigate, searchNumber];`,
-    define: {
-      __THANE_HEAD__: 'false',
-      __THANE_GUARDS__: 'false',
-      __THANE_LINKS__: 'false',
-      __THANE_SEARCH__: 'true',
-      __THANE_TRANSITIONS__: 'false',
-    },
-  },
-  'router with a view transition': {
-    contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate, viewTransition } from './src/runtime/router.ts'; export const x = [mount, defineRoutes, navigate, viewTransition];`,
-    define: {
-      __THANE_HEAD__: 'false',
-      __THANE_GUARDS__: 'false',
-      __THANE_LINKS__: 'false',
-      __THANE_SEARCH__: 'false',
-      __THANE_TRANSITIONS__: 'true',
-    },
-  },
-  'router with route heads (+setMeta, metaName)': {
-    contents: `import { mount } from './src/runtime/index.ts'; import { defineRoutes, navigate, setMeta } from './src/runtime/router.ts'; import { metaName } from './src/runtime/router-head.ts'; export const x = [mount, defineRoutes, navigate, setMeta, metaName];`,
-    define: {
-      __THANE_HEAD__: 'true',
-      __THANE_GUARDS__: 'false',
-      __THANE_LINKS__: 'false',
-      __THANE_SEARCH__: 'false',
-      __THANE_TRANSITIONS__: 'false',
-    },
-  },
+  'router (defineRoutes+navigate+mount)': router(),
+  'router with guards and redirects': router('GUARDS'),
+  'router with link handling': router('LINKS'),
+  'router with typed search': router('SEARCH', [], 'searchNumber'),
+  'router with a view transition': router('TRANSITIONS', ['viewTransition']),
+  'router with route heads (+setMeta, metaName)': router('HEAD', ['setMeta'], 'metaName'),
 };
 
 const gz = (b: Uint8Array) => gzipSync(b, { level: 9 }).length;
@@ -183,18 +140,12 @@ export async function measureSizes(runBuild = true): Promise<SizeReport> {
       if (r.exitCode !== 0) throw new Error(`thane build --prod of ${app.name} failed:\n${r.stderr}`);
       let raw = 0;
       let gzip = 0;
-      const walk = (d: string) => {
-        for (const f of readdirSync(d)) {
-          const p = join(d, f);
-          if (statSync(p).isDirectory()) walk(p);
-          else if (p.endsWith('.js')) {
-            const b = readFileSync(p);
-            raw += b.length;
-            gzip += gz(b);
-          }
-        }
-      };
-      walk(out);
+      for (const file of readdirSync(out, { recursive: true, encoding: 'utf8' })) {
+        if (!file.endsWith('.js')) continue;
+        const b = readFileSync(join(out, file));
+        raw += b.length;
+        gzip += gz(b);
+      }
       rows.push({ section: 'apps', name: app.name, raw, gzip });
     }
   } finally {

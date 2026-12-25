@@ -12,7 +12,6 @@ import { sourceCache, logger, PLUGIN_NAME, extendsComponentQuick } from '../../u
 import { hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
 import { allRules } from './rules/index.js';
 import type { Diagnostic } from '../../types.js';
-import type { LintRuleDefinition } from './rules/types.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.LINTER;
@@ -84,12 +83,6 @@ export const isAppSource = (file: string): boolean =>
 
 export interface ThaneLinterOptions {
   /**
-   * Extra rules to append to the built-in set.
-   * Useful for project-specific conventions.
-   */
-  extraRules?: LintRuleDefinition[];
-
-  /**
    * The severity of each rule, by code, from thane.config.json's `lint`: `'off'` leaves a rule out,
    * `'warning'` and `'error'` replace its own severity (e.g. `{ THANE405: 'off' }`).
    */
@@ -104,8 +97,6 @@ export interface ThaneLinterOptions {
 
 export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
   const types = options.types ?? UNTYPED;
-  const rules: readonly LintRuleDefinition[] = options.extraRules ? [...allRules, ...options.extraRules] : allRules;
-
   const severities = options.severities ?? {};
 
   return {
@@ -118,9 +109,9 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
 
         const diagnostics: Diagnostic[] = [];
 
-        for (const rule of rules) {
-          if (severities[rule.meta.code] === 'off') continue;
-          if (!(FILES[rule.meta.code] ?? component)(source.source)) continue;
+        for (const rule of allRules) {
+          if (severities[rule.code] === 'off') continue;
+          if (!(FILES[rule.code] ?? component)(source.source)) continue;
 
           for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {
             const configured = withConfiguredSeverity(diagnostic, severities);

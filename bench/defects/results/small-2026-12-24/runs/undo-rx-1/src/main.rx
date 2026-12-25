@@ -1,0 +1,202 @@
+import { Task, fetchTasks, renameTask, setDone, deleteTask, restoreTask } from "./api"
+
+// One change the user made (or an undo of one). Each carries the value it sets. The screen is the server's last
+// read, with every change in `ops` laid over it in the order the changes were made.
+type Op = {
+  seq: number
+  kind: string        // "title" | "done" | "delete" | "restore"
+  id: number
+  title: string
+  done: boolean
+  label: string       // the title the task showed before this change, for messages
+  snap: Task          // the task as the change finds it, for a row the server no longer lists
+  status: string      // "pending" while its save is in the air, "accepted" until a read after it lands
+  of: number          // for an undo: the seq of the change it takes back, else -1
+  ofKind: string      // for an undo: the kind of the change it takes back
+}
+
+// a change that can be undone: what its task showed before it
+type Entry = { seq: number; kind: string; id: number; title: string; done: boolean }
+type Cell = { id: number; title: string; done: boolean; deleted: boolean }
+
+source base: Task[] := []
+source ops: Op[] := []
+source stack: Entry[] := []
+source nextSeq := 1
+source readNo := 0
+source appliedNo := 0
+source loaded := false
+source loadError := ""
+source message := ""
+source editing := -1
+source draft := ""
+source starting := true
+
+fn step(c: Cell, o: Op): Cell => o.kind == "title" ? { ...c, title: o.title } : o.kind == "done" ? { ...c, done: o.done } : o.kind == "delete" ? { ...c, deleted: true } : { ...c, deleted: false }
+
+fn seedOf(b: Task[], os: Op[], id: number): Cell => [...b.filter(t => t.id == id).map(t => ({ id: t.id, title: t.title, done: t.done, deleted: false })), ...os.filter(o => o.id == id).map(o => ({ id: o.id, title: o.snap.title, done: o.snap.done, deleted: false })), { id: id, title: "", done: false, deleted: false }][0]
+
+// the task `id` as it stands after the changes made before seq `before`
+fn cellOf(b: Task[], os: Op[], id: number, before: number): Cell => os.filter(o => o.id == id && o.seq < before).reduce((c, o) => step(c, o), seedOf(b, os, id))
+
+fn idsOf(b: Task[], os: Op[]): number[] => [...b.map(t => t.id), ...os.map(o => o.id)].filter((id, i, all) => all.indexOf(id) == i)
+
+fn liveRows(b: Task[], os: Op[]): Cell[] => idsOf(b, os).map(id => cellOf(b, os, id, 1000000000)).filter(c => !c.deleted).sort((a, b) => a.id - b.id)
+
+fn insertSorted(s: Entry[], e: Entry): Entry[] => [...s, e].sort((x, y) => x.seq - y.seq).slice(-5)
+
+// after a change is declined, the undo entries made after it show what their task showed without it
+fn repaint(s: Entry[], b: Task[], os: Op[], gone: number): Entry[] => s.map(e => e.seq > gone ? { ...e, title: cellOf(b, os, e.id, e.seq).title, done: cellOf(b, os, e.id, e.seq).done } : e)
+
+rows key id = liveRows(base, ops)
+doneCount = rows.filter(r => r.done).length
+inFlight = ops.some(o => o.status == "pending")
+
+// a change of a task: it shows at once (ahead of the save this run launches), then is saved
+action change(kind: string, id: number, title: string, done: boolean, of: number, ofKind: string, shown: Cell, prev: Cell) {
+  let s = nextSeq
+  let op: Op = {
+    seq: s, kind: kind, id: id, title: title, done: done, label: shown.title,
+    snap: { id: id, title: prev.title, done: prev.done }, status: "pending", of: of, ofKind: ofKind,
+  }
+  onFlush(() => {
+    nextSeq := s + 1
+    ops := os => [...os, op]
+    if (of < 0) {
+      stack := st => [...st, { seq: s, kind: kind, id: id, title: prev.title, done: prev.done }].slice(-5)
+    }
+    message := ""
+  })
+  save(op)
+}
+
+action save(op: Op) {
+  let rest = ops.filter(o => o.seq != op.seq)
+  try {
+    if (op.kind == "title") {
+      await renameTask(op.id, op.title)
+    } else if (op.kind == "done") {
+      await setDone(op.id, op.done)
+    } else if (op.kind == "delete") {
+      await deleteTask(op.id)
+    } else {
+      await restoreTask(op.id)
+    }
+    ops := os => os.map(o => o.seq == op.seq ? { ...o, status: "accepted" } : o)
+    reload(op.seq)
+  } catch (e) {
+    ops := os => os.filter(o => o.seq != op.seq)
+    if (op.of >= 0) {
+      stack := st => insertSorted(st, { seq: op.of, kind: op.ofKind, id: op.id, title: op.snap.title, done: op.snap.done })
+    } else {
+      stack := st => repaint(st.filter(t => t.seq != op.seq), base, rest, op.seq)
+    }
+    if (op.kind == "title") {
+      message := `could not rename "${op.label}": ${e.message}`
+    } else if (op.kind == "done") {
+      message := `could not mark "${op.label}" ${op.done ? "done" : "not done"}: ${e.message}`
+    } else if (op.kind == "delete") {
+      message := `could not delete "${op.label}": ${e.message}`
+    } else {
+      message := `could not restore "${op.label}": ${e.message}`
+    }
+  }
+}
+
+// the list read from the server. `acc` is the seq of the save accepted before it was asked; the saves accepted
+// before it are reflected in the read, so they leave `ops` when it lands
+action reload(acc: number) {
+  let mine = readNo + 1
+  let had = loaded
+  let accepted = [acc, ...ops.filter(o => o.status == "accepted").map(o => o.seq)]
+  onFlush(() => {
+    readNo := mine
+    loadError := ""
+  })
+  try {
+    let list = await fetchTasks()
+    if (mine > appliedNo) {
+      base := list
+      loaded := true
+      appliedNo := mine
+      ops := os => os.filter(o => !accepted.includes(o.seq))
+    }
+  } catch (e) {
+    if (had) {
+      message := `could not reload: ${e.message}`
+    } else {
+      loadError := e.message
+    }
+  }
+}
+
+action undo() {
+  let n = stack.length
+  if (n > 0) {
+    let t = stack[n - 1]
+    let shown = cellOf(base, ops, t.id, 1000000000)
+    onFlush(() => {
+      stack := st => st.slice(0, st.length - 1)
+    })
+    change(t.kind == "delete" ? "restore" : t.kind, t.id, t.title, t.done, t.seq, t.kind, shown, { id: t.id, title: t.title, done: t.done, deleted: false })
+  }
+}
+
+action finishEdit(r: Cell) {
+  let t = draft.trim()
+  onFlush(() => {
+    editing := -1
+  })
+  if (t != "" && t != r.title) {
+    change("title", r.id, t, r.done, -1, "", r, r)
+  }
+}
+
+effect (starting) {
+  reload(-1)
+}
+
+export default component App() {
+  <main>
+    <h1>Tasks</h1>
+    <section data-testid="tasks">
+      {if !loaded && loadError == "" {
+        <p>loading tasks</p>
+      } else if loadError != "" {
+        <p>tasks error: {loadError}</p>
+        <button data-testid="retry" onClick={() => { reload(-1) }}>retry</button>
+      } else if rows.length == 0 {
+        <p>no tasks</p>
+      } else {
+        <ul>
+          {for r in rows {
+            <li>
+              <span data-testid="task">{r.title}{r.done ? " (done)" : ""}</span>{" "}
+              <input type="checkbox" data-testid="done" checked={r.done}
+                onClick={() => { change("done", r.id, r.title, !r.done, -1, "", r, r) }} />{" "}
+              <button data-testid="edit" onClick={() => { editing := r.id; draft := r.title }}>edit</button>{" "}
+              <button data-testid="delete" onClick={() => { change("delete", r.id, r.title, r.done, -1, "", r, r) }}>delete</button>
+              {if editing == r.id {
+                <span>
+                  {" "}
+                  <input data-testid="title-input" value={draft}
+                    onInput={(e) => { draft := e.target.value }}
+                    onKeyDown={(e) => {
+                      if (e.key == "Enter") { finishEdit(r) }
+                      if (e.key == "Escape") { editing := -1 }
+                    }} />{" "}
+                  <button data-testid="save" onClick={() => { finishEdit(r) }}>save</button>{" "}
+                  <button data-testid="cancel" onClick={() => { editing := -1 }}>cancel</button>
+                </span>
+              }}
+            </li>
+          }}
+        </ul>
+      }}
+    </section>
+    <p data-testid="count">{`${doneCount} of ${rows.length} done`}</p>
+    <button data-testid="undo" disabled={stack.length == 0} onClick={() => { undo() }}>{`Undo (${stack.length})`}</button>
+    <p data-testid="saving">{inFlight ? "saving" : ""}</p>
+    <p data-testid="message">{message}</p>
+  </main>
+}

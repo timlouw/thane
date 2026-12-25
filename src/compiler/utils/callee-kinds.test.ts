@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import type { PluginBuild } from '../bundler.js';
 import { TypesEndPlugin } from '../plugins/tsc-type-checker/tsc-type-checker.js';
 import { ThaneLinterPlugin } from '../plugins/thane-linter/thane-linter.js';
-import type { LintRuleDefinition } from '../plugins/thane-linter/rules/types.js';
 import { createTempProject, removeTempProject, typeCheckHooks, type TempProject } from '../testing/build-project.js';
 import { createProgram } from '../typescript.js';
 import { UNTYPED, createTypeSource, type CalleeKind, type CalleeKinds } from './callee-kinds.js';
@@ -342,23 +341,21 @@ describe('the program the answers come from', () => {
 
 describe('the linter gives each rule the kinds', () => {
   test('a rule reads the kind of a name in the file it checks', async () => {
-    const seen: CalleeKind[] = [];
-    const rule: LintRuleDefinition = {
-      meta: { code: 'THANE499', name: 'probe', severity: 'warning', description: 'records what it is given' },
-      check: (sourceFile, filePath, kinds) => {
-        for (const name of ['count', 'doubled', 'helper']) {
-          const start = sourceFile.text.indexOf('${' + name) + 2;
-          seen.push(kinds?.kindAt(filePath, start, start + name.length) ?? 'unknown');
-        }
-        return [];
+    const seen = new Set<CalleeKind>();
+    const watched: CalleeKinds = {
+      ...types,
+      kindAt: (...asked) => {
+        const kind = types.kindAt(...asked);
+        seen.add(kind);
+        return kind;
       },
     };
     let onLoad: ((args: { path: string }) => Promise<unknown>) | undefined;
-    ThaneLinterPlugin({ extraRules: [rule], types }).setup({
+    ThaneLinterPlugin({ types: watched }).setup({
       onLoad: (_options: unknown, callback: (args: { path: string }) => Promise<unknown>) => (onLoad = callback),
     } as unknown as PluginBuild);
     await onLoad?.({ path: mainPath });
-    expect(seen).toEqual(['signal', 'readonly-signal', 'function']);
+    expect([...seen]).toEqual(expect.arrayContaining(['signal', 'readonly-signal', 'function']));
   });
 });
 

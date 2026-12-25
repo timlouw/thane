@@ -626,7 +626,8 @@ describe('a watched build', () => {
       bundlers.push(bundler);
       await bundler.watch({ root, ignored: [join(root, 'dist')] });
       writeFileSync(join(root, 'src/text.ts'), "export const text = 'two';\n");
-      await until(() => output(root).includes('late'), `the build after ${written} was written`);
+      // A build's output is there before the build has ended
+      await until(() => builds > 2 && output(root).includes('late'), `the build after ${written} was written`);
       expect(builds).toBe(3);
     }
   }, 30_000);
@@ -649,10 +650,9 @@ describe('what the module prints and minifies', () => {
           text: 'Could not resolve: "./missing.css"',
           pluginName: '',
           location: { file: '/app/src/main.ts', line: 3, column: 7, length: 15, lineText: "import './missing.css';" },
-          notes: [],
           detail: undefined,
         },
-        { text: 'No place', pluginName: '', location: null, notes: [], detail: undefined },
+        { text: 'No place', pluginName: '', location: null, detail: undefined },
       ],
       { color: false, displayPath: (file) => file.replace('/app/', '') },
     );

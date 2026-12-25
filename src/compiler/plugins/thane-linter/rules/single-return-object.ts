@@ -22,12 +22,15 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { getSetupFunction, writtenValue } from '../../../utils/component-ast.js';
-import { isHtmlTemplate } from '../../../utils/index.js';
-import { createReporter, isDefineComponentExpr } from './lint-utils.js';
+import {
+  bare,
+  getSetupFunction,
+  isHtmlTemplate,
+  valuesReturned,
+  type WrittenFunction,
+} from '../../../utils/ast-utils.js';
+import { lintRule, isDefineComponentExpr } from './lint-utils.js';
 
 const MESSAGE =
   'This `return` is not the last of its setup, and a component has one template, built from the last, so this one is never shown.';
@@ -38,34 +41,20 @@ const UNREAD_FIX =
 
 /** Whether a return writes what the compiler reads: an object, or a template alone */
 const isRead = (returned: ts.Expression): boolean => {
-  const value = writtenValue(returned);
-  return ts.isObjectLiteralExpression(value) || (ts.isTaggedTemplateExpression(value) && isHtmlTemplate(value));
+  const value = bare(returned);
+  return ts.isObjectLiteralExpression(value) || isHtmlTemplate(value);
 };
 
-/** The returns of a value in a setup's body, outside nested functions, in source order (one of none is a type error) */
-const returnsOf = (body: ts.Block): ts.ReturnStatement[] => {
-  const returns: ts.ReturnStatement[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node)) return;
-    if (ts.isReturnStatement(node) && node.expression) returns.push(node);
-    node.forEachChild(visit);
-  };
-  body.forEachChild(visit);
-  return returns;
-};
-
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.SINGLE_RETURN_OBJECT, 'error');
-
-  const checkSetup = (setup: ts.ArrowFunction | ts.FunctionExpression): void => {
-    const returns = ts.isBlock(setup.body) ? returnsOf(setup.body) : [];
+export const singleReturnObject = lintRule(ErrorCode.SINGLE_RETURN_OBJECT, 'error', ({ sourceFile, text, report }) => {
+  const checkSetup = (setup: WrittenFunction): void => {
+    const returned = valuesReturned(setup);
     // Every return but the last, reported at its `return`
-    for (const returned of returns.slice(0, -1)) report(returned, MESSAGE, FIX);
-    const last = ts.isBlock(setup.body) ? returns.at(-1)?.expression : setup.body;
+    for (const value of returned.slice(0, -1)) report(value.parent, MESSAGE, FIX);
+    const last = returned.at(-1);
     if (last && !isRead(last)) {
       report(
         last,
-        `This component returns \`${snippet(last.getText(sourceFile))}\`, which the compiler does not read, so it has no template.`,
+        `This component returns \`${snippet(text(last))}\`, which the compiler does not read, so it has no template.`,
         UNREAD_FIX,
       );
     }
@@ -78,15 +67,4 @@ const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
   };
 
   visit(sourceFile);
-  return diagnostics;
-};
-
-export const singleReturnObject: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.SINGLE_RETURN_OBJECT,
-    name: 'single-return-object',
-    severity: 'error',
-    description: 'A component setup function returns once: one object, or one template.',
-  },
-  check,
-};
+});

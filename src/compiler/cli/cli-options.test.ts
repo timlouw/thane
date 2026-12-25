@@ -6,9 +6,9 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parse } from '../typescript.js';
-import { cliMain, createBuildConfig, parseArgs, printHelp, resolveCLIOptions } from './cli-common.js';
+import { cliMain, createBuildConfig, printHelp, resolveCLIOptions } from './cli-common.js';
 
 const originalCwd = process.cwd();
 let root = '';
@@ -62,9 +62,9 @@ describe('arguments named like Object.prototype members', () => {
     test(`${arg} is an unknown flag`, () => {
       const warn = spyOn(console, 'warn').mockImplementation(() => {});
       try {
-        const opts = parseArgs([arg]);
+        const opts = resolveCLIOptions([arg]);
         expect(warn.mock.calls.map((c) => c.join(' '))).toEqual([unknown(arg)]);
-        expect(opts).toEqual(parseArgs([]));
+        expect(opts).toEqual(resolveCLIOptions([]));
         expect(Object.keys(opts).sort()).toEqual(['command', 'gzip', 'logLevel', 'prod', 'serve']);
       } finally {
         warn.mockRestore();
@@ -75,9 +75,9 @@ describe('arguments named like Object.prototype members', () => {
     test(`${arg} is a stray positional, and is warned about`, () => {
       const warn = spyOn(console, 'warn').mockImplementation(() => {});
       try {
-        const opts = parseArgs([arg]);
+        const opts = resolveCLIOptions([arg]);
         expect(warn.mock.calls.map((c) => c.join(' '))).toEqual([unknownCommand(arg)]);
-        expect(opts).toEqual(parseArgs([]));
+        expect(opts).toEqual(resolveCLIOptions([]));
       } finally {
         warn.mockRestore();
       }
@@ -161,7 +161,7 @@ describe('config files', () => {
     expect(result.configPath).toBe(join(dir, 'other.json'));
     expect(result.entry).toBe(join(dir, 'e.ts'));
     expect(result.outDir).toBe(join(dir, 'out'));
-    expect(result.assetsDir).toBe('/abs/assets');
+    expect(result.assetsDir).toBe(resolve('/abs/assets'));
     expect(result.publicDir).toBe(join(dir, 'static'));
     expect(result.html).toBe('');
   });
@@ -208,10 +208,9 @@ describe('one rule for bare value flags, with or without a config file', () => {
     ['a config file', CONFIG],
   ] as const) {
     test(`${label}: a value flag never takes the next flag as its value`, () => {
-      const { result, warnings } = resolveWith(files, ['--entry', '--prod', '--host', '--nope']);
+      const { result, warnings } = resolveWith(files, ['--host', '--prod', '--nope']);
       expect(result.prod).toBe(true);
       expect(result.host).toBe('0.0.0.0');
-      expect(result.entry).toEqual(label === 'a config file' ? expect.stringMatching(/cfg\.ts$/) : undefined);
       expect(warnings).toEqual([unknown('--nope')]);
     });
 
@@ -220,6 +219,34 @@ describe('one rule for bare value flags, with or without a config file', () => {
         expect(resolveWith(files, args).result.host).toBe('0.0.0.0');
       }
       for (const args of [['--port'], ['--port', '']]) expect(resolveWith(files, args).result.port).toBe(4200);
+    });
+
+    test(`${label}: a flag without a default needs its value`, () => {
+      for (const flag of ['--entry', '--out', '--assets', '--public', '--html', '--config']) {
+        for (const args of [[flag], [flag, ''], [flag, '--prod']])
+          expect(() => resolveWith(files, args)).toThrow(`${flag} is given without a value`);
+      }
+    });
+
+    test(`${label}: of a flag and its opposite, the last one counts`, () => {
+      expect(resolveWith(files, ['--no-sourcemap', '--sourcemap']).result.sourcemap).toBe(true);
+      expect(resolveWith(files, ['--sourcemap', '--no-sourcemap']).result.sourcemap).toBe(false);
+    });
+
+    test(`${label}: init and generate keep their words`, () => {
+      expect(resolveWith(files, ['init', 'my-app']).result.positionals).toEqual(['my-app']);
+      const words = resolveWith(files, ['generate', 'component', 'ui/card']).result.positionals;
+      expect(words).toEqual(['component', 'ui/card']);
+    });
+
+    test(`${label}: a config file that is not there stops the command`, () => {
+      expect(() => resolveWith(files, ['--config', 'missing.json'])).toThrow("Config file not found: 'missing.json'");
+    });
+
+    test(`${label}: an unknown flag is reported, however many dashes and letters it has`, () => {
+      for (const flag of ['-prod', '-x', '--nope']) {
+        expect(resolveWith(files, ['build', flag]).warnings).toEqual([unknown(flag)]);
+      }
     });
 
     test(`${label}: a port that is not a number is refused`, () => {

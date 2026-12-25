@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildAndReadJs } from '../../testing/build-project.js';
 import { createComponentResolver } from '../../utils/component-resolver.js';
-import { sourceCache } from '../../utils/index.js';
+import { parse } from '../../typescript.js';
 
 const DEV = { strictTypeCheck: false };
 
@@ -103,7 +103,7 @@ test('an import resolves only to a component the other file exports', async () =
     const appPath = join(root, 'app.ts');
     const appText = "import { Kid, Shown } from './kid.js';\nconst Own = defineComponent(() => ({}));\n";
     writeFileSync(appPath, appText);
-    const scope = await createComponentResolver(root, []).componentsInScope(sourceCache.parse(appPath, appText));
+    const scope = await createComponentResolver(root, []).componentsInScope(parse(appPath, appText));
     expect([...scope].map(([name, def]) => [name, def.selector, def.exported])).toEqual([
       ['Own', 'own', false],
       ['Shown', 'shown', true],

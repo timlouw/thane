@@ -18,7 +18,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Plugin } from '../../bundler.js';
 import * as ts from 'typescript/ast';
-import { SelectorMap, normalisePath, planSelectorRenames, renameSelectorsInHtml } from './selector-minifier.js';
+import { normalisePath, planSelectorRenames } from './selector-minifier.js';
 import { collectFilesRecursively, extractComponentDefinitions, logger, sourceCache } from '../../utils/index.js';
 import { collectModuleGraph, createModuleResolver } from '../../utils/module-graph.js';
 import type { BuildContext } from '../../types.js';
@@ -26,8 +26,6 @@ import type { BuildContext } from '../../types.js';
 const NAME = 'minification';
 
 export interface MinificationOptions {
-  /** The project being built: only its own sources are read for the selector plan */
-  projectRoot: string;
   /** The source index.html */
   htmlPath: string;
   /** The output directory, which may sit inside the project and must not be read as source */
@@ -40,24 +38,20 @@ const readAll = async (files: string[]): Promise<Array<{ path: string; text: str
   Promise.all(files.map(async (file) => ({ path: file, text: await fs.promises.readFile(file, 'utf8') })));
 
 /** The project's TypeScript files, with the parses the build's scan made (the source cache holds them) */
-const readParsed = (files: string[]): Promise<Array<{ path: string; text: string; sourceFile: ts.SourceFile }>> =>
-  Promise.all(
-    files.map(async (file) => {
-      const cached = await sourceCache.get(file);
-      if (cached) return { path: file, text: cached.source, sourceFile: cached.sourceFile };
-      const text = await fs.promises.readFile(file, 'utf8');
-      return { path: file, text, sourceFile: sourceCache.parse(file, text) };
-    }),
+const readParsed = async (
+  files: string[],
+): Promise<Array<{ path: string; text: string; sourceFile: ts.SourceFile }>> => {
+  const read = await Promise.all(files.map(async (file) => ({ path: file, cached: await sourceCache.get(file) })));
+  return read.flatMap(({ path: file, cached }) =>
+    cached ? [{ path: file, text: cached.source, sourceFile: cached.sourceFile }] : [],
   );
+};
 
 export const MinificationPlugin = (ctx: BuildContext, options: MinificationOptions): Plugin => ({
   name: NAME,
   setup(build) {
     build.onStart(async () => {
-      ctx.selectorMap = new SelectorMap();
-      if (!ctx.minify) return;
-
-      const projectRoot = path.resolve(options.projectRoot);
+      const projectRoot = path.resolve(ctx.projectRoot);
       const outPrefix = normalisePath(options.outDir) + path.sep;
       const isSource = (file: string): boolean => !normalisePath(file).startsWith(outPrefix);
 
@@ -85,7 +79,7 @@ export const MinificationPlugin = (ctx: BuildContext, options: MinificationOptio
         .flatMap((file) =>
           extractComponentDefinitions(file.sourceFile, file.path).map((definition) => definition.selector),
         );
-      const reserved = Array.from(ctx.componentsBySelector.keys());
+      const reserved = [...new Set(ctx.components.map(({ selector }) => selector))];
 
       const readExternalStylesheet = (specifier: string, importer: string): string | undefined => {
         const candidates = [
@@ -115,8 +109,3 @@ export const MinificationPlugin = (ctx: BuildContext, options: MinificationOptio
     });
   },
 });
-
-export const minifySelectorsInHTML = (html: string, ctx: BuildContext): string => {
-  if (!ctx.selectorMap || ctx.selectorMap.size === 0) return html;
-  return renameSelectorsInHtml(html, ctx.selectorMap);
-};

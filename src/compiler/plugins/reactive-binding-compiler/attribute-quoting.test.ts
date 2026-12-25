@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { processHtmlTemplateWithConditionals } from './template-processing.js';
+import { processTemplate } from './template-processing.js';
 
 /**
  * Regression tests for unquoted attribute value quoting.
@@ -16,7 +16,7 @@ import { processHtmlTemplateWithConditionals } from './template-processing.js';
 
 // ─── helpers ────────────────────────────────────────────────────────────
 const process = (template: string, inits = new Map<string, string | number | boolean>()) =>
-  processHtmlTemplateWithConditionals(template, inits, 0);
+  processTemplate(template, inits, { next: 0 });
 
 /**
  * Asserts that `html` does NOT contain any bare `attrName=` (unquoted empty
@@ -40,148 +40,148 @@ const assertNoUnquotedEmptyAttrs = (html: string) => {
 
 describe('unquoted attribute value quoting', () => {
   test('static class after dynamic expression attr is preserved', () => {
-    const { processedContent } = process('<h5 title=${product().title} class="productTitle">${product().title}</h5>');
-    expect(processedContent).toContain('class="productTitle"');
-    expect(processedContent).toContain('title=""');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<h5 title=${product().title} class="productTitle">${product().title}</h5>');
+    expect(template).toContain('class="productTitle"');
+    expect(template).toContain('title=""');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('static class after bare signal attr is preserved', () => {
-    const { processedContent } = process('<h5 title=${title()} class="productTitle">${title()}</h5>');
-    expect(processedContent).toContain('class="productTitle"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<h5 title=${title()} class="productTitle">${title()}</h5>');
+    expect(template).toContain('class="productTitle"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('static class after bare signal attr with initial value is preserved', () => {
     const inits = new Map<string, string | number | boolean>([['title', 'Hello World']]);
-    const { processedContent } = process('<h5 title=${title()} class="productTitle">${title()}</h5>', inits);
-    expect(processedContent).toContain('class="productTitle"');
-    expect(processedContent).toContain('title="Hello World"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<h5 title=${title()} class="productTitle">${title()}</h5>', inits);
+    expect(template).toContain('class="productTitle"');
+    expect(template).toContain('title="Hello World"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('multiple sequential dynamic attrs followed by static attr', () => {
-    const { processedContent } = process('<img src=${url()} alt=${desc()} class="photo" />');
-    expect(processedContent).toContain('class="photo"');
-    expect(processedContent).toContain('src=""');
-    expect(processedContent).toContain('alt=""');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<img src=${url()} alt=${desc()} class="photo" />');
+    expect(template).toContain('class="photo"');
+    expect(template).toContain('src=""');
+    expect(template).toContain('alt=""');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('multiple sequential expression attrs followed by static attr', () => {
-    const { processedContent } = process('<img src=${product().image} alt=${product().title} class="photo" />');
-    expect(processedContent).toContain('class="photo"');
-    expect(processedContent).toContain('src=""');
-    expect(processedContent).toContain('alt=""');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<img src=${product().image} alt=${product().title} class="photo" />');
+    expect(template).toContain('class="photo"');
+    expect(template).toContain('src=""');
+    expect(template).toContain('alt=""');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('static class BEFORE dynamic attr is unaffected', () => {
-    const { processedContent } = process('<h5 class="productTitle" title=${title()}>${title()}</h5>');
-    expect(processedContent).toContain('class="productTitle"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<h5 class="productTitle" title=${title()}>${title()}</h5>');
+    expect(template).toContain('class="productTitle"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('static data attribute after dynamic attr', () => {
-    const { processedContent } = process('<div title=${label()} data-testid="widget">${label()}</div>');
-    expect(processedContent).toContain('data-testid="widget"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<div title=${label()} data-testid="widget">${label()}</div>');
+    expect(template).toContain('data-testid="widget"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('multiple static attrs after a dynamic attr', () => {
-    const { processedContent } = process('<input value=${val()} class="input" type="text" placeholder="Enter..." />');
-    expect(processedContent).toContain('class="input"');
-    expect(processedContent).toContain('type="text"');
-    expect(processedContent).toContain('placeholder="Enter..."');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<input value=${val()} class="input" type="text" placeholder="Enter..." />');
+    expect(template).toContain('class="input"');
+    expect(template).toContain('type="text"');
+    expect(template).toContain('placeholder="Enter..."');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('dynamic attr at the end (no following attr to swallow)', () => {
-    const { processedContent } = process('<span class="label" title=${tip()}>${tip()}</span>');
-    expect(processedContent).toContain('class="label"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<span class="label" title=${tip()}>${tip()}</span>');
+    expect(template).toContain('class="label"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('expression binding with initial value quotes correctly', () => {
     const inits = new Map<string, string | number | boolean>([['count', 5]]);
-    const { processedContent } = process('<div data-count=${count()} class="counter">${count()}</div>', inits);
-    expect(processedContent).toContain('data-count="5"');
-    expect(processedContent).toContain('class="counter"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<div data-count=${count()} class="counter">${count()}</div>', inits);
+    expect(template).toContain('data-count="5"');
+    expect(template).toContain('class="counter"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('boolean initial value is quoted', () => {
     const inits = new Map<string, string | number | boolean>([['active', true]]);
-    const { processedContent } = process('<div data-active=${active()} class="item">${active()}</div>', inits);
-    expect(processedContent).toContain('data-active="true"');
-    expect(processedContent).toContain('class="item"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<div data-active=${active()} class="item">${active()}</div>', inits);
+    expect(template).toContain('data-active="true"');
+    expect(template).toContain('class="item"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('void element (img) src and alt are quoted', () => {
-    const { processedContent } = process('<img src=${src()} alt=${alt()} />');
-    expect(processedContent).toContain('src=""');
-    expect(processedContent).toContain('alt=""');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<img src=${src()} alt=${alt()} />');
+    expect(template).toContain('src=""');
+    expect(template).toContain('alt=""');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('void element (input) with dynamic value', () => {
-    const { processedContent } = process('<input type="text" value=${val()} class="field" />');
-    expect(processedContent).toContain('type="text"');
-    expect(processedContent).toContain('class="field"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<input type="text" value=${val()} class="field" />');
+    expect(template).toContain('type="text"');
+    expect(template).toContain('class="field"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('dynamic class expression followed by static attr', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '<button class=${isActive() ? "active" : "inactive"} data-role="toggle">${isActive()}</button>',
     );
-    expect(processedContent).toContain('data-role="toggle"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    expect(template).toContain('data-role="toggle"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('all attrs dynamic - no unquoted empties', () => {
-    const { processedContent } = process('<a href=${url()} title=${desc()} class=${cls()}>${desc()}</a>');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<a href=${url()} title=${desc()} class=${cls()}>${desc()}</a>');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('quoted attr mixed with dynamic - static preserved', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '<div id="fixed" role=${role()} class="widget" aria-label=${label()}>${label()}</div>',
     );
-    expect(processedContent).toContain('id="fixed"');
-    expect(processedContent).toContain('class="widget"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    expect(template).toContain('id="fixed"');
+    expect(template).toContain('class="widget"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('initial value with special HTML characters is quoted', () => {
     const inits = new Map<string, string | number | boolean>([['name', 'A & B "quoted"']]);
-    const { processedContent } = process('<span title=${name()} class="tag">${name()}</span>', inits);
-    expect(processedContent).toContain('class="tag"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<span title=${name()} class="tag">${name()}</span>', inits);
+    expect(template).toContain('class="tag"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('numeric initial value is quoted', () => {
     const inits = new Map<string, string | number | boolean>([['width', 100]]);
-    const { processedContent } = process('<div data-width=${width()} class="sized">${width()}</div>', inits);
-    expect(processedContent).toContain('data-width="100"');
-    expect(processedContent).toContain('class="sized"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<div data-width=${width()} class="sized">${width()}</div>', inits);
+    expect(template).toContain('data-width="100"');
+    expect(template).toContain('class="sized"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('no regression: already-quoted attr values stay correct', () => {
     // Attrs with quoted values should pass through normally
-    const { processedContent } = process('<div class="container" id="main">Hello</div>');
-    expect(processedContent).toContain('class="container"');
-    expect(processedContent).toContain('id="main"');
+    const { template } = process('<div class="container" id="main">Hello</div>');
+    expect(template).toContain('class="container"');
+    expect(template).toContain('id="main"');
   });
 
   test('no regression: text bindings in element content are unchanged', () => {
     const inits = new Map<string, string | number | boolean>([['count', 42]]);
-    const { processedContent } = process('<p>Count: ${count()}</p>', inits);
+    const { template } = process('<p>Count: ${count()}</p>', inits);
     // Text binding should have comment markers, not be wrapped in quotes
-    expect(processedContent).toContain('42');
-    expect(processedContent).not.toContain('"42"');
+    expect(template).toContain('42');
+    expect(template).not.toContain('"42"');
   });
 });
 
@@ -189,12 +189,12 @@ describe('unquoted attribute value quoting', () => {
 
 describe('unquoted attrs inside when-directive elements', () => {
   test('conditional element with dynamic attr followed by static class', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '<div>${when(visible(), html`<span title=${tip()} class="tooltip">${tip()}</span>`)}</div>',
     );
     // The when-directive element is extracted to a separate template,
     // but its attributes should still be properly quoted
-    expect(processedContent).not.toMatch(/title=\s/);
+    expect(template).not.toMatch(/title=\s/);
   });
 });
 
@@ -225,8 +225,8 @@ describe('attribute ordering and completeness', () => {
   // ── static + dynamic attr interleaving ───────────────────────────
 
   test('static-dynamic-static: all attrs present in original order', () => {
-    const { processedContent } = process('<div class="card" title=${label()} data-testid="item">${label()}</div>');
-    const names = attrNames(processedContent);
+    const { template } = process('<div class="card" title=${label()} data-testid="item">${label()}</div>');
+    const names = attrNames(template);
     // the bound element's mark (stripped when the template is emitted) is injected first by the compiler
     expect(names[0]).toBe('data-thane-ref');
     expect(names).toContain('class');
@@ -235,12 +235,12 @@ describe('attribute ordering and completeness', () => {
     // relative order preserved: class before title before data-testid
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('title'));
     expect(names.indexOf('title')).toBeLessThan(names.indexOf('data-testid'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('dynamic-static-dynamic-static: four attrs interleaved', () => {
-    const { processedContent } = process('<span href=${url()} class="link" title=${tip()} data-x="y">${tip()}</span>');
-    const names = attrNames(processedContent);
+    const { template } = process('<span href=${url()} class="link" title=${tip()} data-x="y">${tip()}</span>');
+    const names = attrNames(template);
     expect(names).toContain('href');
     expect(names).toContain('class');
     expect(names).toContain('title');
@@ -248,53 +248,51 @@ describe('attribute ordering and completeness', () => {
     expect(names.indexOf('href')).toBeLessThan(names.indexOf('class'));
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('title'));
     expect(names.indexOf('title')).toBeLessThan(names.indexOf('data-x'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('three consecutive dynamic attrs preserve all', () => {
-    const { processedContent } = process('<img src=${src()} alt=${alt()} title=${tip()} />');
-    const names = attrNames(processedContent);
+    const { template } = process('<img src=${src()} alt=${alt()} title=${tip()} />');
+    const names = attrNames(template);
     expect(names).toContain('src');
     expect(names).toContain('alt');
     expect(names).toContain('title');
     expect(names.indexOf('src')).toBeLessThan(names.indexOf('alt'));
     expect(names.indexOf('alt')).toBeLessThan(names.indexOf('title'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   // ── event bindings are stripped but attrs around them survive ─────
 
   test('event attr between static attrs is stripped, neighbours preserved', () => {
-    const { processedContent } = process('<button class="btn" @click=${handler} data-role="submit">Go</button>');
-    const names = attrNames(processedContent);
+    const { template } = process('<button class="btn" @click=${handler} data-role="submit">Go</button>');
+    const names = attrNames(template);
     expect(names).toContain('class');
     expect(names).toContain('data-role');
     expect(names).not.toContain('@click');
-    expect(processedContent).not.toContain('@click');
+    expect(template).not.toContain('@click');
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('data-role'));
   });
 
   test('event attr between dynamic and static attrs: both neighbours survive', () => {
-    const { processedContent } = process(
-      '<button title=${label()} @click=${handler} class="primary">${label()}</button>',
-    );
-    const names = attrNames(processedContent);
+    const { template } = process('<button title=${label()} @click=${handler} class="primary">${label()}</button>');
+    const names = attrNames(template);
     expect(names).toContain('title');
     expect(names).toContain('class');
     expect(names).not.toContain('@click');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('multiple events stripped, surrounding static attrs intact', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '<div class="area" @mouseenter=${onEnter} data-tip="hi" @mouseleave=${onLeave} role="tooltip">text</div>',
     );
-    const names = attrNames(processedContent);
+    const names = attrNames(template);
     expect(names).toContain('class');
     expect(names).toContain('data-tip');
     expect(names).toContain('role');
-    expect(processedContent).not.toContain('@mouseenter');
-    expect(processedContent).not.toContain('@mouseleave');
+    expect(template).not.toContain('@mouseenter');
+    expect(template).not.toContain('@mouseleave');
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('data-tip'));
     expect(names.indexOf('data-tip')).toBeLessThan(names.indexOf('role'));
   });
@@ -303,74 +301,70 @@ describe('attribute ordering and completeness', () => {
 
   test('element with text binding and dynamic attr keeps both class and text marker', () => {
     const inits = new Map<string, string | number | boolean>([['name', 'World']]);
-    const { processedContent } = process('<span title=${name()} class="greeting">Hello ${name()}</span>', inits);
-    expect(processedContent).toContain('class="greeting"');
-    expect(processedContent).toContain('title="World"');
+    const { template } = process('<span title=${name()} class="greeting">Hello ${name()}</span>', inits);
+    expect(template).toContain('class="greeting"');
+    expect(template).toContain('title="World"');
     // text binding should have comment marker
-    expect(processedContent).toMatch(/<!--b\d+-->World<!---->/);
-    assertNoUnquotedEmptyAttrs(processedContent);
+    expect(template).toMatch(/<!--b\d+-->World<!---->/);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('multiple text bindings with multiple dynamic attrs', () => {
-    const { processedContent } = process(
-      '<p data-a=${a()} class="info" data-b=${b()}>First: ${a()} Second: ${b()}</p>',
-    );
-    const names = attrNames(processedContent);
+    const { template } = process('<p data-a=${a()} class="info" data-b=${b()}>First: ${a()} Second: ${b()}</p>');
+    const names = attrNames(template);
     expect(names).toContain('data-a');
     expect(names).toContain('class');
     expect(names).toContain('data-b');
     // two text comment markers
-    const commentMarkers = processedContent.match(/<!--b\d+-->/g) || [];
+    const commentMarkers = template.match(/<!--b\d+-->/g) || [];
     expect(commentMarkers.length).toBeGreaterThanOrEqual(2);
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('expression text binding with expression attr binding', () => {
-    const { processedContent } = process(
-      '<div data-label=${item().name} class="card">${item().name} - ${item().price}</div>',
-    );
-    expect(processedContent).toContain('class="card"');
-    expect(processedContent).toContain('data-label=""');
+    const { template } = process('<div data-label=${item().name} class="card">${item().name} - ${item().price}</div>');
+    expect(template).toContain('class="card"');
+    expect(template).toContain('data-label=""');
     // text content should have comment markers for each expression binding
-    const markers = processedContent.match(/<!--b\d+-->/g) || [];
+    const markers = template.match(/<!--b\d+-->/g) || [];
     expect(markers.length).toBeGreaterThanOrEqual(2);
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   // ── style binding + attr binding + text binding ──────────────────
 
   test('style binding does not break neighbouring static attrs', () => {
-    const { processedContent } = process('<div style="color: ${color()}" class="themed" data-x="1">${color()}</div>');
-    expect(processedContent).toContain('class="themed"');
-    expect(processedContent).toContain('data-x="1"');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    const { template } = process('<div style="color: ${color()}" class="themed" data-x="1">${color()}</div>');
+    expect(template).toContain('class="themed"');
+    expect(template).toContain('data-x="1"');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   // ── complex: event + dynamic + static + text all together ────────
 
   test('kitchen sink: event, dynamic attr, static attrs, and text binding', () => {
     const inits = new Map<string, string | number | boolean>([['price', 9.99]]);
-    const { processedContent } = process(
+    const { template } = process(
       '<button class="buy" title=${price()} @click=${onBuy} data-sku="ABC" aria-label="Buy">${price()}</button>',
       inits,
     );
-    const names = attrNames(processedContent);
+    const names = attrNames(template);
     // All static attrs present
     expect(names).toContain('class');
     expect(names).toContain('data-sku');
     expect(names).toContain('aria-label');
     // Dynamic attr present and quoted
     expect(names).toContain('title');
-    expect(processedContent).toContain('title="9.99"');
+    expect(template).toContain('title="9.99"');
     // Event stripped
-    expect(processedContent).not.toContain('@click');
+    expect(template).not.toContain('@click');
     // Text binding present
-    expect(processedContent).toMatch(/<!--b\d+-->9.99<!---->/);
+    expect(template).toMatch(/<!--b\d+-->9.99<!---->/);
     // Order: class, title, data-sku, aria-label  (event slot collapsed)
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('title'));
     expect(names.indexOf('title')).toBeLessThan(names.indexOf('data-sku'));
     expect(names.indexOf('data-sku')).toBeLessThan(names.indexOf('aria-label'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('fully dynamic element: all attrs are dynamic signals', () => {
@@ -379,82 +373,79 @@ describe('attribute ordering and completeness', () => {
       ['cls', 'nav-link'],
       ['label', 'Home'],
     ]);
-    const { processedContent } = process(
-      '<a href=${href()} class=${cls()} aria-label=${label()}>${label()}</a>',
-      inits,
-    );
-    const names = attrNames(processedContent);
+    const { template } = process('<a href=${href()} class=${cls()} aria-label=${label()}>${label()}</a>', inits);
+    const names = attrNames(template);
     expect(names).toContain('href');
     expect(names).toContain('class');
     expect(names).toContain('aria-label');
-    expect(processedContent).toContain('href="/home"');
-    expect(processedContent).toContain('class="nav-link"');
-    expect(processedContent).toContain('aria-label="Home"');
+    expect(template).toContain('href="/home"');
+    expect(template).toContain('class="nav-link"');
+    expect(template).toContain('aria-label="Home"');
     expect(names.indexOf('href')).toBeLessThan(names.indexOf('class'));
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('aria-label'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   // ── ProductCard-like real scenario ───────────────────────────────
 
   test('ProductCard pattern: expression attr + static class + text + event', () => {
-    const { processedContent } = process('<h5 title=${product().title} class="productTitle">${product().title}</h5>');
-    const names = attrNames(processedContent);
+    const { template } = process('<h5 title=${product().title} class="productTitle">${product().title}</h5>');
+    const names = attrNames(template);
     expect(names).toContain('title');
     expect(names).toContain('class');
-    expect(processedContent).toContain('class="productTitle"');
-    expect(processedContent).toContain('title=""');
+    expect(template).toContain('class="productTitle"');
+    expect(template).toContain('title=""');
     expect(names.indexOf('title')).toBeLessThan(names.indexOf('class'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('img pattern: two expression attrs + static class', () => {
-    const { processedContent } = process('<img class="productImage" src=${product().image} alt=${product().title} />');
-    const names = attrNames(processedContent);
+    const { template } = process('<img class="productImage" src=${product().image} alt=${product().title} />');
+    const names = attrNames(template);
     expect(names).toContain('class');
     expect(names).toContain('src');
     expect(names).toContain('alt');
     expect(names.indexOf('class')).toBeLessThan(names.indexOf('src'));
     expect(names.indexOf('src')).toBeLessThan(names.indexOf('alt'));
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('button pattern: expression class + event + text with nested when', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '<button class=${active() ? "added" : "default"} @click=${onClick}>${active()}</button>',
     );
-    const names = attrNames(processedContent);
+    const names = attrNames(template);
     expect(names).toContain('class');
-    expect(processedContent).not.toContain('@click');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    expect(template).not.toContain('@click');
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   // ── edge: dynamic attr is the only attr ──────────────────────────
 
   test('single dynamic attr on element', () => {
-    const { processedContent } = process('<div title=${label()}>${label()}</div>');
-    const names = attrNames(processedContent);
+    const { template } = process('<div title=${label()}>${label()}</div>');
+    const names = attrNames(template);
     expect(names).toContain('title');
-    assertNoUnquotedEmptyAttrs(processedContent);
+    assertNoUnquotedEmptyAttrs(template);
   });
 
   test('single event attr on element is fully removed', () => {
-    const { processedContent } = process('<button @click=${handler}>Click</button>');
-    expect(processedContent).not.toContain('@click');
-    expect(processedContent).toContain('>Click<');
+    const { template } = process('<button @click=${handler}>Click</button>');
+    expect(template).not.toContain('@click');
+    expect(template).toContain('>Click<');
   });
 
   // ── when directive with attrs ────────────────────────────────────
 
   test('when directive element: remaining attrs preserved in conditional template', () => {
     const inits = new Map<string, string | number | boolean>([['show', true]]);
-    const { processedContent: _, conditionals } = process(
+    const { conditionals } = process(
       '<div>${when(show(), html`<span class="tip" data-x="1">Tip</span>`)}</div>',
       inits,
     );
     // The when-directive element is extracted to a conditional block
     expect(conditionals.length).toBe(1);
-    const condHtml = conditionals[0]!.templateContent;
+    const condHtml = conditionals[0]!.then.template;
     // The conditional template should include both static attrs
     expect(condHtml).toContain('class="tip"');
     expect(condHtml).toContain('data-x="1"');
@@ -467,7 +458,7 @@ describe('attribute ordering and completeness', () => {
       inits,
     );
     expect(conditionals.length).toBe(1);
-    const condHtml = conditionals[0]!.templateContent;
+    const condHtml = conditionals[0]!.then.template;
     expect(condHtml).toContain('class="tooltip"');
     // title should be quoted (not bare)
     expect(condHtml).not.toMatch(/title=\s/);

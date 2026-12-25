@@ -8,9 +8,9 @@ import type { AttributeInfo, HtmlElement, BindingInfo } from './types.js';
 import * as ts from 'typescript/ast';
 import { parseExpression } from '../../typescript.js';
 import { WHEN_CONTENT_REGEX, REPEAT_REGEX, SIGNAL_EXPR_REGEX } from './types.js';
-import { parseArrowFunction, propertyName, shorthandName } from '../ast-utils.js';
+import { bare, isWrittenFunction, parseArrowFunction, propertyName, shorthandName } from '../ast-utils.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
-import { BIND_PROPERTIES } from '../../../contracts/index.js';
+import { BIND_PROPERTIES, type ParserBindingKind } from '../../../contracts/index.js';
 import { closestName } from '../closest-name.js';
 import { EVENT_MODIFIERS } from '../event-modifiers.js';
 import { boundListenerKey } from '../template-markup.js';
@@ -35,6 +35,11 @@ function parseDirectiveArgs(text: string, startPos: number): { args: string[]; e
   let bracketDepth = 0;
   const args: string[] = [];
   let argStart = startPos;
+  const endArg = (end: number): void => {
+    const arg = text.slice(argStart, end).trim();
+    if (arg !== '') args.push(arg);
+    argStart = end + 1;
+  };
 
   for (let pos = startPos; pos < text.length; pos++) {
     const char = text[pos];
@@ -44,8 +49,7 @@ function parseDirectiveArgs(text: string, startPos: number): { args: string[]; e
     } else if (char === '(') {
       parenDepth++;
     } else if (char === ')' && --parenDepth === 0) {
-      const finalArg = text.slice(argStart, pos).trim();
-      if (finalArg !== '') args.push(finalArg);
+      endArg(pos);
       return { args, end: text[pos + 1] === '}' ? pos + 2 : pos + 1 };
     } else if (char === '{') {
       braceDepth++;
@@ -56,8 +60,7 @@ function parseDirectiveArgs(text: string, startPos: number): { args: string[]; e
     } else if (char === ']' && bracketDepth > 0) {
       bracketDepth--;
     } else if (char === ',' && parenDepth === 1 && braceDepth === 0 && bracketDepth === 0) {
-      args.push(text.slice(argStart, pos).trim());
-      argStart = pos + 1;
+      endArg(pos);
     }
   }
 
@@ -433,7 +436,7 @@ function parseWhenContentExpression(
   startPos: number,
 ): {
   end: number;
-  condition: string;
+  jsExpression: string;
   thenTemplate: string;
   elseTemplate: string;
   signals: string[];
@@ -442,7 +445,7 @@ function parseWhenContentExpression(
   const parsed = parseDirectiveArgs(text, argsStart);
   if (!parsed) return null;
 
-  const args = parsed.args.filter((a) => a.trim() !== '');
+  const { args } = parsed;
   const written = text.slice(startPos, parsed.end);
   if (args.length === 1) {
     throw new TemplateError(
@@ -477,7 +480,7 @@ function parseWhenContentExpression(
 
   return {
     end: parsed.end,
-    condition,
+    jsExpression: condition,
     thenTemplate,
     elseTemplate,
     signals,
@@ -546,7 +549,7 @@ export const repeatKeyFunction = (value: ts.Expression, file: ts.SourceFile): st
       ? `(_k) => _k.${value.text}`
       : `(_k) => _k[${JSON.stringify(value.text)}]`;
   }
-  if (ts.isArrowFunction(value) || ts.isFunctionExpression(value) || ts.isIdentifier(value)) return value.getText(file);
+  if (isWrittenFunction(value) || ts.isIdentifier(value)) return value.getText(file);
   return undefined;
 };
 
@@ -560,8 +563,7 @@ function parseRepeatOptions(options: string, written: string): { trackByFn?: str
   };
   const file = parseExpression(options);
   const statement = file.statements[0];
-  let object = statement && ts.isExpressionStatement(statement) ? statement.expression : undefined;
-  while (object && ts.isParenthesizedExpression(object)) object = object.expression;
+  const object = statement && ts.isExpressionStatement(statement) ? bare(statement.expression) : undefined;
   if (!object || !ts.isObjectLiteralExpression(object) || file.statements.length !== 1) {
     return fail(
       `\`repeat()\`'s third argument, \`${snippet(options)}\`, is not an object of options.`,
@@ -616,6 +618,7 @@ function parseRepeatExpression(
   itemVar: string;
   indexVar?: string | undefined;
   itemTemplate: string;
+  componentRow: BindingInfo['componentRow'];
   emptyTemplate?: string | undefined;
   trackByFn?: string | undefined;
   signals: string[];
@@ -624,10 +627,9 @@ function parseRepeatExpression(
   const parsed = parseDirectiveArgs(text, argsStart);
   if (!parsed) return null;
 
-  const filteredArgs = parsed.args.filter((a) => a.trim() !== '');
-
+  const { args } = parsed;
   const written = text.slice(startPos, parsed.end);
-  if (filteredArgs.length < 2) {
+  if (args.length < 2) {
     throw new TemplateError(
       ErrorCode.REPEAT_ARGUMENTS,
       `\`${snippet(written)}\` has no row to show for each item.`,
@@ -635,23 +637,24 @@ function parseRepeatExpression(
       written,
     );
   }
-  if (filteredArgs.length > 3) {
+  if (args.length > 3) {
     throw new TemplateError(
       ErrorCode.REPEAT_ARGUMENTS,
-      `\`repeat()\` is given ${filteredArgs.length} arguments, and it takes three: the items, the row and its options.`,
+      `\`repeat()\` is given ${args.length} arguments, and it takes three: the items, the row and its options.`,
       REPEAT_OPTIONS_FIX,
       written,
     );
   }
 
-  const itemsExpression = filteredArgs[0]!;
-  const { itemVar, indexVar, body } = parseRepeatRow(filteredArgs[1]!, written);
+  const itemsExpression = args[0]!;
+  const { itemVar, indexVar, body } = parseRepeatRow(args[1]!, written);
 
-  // A row that is a template, or a child component call (read as one: `(item) => Card({ item })`)
-  const itemTemplate = templateContent(body) ?? body;
+  // A row is a template, or a child component call: `(item) => Card({ item })`
+  const template = templateContent(body);
+  const call = template === null ? /^\s*([A-Za-z_$][\w$]*)\((.*)\)\s*$/s.exec(body) : null;
 
-  const { emptyTemplate, trackByFn } = filteredArgs[2]
-    ? parseRepeatOptions(filteredArgs[2], written)
+  const { emptyTemplate, trackByFn } = args[2]
+    ? parseRepeatOptions(args[2], written)
     : { emptyTemplate: undefined, trackByFn: undefined };
 
   const signals = extractSignalsFromExpression(itemsExpression);
@@ -661,7 +664,8 @@ function parseRepeatExpression(
     itemsExpression,
     itemVar,
     indexVar,
-    itemTemplate,
+    itemTemplate: template ?? body,
+    componentRow: call ? { componentName: call[1]!, propsExpression: call[2]!.trim() || '{}' } : undefined,
     emptyTemplate,
     trackByFn,
     signals,
@@ -680,138 +684,79 @@ export interface BindingDetectionOptions {
 export function findBindingsInText(
   text: string,
   textStart: number,
-  parent: HtmlElement | null,
+  parent: HtmlElement,
   bindings: BindingInfo[],
   options?: BindingDetectionOptions,
 ): void {
-  if (!parent) return;
+  /** What the directives and the plain signal reads take up: a `${` inside one is no binding of its own */
+  const taken: Array<{ start: number; end: number }> = [];
+  const add = (
+    type: ParserBindingKind,
+    start: number,
+    { end, signals, ...fields }: { end: number; signals: string[] } & Partial<BindingInfo>,
+  ): void => {
+    taken.push({ start, end });
+    bindings.push({
+      element: parent,
+      type,
+      signalName: signals[0] ?? '',
+      signalNames: signals,
+      expressionStart: textStart + start,
+      expressionEnd: textStart + end,
+      fullExpression: text.substring(start, end),
+      ...fields,
+    });
+  };
 
-  const complexExprPositions: Array<{ start: number; end: number }> = [];
-
-  const repeatRegex = REPEAT_REGEX();
-  let repeatMatch: RegExpExecArray | null;
-
-  while ((repeatMatch = repeatRegex.exec(text)) !== null) {
-    const startPos = repeatMatch.index;
-    const parsed = isEscaped(text, startPos) ? null : parseRepeatExpression(text, startPos);
-    if (parsed) {
-      complexExprPositions.push({ start: startPos, end: parsed.end });
-
-      bindings.push({
-        element: parent,
-        type: 'repeat',
-        signalName: parsed.signals[0] || '',
-        signalNames: parsed.signals,
-        expressionStart: textStart + startPos,
-        expressionEnd: textStart + parsed.end,
-        fullExpression: text.substring(startPos, parsed.end),
-        itemsExpression: parsed.itemsExpression,
-        itemVar: parsed.itemVar,
-        indexVar: parsed.indexVar,
-        itemTemplate: parsed.itemTemplate,
-        emptyTemplate: parsed.emptyTemplate,
-        trackByFn: parsed.trackByFn,
-      });
-    }
+  for (const { index } of text.matchAll(REPEAT_REGEX())) {
+    const parsed = isEscaped(text, index) ? null : parseRepeatExpression(text, index);
+    if (parsed) add('repeat', index, parsed);
   }
 
   // A conditional in content. One inside a list's row, or inside another conditional's templates, is its
   // template's own, so the scan steps over them.
-  const repeatRanges = [...complexExprPositions];
-  const whenRegex = WHEN_CONTENT_REGEX();
-  let whenMatch: RegExpExecArray | null;
-
-  while ((whenMatch = whenRegex.exec(text)) !== null) {
-    const startPos = whenMatch.index;
-    if (repeatRanges.some((r) => startPos > r.start && startPos < r.end)) continue;
-    const parsed = isEscaped(text, startPos) ? null : parseWhenContentExpression(text, startPos);
-    if (parsed) {
-      complexExprPositions.push({ start: startPos, end: parsed.end });
-      whenRegex.lastIndex = parsed.end;
-
-      bindings.push({
-        element: parent,
-        type: 'whenElse',
-        signalName: parsed.signals[0] || '',
-        signalNames: parsed.signals,
-        expressionStart: textStart + startPos,
-        expressionEnd: textStart + parsed.end,
-        fullExpression: text.substring(startPos, parsed.end),
-        jsExpression: parsed.condition,
-        thenTemplate: parsed.thenTemplate,
-        elseTemplate: parsed.elseTemplate,
-      });
-    }
+  for (const { index } of text.matchAll(WHEN_CONTENT_REGEX())) {
+    if (taken.some((r) => index > r.start && index < r.end)) continue;
+    const parsed = isEscaped(text, index) ? null : parseWhenContentExpression(text, index);
+    if (parsed) add('whenElse', index, parsed);
   }
 
   // Where the text's own `${…}` open. One inside another's template literal (`${n() === 1 ? 'item' : `${n()} items`}`)
   // is part of that expression, and no binding of its own
-  const ownExpressions = new Set<number>();
-  for (let from = 0, open: number; (open = text.indexOf('${', from)) !== -1;) {
-    const end = isEscaped(text, open) ? -1 : templateExpressionEnd(text, open);
-    if (end !== -1) ownExpressions.add(open);
-    from = end === -1 ? open + 2 : end;
-  }
-
-  const signalExprRegex = SIGNAL_EXPR_REGEX();
-  let match: RegExpExecArray | null;
-
-  // Track bare signal binding positions so we skip them for complex expression detection
-  const bareSignalPositions: Array<{ start: number; end: number }> = [];
-
-  while ((match = signalExprRegex.exec(text)) !== null) {
-    const pos = match.index;
-    const insideComplex = complexExprPositions.some((cp) => pos >= cp.start && pos < cp.end);
-    if (insideComplex || !ownExpressions.has(pos)) continue;
-
-    const signalName = match[1];
+  const ownExpressions = new Set(findTemplateExpressions(text).map(({ start }) => start));
+  for (const { index, 0: read, 1: signalName } of text.matchAll(SIGNAL_EXPR_REGEX())) {
+    if (taken.some((r) => index >= r.start && index < r.end) || !ownExpressions.has(index)) continue;
     // A function is an expression: the loop below follows the signals it reads
     if (!signalName || (templateScope && !templateScope.isSignalName(signalName))) continue;
-
-    bareSignalPositions.push({ start: pos, end: pos + match[0].length });
-
+    taken.push({ start: index, end: index + read.length });
     bindings.push({
       element: parent,
       type: 'text',
       signalName,
-      expressionStart: textStart + match.index,
-      expressionEnd: textStart + match.index + match[0].length,
-      fullExpression: match[0],
+      expressionStart: textStart + index,
+      expressionEnd: textStart + index + read.length,
+      fullExpression: read,
     });
   }
 
-  // ── Complex expression text bindings ──
-  // Detect ${expr} interpolations that contain signal calls but aren't bare ${sig()}.
-  // Examples: ${count() + 1}, ${isActive() ? 'Yes' : 'No'}, ${a() + b()}
-  // A `${` inside a when/repeat/bare-signal range is stepped over, not the whole `${…}` it
-  // opens: a directive's range ends at its `)`, and an expression after that is still reached.
-  const allSkipRanges = [...complexExprPositions, ...bareSignalPositions];
+  // Every other `${…}` that reads a signal: ${count() + 1}, ${isActive() ? 'Yes' : 'No'}, ${a() + b()}.
+  // A `${` inside what is taken is stepped over, not the whole `${…}` it opens: a directive's range ends at its
+  // `)`, and an expression after that is still reached.
   let searchPos = 0;
-  let dollarIdx: number;
-  while ((dollarIdx = text.indexOf('${', searchPos)) !== -1) {
-    const insideSkipRange = allSkipRanges.some((r) => dollarIdx >= r.start && dollarIdx < r.end);
-    const end = insideSkipRange || isEscaped(text, dollarIdx) ? -1 : templateExpressionEnd(text, dollarIdx);
+  let start: number;
+  while ((start = text.indexOf('${', searchPos)) !== -1) {
+    const inside = taken.some((r) => start >= r.start && start < r.end);
+    const end = inside || isEscaped(text, start) ? -1 : templateExpressionEnd(text, start);
     if (end === -1) {
-      searchPos = dollarIdx + 2;
+      searchPos = start + 2;
       continue;
     }
-
-    const exprContent = text.substring(dollarIdx + 2, end - 1); // inner expression (without ${ and })
-    const signals = extractSignalsFromExpression(exprContent);
-    // A non-signal expression (e.g. prop access like product.title) is a static expression binding
-    if (signals.length > 0 || (options?.detectNonSignalBindings && exprContent.trim())) {
-      bindings.push({
-        element: parent,
-        type: 'text',
-        signalName: signals[0] ?? '',
-        signalNames: signals,
-        expressionStart: textStart + dollarIdx,
-        expressionEnd: textStart + end,
-        fullExpression: text.substring(dollarIdx, end),
-        jsExpression: exprContent,
-      });
+    const jsExpression = text.substring(start + 2, end - 1);
+    const signals = extractSignalsFromExpression(jsExpression);
+    // One that reads no signal (a property of an item) is written once
+    if (signals.length > 0 || (options?.detectNonSignalBindings && jsExpression.trim())) {
+      add('text', start, { end, signals, jsExpression });
     }
-
     searchPos = end;
   }
 }
@@ -832,8 +777,9 @@ export const whenInTagError = (
   value: { text: string; start: number; end: number },
   html: string,
 ): TemplateError => {
-  const args = parseDirectiveArgs(value.text, value.text.indexOf('(') + 1)?.args.filter((arg) => arg.trim() !== '');
-  const end = element.closeTagEnd || (element.isSelfClosing || element.isVoid ? element.openTagEnd : 0);
+  const args = parseDirectiveArgs(value.text, value.text.indexOf('(') + 1)?.args;
+  // 0 for an element that is never closed
+  const end = element.closeTagEnd;
   // The element as it is written without the directive, on one line
   const without = (to: number): string =>
     (html.slice(element.tagStart, value.start).replace(/\s+$/, '') + html.slice(value.end, to))
@@ -1062,12 +1008,20 @@ export function findBindingsInAttributes(
       const eventParts = name.slice(1).split('.');
       const eventName = eventParts[0];
       const modifiers = eventParts.slice(1);
+      if (!eventName) {
+        throw new TemplateError(
+          ErrorCode.EVENT_MODIFIER,
+          `\`${snippet(name, 40)}\` names no event, so its handler is never called.`,
+          `Write the event after it: \`@${['click', ...modifiers].join('.')}=\${handler}\`.`,
+          name,
+        );
+      }
       checkModifiers(name, modifiers);
-      const meant = domEventMeant(eventName!);
+      const meant = domEventMeant(eventName);
       if (meant && !element.tagName.includes('-')) {
         throw new TemplateError(
           ErrorCode.EVENT_MODIFIER,
-          `\`@${snippet(eventName!, 40)}\` names no event of the browser, so its handler is never called.`,
+          `\`@${snippet(eventName, 40)}\` names no event of the browser, so its handler is never called.`,
           `Write \`@${[meant, ...modifiers].join('.')}\`.`,
           name,
         );

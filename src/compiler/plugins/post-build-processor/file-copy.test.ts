@@ -18,12 +18,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  clearAllDebounceTimers,
-  recursivelyCopyAssetsIntoDist,
-  watchAndRecursivelyCopyAssetsIntoDist,
-  watchFileForChanges,
-} from './file-copy.js';
+import { mirrorChanges, recursivelyCopyAssetsIntoDist, watchFileForChanges } from './file-copy.js';
 
 let root = '';
 
@@ -46,7 +41,6 @@ const canLinkFiles = ((): boolean => {
 })();
 
 afterAll(() => {
-  clearAllDebounceTimers();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -186,14 +180,8 @@ describe('recursivelyCopyAssetsIntoDist', () => {
   });
 });
 
-describe('watchAndRecursivelyCopyAssetsIntoDist', () => {
-  test('a missing source folder is not watched', () => {
-    const cleanup = watchAndRecursivelyCopyAssetsIntoDist(join(root, 'nothing'), join(root, 'nothing-dest'));
-    cleanup();
-    expect(existsSync(join(root, 'nothing-dest'))).toBe(false);
-  });
-
-  test('copies at start, then mirrors edits, additions, moves and deletions', async () => {
+describe('mirrorChanges', () => {
+  test('mirrors edits, additions, moves and deletions', async () => {
     const src = join(root, 'watch-src');
     const dest = join(root, 'watch-dest');
     const staging = join(root, 'watch-staging');
@@ -204,14 +192,9 @@ describe('watchAndRecursivelyCopyAssetsIntoDist', () => {
     writeFileSync(join(staging, 'moved', 'deep', 'm.txt'), 'm1');
 
     let updates = 0;
-    const cleanup = watchAndRecursivelyCopyAssetsIntoDist(src, dest, () => updates++);
+    await recursivelyCopyAssetsIntoDist(src, dest);
+    const cleanup = mirrorChanges(src, dest, () => updates++);
     try {
-      // The initial copy
-      await waitFor(
-        'initial copy',
-        () => read(join(dest, 'a.txt')) === 'a1' && read(join(dest, 'sub', 'b.txt')) === 'b1',
-      );
-
       // An edit (change event)
       writeFileSync(join(src, 'a.txt'), 'a2');
       await waitFor('edited file copied', () => read(join(dest, 'a.txt')) === 'a2');
@@ -246,14 +229,49 @@ describe('watchAndRecursivelyCopyAssetsIntoDist', () => {
       cleanup();
     }
   }, 20000);
+
+  test('two watched folders with a file of one name each copy their own', async () => {
+    const folders = ['public', 'assets'].map((name) => ({
+      src: join(root, 'two', name),
+      dest: join(root, 'two-dest', name),
+    }));
+    for (const { src, dest } of folders) for (const dir of [src, dest]) mkdirSync(dir, { recursive: true });
+    const cleanups = folders.map(({ src, dest }) => mirrorChanges(src, dest));
+    try {
+      for (const { src } of folders) writeFileSync(join(src, 'logo.svg'), src);
+      for (const { src, dest } of folders) await waitFor(`${src} copied`, () => read(join(dest, 'logo.svg')) === src);
+    } finally {
+      for (const cleanup of cleanups) cleanup();
+    }
+  });
+
+  test('a watch that has ended copies nothing more, not even what it was waiting on', async () => {
+    const [src, dest] = [join(root, 'ended'), join(root, 'ended-dest')];
+    for (const dir of [src, dest]) mkdirSync(dir);
+    const cleanup = mirrorChanges(src, dest);
+    writeFileSync(join(src, 'late.txt'), 'late');
+    await Bun.sleep(30);
+    cleanup();
+    await Bun.sleep(200);
+    expect(existsSync(join(dest, 'late.txt'))).toBe(false);
+  });
 });
 
 describe('watchFileForChanges', () => {
-  test('a missing file is not watched', () => {
+  test('a file that another is put in the place of stays watched', async () => {
+    const [file, next] = [join(root, 'replaced.html'), join(root, 'replaced.html.tmp')];
+    writeFileSync(file, '<p>1</p>');
     let calls = 0;
-    const cleanup = watchFileForChanges(join(root, 'no-such.html'), () => calls++);
-    cleanup();
-    expect(calls).toBe(0);
+    const cleanup = watchFileForChanges(file, () => calls++);
+    try {
+      for (const count of [1, 2]) {
+        writeFileSync(next, `<p>${count + 1}</p>`);
+        renameSync(next, file);
+        await waitFor(`change ${count}`, () => calls === count);
+      }
+    } finally {
+      cleanup();
+    }
   });
 
   test('rapid edits call onChange once, after the debounce', async () => {

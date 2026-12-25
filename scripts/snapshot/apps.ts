@@ -8,7 +8,7 @@
  * `apps` and `buildApp` are also used by scripts/size-report.ts.
  */
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { $ } from 'bun';
 import { normaliseOutput } from './normalise.ts';
 
@@ -54,44 +54,20 @@ export const apps: AppSpec[] = [
   },
 ];
 
-/**
- * `bun run build` (`tsc -p tsconfig.build.json`), with tsc started directly rather than through
- * the node_modules/.bin shim: Windows Application Control blocks the shim executables that
- * Bun 1.4 writes, and `bun run` then hangs (Bun 1.3) or fails with "bun: unknown error" (Bun 1.4).
- */
+/** `bun run build`, with this Bun */
 export const buildFramework = (): void => {
-  const tsc = join(repoRoot, 'node_modules/typescript/bin/tsc');
-  const r = Bun.spawnSync([process.execPath, tsc, '-p', 'tsconfig.build.json'], {
-    cwd: repoRoot,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  if (r.exitCode !== 0) throw new Error(`tsc -p tsconfig.build.json failed:\n${r.stdout}${r.stderr}`);
+  const r = Bun.spawnSync([process.execPath, 'run', 'build'], { cwd: repoRoot, stdout: 'pipe', stderr: 'pipe' });
+  if (r.exitCode !== 0) throw new Error(`bun run build failed:\n${r.stdout}${r.stderr}`);
 };
 
 export type Mode = 'dev' | 'prod';
 
-/** Bun 1.3.4 on Windows panics now and then ("panic(main thread): unreachable") in a build that then passes. */
-const BUN_CRASH = 'Bun has crashed';
-
-/**
- * Runs `thane build` for one app into `out` (absolute). Returns the exit code, stderr and how many
- * times the build was repeated because Bun itself crashed (at most twice).
- */
+/** Runs `thane build` for one app into `out` (absolute) */
 export const buildApp = async (
   app: AppSpec,
   mode: Mode,
   out: string,
-): Promise<{ exitCode: number; stderr: string; crashRetries: number }> => {
-  let crashRetries = 0;
-  for (;;) {
-    const r = await buildOnce(app, mode, out);
-    if (r.exitCode === 0 || !r.stderr.includes(BUN_CRASH) || crashRetries === 2) return { ...r, crashRetries };
-    crashRetries++;
-  }
-};
-
-const buildOnce = async (app: AppSpec, mode: Mode, out: string): Promise<{ exitCode: number; stderr: string }> => {
+): Promise<{ exitCode: number; stderr: string }> => {
   await rm(out, { recursive: true, force: true });
   const args = [
     'build',
@@ -110,17 +86,10 @@ const buildOnce = async (app: AppSpec, mode: Mode, out: string): Promise<{ exitC
 
 /** Every emitted .js and .html file under `dir`, in name order, each headed by its name (hash removed). */
 const readJs = async (dir: string): Promise<string> => {
-  const parts: string[] = [];
-  const walk = async (d: string) => {
-    for (const e of (await readdir(d, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
-      const p = join(d, e.name);
-      if (e.isDirectory()) await walk(p);
-      else if (e.name.endsWith('.js') || e.name.endsWith('.html'))
-        parts.push(`/* ${e.name.replace(/-[a-z0-9]{8}(?=\.js$)/, '-HASH')} */\n` + (await readFile(p, 'utf8')));
-    }
-  };
-  await walk(dir);
-  return parts.join('\n');
+  const files = (await readdir(dir, { recursive: true })).filter((file) => /\.(?:js|html)$/.test(file)).sort();
+  const text = async (file: string): Promise<string> =>
+    `/* ${basename(file).replace(/-[a-z0-9]{8}(?=\.js$)/, '-HASH')} */\n` + (await readFile(join(dir, file), 'utf8'));
+  return (await Promise.all(files.map(text))).join('\n');
 };
 
 if (import.meta.main) {
@@ -139,8 +108,7 @@ if (import.meta.main) {
       const text = r.exitCode === 0 ? await readJs(out) : `BUILD FAILED (${r.exitCode})\n` + r.stderr;
       await writeFile(join(SNAP_DIR, `app-${app.name}-${mode}.txt`), normaliseOutput(text), 'utf8');
       if (r.exitCode !== 0) failed++;
-      const retried = r.crashRetries ? ` (repeated ${r.crashRetries}x after a Bun crash)` : '';
-      console.log(`  ${app.name.padEnd(20)} ${mode.padEnd(5)} ${r.exitCode === 0 ? 'ok' : 'FAILED'}${retried}`);
+      console.log(`  ${app.name.padEnd(20)} ${mode.padEnd(5)} ${r.exitCode === 0 ? 'ok' : 'FAILED'}`);
     }
   }
   await rm(tmp, { recursive: true, force: true });

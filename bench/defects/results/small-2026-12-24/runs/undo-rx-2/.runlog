@@ -1,0 +1,7 @@
+{"at":"2026-12-24T21:20:13.448Z","ms":5,"cmd":"check","ok":false,"out":"src/main.rx:96  PARSE  expected a declaration or markup near '{ ...s, phase: \"read'"}
+{"at":"2026-12-24T21:20:21.703Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:96  PARSE  expected a declaration or markup near '{ ...s, phase: \"read'"}
+{"at":"2026-12-24T21:20:27.074Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:96  PARSE  expected a declaration or markup near '{ ...s, phase: \"read'"}
+{"at":"2026-12-24T21:20:30.818Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:20:35.545Z","ms":1498,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}
+{"at":"2026-12-24T21:20:53.815Z","ms":2035,"cmd":"test","ok":false,"build":true,"passed":8,"total":9}
+{"at":"2026-12-24T21:21:05.127Z","ms":1177,"cmd":"test","ok":true,"build":true,"passed":3,"total":3}

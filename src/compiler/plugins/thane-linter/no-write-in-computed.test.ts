@@ -17,7 +17,7 @@ import {
   type TempProject,
 } from '../../testing/build-project.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
-import { noWriteInComputed } from './rules/index.js';
+import { noWriteInComputed } from './rules/no-write-in-computed.js';
 
 /** What the rule reports for a source: each diagnostic as its two sentences */
 const lint = (source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] => {

@@ -29,13 +29,16 @@ const INDEX_HTML = '<!doctype html><html><head><meta charset="UTF-8"></head><bod
 
 /**
  * Create a project with index.html, src/main.ts, a tsconfig.json and any extra files (paths relative to the
- * project root). A file given as null is left out: `{ 'tsconfig.json': null }` makes a project without one.
+ * project root). A file given as null is left out: `{ 'tsconfig.json': null }` makes a project without one. Its
+ * folder is a new one, or `given`, which is emptied first.
  */
 export const createTempProject = async (
   entrySource: string,
   extraFiles: Record<string, string | null> = {},
+  given?: string,
 ): Promise<TempProject> => {
-  const root = await mkdtemp(join(process.cwd(), '.tmp-thane-'));
+  if (given) await rm(given, { recursive: true, force: true });
+  const root = given ?? (await mkdtemp(join(process.cwd(), '.tmp-thane-')));
   const srcDir = join(root, 'src');
   const outDir = join(root, 'dist');
   const htmlPath = join(root, 'index.html');
@@ -83,7 +86,6 @@ export const createTestBuildConfig = (project: TempProject, overrides: Partial<B
   base: '/',
   hashFileNames: true,
   define: {},
-  envPrefix: 'THANE_',
   emptyOutDir: true,
   splitting: true,
   legalComments: 'none',
@@ -102,18 +104,8 @@ export const PROD_BUILD: Partial<BuildConfig> = {
 };
 
 /** Emitted JavaScript files under an output directory (source maps excluded). */
-export const listBuiltJsFiles = async (dir: string): Promise<string[]> => {
-  const files: string[] = [];
-  const walk = async (currentDir: string): Promise<void> => {
-    for (const entry of await readdir(currentDir, { withFileTypes: true })) {
-      const fullPath = join(currentDir, entry.name);
-      if (entry.isDirectory()) await walk(fullPath);
-      else if (entry.isFile() && entry.name.endsWith('.js')) files.push(fullPath);
-    }
-  };
-  await walk(dir);
-  return files;
-};
+export const listBuiltJsFiles = async (dir: string): Promise<string[]> =>
+  (await readdir(dir, { recursive: true })).filter((file) => file.endsWith('.js')).map((file) => join(dir, file));
 
 /** Concatenated contents of every emitted JavaScript file. */
 export const readBuiltJs = async (outDir: string): Promise<string> => {

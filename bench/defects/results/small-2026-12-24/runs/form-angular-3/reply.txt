@@ -1,0 +1,3 @@
+Built the profile form in .: `src/app/app.ts` (the `App` root component, inline template, signals, no Signal Forms) and a new `src/app/validation.ts` with the name and email rules. `./check` passes and `./test` passes all 4 visible tests. I used 2 of the 15 runs, so 13 are left.
+
+Unsure about: I used plain signals and manual field state rather than Signal Forms, which AGENTS.md says to prefer; the brief does not require it. I also chose to keep the refresh button visible in every people state, and to keep the `changes` and `status` elements always rendered (outside the profile section). Save and reset only exist once a profile is loaded. Stale answers are dropped with a generation counter for profiles and a token for the list.

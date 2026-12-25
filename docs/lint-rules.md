@@ -1007,7 +1007,31 @@ Not reported:
 
 - an async computed that no template shows;
 - one that is handed on, as a prop, as an argument of a function or in an object: what receives it may show the
-  failure, and the build does not follow it there.
+  failure, and the build does not follow it there;
+- one that catches its own failures and gives them as a part of its value. Every `await` is in the `try` block of a
+  `try` whose `catch` returns something that says so, or is followed by such a `return`. A `catch` that gives
+  nothing, `undefined`, `null`, `''` or `[]`, is reported: the page then shows a failure as if there were nothing to
+  show;
+- one with a `failed` template that throws the failure of its first load and gives a later one in its value:
+  `catch (error) { if (!last) throw error; return { ...last, problem: String(error) }; }`.
+
+```typescript
+// ✅ GOOD — it never fails: a failure is a value the page shows
+const user = computed(async (signal) => {
+  try {
+    return { name: (await api.user(id(), signal)).name, problem: '' };
+  } catch (error) {
+    return { name: '', problem: String(error) };
+  }
+});
+
+export const Profile = defineComponent(
+  () => html`
+    <h1>${user()?.name}</h1>
+    <p>${user()?.problem}</p>
+  `,
+);
+```
 
 ---
 
@@ -1066,7 +1090,7 @@ An action that catches its own failures is not reported either, as nothing reach
 written in the call with a body in braces, waits at least once, and every `await` of its own is in the `try` block
 of a `try` whose `catch` and `finally` have no `throw`. A value it returns is awaited there (`return await
 api.save()`), as a promise returned from a `try` rejects after the function has left it, or is written as text, a
-number, `true`, `false`, `null` or `undefined`, anywhere.
+number, `true`, `false`, `null`, `undefined`, an object or an array, anywhere.
 
 ```typescript
 // ✅ GOOD — the failure is caught, and shown through a signal of its own
@@ -1081,7 +1105,10 @@ const save = action(async () => {
 });
 ```
 
-A `catch` that throws again, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
+Nor is one whose `catch` tells what it caught and then throws it on, which gives up an
+[`optimistic()`](api-reference.md#actions) choice: `catch (error) { status(String(error)); throw error; }`.
+
+Any other `catch` that throws, a `finally` that throws, a `try` with no `catch`, and an `await` before the `try` or in
 the `catch` leave a failure that reaches `error()`, and the action is held to the rule. So is one whose `catch` does
 nothing but write to the console, which nobody at the page reads. A `catch` with nothing in it says that the failure
 does not matter, and is left alone. A function that the `catch`
@@ -1907,13 +1934,13 @@ otherwise.
 | :------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | THANE006 | An attribute written with a prefix of another framework: `:src=${url()}`, `.value=${name()}`, `?disabled=${busy()}`. Write `src=${url()}` instead. And what React, Vue, Angular and Svelte write in a tag, such as `className`, `key`, `ref`, `v-if`, `(click)` or `@click="save"`. And a value bound to an event handler attribute, `onclick=${…}` or JSX's `onClick=${…}`: write `@click=${…}`. Every other bound attribute that starts with `on` is one too, but on an element with a hyphen in its name |
 | THANE007 | A `repeat()` row that is not one element: two root elements or none, a row that is only a directive, a directive or text beside the row's element, or a call of a function that gives a template                                                                                          |
-| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a template that ends inside a tag, a quoted value or a comment, an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
+| THANE009 | A template the compiler cannot bind reliably: markup the browser rebuilds (text directly in a table, an `<a>` inside an `<a>`, a `<div>` inside a `<p>`, a `${…}` in the content of a `<textarea>` or a `<title>`, non-option content in a `<select>`), a template that ends inside a tag, a quoted value or a comment, a tag name without a space after it (`<button@click=${go}>`), an attribute written twice on one element, an end tag that ends no element, an element that is not void closed with `/>` (`<div />`), a component written as an element (`<Badge />`, or by its selector, `<todo-item>`), or a `<slot>` |
 | THANE010 | A `repeat()` the compiler cannot read. Its row: none, one that is not an arrow function written in the call, a body in braces, more than two parameters, or a parameter that is not a plain name. Its options: a third argument that is not an object literal `{ key, empty }`, an option `repeat()` does not have, a key that is neither a property name nor a function, an `empty` that is not a template, or a fourth argument |
 | THANE011 | A `repeat()` empty template that is not one static element: two roots, text outside an element, or a `${…}` in it. It is inserted as one element while the list is empty                                                                      |
 | THANE012 | A template reads a name that the compiled bindings of its component declare for themselves (`_subs`, `_b3`: every one starts with `_`), so it would read the compiler's value. Rename the variable                                             |
 | THANE013 | Two components of the build with one selector: two components of one name in different files, or two names that derive one selector (`UICard` and `UiCard`). They would share their host class, its styles and its hot updates. Rename one |
 | THANE014 | A `when()` the compiler cannot read: a condition without a template, more than three arguments, a branch that is not a template, a branch that is a template around one `when()` and nothing else, or, for an async computed, options given with a condition, a third argument that is not `{ loading, failed }` written in the call, an option other than those two, or a state that is not a template |
-| THANE015 | An event modifier the compiler does not know (`@click.prevnet`), `.passive` with `.prevent`, or an event of the DOM written in another case (`@keyDown`) |
+| THANE015 | An event modifier the compiler does not know (`@click.prevnet`), `.passive` with `.prevent`, an event of the DOM written in another case (`@keyDown`), or an `@` without an event (`@=${go}`) |
 | THANE016 | A `${…}` alone in a tag that is not an element ref, a `when()` among them, or a ref in a list row |
 | THANE017 | A `bind:` other than `bind:value` and `bind:checked`, one of the two on a radio button, `bind:value` on a checkbox, a `class:name` without a condition, or one beside a `class` with a `${…}` |
 | THANE018 | `found?.()` in a binding, where `found` is a value the component declares that may be missing (`const found = items().find(…)`), or a prop that may not be passed (`props.label?.()`), and such a signal tested before it is read (`found && found()`): the binding would subscribe to a signal that is not there. Show it inside `when(found, (s) => html`…`)` |

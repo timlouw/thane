@@ -13,7 +13,7 @@ import {
   type TempProject,
 } from '../../testing/build-project.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
-import { loadInAction } from './rules/index.js';
+import { loadInAction } from './rules/load-in-action.js';
 
 const lint = (source: string, path = 'test.ts', types: CalleeKinds = UNTYPED): string[] =>
   loadInAction

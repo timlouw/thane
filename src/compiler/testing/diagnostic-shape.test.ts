@@ -28,13 +28,11 @@ import {
   toBuildMessage,
 } from '../errors.js';
 import type { Diagnostic } from '../types.js';
-import {
-  allRules,
-  asyncComputedByName,
-  noChangeInPlace,
-  unhandledActionFailure,
-  noReturnedCleanup,
-} from '../plugins/thane-linter/rules/index.js';
+import { allRules } from '../plugins/thane-linter/rules/index.js';
+import { asyncComputedByName } from '../plugins/thane-linter/rules/async-computed-by-name.js';
+import { noChangeInPlace } from '../plugins/thane-linter/rules/no-change-in-place.js';
+import { unhandledActionFailure } from '../plugins/thane-linter/rules/unhandled-action-failure.js';
+import { noReturnedCleanup } from '../plugins/thane-linter/rules/no-returned-cleanup.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
@@ -526,6 +524,8 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.WHEN_ARGUMENTS, `<div>\${when(user, (a, b) => html\`<p>\${${LONG_CALL}}</p>\`)}</div>`, ASYNC],
   [ErrorCode.EVENT_MODIFIER, '<a @click.prevnet=${go}>x</a>'],
   [ErrorCode.EVENT_MODIFIER, '<a @click.=${go}>x</a>'],
+  [ErrorCode.EVENT_MODIFIER, '<a @=${go}>x</a>'],
+  [ErrorCode.TEMPLATE_STRUCTURE, '<button@click=${go}>x</button>'],
   [ErrorCode.EVENT_MODIFIER, '<div @wheel.passive.prevent=${go}></div>'],
   [ErrorCode.TAG_VALUE, `<input \${${LONG_CALL}} />`],
   [ErrorCode.TAG_VALUE, '<ul>${repeat(items(), (item) => html`<li ${input}>${item.id}</li>`)}</ul>'],
@@ -1169,10 +1169,9 @@ describe('a diagnostic as it is printed', () => {
     );
   });
 
-  test('to the bundler it is the code and what is wrong, the fix and the docs as notes, and a column counted from 0', () => {
+  test('to the bundler it is the code and what is wrong, and a column counted from 0', () => {
     expect(toBuildMessage(diagnostic)).toEqual({
       text: 'THANE403: What is wrong.',
-      notes: [{ text: 'fix: What to write instead.' }, { text: `docs: ${DOCS}` }],
       location: { file: FILE, line: 12, column: 8 },
       detail: { reported: true },
     });

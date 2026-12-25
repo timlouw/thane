@@ -620,12 +620,6 @@ export function computed<T>(
     }
   };
 
-  /** Unsubscribe from all tracked dependencies and clear the map */
-  const unsubscribeAll = () => {
-    for (const unsub of depUnsubs.values()) unsub();
-    depUnsubs.clear();
-  };
-
   /**
    * Evaluate with differential dependency tracking.
    *
@@ -639,19 +633,13 @@ export function computed<T>(
     const prev = _activeTracker;
     _activeTracker = tracker;
     try {
-      const newVal = derivation();
-      error = undefined;
+      value = derivation();
       failed = 0;
-      dirty = false;
-      // Only update downstream if value actually changed
-      if (!Object.is(value, newVal)) {
-        value = newVal;
-      }
     } catch (err) {
       error = err;
       failed = 1;
-      dirty = false;
     } finally {
+      dirty = false;
       _activeTracker = prev;
       _evalDeps = null;
     }
@@ -731,7 +719,8 @@ export function computed<T>(
   // Dispose method — unsubscribe from all dependencies
   fn.dispose = () => {
     disposed = true;
-    unsubscribeAll();
+    for (const unsub of depUnsubs.values()) unsub();
+    depUnsubs.clear();
     slots._s.length = 0;
     slots._nn = 0;
   };

@@ -29,8 +29,6 @@ describe('console colours', () => {
         yellow: `${E}33m%s${E}0m`,
         blue: `${E}94m%s${E}0m`,
         cyan: `${E}36m%s${E}0m`,
-        red: `${E}31m%s${E}0m`,
-        orange: `${E}38;5;208m%s${E}0m`,
       },
       ansi: {
         green: `${E}32m`,
@@ -38,9 +36,7 @@ describe('console colours', () => {
         blue: `${E}94m`,
         cyan: `${E}36m`,
         red: `${E}31m`,
-        magenta: `${E}35m`,
         orange: `${E}38;5;208m`,
-        gray: `${E}90m`,
         dim: `${E}2m`,
         reset: `${E}0m`,
       },
@@ -51,16 +47,14 @@ describe('console colours', () => {
     expect(load('0')).toEqual({
       supportsColor: false,
       // no `reset`: interpolated into a line, its '%s' was printed literally
-      consoleColors: { green: '%s', yellow: '%s', blue: '%s', cyan: '%s', red: '%s', orange: '%s' },
+      consoleColors: { green: '%s', yellow: '%s', blue: '%s', cyan: '%s' },
       ansi: {
         green: '',
         yellow: '',
         blue: '',
         cyan: '',
         red: '',
-        magenta: '',
         orange: '',
-        gray: '',
         dim: '',
         reset: '',
       },
@@ -69,18 +63,7 @@ describe('console colours', () => {
 
   test('key order', () => {
     const on = load('1');
-    expect(Object.keys(on.consoleColors)).toEqual(['green', 'yellow', 'blue', 'cyan', 'red', 'orange']);
-    expect(Object.keys(on.ansi)).toEqual([
-      'green',
-      'yellow',
-      'blue',
-      'cyan',
-      'red',
-      'magenta',
-      'orange',
-      'gray',
-      'dim',
-      'reset',
-    ]);
+    expect(Object.keys(on.consoleColors)).toEqual(['green', 'yellow', 'blue', 'cyan']);
+    expect(Object.keys(on.ansi)).toEqual(['green', 'yellow', 'blue', 'cyan', 'red', 'orange', 'dim', 'reset']);
   });
 });

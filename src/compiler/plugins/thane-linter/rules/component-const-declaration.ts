@@ -20,10 +20,8 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode } from '../../../errors.js';
-import { createReporter, declarationKeyword, definitionWords, isDefineComponentExpr } from './lint-utils.js';
+import { definitionWords, isDefineComponentExpr, lintRule, reassignable } from './lint-utils.js';
 
 /** Whether a definition is the whole value of a declared name, `const Name = defineComponent(…)`: what the compiler compiles */
 const isDeclared = (call: ts.CallExpression): boolean => {
@@ -39,48 +37,33 @@ const isDeclared = (call: ts.CallExpression): boolean => {
 /** `export default defineComponent(…)`, which THANE400 reports with the export to write */
 const isDefaultExport = (call: ts.CallExpression): boolean => ts.isExportAssignment(call.parent);
 
-const check = (sourceFile: ts.SourceFile, filePath: string): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.COMPONENT_CONST_DECLARATION, 'error');
-
-  const visit = (node: ts.Node) => {
-    if (ts.isVariableStatement(node)) {
-      const keyword = declarationKeyword(node.declarationList);
-
-      if (keyword !== 'const') {
-        for (const decl of node.declarationList.declarations) {
-          if (decl.initializer && isDefineComponentExpr(decl.initializer)) {
-            report(
-              decl,
-              `The ${definitionWords(decl.initializer).kind} \`${decl.name.getText(sourceFile)}\` is declared with \`${keyword}\`, so it could be reassigned after the compiler has read it.`,
-              'Declare it with `const`.',
-            );
-          }
+export const componentConstDeclaration = lintRule(
+  ErrorCode.COMPONENT_CONST_DECLARATION,
+  'error',
+  ({ sourceFile, text, report }) => {
+    const visit = (node: ts.Node) => {
+      for (const { declaration, keyword } of reassignable(node)) {
+        if (declaration.initializer && isDefineComponentExpr(declaration.initializer)) {
+          report(
+            declaration,
+            `The ${definitionWords(declaration.initializer).kind} \`${text(declaration.name)}\` is declared with \`${keyword}\`, so it could be reassigned after the compiler has read it.`,
+            'Declare it with `const`.',
+          );
         }
       }
-    }
 
-    if (isDefineComponentExpr(node) && !isDeclared(node) && !isDefaultExport(node)) {
-      const { kind, fn, example } = definitionWords(node);
-      report(
-        node,
-        `\`${fn}()\` is called where the compiler does not compile it, and it throws when it runs: a ${kind} is the whole value of a \`const\`.`,
-        `Declare it on its own, \`const ${example} = ${fn}(…)\`, and use \`${example}\` here.`,
-      );
-    }
+      if (isDefineComponentExpr(node) && !isDeclared(node) && !isDefaultExport(node)) {
+        const { kind, fn, example } = definitionWords(node);
+        report(
+          node,
+          `\`${fn}()\` is called where the compiler does not compile it, and it throws when it runs: a ${kind} is the whole value of a \`const\`.`,
+          `Declare it on its own, \`const ${example} = ${fn}(…)\`, and use \`${example}\` here.`,
+        );
+      }
 
-    node.forEachChild(visit);
-  };
+      node.forEachChild(visit);
+    };
 
-  visit(sourceFile);
-  return diagnostics;
-};
-
-export const componentConstDeclaration: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.COMPONENT_CONST_DECLARATION,
-    name: 'component-const-declaration',
-    severity: 'error',
-    description: "defineComponent() and definePage() are the whole value of a 'const' declaration.",
+    visit(sourceFile);
   },
-  check,
-};
+);

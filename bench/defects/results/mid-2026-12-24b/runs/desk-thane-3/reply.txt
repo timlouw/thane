@@ -1,0 +1,3 @@
+I built the desk in `src/app/` (a store with optimistic star and read saves, a shared ticket list, a per-ticket view that closes its reply feed when removed, and the app); `./check` passes, and `./test` passed the 4 visible tests plus 3 temporary ones of mine, which I removed afterwards.
+
+Two choices to check: a failed `retry-tickets` also sets the notice `could not refresh: <message>` (I read the brief's "other than the first" literally), and when a later star change is accepted before an earlier one has answered, the latest choice stays on screen until the earlier one answers, which costs an extra `fetchTickets` call.

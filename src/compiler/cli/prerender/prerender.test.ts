@@ -11,10 +11,12 @@ import { join } from 'node:path';
 import { BROWSER_VARIABLE, findBrowser, NO_BROWSER } from './browser.js';
 import { pageScript } from './page.js';
 import { fileAt, prerender, type PrerenderPage } from './prerender.js';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createBundler } from '../../bundler.js';
+import { PostBuildPlugin } from '../../plugins/post-build-processor/post-build-processor.js';
 import { runBuild } from '../build.js';
 import type { BuildConfig } from '../types.js';
-import { logger } from '../../utils/index.js';
+import { createBuildContext, logger } from '../../utils/index.js';
 import {
   createTempProject,
   createTestBuildConfig,
@@ -261,7 +263,35 @@ describe.skipIf(!findBrowser())('200.html, the page without content', () => {
       expect(written).toEqual(['start/index.html']);
       expect(await readFile(join(dist, 'index.html'), 'utf8')).toBe(plain);
       expect(await readFile(join(dist, '200.html'), 'utf8')).toBe(plain);
+      // That of an earlier build is replaced, and one the app has itself is not
+      await writeFile(join(dist, '200.html'), 'an earlier build');
+      await prerender({ distDir: dist, base: '/', pages, ownFallback: true });
+      expect(await readFile(join(dist, '200.html'), 'utf8')).toBe('an earlier build');
+      await prerender({ distDir: dist, base: '/', pages });
+      expect(await readFile(join(dist, '200.html'), 'utf8')).toBe(plain);
     });
+  }, 60_000);
+
+  test('the pages keep their content when index.html is saved under `thane serve --prod --prerender`', async () => {
+    const project = await createTempProject("document.querySelector('#app')!.innerHTML = '<h1>shown</h1>';");
+    const plugin = PostBuildPlugin({
+      ...createTestBuildConfig(project, { isProd: true, serve: true, prerender: true, port: 0 }),
+      buildContext: { ...(await createBuildContext(project.root)), prerender: true },
+    });
+    const bundler = createBundler({ entryPoints: [project.entryPath], outdir: project.outDir, plugins: [plugin] });
+    const page = (): Promise<string> => readFile(join(project.outDir, 'index.html'), 'utf8');
+    try {
+      await bundler.watch({ root: project.root, ignored: [project.outDir] });
+      expect(await page()).toContain('<h1>shown</h1>');
+      const source = await readFile(project.htmlPath, 'utf8');
+      await writeFile(project.htmlPath, source.replace('<head>', '<head><title>edited</title>'));
+      const edited = Date.now() + 20_000;
+      while (!/edited[^]*<h1>shown/.test(await page()) && Date.now() < edited) await Bun.sleep(50);
+      expect(await page()).toMatch(/edited[^]*<h1>shown/);
+    } finally {
+      await bundler.dispose();
+      await removeTempProject(project);
+    }
   }, 60_000);
 });
 

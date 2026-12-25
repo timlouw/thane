@@ -16,6 +16,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { diffLines } from './compare.ts';
 
 const argv = process.argv.slice(2);
 const a = argv[0]!;
@@ -72,41 +73,11 @@ const norm = (s: string): string[] =>
     .map((x) => x.trim().replace(/^\/\/ [^\n]*\n\s*/, ''))
     .filter(Boolean);
 
-/** Statements only in x / only in y, by LCS. */
+/** Statements only in x / only in y, in their order */
 const diff = (x: string[], y: string[]): { del: string[]; add: string[] } => {
-  // trim common prefix and suffix first
-  let p = 0;
-  while (p < x.length && p < y.length && x[p] === y[p]) p++;
-  let sx = x.length,
-    sy = y.length;
-  while (sx > p && sy > p && x[sx - 1] === y[sy - 1]) {
-    sx--;
-    sy--;
-  }
-  const xs = x.slice(p, sx);
-  const ys = y.slice(p, sy);
-  const n = xs.length,
-    m = ys.length;
-  if (n * m > 4e7) return { del: xs, add: ys };
-  const dp: Uint32Array[] = [];
-  for (let i = 0; i <= n; i++) dp.push(new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--)
-    for (let j = m - 1; j >= 0; j--)
-      dp[i]![j] = xs[i] === ys[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
-  const del: string[] = [];
-  const add: string[] = [];
-  let i = 0,
-    j = 0;
-  while (i < n && j < m) {
-    if (xs[i] === ys[j]) {
-      i++;
-      j++;
-    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) del.push(xs[i++]!);
-    else add.push(ys[j++]!);
-  }
-  while (i < n) del.push(xs[i++]!);
-  while (j < m) add.push(ys[j++]!);
-  return { del, add };
+  const ops = diffLines(x, y);
+  const only = (kind: '-' | '+') => ops.filter((op) => op.kind === kind).map(({ text }) => text);
+  return { del: only('-'), add: only('+') };
 };
 
 /** Statements only in x / only in y, counted: their order does not matter */

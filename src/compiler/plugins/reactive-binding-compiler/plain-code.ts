@@ -6,8 +6,7 @@
  */
 
 import * as ts from 'typescript/ast';
-import { isHtmlTemplate } from '../../utils/ast-utils.js';
-import { unwrapParens } from '../../utils/component-ast.js';
+import { isFunctionCall, isHtmlTemplate, unwrapParens } from '../../utils/ast-utils.js';
 import { FN } from '../../utils/constants.js';
 
 /** What a scanner of text reads as opening, closing or separating code */
@@ -24,11 +23,7 @@ export const asWritten = (text: string): string => text.replace(MASKED, (char) =
 
 /** A template, or a call of a directive, which stands in parentheses for the layout alone */
 const isMarkup = (node: ts.Expression): boolean =>
-  ts.isTaggedTemplateExpression(node)
-    ? isHtmlTemplate(node)
-    : ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      (node.expression.text === FN.WHEN || node.expression.text === FN.REPEAT);
+  isHtmlTemplate(node) || isFunctionCall(node, FN.WHEN) || isFunctionCall(node, FN.REPEAT);
 
 /**
  * The text of a file whose templates' code has no comments, no parentheses around a template, and no character of
@@ -62,7 +57,7 @@ export const plainTemplates = (sourceFile: ts.SourceFile): string => {
   };
 
   const visit = (node: ts.Node): void => {
-    if (ts.isTaggedTemplateExpression(node) && isHtmlTemplate(node) && ts.isTemplateExpression(node.template)) {
+    if (isHtmlTemplate(node) && ts.isTemplateExpression(node.template)) {
       // Division is all a `/` can be beside a comment, a regular expression and markup's own: most have none
       const { templateSpans } = node.template;
       if (templateSpans.some((span) => /[/(]/.test(span.expression.getFullText(sourceFile)))) visitCode(node.template);

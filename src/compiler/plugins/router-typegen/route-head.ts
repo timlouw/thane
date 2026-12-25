@@ -14,7 +14,12 @@
 import path from 'node:path';
 import * as ts from 'typescript/ast';
 import { safeReadFile, sourceCache } from '../../utils/index.js';
-import { collectModuleGraph, createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
+import {
+  collectModuleGraph,
+  createModuleResolver,
+  lazyImportOf,
+  type ModuleResolver,
+} from '../../utils/module-graph.js';
 import {
   headTagHtml,
   headTagKey,
@@ -25,7 +30,46 @@ import {
   type CustomMetaFields,
   type HeadTag,
 } from '../../../runtime/router-head.js';
-import { shorthandName } from '../../utils/ast-utils.js';
+import { attributesOf } from '../../utils/html-attributes.js';
+import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } from '../../utils/ast-utils.js';
+
+/** `value` as a string literal of a type, without its quotes */
+export const escapeTypeLiteral = (value: string): string => {
+  return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+};
+
+/** One route's search values: each parameter and the type of its parsed value */
+export type SearchTypes = Array<[pattern: string, fields: Array<[key: string, type: string]>]>;
+
+/**
+ * The type of the value a search parser gives, from the source: the helpers' by their arguments, a
+ * function's from its return type annotation, `unknown` otherwise.
+ */
+const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): string => {
+  const node = bare(parser);
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    const [first, second] = node.arguments;
+    const optional = (type: string, fallback: ts.Expression | undefined) => (fallback ? type : `${type} | undefined`);
+    switch (node.expression.text) {
+      case 'searchString':
+        return optional('string', first);
+      case 'searchNumber':
+        return optional('number', first);
+      case 'searchFlag':
+        return 'boolean';
+      case 'searchOneOf': {
+        const list = first && bare(first);
+        const values =
+          list && ts.isArrayLiteralExpression(list) && list.elements.every(ts.isStringLiteral)
+            ? list.elements.map((element) => `'${escapeTypeLiteral((element as ts.StringLiteral).text)}'`).join(' | ')
+            : 'string';
+        return optional(values || 'never', second);
+      }
+    }
+  }
+  if (isWrittenFunction(node) && node.type) return node.type.getText(sourceFile);
+  return 'unknown';
+};
 
 /** A value the source does not give statically */
 const UNKNOWN: unique symbol = Symbol('unknown');
@@ -49,6 +93,10 @@ export interface RouteTableHead {
    * component given itself, a redirect, and a loader the source does not show
    */
   routes: Array<{ path: string; meta: Record<string, unknown> | null; component: string | null }>;
+  /** Each route's search values, from its `search` schema */
+  search: SearchTypes;
+  /** False for a table that is not an object literal: its routes are not known */
+  readable: boolean;
   /** True when anything beyond a route title is used, or cannot be told */
   usesHead: boolean;
   /** True when a route has `canEnter` or `redirectTo`, or when that cannot be told */
@@ -61,27 +109,6 @@ export interface RouteTableHead {
 
 const HELPERS = new Set(['metaName', 'metaProperty', 'linkTag']);
 const MAX_DEPTH = 8;
-
-const propertyName = (name: ts.PropertyName): string | null =>
-  ts.isIdentifier(name) ||
-  ts.isStringLiteral(name) ||
-  ts.isNumericLiteral(name) ||
-  ts.isNoSubstitutionTemplateLiteral(name)
-    ? name.text
-    : null;
-
-const unwrap = (node: ts.Expression): ts.Expression => {
-  while (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isTypeAssertion(node) ||
-    ts.isNonNullExpression(node)
-  ) {
-    node = node.expression;
-  }
-  return node;
-};
 
 /** Imports of a file: local name to module specifier and imported name (`default` for a default import) */
 const importsOf = (sourceFile: ts.SourceFile): Map<string, { specifier: string; name: string }> => {
@@ -134,7 +161,7 @@ class StaticReader {
   /** The value of `node` in `file`, or UNKNOWN */
   async value(node: ts.Expression, file: ts.SourceFile, depth = 0): Promise<Value | typeof UNKNOWN> {
     if (depth > MAX_DEPTH) return UNKNOWN;
-    node = unwrap(node);
+    node = bare(node);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
     if (ts.isNumericLiteral(node)) return Number(node.text);
     if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -203,7 +230,7 @@ class StaticReader {
         else unknownKeys?.push('...');
         continue;
       }
-      const name = property.name && propertyName(property.name as ts.PropertyName);
+      const name = propertyName(property);
       if (!name) {
         unknownKeys?.push('[computed]');
         continue;
@@ -293,17 +320,8 @@ const typeText = (type: ts.TypeNode, file: ts.SourceFile, generatedFile: string)
 
 const leftmost = (name: ts.EntityName): ts.Identifier => (ts.isIdentifier(name) ? name : leftmost(name.left));
 
-/** The module that an expression loads with `import('…')`, as it is written: the first one, or null */
-const importedModule = (node: ts.Node): string | null => {
-  if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-    const [specifier] = node.arguments;
-    return specifier && ts.isStringLiteralLikeNode(specifier) ? specifier.text : null;
-  }
-  return node.forEachChild((child) => importedModule(child) ?? undefined) ?? null;
-};
-
-const isDefineRoutesCall = (node: ts.Node): node is ts.CallExpression =>
-  ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'defineRoutes';
+/** The module that an expression loads with `import('…')`, as it is written: the first one */
+const importedModule = (node: ts.Node): string | undefined => lazyImportOf(node) ?? node.forEachChild(importedModule);
 
 /** The custom fields of `customMeta: { … }` */
 const readCustomFields = async (
@@ -314,16 +332,16 @@ const readCustomFields = async (
   notes: string[],
 ): Promise<Record<string, CustomFieldSource>> => {
   const out: Record<string, CustomFieldSource> = {};
-  node = unwrap(node);
+  node = bare(node);
   if (!ts.isObjectLiteralExpression(node)) {
     notes.push('customMeta is not an object literal: its fields are typed as unknown in setMeta()');
     return out;
   }
   for (const property of node.properties) {
     if (!ts.isPropertyAssignment(property)) continue;
-    const key = propertyName(property.name);
+    const key = propertyName(property);
     if (!key) continue;
-    const init = unwrap(property.initializer);
+    const init = bare(property.initializer);
     if (ts.isCallExpression(init) && ts.isIdentifier(init.expression) && HELPERS.has(init.expression.text)) {
       const args: unknown[] = [];
       for (const arg of init.arguments) args.push(await reader.value(arg, file));
@@ -339,7 +357,7 @@ const readCustomFields = async (
       } else {
         out[key] = { kind: init.expression.text === 'metaName' ? 'name' : 'property', id: first };
       }
-    } else if (ts.isArrowFunction(init) || ts.isFunctionExpression(init)) {
+    } else if (isWrittenFunction(init)) {
       const parameter = init.parameters[0];
       const type = parameter?.type ? typeText(parameter.type, file, generatedFile) : 'unknown';
       if (type === null)
@@ -367,7 +385,7 @@ export const readRouteTableHeads = async (
   const reader = new StaticReader(resolve);
   const calls: ts.CallExpression[] = [];
   const visit = (node: ts.Node): void => {
-    if (isDefineRoutesCall(node)) calls.push(node);
+    if (isFunctionCall(node, 'defineRoutes')) calls.push(node);
     node.forEachChild(visit);
   };
   visit(sourceFile);
@@ -381,14 +399,14 @@ export const readRouteTableHeads = async (
     let usesSearch = false;
     let site: Record<string, unknown> = {};
     let custom: Record<string, CustomFieldSource> = {};
-    const options = optionsArg && unwrap(optionsArg);
+    const options = optionsArg && bare(optionsArg);
     if (options && ts.isObjectLiteralExpression(options)) {
       for (const property of options.properties) {
         if (!ts.isPropertyAssignment(property)) continue;
-        const key = propertyName(property.name);
+        const key = propertyName(property);
         if (key === 'meta') {
           const unknownKeys: string[] = [];
-          const init = unwrap(property.initializer);
+          const init = bare(property.initializer);
           const value = ts.isObjectLiteralExpression(init)
             ? await reader.object(init, sourceFile, 0, unknownKeys)
             : await reader.value(init, sourceFile);
@@ -408,10 +426,11 @@ export const readRouteTableHeads = async (
     }
 
     const routes: RouteTableHead['routes'] = [];
-    const table = routesArg && unwrap(routesArg);
+    const search: SearchTypes = [];
+    const table = routesArg && bare(routesArg);
     if (!table || !ts.isObjectLiteralExpression(table)) {
-      usesHead = true; // cannot tell
-      tables.push({ file, site, custom, routes, usesHead, usesGuards: true, usesSearch: true, notes });
+      const uses = { usesHead: true, usesGuards: true, usesSearch: true }; // cannot tell
+      tables.push({ file, site, custom, routes, search, readable: false, ...uses, notes });
       continue;
     }
     for (const property of table.properties) {
@@ -421,9 +440,9 @@ export const readRouteTableHeads = async (
         usesSearch = true;
         continue;
       }
-      const routePath = propertyName(property.name);
+      const routePath = propertyName(property);
       if (!routePath) continue;
-      const route = unwrap(property.initializer);
+      const route = bare(property.initializer);
       if (!ts.isObjectLiteralExpression(route)) {
         usesHead = true;
         usesGuards = true;
@@ -437,15 +456,26 @@ export const readRouteTableHeads = async (
       let component: string | null = null;
       for (const routeProperty of route.properties) {
         // A guard or a redirect, or a property that cannot be read (a spread): the router keeps its guard step
-        const name = ts.isSpreadAssignment(routeProperty) ? null : propertyName(routeProperty.name);
-        if (name === null || name === 'canEnter' || name === 'redirectTo') usesGuards = true;
-        if (name === null || name === 'search') usesSearch = true;
+        const name = propertyName(routeProperty);
+        if (name === undefined || name === 'canEnter' || name === 'redirectTo') usesGuards = true;
+        if (name === undefined || name === 'search') usesSearch = true;
         if (ts.isPropertyAssignment(routeProperty) && name === 'component') {
           const specifier = importedModule(routeProperty.initializer);
-          component = specifier === null ? null : resolve(specifier, file);
+          component = specifier === undefined ? null : resolve(specifier, file);
+        }
+        if (ts.isPropertyAssignment(routeProperty) && name === 'search') {
+          const schema = bare(routeProperty.initializer);
+          const fields = ts.isObjectLiteralExpression(schema) ? schema.properties.filter(ts.isPropertyAssignment) : [];
+          search.push([
+            routePath,
+            fields.flatMap((field) => {
+              const key = propertyName(field);
+              return key ? [[key, searchValueType(field.initializer, sourceFile)] as [string, string]] : [];
+            }),
+          ]);
         }
         if (!ts.isPropertyAssignment(routeProperty) || name !== 'meta') continue;
-        const init = unwrap(routeProperty.initializer);
+        const init = bare(routeProperty.initializer);
         if (ts.isObjectLiteralExpression(init)) {
           const unknownKeys: string[] = [];
           meta = await reader.object(init, sourceFile, 0, unknownKeys);
@@ -454,8 +484,7 @@ export const readRouteTableHeads = async (
           }
           if (unknownKeys.length > 0 || Object.keys(meta).some((k) => k !== 'title')) usesHead = true;
         } else {
-          const value =
-            ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? UNKNOWN : await reader.value(init, sourceFile);
+          const value = isWrittenFunction(init) ? UNKNOWN : await reader.value(init, sourceFile);
           usesHead = true;
           meta = value !== UNKNOWN && value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
           if (meta === null) notes.push(`${routePath}: its meta is computed, applied in the browser only`);
@@ -463,7 +492,7 @@ export const readRouteTableHeads = async (
       }
       if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta, component });
     }
-    tables.push({ file, site, custom, routes, usesHead, usesGuards, usesSearch, notes });
+    tables.push({ file, site, custom, routes, search, readable: true, usesHead, usesGuards, usesSearch, notes });
   }
   return tables;
 };
@@ -477,9 +506,6 @@ const importsFromRouter = async (file: string, name: string): Promise<boolean> =
   }
   return false;
 };
-
-/** Whether `file` imports setMeta from thane/router: the head renderer is then needed */
-export const importsSetMeta = (file: string): Promise<boolean> => importsFromRouter(file, 'setMeta');
 
 /** The custom fields the build can render: those declared with a helper */
 const staticCustomFields = (custom: Record<string, CustomFieldSource>): CustomMetaFields => {
@@ -499,11 +525,9 @@ const decodeAttribute = (value: string): string =>
 
 /** A head tag written in HTML (`<meta name="description" content="…">`) as a HeadTag */
 const parseTag = (kind: 'meta' | 'link' | 'script', source: string, text = ''): HeadTag => {
-  const attributes: Record<string, string> = {};
-  const body = source.slice(kind.length + 1).replace(/\/?>$/, '');
-  for (const match of body.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-    attributes[match[1]!.toLowerCase()] = decodeAttribute(match[2] ?? match[3] ?? match[4] ?? '');
-  }
+  const attributes = Object.fromEntries(
+    [...attributesOf(source)].map(([name, value]) => [name, decodeAttribute(value)]),
+  );
   return (kind === 'script' ? { script: { ...attributes, text } } : { [kind]: attributes }) as HeadTag;
 };
 
@@ -564,10 +588,6 @@ export const routePages = (
 };
 
 /**
- * The route tables the entry points reach, and whether the app needs head support: another app's
- * routes elsewhere in the project change nothing in this one.
- */
-/**
  * Whether markup holds a plain link to what may be a route: an `<a>` without a click handler of its own
  * whose `href` is a path (`/about`, `./x`) or an expression, which the router's link handling follows in
  * the app. An `href` to another site, `mailto:` or `#` never is. A tag that the scan cuts short (a `>`
@@ -580,6 +600,10 @@ export const hasPlainLink = (markup: string): boolean => {
   return false;
 };
 
+/**
+ * The route tables the entry points reach, and whether the app needs head support: another app's
+ * routes elsewhere in the project change nothing in this one.
+ */
 export const routeTablesOf = async (
   entryPoints: string[],
   projectRoot: string,
@@ -600,7 +624,7 @@ export const routeTablesOf = async (
   let usesLinks = htmlFile !== undefined && hasPlainLink((await safeReadFile(htmlFile)) ?? '');
   for (const file of await collectModuleGraph(entryPoints, resolve)) {
     tables.push(...(await readRouteTableHeads(file, resolve)));
-    if (await importsSetMeta(file)) usesSetMeta = true;
+    if (await importsFromRouter(file, 'setMeta')) usesSetMeta = true;
     if (!usesTransitions) usesTransitions = await importsFromRouter(file, 'viewTransition');
     if (!usesLinks) usesLinks = hasPlainLink((await sourceCache.get(file))?.source ?? '');
   }

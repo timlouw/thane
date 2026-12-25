@@ -1,0 +1,6 @@
+{"at":"2026-12-24T21:05:52.126Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:20  PARSE  expected ')' near ': boolean, w: Wish) '"}
+{"at":"2026-12-24T21:05:57.267Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:29  PARSE  expected a declaration or markup at the end of the line"}
+{"at":"2026-12-24T21:06:06.780Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:46  PARSE  expected '(' near 'answer == null {'"}
+{"at":"2026-12-24T21:06:14.762Z","ms":4,"cmd":"check","ok":false,"out":"src/main.rx:40  STALE_OWN_READ  answer is read after this change wrote it: the read sees the committed value, not the write (W-4) — keep the value you wrote in a local (`let v = …; answer := v`) and read that, or write functionally (`answer := v => …`, W-6)"}
+{"at":"2026-12-24T21:06:21.528Z","ms":6,"cmd":"check","ok":true,"out":"ok"}
+{"at":"2026-12-24T21:06:25.373Z","ms":982,"cmd":"test","ok":true,"build":true,"passed":4,"total":4}

@@ -17,7 +17,6 @@ declare const __THANE_DEV__: boolean | undefined;
  * development build reads a name nothing sets.
  */
 declare const __THANE_PRERENDER__: boolean | undefined;
-/** Defined by a production build: false when the app has no list, or no component with an `onMount`. */
 import type { ComponentRoot } from './types.js';
 
 // ============================================================================
@@ -114,8 +113,6 @@ interface ComponentInstance {
 interface ComponentRef {
   __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => ComponentInstance;
 }
-
-/** @internal */
 
 /** @internal — A `<template>` holding `markup`: every compiled template (component, list row, empty list) is one. */
 export const __T = (markup: string): HTMLTemplateElement => {
@@ -747,7 +744,7 @@ export function mount(
     const page = pageContent(target);
     let handle!: MountHandle;
     takeOver(target, () => {
-      for (const node of page.nodes) node.remove();
+      for (const node of page) node.remove();
       handle = mountComponent(shell ?? (app as Component<any>), target, options.props);
     });
     return handle;

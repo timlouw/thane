@@ -58,16 +58,9 @@ test('createBuildContext scans the working directory', async () => {
     process.chdir(originalCwd);
   }
   const rel = (p: string) => relative(root, p).replace(/\\/g, '/');
-  expect(ctx.tsFiles.map(rel).sort()).toEqual([
-    'deep/a/b/c/leaf.ts',
-    'src/app-shell.ts',
-    'src/main.ts',
-    'src/widgets/card.ts',
-  ]);
-  expect(Object.keys(ctx).sort()).toEqual(['components', 'componentsBySelector', 'projectRoot', 'tsFiles']);
+  expect(Object.keys(ctx).sort()).toEqual(['components', 'projectRoot']);
   expect(relative(root, ctx.projectRoot)).toBe('');
   const byName = Object.fromEntries(ctx.components.map((d) => [d.name, [d.selector, rel(d.filePath), d.exported]]));
-  const bySelector = Object.fromEntries([...ctx.componentsBySelector].map(([k, d]) => [k, [d.name, rel(d.filePath)]]));
   expect(byName).toEqual({
     AppShell: ['app-shell', 'src/app-shell.ts', true],
     Card: ['card', 'src/widgets/card.ts', true],
@@ -75,21 +68,14 @@ test('createBuildContext scans the working directory', async () => {
     Hidden: ['hidden', 'src/widgets/card.ts', false],
     LeafNode: ['leaf-node', 'deep/a/b/c/leaf.ts', true],
   });
-  expect(bySelector).toEqual({
-    'app-shell': ['AppShell', 'src/app-shell.ts'],
-    'card': ['Card', 'src/widgets/card.ts'],
-    'other': ['Other', 'src/widgets/card.ts'],
-    'hidden': ['Hidden', 'src/widgets/card.ts'],
-    'leaf-node': ['LeafNode', 'deep/a/b/c/leaf.ts'],
-  });
 });
 
-/** Scanned files relative to `root`, in scan order, for a build started in `cwd`. */
+/** The files that hold a component, relative to `root` and in scan order, for a build started in `cwd` */
 const scanFrom = async (cwd: string, projectRoot?: string): Promise<string[]> => {
   process.chdir(cwd);
   try {
     const ctx = await createBuildContext(projectRoot);
-    return ctx.tsFiles.map((p) => relative(root, p).replace(/\\/g, '/'));
+    return [...new Set(ctx.components.map((d) => relative(root, d.filePath).replace(/\\/g, '/')))];
   } finally {
     process.chdir(originalCwd);
   }
@@ -108,13 +94,13 @@ describe('the project root is scanned beside the working directory', () => {
   test('a working directory outside the project: its files first, then the project', async () => {
     const files = await scanFrom(join(root, 'deep'), join(root, 'src'));
     expect(files[0]).toBe('deep/a/b/c/leaf.ts');
-    expect(files.slice(1).sort()).toEqual(['src/app-shell.ts', 'src/main.ts', 'src/widgets/card.ts']);
+    expect(files.slice(1).sort()).toEqual(['src/app-shell.ts', 'src/widgets/card.ts']);
   });
 
   test('a working directory inside the project: each file once', async () => {
     const files = await scanFrom(join(root, 'src', 'widgets'), root);
     expect(files[0]).toBe('src/widgets/card.ts');
-    expect(files.slice(1).sort()).toEqual(['deep/a/b/c/leaf.ts', 'src/app-shell.ts', 'src/main.ts']);
+    expect(files.slice(1).sort()).toEqual(['deep/a/b/c/leaf.ts', 'src/app-shell.ts']);
   });
 });
 
@@ -170,8 +156,7 @@ test('refreshBuildContext finds a component file added since the scan and forget
     await refreshBuildContext(ctx);
 
     expect(ctx.components.map((d) => d.name).sort()).toEqual(['Alpha', 'Gamma']);
-    expect([...ctx.componentsBySelector.keys()].sort()).toEqual(['alpha', 'gamma']);
-    expect(ctx.tsFiles.map((f) => relative(dir, f)).sort()).toEqual(['a.ts', 'c.ts']);
+    expect(ctx.components.map((d) => relative(dir, d.filePath)).sort()).toEqual(['a.ts', 'c.ts']);
     // An unchanged file is not parsed again
     expect((await sourceCache.get(join(dir, 'a.ts')))!.sourceFile).toBe(parsedA);
   } finally {

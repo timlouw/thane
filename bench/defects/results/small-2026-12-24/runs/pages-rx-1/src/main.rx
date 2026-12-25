@@ -1,0 +1,97 @@
+import pure { fetchOrders } from "./api"
+import { archiveOrder, OrderPage } from "./api"
+
+type Entry = { key: string; page: OrderPage }
+type Fail = { key: string; message: string }
+
+fn dropOne(xs: string[], x: string): string[] =>
+  xs.findIndex(v => v == x) < 0 ? xs : [...xs.slice(0, xs.findIndex(v => v == x)), ...xs.slice(xs.findIndex(v => v == x) + 1)]
+
+export default component App() {
+  source current := 1
+  source term := ""
+  source rereads := 0
+  source kept: Entry[] := []
+  source busy: string[] := []
+  source failures: Fail[] := []
+  source archiving: number[] := []
+  source archived: number[] := []
+  source notice := ""
+
+  shownKey = `${current}:${term}`
+  answers = kept.filter(e => e.key == shownKey)
+  hasAnswer = answers.length > 0
+  shownPage = hasAnswer ? answers[0].page : null
+  rows = hasAnswer ? shownPage.rows.filter(r => !archived.includes(r.id) && !archiving.includes(r.id)) : []
+  total = hasAnswer ? shownPage.total : 0
+  pageCount = total == 0 ? 1 : (total + 4 - (total + 4) % 5) / 5
+  pager = hasAnswer ? `Page ${current} of ${pageCount}` : `Page ${current}`
+  count = hasAnswer ? `${total} ${total == 1 ? "order" : "orders"}` : ""
+  failure = failures.filter(f => f.key == shownKey)
+  failed = failure.length > 0
+  failedMessage = failed ? failure[0].message : ""
+  status = hasAnswer && busy.includes(shownKey) ? "refreshing" : hasAnswer && failed ? `could not refresh: ${failedMessage}` : ""
+
+  action read(p: number, s: string) {
+    let key = `${p}:${s}`
+    onFlush(() => {
+      busy := bs => [...bs, key]
+      failures := fs => fs.filter(f => f.key != key)
+    })
+    try {
+      let r = await fetchOrders(p, s)
+      kept := es => [...es.filter(e => e.key != key), { key: key, page: r }]
+    } catch (e) {
+      failures := fs => [...fs.filter(f => f.key != key), { key: key, message: e.message }]
+    }
+    busy := bs => dropOne(bs, key)
+  }
+
+  action archive(id: number) {
+    onFlush(() => {
+      archiving := ids => [...ids, id]
+      notice := ""
+    })
+    try {
+      await archiveOrder(id)
+      archived := ids => [...ids, id]
+      rereads := n => n + 1
+    } catch (e) {
+      notice := `could not archive #${id}: ${e.message}`
+    }
+    archiving := ids => ids.filter(x => x != id)
+  }
+
+  effect (current, term, rereads) { read($0, $1) }
+
+  <h1>Orders</h1>
+  <input data-testid="search" value={term} onInput={(e) => { current := 1; term := e.target.value }} />
+  <div data-testid="orders">
+    {if !hasAnswer && failed {
+      <p>{`could not load orders: ${failedMessage}`}</p>
+    } else if !hasAnswer {
+      <p>loading orders</p>
+    } else if rows.length == 0 {
+      <p>no orders</p>
+    } else {
+      <ul>
+        {for o in rows {
+          <li>
+            <span data-testid="order">{`#${o.id} ${o.customer} R${o.amount.toFixed(2)}`}</span>{" "}
+            <button data-testid="archive" onClick={() => { archive(o.id) }}>archive</button>
+          </li>
+        }}
+      </ul>
+    }}
+  </div>
+  <p data-testid="status">{status}</p>
+  <p data-testid="notice">{notice}</p>
+  {if failed {
+    <button data-testid="retry" onClick={() => { rereads := n => n + 1 }}>retry</button>
+  }}
+  <button data-testid="prev" disabled={current <= 1} onClick={() => { current := current - 1 }}>prev</button>
+  <span data-testid="pager">{pager}</span>
+  <button data-testid="next" disabled={!hasAnswer || current >= pageCount} onClick={() => { current := current + 1 }}>next</button>
+  <p data-testid="count">{count}</p>
+  <button data-testid="refresh" onClick={() => { kept := []; notice := ""; rereads := n => n + 1 }}>refresh</button>
+}

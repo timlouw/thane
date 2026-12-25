@@ -47,24 +47,20 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds, type DeclaredFunction } from '../../../utils/callee-kinds.js';
+import { bare, isAsync, isWrittenFunction } from '../../../utils/ast-utils.js';
+import type { DeclaredFunction } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
-import { createReporter } from './lint-utils.js';
+import { lintRule } from './lint-utils.js';
 import {
   awaitIn,
-  bare,
   callAround,
   calledFunctions,
   functionAround,
-  isAsync,
   isThanes,
   names,
   ownNodes,
   reaches,
-  signalWrites,
   waits,
 } from './async-utils.js';
 
@@ -135,168 +131,163 @@ const settledParameters = (fn: DeclaredFunction): Set<number> => {
   return found;
 };
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION, 'error');
-  const isSignal = signalWrites(sourceFile, filePath, types);
-  const { functionOf, writeOf } = calledFunctions(sourceFile, filePath, types);
-  const text = (node: ts.Node): string => node.getText();
-  /** A promise as the fix quotes it: on one line */
-  const quoted = (promise: ts.Node): string => text(promise).replace(/\s+/g, ' ').trim();
-  const actions = isThanes(sourceFile, FN.ACTION);
-  // A write is reported once: one in the callback of a `.then()` may come after an `await` of that callback too
-  const reported = new Set<ts.Node>();
+export const asyncWriteOutsideAction = lintRule(
+  ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
+  'error',
+  ({ report, ...file }) => {
+    const { sourceFile, text } = file;
+    const isSignal = (callee: ts.Expression): boolean => file.kindOf(callee) === 'signal';
+    const { functionOf, writeOf } = calledFunctions(file);
+    /** A promise as the fix quotes it: on one line */
+    const quoted = (promise: ts.Node): string => text(promise).replace(/\s+/g, ' ').trim();
+    const actions = isThanes(sourceFile, FN.ACTION);
+    // A write is reported once: one in the callback of a `.then()` may come after an `await` of that callback too
+    const reported = new Set<ts.Node>();
 
-  /** Whether `node` is where this rule looks: not in an action's function, and not in a computed's */
-  const looksAt = (node: ts.Node): boolean =>
-    !(actions && callAround(node, FN.ACTION)) && !callAround(node, 'computed');
+    /** Whether `node` is where this rule looks: not in an action's function, and not in a computed's */
+    const looksAt = (node: ts.Node): boolean =>
+      !(actions && callAround(node, FN.ACTION)) && !callAround(node, FN.COMPUTED);
 
-  const isWrite = (node: ts.Node): node is ts.CallExpression =>
-    ts.isCallExpression(node) && node.arguments.length > 0 && isSignal(node.expression);
+    const isWrite = (node: ts.Node): node is ts.CallExpression =>
+      ts.isCallExpression(node) && node.arguments.length > 0 && isSignal(node.expression);
 
-  /** The longest an expression is quoted at in a sentence that says `where` */
-  const room = (where: string, most: number, left = 59): number => Math.min(most, left - where.length);
+    /** The longest an expression is quoted at in a sentence that says `where` */
+    const room = (where: string, most: number, left = 59): number => Math.min(most, left - where.length);
 
-  const write = (node: ts.CallExpression, where: string, load?: Load): void => {
-    if (reported.has(node)) return;
-    reported.add(node);
-    report(node, `\`${snippet(text(node), room(where, 40))}\` writes a signal ${where} ${WHY}`, fixOf(load));
-  };
+    const write = (node: ts.CallExpression, where: string, load?: Load): void => {
+      if (reported.has(node)) return;
+      reported.add(node);
+      report(node, `\`${snippet(text(node), room(where, 40))}\` writes a signal ${where} ${WHY}`, fixOf(load));
+    };
 
-  /** The load of a write or a call that is given `value`: its promise, and for a write the signal's name */
-  const loadOf = (node: ts.CallExpression, from: ts.Expression, direct: boolean): Load => ({
-    from: quoted(from),
-    ...(direct && ts.isIdentifier(node.expression) ? { name: node.expression.text } : {}),
-  });
+    /** The load of a write or a call that is given `value`: its promise, and for a write the signal's name */
+    const loadOf = (node: ts.CallExpression, from: ts.Expression, direct: boolean): Load => ({
+      from: quoted(from),
+      ...(direct && ts.isIdentifier(node.expression) ? { name: node.expression.text } : {}),
+    });
 
-  /** The write that a call makes in the function it runs, one call deep */
-  const writeOfCall = (node: ts.Node): ts.CallExpression | undefined =>
-    ts.isCallExpression(node) ? writeOf(node.expression) : undefined;
+    /** The write that a call makes in the function it runs, one call deep */
+    const writeOfCall = (node: ts.Node): ts.CallExpression | undefined =>
+      ts.isCallExpression(node) ? writeOf(node.expression) : undefined;
 
-  /** `fn` is a call of a function that writes, `finish()`, or its name where it is given as a callback */
-  const call = (fn: ts.Expression, written: ts.CallExpression, where: string, load?: Load): void => {
-    if (reported.has(fn)) return;
-    reported.add(fn);
-    const most = where.length > 20 ? 12 : 20;
-    const named = `${snippet(text(ts.isCallExpression(fn) ? fn.expression : fn), most)}()`;
-    report(fn, `\`${named}\` writes \`${snippet(text(written.expression), most)}\` ${where} ${WHY}`, fixOf(load));
-  };
+    /** `fn` is a call of a function that writes, `finish()`, or its name where it is given as a callback */
+    const call = (fn: ts.Expression, written: ts.CallExpression, where: string, load?: Load): void => {
+      if (reported.has(fn)) return;
+      reported.add(fn);
+      const most = where.length > 20 ? 12 : 20;
+      const named = `${snippet(text(ts.isCallExpression(fn) ? fn.expression : fn), most)}()`;
+      report(fn, `\`${named}\` writes \`${snippet(text(written.expression), most)}\` ${where} ${WHY}`, fixOf(load));
+    };
 
-  /**
-   * What `given` writes as the callback of a promise that has settled, `promise` when it is given what that one gave:
-   * a function written there, a signal, or a function by its name
-   */
-  const callback = (given: ts.Expression, where: string, promise?: ts.Expression): void => {
-    if (ts.isArrowFunction(given) || ts.isFunctionExpression(given)) {
-      const found: [ts.CallExpression, ts.CallExpression | undefined][] = [];
-      ownNodes(given, (inner) => {
-        if (isWrite(inner)) found.push([inner, undefined]);
-        else {
-          const written = writeOfCall(inner);
-          if (written) found.push([inner as ts.CallExpression, written]);
-        }
-      });
-      const value = new Set(
-        given.parameters
-          .map((p) => p.name)
-          .filter(ts.isIdentifier)
-          .map((p) => p.text),
-      );
-      const taking = promise && found.find(([made]) => made.arguments.some((passed) => names(passed, value)));
-      const load = taking && loadOf(taking[0], promise, !taking[1]);
-      for (const [made, written] of found) {
-        if (written) call(made, written, where, load);
-        else write(made, where, load);
-      }
-    } else if (isSignal(given)) {
-      const to = where.replace(/^in /, 'to ');
-      report(
-        given,
-        `\`${snippet(text(given), room(where, 32, 49))}\` is given ${to}, which writes it ${WHY}`,
-        fixOf(promise && ts.isIdentifier(given) ? { from: quoted(promise), name: given.text } : undefined),
-      );
-    } else {
-      const written = writeOf(given);
-      if (written) call(given, written, where, promise && { from: quoted(promise) });
-    }
-  };
-
-  const visit = (node: ts.Node): void => {
-    const method = settledCall(node);
-    if (method && looksAt(node)) {
-      const { expression, arguments: given } = node as ts.CallExpression;
-      // What `.then()` hangs on is the load, when its first callback writes what it is given
-      const promise = method === 'then' ? (expression as ts.PropertyAccessExpression).expression : undefined;
-      given.forEach((argument, index) =>
-        callback(bare(argument), `in \`.${method}()\``, index === 0 ? promise : undefined),
-      );
-    } else if (ts.isCallExpression(node) && node.arguments.length > 0 && looksAt(node)) {
-      const helper = functionOf(node.expression);
-      const later = helper && settledParameters(helper);
-      if (later?.size) {
-        const where = `in a callback of \`${snippet(text(node.expression), 12)}()\``;
-        node.arguments.forEach((argument, index) => {
-          if (later.has(index)) callback(bare(argument), where);
+    /**
+     * What `given` writes as the callback of a promise that has settled, `promise` when it is given what that one gave:
+     * a function written there, a signal, or a function by its name
+     */
+    const callback = (given: ts.Expression, where: string, promise?: ts.Expression): void => {
+      if (isWrittenFunction(given)) {
+        const found: [ts.CallExpression, ts.CallExpression | undefined][] = [];
+        ownNodes(given, (inner) => {
+          if (isWrite(inner)) found.push([inner, undefined]);
+          else {
+            const written = writeOfCall(inner);
+            if (written) found.push([inner as ts.CallExpression, written]);
+          }
         });
-      }
-    }
-
-    if (isAsync(node) && looksAt(node)) {
-      const fn = node as ts.FunctionLikeDeclaration;
-      const waiting: ts.Node[] = [];
-      const writes: ts.CallExpression[] = [];
-      const calls: [ts.CallExpression, ts.CallExpression][] = [];
-      // The variables an `await` fills, each with what was awaited: `const found = await api.user()`
-      const filled = new Map<string, ts.Expression>();
-      ownNodes(fn, (inner) => {
-        if (waits(inner)) waiting.push(inner);
-        else if (isWrite(inner)) writes.push(inner);
-        else {
-          const written = writeOfCall(inner);
-          if (written) calls.push([inner as ts.CallExpression, written]);
+        const value = new Set(
+          given.parameters
+            .map((p) => p.name)
+            .filter(ts.isIdentifier)
+            .map((p) => p.text),
+        );
+        const taking = promise && found.find(([made]) => made.arguments.some((passed) => names(passed, value)));
+        const load = taking && loadOf(taking[0], promise, !taking[1]);
+        for (const [made, written] of found) {
+          if (written) call(made, written, where, load);
+          else write(made, where, load);
         }
-        const target =
-          ts.isVariableDeclaration(inner) && inner.initializer
-            ? ([inner.name, inner.initializer] as const)
-            : ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.EqualsToken
-              ? ([inner.left, inner.right] as const)
-              : undefined;
-        const awaited = target && ts.isIdentifier(target[0]) && awaitIn(target[1]);
-        if (awaited) filled.set((target[0] as ts.Identifier).text, awaited.expression);
-      });
-      /** What a write or a call is given of what the function waited for: the promise of it */
-      const given = (made: ts.CallExpression): ts.Expression | undefined => {
-        for (const argument of made.arguments) {
-          const awaited = awaitIn(argument);
-          if (awaited) return awaited.expression;
-          const variable = names(argument, new Set(filled.keys()));
-          if (variable) return filled.get(variable);
-        }
-        return undefined;
-      };
-      const after = <T extends ts.Node>(node: T): boolean => waiting.some((wait) => reaches(wait, node, fn));
-      const taking = [...writes.map((made) => [made, true] as const), ...calls.map(([made]) => [made, false] as const)]
-        .filter(([made]) => after(made) && given(made))
-        .sort(([a], [b]) => a.pos - b.pos)[0];
-      const load = taking && loadOf(taking[0], given(taking[0])!, taking[1]);
-      for (const written of writes) {
-        if (after(written)) write(written, 'after an `await`', load);
+      } else if (isSignal(given)) {
+        const to = where.replace(/^in /, 'to ');
+        report(
+          given,
+          `\`${snippet(text(given), room(where, 32, 49))}\` is given ${to}, which writes it ${WHY}`,
+          fixOf(promise && ts.isIdentifier(given) ? { from: quoted(promise), name: given.text } : undefined),
+        );
+      } else {
+        const written = writeOf(given);
+        if (written) call(given, written, where, promise && { from: quoted(promise) });
       }
-      for (const [called, written] of calls) {
-        if (after(called)) call(called, written, 'after an `await`', load);
-      }
-    }
-    node.forEachChild(visit);
-  };
-  visit(sourceFile);
-  return diagnostics;
-};
+    };
 
-export const asyncWriteOutsideAction: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.ASYNC_WRITE_OUTSIDE_ACTION,
-    name: 'async-write-outside-action',
-    severity: 'error',
-    description: 'A signal written after an await, or in .then(), belongs in an async computed or an action.',
+    const visit = (node: ts.Node): void => {
+      const method = settledCall(node);
+      if (method && looksAt(node)) {
+        const { expression, arguments: given } = node as ts.CallExpression;
+        // What `.then()` hangs on is the load, when its first callback writes what it is given
+        const promise = method === 'then' ? (expression as ts.PropertyAccessExpression).expression : undefined;
+        given.forEach((argument, index) =>
+          callback(bare(argument), `in \`.${method}()\``, index === 0 ? promise : undefined),
+        );
+      } else if (ts.isCallExpression(node) && node.arguments.length > 0 && looksAt(node)) {
+        const helper = functionOf(node.expression);
+        const later = helper && settledParameters(helper);
+        if (later?.size) {
+          const where = `in a callback of \`${snippet(text(node.expression), 12)}()\``;
+          node.arguments.forEach((argument, index) => {
+            if (later.has(index)) callback(bare(argument), where);
+          });
+        }
+      }
+
+      if (isAsync(node) && looksAt(node)) {
+        const fn = node as ts.FunctionLikeDeclaration;
+        const waiting: ts.Node[] = [];
+        const writes: ts.CallExpression[] = [];
+        const calls: [ts.CallExpression, ts.CallExpression][] = [];
+        // The variables an `await` fills, each with what was awaited: `const found = await api.user()`
+        const filled = new Map<string, ts.Expression>();
+        ownNodes(fn, (inner) => {
+          if (waits(inner)) waiting.push(inner);
+          else if (isWrite(inner)) writes.push(inner);
+          else {
+            const written = writeOfCall(inner);
+            if (written) calls.push([inner as ts.CallExpression, written]);
+          }
+          const target =
+            ts.isVariableDeclaration(inner) && inner.initializer
+              ? ([inner.name, inner.initializer] as const)
+              : ts.isBinaryExpression(inner) && inner.operatorToken.kind === ts.SyntaxKind.EqualsToken
+                ? ([inner.left, inner.right] as const)
+                : undefined;
+          const awaited = target && ts.isIdentifier(target[0]) && awaitIn(target[1]);
+          if (awaited) filled.set((target[0] as ts.Identifier).text, awaited.expression);
+        });
+        /** What a write or a call is given of what the function waited for: the promise of it */
+        const given = (made: ts.CallExpression): ts.Expression | undefined => {
+          for (const argument of made.arguments) {
+            const awaited = awaitIn(argument);
+            if (awaited) return awaited.expression;
+            const variable = names(argument, new Set(filled.keys()));
+            if (variable) return filled.get(variable);
+          }
+          return undefined;
+        };
+        const after = <T extends ts.Node>(node: T): boolean => waiting.some((wait) => reaches(wait, node, fn));
+        const taking = [
+          ...writes.map((made) => [made, true] as const),
+          ...calls.map(([made]) => [made, false] as const),
+        ]
+          .filter(([made]) => after(made) && given(made))
+          .sort(([a], [b]) => a.pos - b.pos)[0];
+        const load = taking && loadOf(taking[0], given(taking[0])!, taking[1]);
+        for (const written of writes) {
+          if (after(written)) write(written, 'after an `await`', load);
+        }
+        for (const [called, written] of calls) {
+          if (after(called)) call(called, written, 'after an `await`', load);
+        }
+      }
+      node.forEachChild(visit);
+    };
+    visit(sourceFile);
   },
-  check,
-};
+);

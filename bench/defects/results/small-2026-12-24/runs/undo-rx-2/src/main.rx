@@ -1,0 +1,222 @@
+import pure { fetchTasks } from "./api"
+import { renameTask, setDone, deleteTask, restoreTask, Task } from "./api"
+
+// Every change (and every undo) is an entry in `log`, in the order it was made. What the page shows is the last
+// list the server gave us, with the live entries applied over it in that order. An entry leaves `log` when the list
+// read after its save has landed, or when its save is declined; then it no longer shows.
+type Entry = {
+  seq: number;
+  kind: string;        // "rename" | "toggle" | "delete" | "restore"
+  id: number;
+  title: string;      // rename: the new title
+  done: boolean;      // toggle: the new mark
+  snap: Task;         // the task as it showed before the change (restore: what comes back)
+  name: string;       // the title it showed before this change, for messages
+  undo: boolean;
+  targets: Entry[];   // an undo: the change it takes back
+  status: string;     // "air" | "accepted"
+}
+
+type State = {
+  phase: string;       // "loading" | "ready" | "failed"
+  error: string;
+  base: Task[];        // the last list read that was applied
+  applied: number;     // the mark of that read
+  issued: number;      // the last mark handed out to a read or a save
+  nextSeq: number;
+  log: Entry[];
+  win: Entry[];        // the changes the undo button can take back, oldest first
+  message: string;
+}
+
+source st: State := { phase: "loading", error: "", base: [], applied: 0, issued: 0, nextSeq: 1, log: [], win: [], message: "" }
+source editing: number := -1
+source draft: string := ""
+source booted: boolean := true
+
+fn applyEntry(ts: Task[], e: Entry): Task[] =>
+  e.kind == "rename" ? ts.map(t => t.id == e.id ? ({ ...t, title: e.title }) : t)
+  : e.kind == "toggle" ? ts.map(t => t.id == e.id ? ({ ...t, done: e.done }) : t)
+  : e.kind == "delete" ? ts.filter(t => t.id != e.id)
+  : ts.some(t => t.id == e.id) ? ts.map(t => t.id == e.id ? e.snap : t) : [...ts, e.snap]
+
+fn byId(ts: Task[]): Task[] => [...ts].sort((a, b) => a.id - b.id)
+fn bySeq(es: Entry[]): Entry[] => [...es].sort((a, b) => a.seq - b.seq)
+fn keepFive(es: Entry[]): Entry[] => es.length > 5 ? es.slice(es.length - 5) : es
+
+rows = byId(st.log.reduce((ts, e) => applyEntry(ts, e), st.base))
+doneCount = rows.filter(t => t.done).length
+savingLabel = st.log.some(e => e.status == "air") ? "saving" : ""
+undoCount = st.win.length
+
+fn undoOf(c: Entry, seq: number): Entry => ({
+  seq: seq,
+  kind: c.kind == "delete" ? "restore" : c.kind,
+  id: c.id,
+  title: c.snap.title,
+  done: c.snap.done,
+  snap: c.snap,
+  name: c.kind == "rename" ? c.title : c.snap.title,
+  undo: true,
+  targets: [c],
+  status: "air"
+})
+
+fn addEntry(s: State, e: Entry): State => ({
+  ...s,
+  nextSeq: e.seq + 1,
+  message: "",
+  log: [...s.log, e],
+  win: e.undo ? s.win.filter(w => w.seq != e.targets[0].seq) : keepFive([...s.win, e])
+})
+
+fn accepted(s: State, seq: number, mark: number): State => ({
+  ...s,
+  issued: mark,
+  log: s.log.map(e => e.seq == seq ? ({ ...e, status: "accepted" }) : e)
+})
+
+fn declinedMsg(e: Entry, msg: string): string =>
+  e.kind == "rename" ? `could not rename "${e.name}": ${msg}`
+  : e.kind == "toggle" ? (e.done ? `could not mark "${e.name}" done: ${msg}` : `could not mark "${e.name}" not done: ${msg}`)
+  : e.kind == "delete" ? `could not delete "${e.name}": ${msg}`
+  : `could not restore "${e.name}": ${msg}`
+
+fn declined(s: State, e: Entry, msg: string): State => ({
+  ...s,
+  message: declinedMsg(e, msg),
+  log: s.log.filter(x => x.seq != e.seq),
+  win: e.undo ? keepFive(bySeq([...s.win, ...e.targets])) : s.win.filter(w => w.seq != e.seq)
+})
+
+fn startLoad(s: State, mark: number): State => ({ ...s, phase: "loading", error: "", issued: mark })
+
+fn landed(s: State, list: Task[], mark: number, settled: number[]): State => mark > s.applied ? ({ ...s, phase: "ready", error: "", applied: mark, base: list, log: s.log.filter(x => !settled.includes(x.seq)) })
+    : s
+
+fn loadFailed(s: State, mark: number, msg: string): State =>
+  mark > s.applied ? ({ ...s, phase: "failed", error: msg }) : s
+
+fn reloadFailed(s: State, mark: number, msg: string): State =>
+  mark > s.applied ? ({ ...s, message: `could not reload: ${msg}` }) : s
+
+action load() {
+  let mark = st.issued + 1
+  onFlush(() => { st := s => startLoad(s, mark) })
+  try {
+    let list = await fetchTasks()
+    onFlush(() => { st := s => landed(s, list, mark, []) })
+  } catch (err) {
+    onFlush(() => { st := s => loadFailed(s, mark, err.message) })
+  }
+}
+
+action reload(mark: number, settled: number[]) {
+  try {
+    let list = await fetchTasks()
+    onFlush(() => { st := s => landed(s, list, mark, settled) })
+  } catch (err) {
+    onFlush(() => { st := s => reloadFailed(s, mark, err.message) })
+  }
+}
+
+action saveChange(e: Entry) {
+  try {
+    if (e.kind == "rename") {
+      await renameTask(e.id, e.title)
+    } else if (e.kind == "toggle") {
+      await setDone(e.id, e.done)
+    } else if (e.kind == "delete") {
+      await deleteTask(e.id)
+    } else {
+      await restoreTask(e.id)
+    }
+  } catch (err) {
+    onFlush(() => { st := s => declined(s, e, err.message) })
+    return
+  }
+  let mark = st.issued + 1
+  let settled = [e.seq, ...st.log.filter(x => x.status == "accepted").map(x => x.seq)]
+  onFlush(() => { st := s => accepted(s, e.seq, mark) })
+  reload(mark, settled)
+}
+
+action change(e: Entry) {
+  onFlush(() => { st := s => addEntry(s, e) })
+  saveChange(e)
+}
+
+action toggleRow(t: Task) {
+  change({ seq: st.nextSeq, kind: "toggle", id: t.id, title: t.title, done: !t.done, snap: t, name: t.title, undo: false, targets: [], status: "air" })
+}
+
+action removeRow(t: Task) {
+  change({ seq: st.nextSeq, kind: "delete", id: t.id, title: t.title, done: t.done, snap: t, name: t.title, undo: false, targets: [], status: "air" })
+}
+
+action commitRename(t: Task) {
+  let title = draft.trim()
+  onFlush(() => { editing := -1 })
+  if (title != "" && title != t.title) {
+    change({ seq: st.nextSeq, kind: "rename", id: t.id, title: title, done: t.done, snap: t, name: t.title, undo: false, targets: [], status: "air" })
+  }
+}
+
+action undoLast() {
+  if (st.win.length > 0) {
+    let c = st.win[st.win.length - 1]
+    change(undoOf(c, st.nextSeq))
+  }
+}
+
+effect (booted) {
+  load()
+}
+
+export default component App() {
+  <main>
+    <section data-testid="tasks">
+      {if st.phase == "loading" {
+        <p>loading tasks</p>
+      } else if st.phase == "failed" {
+        <p>{`tasks error: ${st.error}`}</p>
+        <button data-testid="retry" onClick={() => { load() }}>retry</button>
+      } else if rows.length == 0 {
+        <p>no tasks</p>
+      } else {
+        <ul>
+          {for t in rows {
+            <li>
+              <span data-testid="task">{t.title}{t.done ? " (done)" : ""}</span>
+              {" "}
+              <input type="checkbox" data-testid="done" checked={t.done} onChange={() => { toggleRow(t) }} />
+              {" "}
+              <button data-testid="edit" onClick={() => { draft := t.title; editing := t.id }}>edit</button>
+              {" "}
+              <button data-testid="delete" onClick={() => { removeRow(t) }}>delete</button>
+              {if editing == t.id {
+                <span>
+                  <input
+                    data-testid="title-input"
+                    value={draft}
+                    onInput={(e) => { draft := e.target.value }}
+                    onKeyDown={(e) => {
+                      if (e.key == "Enter") { commitRename(t) }
+                      else if (e.key == "Escape") { editing := -1 }
+                    }}
+                  />
+                  <button data-testid="save" onClick={() => { commitRename(t) }}>save</button>
+                  <button data-testid="cancel" onClick={() => { editing := -1 }}>cancel</button>
+                </span>
+              }}
+            </li>
+          }}
+        </ul>
+      }}
+    </section>
+    <p data-testid="count">{`${doneCount} of ${rows.length} done`}</p>
+    <button data-testid="undo" disabled={undoCount == 0} onClick={() => { undoLast() }}>{`Undo (${undoCount})`}</button>
+    <span data-testid="saving">{savingLabel}</span>
+    <p data-testid="message">{st.message}</p>
+  </main>
+}

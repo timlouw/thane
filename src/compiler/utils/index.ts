@@ -3,7 +3,7 @@
  */
 
 export { consoleColors, ansi, supportsColor } from './colors.js';
-export { logger, Logger } from './logger.js';
+export { logger } from './logger.js';
 
 export {
   safeReadFile,
@@ -16,16 +16,15 @@ export {
   isInside,
   realPathOf,
   refuseLinks,
+  resolveRequestPath,
+  upwards,
 } from './file-utils.js';
 
 export { applyEdits } from './source-editor.js';
-export { closestName } from './closest-name.js';
 export type { SourceEdit } from './source-editor.js';
 
 export {
-  createSourceFile,
   isFunctionCall,
-  isDefineComponentCall,
   isSignalCall,
   isAsyncComputedCall,
   underOwnLoading,
@@ -36,14 +35,10 @@ export {
   type ComponentDeclaration,
   writtenSelector,
   findExportedFragments,
-  extractFragmentDefinitions,
   type FragmentDeclaration,
-  extractStaticValue,
   findSignalInitializers,
   isHtmlTemplate,
-  hasHtmlTemplates,
   toCamelCase,
-  pascalToKebab,
   replaceReferences,
   expressionCallsIdentifier,
   expressionIsNeverNullish,

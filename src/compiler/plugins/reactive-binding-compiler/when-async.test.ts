@@ -381,10 +381,38 @@ describe('as a branch of a condition', () => {
     expect(written).not.toContain('user._l > 1');
   });
 
+  const STATES = 'when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Failed</p>` })';
+  const OTHER = 'html`<p>Other</p>`';
+
   test('a condition on something else, or on its own value, leaves it as anywhere else', () => {
-    const states = 'when(user, (u) => html`<h1>${u.name}</h1>`, { failed: html`<p>Failed</p>` })';
     for (const condition of ['open()', 'user()', 'other.loading()']) {
-      const written = compile(`<div>\${when(${condition}, html\`<p>Other</p>\`, ${states})}</div>`);
+      const written = compile(`<div>\${when(${condition}, ${OTHER}, ${STATES})}</div>`);
+      expect(written).toContain(READY);
+      expect(written).toContain(FAILED);
+    }
+  });
+
+  test('a condition that takes the branch away on every run is one on its `loading()`, and no other is', () => {
+    const plain = 'user.error() === undefined && (!user.loading() || user._l)';
+    for (const branches of [
+      `user.loading() || open(), ${OTHER}, ${STATES}`,
+      `!(open() && !user.loading()), ${OTHER}, ${STATES}`,
+      `!user.loading(), ${STATES}`,
+      `open() && !user.loading(), ${STATES}, ${OTHER}`,
+    ]) {
+      const written = compile(`<div>\${when(${branches})}</div>`);
+      expect(written).toContain(plain);
+      expect(written).not.toContain('user._l > 1');
+    }
+    // What has loaded is on screen through a run here, so a run that fails leaves it there
+    for (const branches of [
+      `user.loading() && !user(), ${OTHER}, ${STATES}`,
+      `user.loading() && open(), ${OTHER}, ${STATES}`,
+      `!user.loading() || !!user(), ${STATES}, ${OTHER}`,
+      `user.loading(), ${STATES}, ${OTHER}`,
+      `busy(user.loading()), ${OTHER}, ${STATES}`,
+    ]) {
+      const written = compile(`<div>\${when(${branches})}</div>`);
       expect(written).toContain(READY);
       expect(written).toContain(FAILED);
     }

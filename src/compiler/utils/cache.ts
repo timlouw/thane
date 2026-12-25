@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import * as ts from 'typescript/ast';
+import type * as ts from 'typescript/ast';
 import { parse } from '../typescript.js';
 import { safeReadFile } from './file-utils.js';
 
@@ -11,8 +11,8 @@ interface CachedFile {
   mtimeMs: number;
 }
 
-/** Default maximum number of entries before the oldest is evicted. */
-const DEFAULT_MAX_SIZE = 2000;
+/** How many files are kept: past it, the one that was read the longest ago goes */
+const MAX_FILES = 2000;
 
 /**
  * Each project source as read and parsed once, while it is unchanged on disk. The build reads its files
@@ -21,11 +21,6 @@ const DEFAULT_MAX_SIZE = 2000;
  */
 class SourceFileCache {
   private cache = new Map<string, CachedFile>();
-  private readonly maxSize: number;
-
-  constructor(maxSize: number = DEFAULT_MAX_SIZE) {
-    this.maxSize = maxSize;
-  }
 
   /** The cached entry of `file` if it is still the file on disk, as the most recently used */
   private fresh(file: string, mtimeMs: number): CachedFile | undefined {
@@ -36,13 +31,17 @@ class SourceFileCache {
     return cached;
   }
 
-  private store(file: string, entry: CachedFile): void {
+  /** Parses a file that was read, and keeps it */
+  private store(filePath: string, source: string, mtimeMs: number): CachedFile {
+    const file = path.resolve(filePath);
+    const entry = { source, sourceFile: parse(filePath, source), mtimeMs };
     this.cache.delete(file);
-    if (this.cache.size >= this.maxSize) {
+    if (this.cache.size >= MAX_FILES) {
       const oldest = this.cache.keys().next().value;
       if (oldest !== undefined) this.cache.delete(oldest);
     }
     this.cache.set(file, entry);
+    return entry;
   }
 
   /** A file's text and parse */
@@ -58,10 +57,7 @@ class SourceFileCache {
     if (cached) return cached;
 
     const source = await safeReadFile(file);
-    if (!source) return null;
-    const sourceFile = this.parse(filePath, source);
-    this.store(file, { source, sourceFile, mtimeMs });
-    return { source, sourceFile };
+    return source ? this.store(filePath, source, mtimeMs) : null;
   }
 
   /** The same for the type check, which cannot wait: null for a file that is not there */
@@ -77,17 +73,7 @@ class SourceFileCache {
     } catch {
       return null;
     }
-    const sourceFile = this.parse(filePath, source);
-    this.store(file, { source, sourceFile, mtimeMs });
-    return { source, sourceFile };
-  }
-
-  parse(filePath: string, source: string): ts.SourceFile {
-    return parse(filePath, source);
-  }
-
-  clear(): void {
-    this.cache.clear();
+    return this.store(filePath, source, mtimeMs);
   }
 }
 

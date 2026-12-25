@@ -1,0 +1,5 @@
+Built the orders app in src/App.tsx (the only file I wrote; no other src files added). It uses React 19 and @tanstack/react-query 5: one query per (search, page) holds each kept answer, with retry off, no garbage collection, and no refetch on focus or reconnect. Archived and in-flight ids are hidden at render time, so they never reappear. Refresh cancels and resets all order queries, and an accepted archive invalidates the shown query.
+
+./check passed and ./test passed all 4 visible tests; 13 of 15 runs are left.
+
+Unsure about two points: (1) react-query does not send a second request for a page or search that is already in the air, so showing it again while its read is pending does not add a flight; the brief's "asks every time shown" could be read as requiring a new one. (2) After refresh I cancel the in-flight reads, so their late answers are dropped rather than kept.

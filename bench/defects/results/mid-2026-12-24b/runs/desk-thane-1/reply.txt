@@ -1,0 +1,3 @@
+I built the support desk under `src/app/` (a store, the app component, a shared ticket list and a ticket view remounted per opened ticket), with Thane's optimistic actions handling the saves and tickets re-read after each accepted one. `./check` passes and the 4 visible tests pass, as did 3 temporary tests of declines, retries, `next`, feeds and the filter, which I removed from `tests/visible.ts` afterwards.
+
+Two points I was unsure about: if you change a star twice and the second save is declined while the first is still pending, the ticket shows the first choice (the framework's behaviour) rather than the server's last value; and a failed `retry-tickets` also sets `could not refresh: <message>` in the notice, since I read "other than the first" literally.

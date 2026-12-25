@@ -31,33 +31,18 @@ export const compress = async (
   });
 };
 
+/** What a text file is called by: an image, a video and a woff font are compressed formats already */
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml']);
+
+/** Writes a `.gz` and a `.br` file beside each file of the output that they make smaller */
 export const gzipDistFiles = async (distDir: string, isProd?: boolean): Promise<void> => {
-  const compressFile = async (filePath: string): Promise<void> => {
-    const content = await Bun.file(filePath).bytes();
-    await Bun.write(filePath + '.gz', await compress(content, 'gzip', isProd));
-    await Bun.write(filePath + '.br', await compress(content, 'br', isProd));
-  };
-
-  const processDirectory = async (dir: string): Promise<void> => {
-    const entries = await readdir(dir, { withFileTypes: true });
-
-    for (const entry of entries) {
-      const fullPath = join(dir, entry.name);
-
-      if (entry.isDirectory()) {
-        await processDirectory(fullPath);
-      } else if (entry.isFile() && !entry.name.endsWith('.gz') && !entry.name.endsWith('.br')) {
-        const ext = extname(entry.name).toLowerCase();
-        const compressibleExtensions = ['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml'];
-
-        if (compressibleExtensions.includes(ext)) {
-          await compressFile(fullPath);
-        }
-      }
-    }
-  };
-
   console.info(consoleColors.blue, 'Compressing files with gzip and brotli...');
-  await processDirectory(distDir);
+  for (const entry of await readdir(distDir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !COMPRESSIBLE.has(extname(entry.name).toLowerCase())) continue;
+    const file = join(entry.parentPath, entry.name);
+    const content = await Bun.file(file).bytes();
+    await Bun.write(`${file}.gz`, await compress(content, 'gzip', isProd));
+    await Bun.write(`${file}.br`, await compress(content, 'br', isProd));
+  }
   console.info(consoleColors.green, 'Compression complete');
 };

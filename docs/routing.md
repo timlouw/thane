@@ -289,7 +289,7 @@ The route's page reads them on `route.params`, typed from its pattern:
 export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User: ${route.params.id}</h1>`);
 ```
 
-Parameters are decoded: `/users/ada%20lovelace` gives `id` the value `ada lovelace`. A segment that is not valid percent-encoding (`/users/100%`) is kept as written. A route's own segments are compared decoded as well: the route `/über` is matched by the address `/%C3%BCber`, which is how a browser writes it.
+Parameters are decoded: `/users/ada%20lovelace` gives `id` the value `ada lovelace`. A segment that is not valid percent-encoding (`/users/100%`) is kept as written. A route's own segments are compared decoded as well: the route `/über` is matched by the address `/%C3%BCber`, which is how a browser writes it. An empty segment is no value: `/users//posts` is not an address of `/users/:id/posts`.
 
 ## Search Parameters
 

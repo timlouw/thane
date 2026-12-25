@@ -53,8 +53,6 @@ export const HOT_RUNTIME_HELPER = {
   SIGNAL: '__hotSignal',
 } as const;
 
-export type HotRuntimeHelperName = (typeof HOT_RUNTIME_HELPER)[keyof typeof HOT_RUNTIME_HELPER];
-
 /**
  * The property of an async computed that its runtime sets once a run has given a value (runtime/async-computed.ts):
  * 2 while that value answers what the computed asks, 1 once a signal it read has changed. The compiled

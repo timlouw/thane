@@ -1,60 +1,57 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  processHtmlTemplateWithConditionals,
-  processSubTemplateWithNesting,
-  safeEvaluateCondition,
-} from './template-processing.js';
+import { safeEvaluateCondition } from './conditions.js';
+import { processTemplate } from './template-processing.js';
 
 const process = (template: string, inits = new Map<string, string | number | boolean>()) =>
-  processHtmlTemplateWithConditionals(template, inits, 0);
+  processTemplate(template, inits, { next: 0 });
 
 describe('conditional initialization', () => {
   test('unresolved local whenElse expression defers initial branch selection', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '${when(localMode === "ready", html`<p data-testid="then-branch">then</p>`, html`<p data-testid="else-branch">else</p>`)}',
     );
 
-    expect(processedContent).not.toContain('data-testid="else-branch"');
-    expect(processedContent).not.toContain('data-testid="then-branch"');
+    expect(template).not.toContain('data-testid="else-branch"');
+    expect(template).not.toContain('data-testid="then-branch"');
     // Three anchors with nothing between them: the runtime picks the branch at mount
-    expect(processedContent).toMatch(/^<!--(b\d+)\(--><!--\1\|--><!--\1\)-->$/);
+    expect(template).toMatch(/^<!--(b\d+)\(--><!--\1\|--><!--\1\)-->$/);
   });
 
   test('signal conditions without a known compile-time initializer defer initial branch selection', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '${when(total() > 0, html`<p data-testid="then-branch">then</p>`, html`<p data-testid="else-branch">else</p>`)}',
     );
 
-    expect(processedContent).not.toContain('data-testid="else-branch"');
-    expect(processedContent).not.toContain('data-testid="then-branch"');
-    expect(processedContent).toMatch(/^<!--(b\d+)\(--><!--\1\|--><!--\1\)-->$/);
+    expect(template).not.toContain('data-testid="else-branch"');
+    expect(template).not.toContain('data-testid="then-branch"');
+    expect(template).toMatch(/^<!--(b\d+)\(--><!--\1\|--><!--\1\)-->$/);
   });
 
   test('constant whenElse expressions still pre-render the chosen branch', () => {
-    const { processedContent } = process(
+    const { template } = process(
       '${when(1 + 1 === 2, html`<p data-testid="then-branch">then</p>`, html`<p data-testid="else-branch">else</p>`)}',
     );
 
-    expect(processedContent).toContain('data-testid="then-branch"');
-    expect(processedContent).not.toContain('data-testid="else-branch">else</p>');
+    expect(template).toContain('data-testid="then-branch"');
+    expect(template).not.toContain('data-testid="else-branch">else</p>');
     // The then branch between the first two anchors, nothing between the last two
-    expect(processedContent).toMatch(/^<!--(b\d+)\(--><p data-testid="then-branch">then<\/p><!--\1\|--><!--\1\)-->$/);
+    expect(template).toMatch(/^<!--(b\d+)\(--><p data-testid="then-branch">then<\/p><!--\1\|--><!--\1\)-->$/);
   });
 
   test('a when() without an else-branch is one conditional between two anchors; an empty branch shows nothing', () => {
-    const { processedContent, whenElseBlocks, conditionals } = process('${when(1 + 1 === 2, html`<p>then</p>`)}');
-    expect(whenElseBlocks).toHaveLength(0);
+    const { template, whenElse, conditionals } = process('${when(1 + 1 === 2, html`<p>then</p>`)}');
+    expect(whenElse).toHaveLength(0);
     expect(conditionals).toHaveLength(1);
-    expect(conditionals[0]!.templateContent).toBe('<p>then</p>');
-    expect(processedContent).toMatch(/^<!--(b\d+)\(--><p>then<\/p><!--\1\)-->$/);
+    expect(conditionals[0]!.then.template).toBe('<p>then</p>');
+    expect(template).toMatch(/^<!--(b\d+)\(--><p>then<\/p><!--\1\)-->$/);
     // An else-branch written empty is the same conditional
-    expect(process('${when(1 + 1 === 2, html`<p>then</p>`, html``)}').processedContent).toMatch(
+    expect(process('${when(1 + 1 === 2, html`<p>then</p>`, html``)}').template).toMatch(
       /^<!--(b\d+)\(--><p>then<\/p><!--\1\)-->$/,
     );
 
     const emptyThen = process('${when(1 + 1 === 2, html``, html`<p>else</p>`)}');
-    expect(emptyThen.whenElseBlocks).toHaveLength(1);
-    expect(emptyThen.processedContent).toMatch(/^<!--(b\d+)\(--><!--\1\|--><!--\1\)-->$/);
+    expect(emptyThen.whenElse).toHaveLength(1);
+    expect(emptyThen.template).toMatch(/^<!--(b\d+)\(--><!--\1\|--><!--\1\)-->$/);
   });
 
   test('template literal expressions with nested object literals are parsed intact', () => {
@@ -68,7 +65,7 @@ describe('conditional initialization', () => {
     });
   });
 
-  test('sub-template bindings exclude text bindings owned by nested conditionals', () => {
+  test('the bindings of a template exclude those of its directives', () => {
     const template =
       '<section>' +
       "<div data-value=\"${localExpressionMeta.label + '-' + exprA() + '-' + exprSum()}\">" +
@@ -77,27 +74,26 @@ describe('conditional initialization', () => {
       '${when(exprSum() % 2 === 0, html`<b>even-${exprSum()}</b>`)}' +
       '</section>';
 
-    const result = processSubTemplateWithNesting(template, new Map(), 0, 'parent', { detectNonSignalBindings: true });
+    const result = process(template);
 
     expect(result.bindings).toHaveLength(2);
-    expect(result.bindings.every((binding) => binding.conditionalId !== 'b0')).toBe(true);
     expect(result.conditionals).toHaveLength(1);
-    expect(result.conditionals[0]?.nestedBindings).toHaveLength(1);
+    expect(result.conditionals[0]?.then.bindings).toHaveLength(1);
   });
 
   test('a statically pre-rendered nested whenElse branch sits between its first two anchors', () => {
     const inits = new Map<string, string | number | boolean>([['flag', true]]);
     const template = '<div>${when(flag(), html`<p>nested-then</p>`, html`<p>nested-else</p>`)}</div>';
 
-    const result = processSubTemplateWithNesting(template, inits, 0, 'parent', { detectNonSignalBindings: true });
+    const result = process(template, inits);
 
-    expect(result.whenElseBlocks).toHaveLength(1);
-    const we = result.whenElseBlocks[0]!;
+    expect(result.whenElse).toHaveLength(1);
+    const we = result.whenElse[0]!;
     expect(we.initialValue).toBe(true);
     // The pre-rendered then branch is what the runtime finds between the first two anchors, and the
     // deferred else branch leaves nothing between the last two
-    expect(result.processedContent).toBe(
-      `<div><!--${we.thenId}(--><p>nested-then</p><!--${we.thenId}|--><!--${we.thenId})--></div>`,
+    expect(result.template).toBe(
+      `<div><!--${we.then.id}(--><p>nested-then</p><!--${we.then.id}|--><!--${we.then.id})--></div>`,
     );
   });
 
@@ -113,10 +109,10 @@ describe('conditional initialization', () => {
     const result = process(template, inits);
 
     // Inner whenElse is owned by the outer branch's recursive processing — only one top-level block
-    expect(result.whenElseBlocks).toHaveLength(1);
-    expect(result.whenElseBlocks[0]?.thenWhenElse).toHaveLength(1);
+    expect(result.whenElse).toHaveLength(1);
+    expect(result.whenElse[0]?.then.whenElse).toHaveLength(1);
     // Content following the outer whenElse must survive intact
-    expect(result.processedContent).toContain('<p>AFTER-MARKER</p>');
+    expect(result.template).toContain('<p>AFTER-MARKER</p>');
   });
 
   test('a two-branch when() inside a one-branch when() is collected under it, not at the top level', () => {
@@ -130,10 +126,10 @@ describe('conditional initialization', () => {
 
     const result = process(template, inits);
 
-    expect(result.whenElseBlocks).toHaveLength(0);
+    expect(result.whenElse).toHaveLength(0);
     expect(result.conditionals).toHaveLength(1);
-    expect(result.conditionals[0]?.nestedWhenElse).toHaveLength(1);
-    expect(result.processedContent).toContain('<p>AFTER-MARKER</p>');
+    expect(result.conditionals[0]?.then.whenElse).toHaveLength(1);
+    expect(result.template).toContain('<p>AFTER-MARKER</p>');
   });
 });
 
@@ -277,11 +273,9 @@ describe('a condition read at build time', () => {
 
   test('a condition the build knows has its branch in the template, and one it does not has none', () => {
     const branches = (condition: string): string =>
-      processHtmlTemplateWithConditionals(
-        `${'$'}{when(${condition}, html\`<p>then</p>\`, html\`<p>else</p>\`)}`,
-        FIRST,
-        0,
-      ).processedContent.replace(/<!--[^>]*-->/g, '');
+      processTemplate(`${'$'}{when(${condition}, html\`<p>then</p>\`, html\`<p>else</p>\`)}`, FIRST, {
+        next: 0,
+      }).template.replace(/<!--[^>]*-->/g, '');
     expect(branches('count() > 2 && !shut()')).toBe('<p>then</p>');
     expect(branches("name() === 'Grace'")).toBe('<p>else</p>');
     expect(branches('name().length > 2')).toBe('');

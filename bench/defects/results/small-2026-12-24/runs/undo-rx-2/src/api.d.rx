@@ -1,0 +1,7 @@
+// src/api.js, as .rx sees it. fetchTasks is a loader (safe to ask from an equation); the others write.
+export type Task = { id: number; title: string; done: boolean }
+export pure fn fetchTasks(): Promise<Task[]>
+export fn renameTask(id: number, title: string): Promise<Task>
+export fn setDone(id: number, done: boolean): Promise<Task>
+export fn deleteTask(id: number): Promise<{ id: number }>
+export fn restoreTask(id: number): Promise<Task>

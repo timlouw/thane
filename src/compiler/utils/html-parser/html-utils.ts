@@ -3,16 +3,29 @@
  */
 
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
-import type { HtmlElement } from './types.js';
+import { VOID_ELEMENTS, type HtmlElement } from './types.js';
 
-export function walkElements(roots: HtmlElement[], callback: (element: HtmlElement, depth: number) => void): void {
-  const walk = (elements: HtmlElement[], depth: number) => {
-    for (const el of elements) {
-      callback(el, depth);
-      walk(el.children, depth + 1);
-    }
-  };
-  walk(roots, 0);
+/** An element with nothing read of it yet but its name */
+export const createEmptyElement = (tagName: string, tagStart = 0, tagNameEnd = 0): HtmlElement => ({
+  tagName,
+  tagStart,
+  tagNameEnd,
+  openTagEnd: 0,
+  closeTagStart: 0,
+  closeTagEnd: 0,
+  attributes: new Map(),
+  children: [],
+  parent: null,
+  isSelfClosing: false,
+  isVoid: VOID_ELEMENTS.has(tagName.toLowerCase()),
+  textContent: [],
+});
+
+export function walkElements(elements: HtmlElement[], callback: (element: HtmlElement) => void): void {
+  for (const element of elements) {
+    callback(element);
+    walkElements(element.children, callback);
+  }
 }
 
 /** The two languages a browser reads inside HTML, by the element that opens each */
@@ -51,20 +64,7 @@ export const foreignByName = (markup: string): ForeignRoot | undefined => {
 };
 
 /** An element that stands for the `<svg>` or the `<math>` around a template: what its roots are inside */
-export const foreignElement = (root: ForeignRoot): HtmlElement => ({
-  tagName: root,
-  tagStart: 0,
-  tagNameEnd: 0,
-  openTagEnd: 0,
-  closeTagStart: 0,
-  closeTagEnd: 0,
-  attributes: new Map(),
-  children: [],
-  parent: null,
-  isSelfClosing: false,
-  isVoid: false,
-  textContent: [],
-});
+export const foreignElement = (root: ForeignRoot): HtmlElement => createEmptyElement(root);
 
 /**
  * Attributes that a dynamic binding writes as a DOM property on HTML elements. For the boolean

@@ -7,7 +7,7 @@
 import { describe, expect, test } from 'bun:test';
 import { parse } from '../../typescript.js';
 import { transformDefineComponentSource } from './index.js';
-import { noNestedHtmlTags } from '../thane-linter/rules/index.js';
+import { noNestedHtmlTags } from '../thane-linter/rules/no-nested-html-tags.js';
 
 let fileId = 0;
 const NAMES = {
@@ -62,7 +62,7 @@ describe('the parent compiles a template it passes as a prop, in its own scope',
   test('a const template passed by name, which is then not kept', () => {
     const named = parent("${Card({ title: 'T', body })}", 'const body = html`<b>${n()}</b>`;');
     expect(named).toMatch(/Card\.__f\(_ns\[\d+\], \{ title: 'T', body: \{ t: __tpl_s0, b:/);
-    expect(named).toContain('const body = html``;');
+    expect(named).toContain('const body = ``;');
   });
 
   test('an imported fragment is passed as it is: it already is such a value', () => {

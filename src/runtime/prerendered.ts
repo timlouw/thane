@@ -171,18 +171,12 @@ export const takeLater = (target: Element): (() => void) => {
   };
 };
 
-const after = (marker: Comment): ChildNode[] => {
-  const nodes: ChildNode[] = [];
-  for (let node = marker.nextSibling; node; node = node.nextSibling) nodes.push(node);
-  return nodes;
-};
-
 /**
  * The page's content in a mount target: the nodes after the marker. A page that was not prerendered has no
  * marker and gets one with nothing after it, which is how the build's browser marks where the app's content
  * starts.
  */
-export const pageContent = (target: Element): { marker: Comment; nodes: ChildNode[] } => {
+export const pageContent = (target: Element): ChildNode[] => {
   let marker = [...target.childNodes].find(
     (node): node is Comment => node.nodeType === 8 && (node as Comment).data === MARKER,
   );
@@ -190,7 +184,9 @@ export const pageContent = (target: Element): { marker: Comment; nodes: ChildNod
     marker = document.createComment(MARKER);
     target.append(marker);
   }
-  return { marker, nodes: after(marker) };
+  const nodes: ChildNode[] = [];
+  for (let node = marker.nextSibling; node; node = node.nextSibling) nodes.push(node);
+  return nodes;
 };
 
 /** What a shell's mount found in its target, and how the user had left it (see holdPage) */
@@ -211,7 +207,7 @@ let _held:
  * after the marker as it does on any page. `placePage()` follows it, before the browser paints.
  */
 export const holdPage = (target: Element): void => {
-  const { nodes } = pageContent(target);
+  const nodes = pageContent(target);
   const active = document.activeElement as HTMLElement | null;
   let outlet: Element | undefined;
   for (const node of nodes) {

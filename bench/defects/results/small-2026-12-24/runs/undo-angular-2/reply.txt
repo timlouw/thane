@@ -1,0 +1,8 @@
+Built the task list in the undo-angular-2 project. I added two files: src/app/app.ts (the `App` component, `app-root`, inline template with every data-testid from the brief) and src/app/task-store.ts (a `TaskStore` class holding the server read, the change history, the five-deep undo stack, the in-air count and the message; it takes the api functions from ../api.js through an injected interface). ./check passed and ./test passed all 4 visible tests; I used 2 of the 15 runs. Nothing else in the project was changed.
+
+Unsure about, for the hidden tests:
+- Undo's "before" value is computed as the initial load plus the history up to that change, so after an earlier same-task change is declined, undo restores the value without it.
+- Each accepted save triggers its own fetchTasks, not one shared read.
+- The history is never pruned, so memory grows with every change.
+- The checkbox has no text, so any lookup of `done` by row text would not match.
+- `no tasks` and the error/retry controls sit inside the `tasks` element, so `see('tasks', ...)` matches them but an exact `reads` would not.

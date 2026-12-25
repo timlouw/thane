@@ -14,7 +14,7 @@
  *   `<textarea>`, `<script>`, `<style>` and an attribute's value.
  */
 
-import { templateExpressionEnd, isEscaped } from './html-parser/binding-detection.js';
+import { templateExpressionEnd, isEscaped, stripTemplateExpressions } from './html-parser/binding-detection.js';
 
 /** Replaces the characters from `start` to `end` */
 export interface WhitespaceEdit {
@@ -174,17 +174,6 @@ interface TagAttribute {
   value: string;
 }
 
-/** The text of an attribute's value without its `${…}`s */
-const valueText = (value: string): string => {
-  let out = '';
-  for (let i = 0; i < value.length; i++) {
-    const end = value.startsWith('${', i) && !isEscaped(value, i) ? templateExpressionEnd(value, i) : -1;
-    if (end === -1) out += value[i];
-    else i = end - 1;
-  }
-  return out;
-};
-
 /** The attributes of a start tag, from after its name to its `>`: a `${…}` that stands alone in it is left out */
 const attributesOf = (tag: string, from: number, to: number): TagAttribute[] => {
   const attributes: TagAttribute[] = [];
@@ -214,7 +203,7 @@ const attributesOf = (tag: string, from: number, to: number): TagAttribute[] => 
       const end = tag.startsWith('${', i) && !isEscaped(tag, i) ? templateExpressionEnd(tag, i) : -1;
       i = end === -1 ? i + 1 : end;
     }
-    const value = valueText(tag.slice(open, i));
+    const value = stripTemplateExpressions(tag.slice(open, i));
     if (quote) i++;
     // A value that a `${…}` alone gave is empty: without quotes the browser would read the next attribute as it
     const written = LISTED.test(name) ? value.replace(SPACES, ' ').trim() : value;

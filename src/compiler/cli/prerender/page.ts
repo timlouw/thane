@@ -5,6 +5,7 @@
  */
 
 import { posix } from 'node:path';
+import { attributesOf, attributeValue } from '../../utils/html-attributes.js';
 
 /** What the build's browser read from one opened page */
 export interface Snapshot {
@@ -107,24 +108,6 @@ export const verdict = (snapshot: Snapshot, path: string): { write: boolean; not
 };
 
 /**
- * The attributes of a start tag, by their names in lower case, the first of a name as a browser reads it: one
- * without a value has `""`. A value is read whole, so that a name inside another attribute's value is none.
- */
-const attributesOf = (tag: string): Map<string, string> => {
-  const found = new Map<string, string>();
-  const start = /^<[^\s/>]+/.exec(tag)?.[0].length ?? 0;
-  for (const [, name, double, single, bare] of tag
-    .slice(start)
-    .matchAll(/\s*([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g)) {
-    const key = name!.toLowerCase();
-    if (!found.has(key)) found.set(key, double ?? single ?? bare ?? '');
-  }
-  return found;
-};
-
-const attribute = (tag: string, name: string): string | undefined => attributesOf(tag).get(name);
-
-/**
  * What a `<link>` to a stylesheet may carry and still become a `<style>` with its text: nothing that a script
  * finds it by (`id`, `class`) or switches it with (`title`, `disabled`), no handler, and no `media` that the
  * first paint does not wait for (`print`) or that the page's size changes. Such a link stays as it is.
@@ -154,8 +137,6 @@ const inlinable = (attributes: Map<string, string>): boolean => {
     [...attributes.keys()].every((name) => INLINED_LINK_ATTRIBUTES.has(name))
   );
 };
-
-const escapeAttribute = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 /** CSS as the text of a `<style>`: a `</style` in it (in a string, a comment) would end the element */
 const styleText = (css: string): string => css.replace(/<\/(style)/gi, '<\\/$1');
@@ -242,7 +223,7 @@ export const inlineStylesheets = (
       return tag;
     }
     const media = attributes.get('media');
-    return `<style${media ? ` media="${escapeAttribute(media)}"` : ''}>${styleText(rebaseCss(css, path))}</style>`;
+    return `<style${media ? ` media="${attributeValue(media)}"` : ''}>${styleText(rebaseCss(css, path))}</style>`;
   });
   return { html: result, kept };
 };
@@ -266,15 +247,15 @@ export const PAGE_SCRIPT =
 
 /** The page's script, with the path the page was written for, encoded: a page read in another encoding has it right */
 export const pageScript = (path: string): string =>
-  `<script data-path="${escapeAttribute(encodeURI(comparablePath(path)))}">${PAGE_SCRIPT}</script>`;
+  `<script data-path="${attributeValue(encodeURI(comparablePath(path)))}">${PAGE_SCRIPT}</script>`;
 
 /** The scripts of a page's own `<body>` that the app's content no longer holds, which the page still needs */
 const lostScripts = (ownBody: string, content: string): string => {
   let lost = '';
   for (const [script] of ownBody.matchAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi)) {
-    const src = attribute(script.slice(0, script.indexOf('>') + 1), 'src');
+    const src = attributesOf(script.slice(0, script.indexOf('>') + 1)).get('src');
     const text = script.slice(script.indexOf('>') + 1, script.lastIndexOf('</'));
-    const held = src ? content.includes(`src="${escapeAttribute(src)}"`) : content.includes(text);
+    const held = src ? content.includes(`src="${attributeValue(src)}"`) : content.includes(text);
     if (!held) lost += script;
   }
   return lost;
@@ -297,7 +278,7 @@ export const prerenderedPage = (
   if (!open || close < open.index || head < 0 || head > open.index) return undefined;
 
   const ownBody = html.slice(open.index + open[0].length, close);
-  const attributes = snapshot.attributes.map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`).join('');
+  const attributes = snapshot.attributes.map(([name, value]) => ` ${name}="${attributeValue(value)}"`).join('');
   const body = `<body${attributes}>${snapshot.body}${lostScripts(ownBody, snapshot.body)}`;
 
   const inlined = inlineStylesheets(html.slice(0, head), pagePath, read);

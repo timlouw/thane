@@ -22,6 +22,7 @@ import type { Diagnostic as TypeDiagnostic } from 'typescript/sync';
 import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, snippet } from '../../errors.js';
 import { isReadonlyKind, type TypeSource } from '../../utils/callee-kinds.js';
+import { locate } from '../thane-linter/rules/lint-utils.js';
 
 /** "Expected {0} arguments, but got {1}." */
 const ARGUMENT_COUNT = 2554;
@@ -63,8 +64,7 @@ export const writeToComputed = (
   if (!isReadonlyKind(types.kindAt(file.fileName, from, callee.end))) return undefined;
 
   const name = snippet(callee.getText(file), 40);
-  const { line, character } = file.getLineAndCharacterOfPosition(call.getStart(file));
-  const location = { file: file.fileName, line: line + 1, column: character + 1 };
+  const location = { file: file.fileName, ...locate(file, call) };
   const reads = types.computedReads(file.fileName, from, callee.end);
 
   // A read-only signal that is not declared with `computed()`: a module exposes it, or a parent passes it

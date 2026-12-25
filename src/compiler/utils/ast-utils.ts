@@ -1,27 +1,83 @@
 /** Helpers for working with the TypeScript AST. */
 
 import * as ts from 'typescript/ast';
-import { parse, parseExpression } from '../typescript.js';
+import { parseExpression } from '../typescript.js';
 import type { ComponentDefinition, FragmentDefinition } from '../types.js';
 import { FN } from './constants.js';
 import { withoutComments } from './template-markup.js';
 import { HOT_RUNTIME_HELPER } from '../../contracts/index.js';
 
 // ============================================================================
-// Source File Creation
+// What Changes Nothing of a Value
 // ============================================================================
 
-export const createSourceFile = (filePath: string, source: string): ts.SourceFile => {
-  return parse(filePath, source);
+/** Parentheses, `!`, `as`, `satisfies` and `<T>`, which a value passes through as it is */
+const isWrapper = (
+  node: ts.Node,
+): node is
+  ts.ParenthesizedExpression | ts.NonNullExpression | ts.AsExpression | ts.SatisfiesExpression | ts.TypeAssertion =>
+  ts.isParenthesizedExpression(node) ||
+  ts.isNonNullExpression(node) ||
+  ts.isAsExpression(node) ||
+  ts.isSatisfiesExpression(node) ||
+  ts.isTypeAssertion(node);
+
+/** The value inside its wrappers: `x` of `(x as T)!` */
+export const bare = (node: ts.Expression): ts.Expression => {
+  while (isWrapper(node)) node = node.expression;
+  return node;
+};
+
+/** The same, outwards: the whole expression that `node` is the value of */
+export const wrapped = (node: ts.Expression): ts.Expression => {
+  while (isWrapper(node.parent)) node = node.parent;
+  return node;
+};
+
+/** A function written where it is given: `async (signal) => …`, `async function () { … }` */
+export type WrittenFunction = ts.ArrowFunction | ts.FunctionExpression;
+export const isWrittenFunction = (node: ts.Node): node is WrittenFunction =>
+  ts.isArrowFunction(node) || ts.isFunctionExpression(node);
+
+export const isAsync = (fn: ts.Node): boolean =>
+  ts.isFunctionLike(fn) &&
+  ts.canHaveModifiers(fn) &&
+  !!fn.getModifiers()?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+
+/** What a function gives, as it is written: its body, or the value of each of its own `return`s, in source order */
+export const valuesReturned = ({ body }: WrittenFunction | ts.MethodDeclaration): ts.Expression[] => {
+  if (!body) return [];
+  if (!ts.isBlock(body)) return [body];
+  const found: ts.Expression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node) || ts.isClassLikeDeclaration(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) found.push(node.expression);
+    node.forEachChild(visit);
+  };
+  body.forEachChild(visit);
+  return found;
+};
+
+/** Whether a node is a choice between two values with `&&`, `||` or `??` */
+export const isLogical = (node: ts.Node): node is ts.BinaryExpression =>
+  ts.isBinaryExpression(node) &&
+  (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+    node.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+    node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken);
+
+/** The expression inside any number of parentheses: `(({ … }))` gives the object literal */
+export const unwrapParens = (node: ts.Expression): ts.Expression => {
+  while (ts.isParenthesizedExpression(node)) node = node.expression;
+  return node;
 };
 
 // ============================================================================
 // Function Call Detection
 // ============================================================================
 
-export const isFunctionCall = (node: ts.CallExpression, functionName: string): boolean => {
-  return ts.isIdentifier(node.expression) && node.expression.text === functionName;
-};
+/** Whether a node is a call of a function by its name: `when(…)` */
+export const isFunctionCall = (node: ts.Node | undefined, name: string): node is ts.CallExpression =>
+  !!node && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
 
 export const isSignalCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.SIGNAL);
@@ -32,34 +88,47 @@ export const isSignalCall = (node: ts.CallExpression): boolean => {
  * call. What the syntax says, for where there is no type to ask.
  */
 export const isAsyncComputedCall = (node: ts.Expression | undefined): boolean => {
-  if (!node || !ts.isCallExpression(node) || !isFunctionCall(node, 'computed')) return false;
-  const fn = node.arguments[0];
-  return (
-    !!fn &&
-    (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) &&
-    !!fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)
-  );
+  const given = isFunctionCall(node, FN.COMPUTED) ? node.arguments[0] : undefined;
+  const fn = given && bare(given);
+  return !!fn && isWrittenFunction(fn) && isAsync(fn);
 };
 
 /**
- * Whether a `when()` that is given an async computed is written in a branch of a `when()` whose condition reads
- * that computed's `loading()`: `when(user.loading(), A, when(user, ready, { failed }))`, loading on every run.
+ * Whether a `when()` that is given an async computed is written in a branch that is off the page on every run of
+ * that computed, by its `loading()` in the condition: `when(user.loading(), A, when(user, ready, { failed }))`.
  * Nothing of the computed is on screen while it loads there, so a run that fails has nothing to leave on screen,
  * and shows `failed` whatever it read. Anywhere else `ready` stays through the run, and through one that read
- * the same thing again and failed.
+ * the same thing again and failed: in `when(user.loading() && !user(), A, …)` too, which is A on the first run only.
  */
-export const underOwnLoading = (call: ts.CallExpression, sourceFile: ts.SourceFile): boolean => {
+export const underOwnLoading = (call: ts.CallExpression): boolean => {
   const value = call.arguments[0];
   if (!value) return false;
-  const reads = `${value.getText(sourceFile).replace(/\s+/g, '')}.loading()`;
+  const compact = (node: ts.Node): string => node.getText().replace(/\s+/g, '');
+  const loading = `${compact(value)}.loading()`;
+  /** What a condition is while `loading()` is true, whatever else it reads; undefined where the rest decides */
+  const during = (condition: ts.Expression): boolean | undefined => {
+    if (ts.isParenthesizedExpression(condition)) return during(condition.expression);
+    if (ts.isPrefixUnaryExpression(condition) && condition.operator === ts.SyntaxKind.ExclamationToken) {
+      const operand = during(condition.operand);
+      return operand === undefined ? undefined : !operand;
+    }
+    if (!ts.isBinaryExpression(condition)) return compact(condition) === loading || undefined;
+    const { kind } = condition.operatorToken;
+    if (kind !== ts.SyntaxKind.AmpersandAmpersandToken && kind !== ts.SyntaxKind.BarBarToken) return undefined;
+    // One side that is `false` decides an `&&`, and one that is `true` an `||`
+    const decides = kind === ts.SyntaxKind.BarBarToken;
+    const sides = [during(condition.left), during(condition.right)];
+    if (sides.includes(decides)) return decides;
+    return sides.includes(undefined) ? undefined : !decides;
+  };
   for (
     let inner: ts.Node = call, outer: ts.Node | undefined = call.parent;
     outer;
     inner = outer, outer = outer.parent
   ) {
     if (!ts.isCallExpression(outer) || !isFunctionCall(outer, FN.WHEN)) continue;
-    const condition = outer.arguments[0];
-    if (condition && condition !== inner && condition.getText(sourceFile).replace(/\s+/g, '').includes(reads)) {
+    const [condition, shown, otherwise] = outer.arguments;
+    if ((inner === shown && during(condition!) === false) || (inner === otherwise && during(condition!) === true)) {
       return true;
     }
   }
@@ -106,10 +175,6 @@ export const isDefineComponentCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.DEFINE_COMPONENT) || isDefinePageCall(node);
 };
 
-/** The function a definition is written with, for a message: `defineComponent` or `definePage` */
-export const definitionName = (call: ts.CallExpression): string =>
-  isDefinePageCall(call) ? FN.DEFINE_PAGE : FN.DEFINE_COMPONENT;
-
 /**
  * Convert PascalCase to kebab-case for auto-derived selectors.
  * Example: 'MyCounter' → 'my-counter', 'TodoItem' → 'todo-item'
@@ -129,7 +194,7 @@ export const pascalToKebab = (name: string): string => {
  * Extract static value from an expression if possible
  * Used for signal initializers and compile-time evaluation
  */
-export const extractStaticValue = (arg: ts.Expression): string | number | boolean | null => {
+const extractStaticValue = (arg: ts.Expression): string | number | boolean | null => {
   if (ts.isStringLiteral(arg)) return arg.text;
   if (ts.isNumericLiteral(arg)) return Number(arg.text);
   if (arg.kind === ts.SyntaxKind.TrueKeyword) return true;
@@ -146,10 +211,24 @@ export const extractStaticValue = (arg: ts.Expression): string | number | boolea
   return null;
 };
 
-/** The name of a property of an object literal, written as an identifier or a string; undefined for any other */
+/**
+ * The setup function of a `defineComponent(…)` or `definePage(…)` call: the first argument of a component
+ * (`defineComponent(() => …)`), and the second of a page, after its route's pattern
+ * (`definePage('/users/:id', () => …)`). The second also where a component's call starts with a selector, which
+ * a lint rule reports (THANE409): the rest of the file is still read. Undefined when that argument is missing or
+ * is not an arrow function or function expression.
+ */
+export const getSetupFunction = (call: ts.CallExpression): WrittenFunction | undefined => {
+  const arg = call.arguments[isDefinePageCall(call) || writtenSelector(call) ? 1 : 0];
+  return arg && isWrittenFunction(arg) ? arg : undefined;
+};
+
+/** The name of a property of an object literal, as the source writes it; undefined for a computed one and a spread */
 export const propertyName = (property: ts.ObjectLiteralElementLike): string | undefined => {
   const name = ts.isSpreadAssignment(property) ? undefined : property.name;
-  return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
+  return name && (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name))
+    ? name.text
+    : undefined;
 };
 
 /** The name in `{ name }`, which is always an identifier: TypeScript types it as any property's name */
@@ -161,10 +240,19 @@ export const rawText = (part: ts.TemplateLiteralLikeNode | ts.NoSubstitutionTemp
   ts.isNoSubstitutionTemplateLiteral(part) ? part.getText().slice(1, -1) : part.rawText;
 
 /** The names a declaration's name declares: one, or those a pattern takes out of a value */
-const namesOf = (name: ts.BindingName, into: string[] = []): string[] => {
-  if (ts.isIdentifier(name)) into.push(name.text);
-  else for (const element of name.elements) if (element.name) namesOf(element.name, into);
-  return into;
+export const boundNames = (name: ts.BindingName): ts.Identifier[] =>
+  ts.isIdentifier(name) ? [name] : name.elements.flatMap((element) => (element.name ? boundNames(element.name) : []));
+
+/** The names that code declares, at any depth */
+const namesDeclared = (node: ts.Node): Set<string> => {
+  const names = new Set<string>();
+  const visit = (at: ts.Node): void => {
+    if (ts.isVariableDeclaration(at)) for (const { text } of boundNames(at.name)) names.add(text);
+    if ((ts.isFunctionDeclaration(at) || ts.isClassDeclaration(at)) && at.name) names.add(at.name.text);
+    at.forEachChild(visit);
+  };
+  visit(node);
+  return names;
 };
 
 /**
@@ -183,7 +271,7 @@ export const findSignalInitializers = (
   parameters: Iterable<ts.ParameterDeclaration> = [],
 ): Map<string, string | number | boolean> => {
   const initializers = new Map(outer);
-  for (const parameter of parameters) for (const name of namesOf(parameter.name)) initializers.delete(name);
+  for (const parameter of parameters) for (const name of boundNames(parameter.name)) initializers.delete(name.text);
 
   for (const statement of statements) {
     if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && statement.name) {
@@ -191,7 +279,7 @@ export const findSignalInitializers = (
     }
     if (!ts.isVariableStatement(statement)) continue;
     for (const { name, initializer } of statement.declarationList.declarations) {
-      for (const declared of namesOf(name)) initializers.delete(declared);
+      for (const declared of boundNames(name)) initializers.delete(declared.text);
       if (!ts.isIdentifier(name) || !initializer || !ts.isCallExpression(initializer)) continue;
       const first = isSignalCall(initializer) ? initializer.arguments[0] : undefined;
       const value = first ? extractStaticValue(first) : null;
@@ -205,13 +293,15 @@ export const findSignalInitializers = (
 // Template Detection
 // ============================================================================
 
-export const isHtmlTemplate = (node: ts.TaggedTemplateExpression): boolean => {
-  return ts.isIdentifier(node.tag) && node.tag.text === FN.HTML;
-};
+/** Whether a node is a template literal with one of these tags: `css`…`` */
+export const isTaggedWith = (
+  node: ts.Node,
+  tags: readonly string[],
+): node is ts.TaggedTemplateExpression & { readonly tag: ts.Identifier } =>
+  ts.isTaggedTemplateExpression(node) && ts.isIdentifier(node.tag) && tags.includes(node.tag.text);
 
-export const hasHtmlTemplates = (source: string): boolean => {
-  return source.includes('html`');
-};
+export const isHtmlTemplate = (node: ts.Node | undefined): node is ts.TaggedTemplateExpression =>
+  !!node && isTaggedWith(node, [FN.HTML]);
 
 // ============================================================================
 // Component Registration
@@ -269,7 +359,7 @@ export const writtenSelector = (call: ts.CallExpression): ts.StringLiteralLikeNo
 };
 
 /** A name that derives a selector, when there is one: `ui-card` is derived from `UiCard` */
-export const nameForSelector = (selector: string): string | undefined => {
+const nameForSelector = (selector: string): string | undefined => {
   const name = selector
     .split('-')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
@@ -312,7 +402,7 @@ export const findExportedFragments = (sourceFile: ts.SourceFile): FragmentDeclar
     if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const decl of statement.declarationList.declarations) {
       const init = decl.initializer;
-      if (ts.isIdentifier(decl.name) && init && ts.isTaggedTemplateExpression(init) && isHtmlTemplate(init)) {
+      if (ts.isIdentifier(decl.name) && init && isHtmlTemplate(init)) {
         fragments.push({ name: decl.name.text, template: init, statement });
       }
     }
@@ -353,17 +443,7 @@ export const toCamelCase = (str: string): string => {
 export const replaceReferences = (expr: string, name: string, replacement: string, read?: string): string => {
   const sf = parseExpression(expr);
   const edits: [start: number, end: number, text: string][] = [];
-  const binds = (n: ts.BindingName): boolean =>
-    ts.isIdentifier(n) ? n.text === name : n.elements.some((e) => !!e.name && binds(e.name));
-  const isPropertyName = (node: ts.Identifier): boolean => {
-    const p = node.parent;
-    return (
-      ((ts.isPropertyAccessExpression(p) || ts.isPropertyAssignment(p) || ts.isMethodDeclaration(p)) &&
-        p.name === node) ||
-      ((ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p)) && p.name === node) ||
-      (ts.isBindingElement(p) && p.propertyName === node)
-    );
-  };
+  const binds = (n: ts.BindingName): boolean => boundNames(n).some((bound) => bound.text === name);
   const visit = (node: ts.Node): void => {
     if (ts.isSignatureDeclaration(node) && node.parameters.some((p) => binds(p.name))) return;
     if (ts.isShorthandPropertyAssignment(node) && shorthandName(node).text === name) {
@@ -393,43 +473,22 @@ export const replaceReferences = (expr: string, name: string, replacement: strin
   return out.slice(1, -1);
 };
 
-/** Check whether an expression references a given identifier (AST-based, not regex). */
-export const expressionReferencesIdentifier = (expression: string, identifierName: string): boolean => {
-  const sf = parseExpression(expression);
-
-  let found = false;
-  const visit = (node: ts.Node) => {
-    if (found) return;
-    if (ts.isIdentifier(node) && node.text === identifierName) {
-      const parent = node.parent;
-      if (parent && ts.isPropertyAccessExpression(parent) && parent.name === node) {
-        // This is the .prop part — not a reference to the identifier
-      } else {
-        found = true;
-      }
-    }
-    if (!found) node.forEachChild(visit);
-  };
-  visit(sf);
-  return found;
+/** Whether some node of an expression passes `test` */
+const someNode = (expression: string, test: (node: ts.Node) => boolean): boolean => {
+  const visit = (node: ts.Node): boolean => test(node) || !!node.forEachChild((child) => visit(child) || undefined);
+  return visit(parseExpression(expression));
 };
+
+/** Whether an expression reads the variable `name`: a property of that name is not it */
+export const expressionReferencesIdentifier = (expression: string, name: string): boolean =>
+  someNode(expression, (node) => ts.isIdentifier(node) && node.text === name && !isPropertyName(node));
 
 /** Whether an expression calls `name` itself (`name()`): a method called `name`, or a method of `name`, is not it. */
-export const expressionCallsIdentifier = (expression: string, name: string): boolean => {
-  const sf = parseExpression(expression);
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (ts.isCallExpression(node)) {
-      let callee: ts.Expression = node.expression;
-      while (ts.isParenthesizedExpression(callee)) callee = callee.expression;
-      found = ts.isIdentifier(callee) && callee.text === name;
-    }
-    if (!found) node.forEachChild(visit);
-  };
-  visit(sf);
-  return found;
-};
+export const expressionCallsIdentifier = (expression: string, name: string): boolean =>
+  someNode(expression, (node) => {
+    const callee = ts.isCallExpression(node) ? unwrapParens(node.expression) : undefined;
+    return !!callee && ts.isIdentifier(callee) && callee.text === name;
+  });
 
 /**
  * Whether an expression gives a value that is never `null` or `undefined`, as far as its own text tells: text, a
@@ -459,9 +518,7 @@ const parseWholeExpression = (expression: string): { node: ts.Expression; sf: ts
   const sf = parseExpression(expression);
   const statement = sf.statements.length === 1 ? sf.statements[0] : undefined;
   if (!statement || !ts.isExpressionStatement(statement)) return null;
-  let node = statement.expression;
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return { node, sf };
+  return { node: unwrapParens(statement.expression), sf };
 };
 
 /** A parameter of an arrow function, as written */
@@ -486,6 +543,9 @@ export const parseArrowFunction = (
   parameters: ArrowParameter[];
   body: string;
   isBlockBody: boolean;
+  isAsync: boolean;
+  /** The names that its body declares */
+  declares: ReadonlySet<string>;
 } | null => {
   const parsed = parseWholeExpression(expression);
   if (!parsed || !ts.isArrowFunction(parsed.node)) return null;
@@ -505,6 +565,8 @@ export const parseArrowFunction = (
     parameters,
     body: node.body.getText(sf),
     isBlockBody: ts.isBlock(node.body),
+    isAsync: !!node.modifiers?.length,
+    declares: namesDeclared(node.body),
   };
 };
 
@@ -532,18 +594,33 @@ export const propsNames = (setup?: ts.FunctionLikeDeclaration): { props?: string
   return {};
 };
 
+/** Whether an identifier names a property: one that is read (`a.name`), or a key of an object or a pattern */
+export const isPropertyName = (node: ts.Identifier): boolean => {
+  const parent = node.parent;
+  if (ts.isBindingElement(parent)) return parent.propertyName === node;
+  return (
+    (ts.isPropertyAccessExpression(parent) ||
+      ts.isPropertyAssignment(parent) ||
+      ts.isMethodDeclaration(parent) ||
+      ts.isGetAccessorDeclaration(parent) ||
+      ts.isSetAccessorDeclaration(parent)) &&
+    parent.name === node
+  );
+};
+
 /** Whether an identifier names a property or declares a name, and so is no read of a variable */
 export const isNameOnly = (node: ts.Identifier): boolean => {
   const parent = node.parent;
   return (
-    ((ts.isPropertyAccessExpression(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isMethodDeclaration(parent) ||
-      ts.isGetAccessorDeclaration(parent) ||
-      ts.isSetAccessorDeclaration(parent) ||
+    isPropertyName(node) ||
+    ((ts.isVariableDeclaration(parent) ||
       ts.isParameterDeclaration(parent) ||
-      ts.isVariableDeclaration(parent)) &&
-      parent.name === node) ||
-    (ts.isBindingElement(parent) && parent.initializer !== node)
+      ts.isBindingElement(parent) ||
+      ts.isFunctionDeclaration(parent) ||
+      ts.isFunctionExpression(parent) ||
+      ts.isClassDeclaration(parent) ||
+      ts.isClassExpression(parent) ||
+      ts.isEnumDeclaration(parent)) &&
+      parent.name === node)
   );
 };

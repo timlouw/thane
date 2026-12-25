@@ -21,8 +21,14 @@
  */
 import * as ts from 'typescript/ast';
 import { isSignalCall } from '../../utils/index.js';
-import { unwrapParens } from '../../utils/component-ast.js';
-import { propertyName, shorthandName } from '../../utils/ast-utils.js';
+import {
+  bare,
+  isNameOnly,
+  isWrittenFunction,
+  propertyName,
+  shorthandName,
+  type WrittenFunction,
+} from '../../utils/ast-utils.js';
 
 /** The returned object's keys whose value the runtime calls, after the bindings: a function's name is deferred there */
 const CALLED_AFTER_BIND = new Set(['onMount', 'onDestroy']);
@@ -51,34 +57,12 @@ const declarationCounts = (root: ts.Node): Map<string, number> => {
   return counts;
 };
 
-/** Whether an identifier is a name and not a use of one: a declaration's, a member's (`a.name`), or a key's */
-const isNameOnly = (node: ts.Identifier): boolean => {
-  const parent = node.parent;
-  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
-  if (ts.isBindingElement(parent)) return parent.propertyName === node || parent.name === node;
-  return (
-    (ts.isVariableDeclaration(parent) ||
-      ts.isParameterDeclaration(parent) ||
-      ts.isFunctionDeclaration(parent) ||
-      ts.isFunctionExpression(parent) ||
-      ts.isClassDeclaration(parent) ||
-      ts.isClassExpression(parent) ||
-      ts.isEnumDeclaration(parent) ||
-      ts.isPropertyAssignment(parent) ||
-      ts.isMethodDeclaration(parent)) &&
-    parent.name === node
-  );
-};
-
-const isFunction = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression =>
-  ts.isArrowFunction(node) || ts.isFunctionExpression(node);
-
 /**
  * The names of the signals of `setup` that hold their declared value when the bindings of `template`, the
  * component's own, start. `returned` is the object the setup returns, when it returns one.
  */
 export const signalsHeldAtBind = (
-  setup: ts.ArrowFunction | ts.FunctionExpression,
+  setup: WrittenFunction,
   template: ts.Node,
   returned: ts.ObjectLiteralExpression | undefined,
 ): Set<string> => {
@@ -97,7 +81,7 @@ export const signalsHeldAtBind = (
     if (!ts.isVariableStatement(statement) || !(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const { name, initializer } of statement.declarationList.declarations) {
       if (!ts.isIdentifier(name) || !initializer || !once(name.text)) continue;
-      if (isFunction(initializer)) functions.set(name.text, initializer);
+      if (isWrittenFunction(initializer)) functions.set(name.text, initializer);
       else if (ts.isCallExpression(initializer) && isSignalCall(initializer)) signals.add(name.text);
     }
   }
@@ -120,9 +104,9 @@ export const signalsHeldAtBind = (
     else if (ts.isShorthandPropertyAssignment(property)) {
       if (CALLED_AFTER_BIND.has(shorthandName(property).text)) after.push(property.name);
     } else if (ts.isPropertyAssignment(property)) {
-      const value = unwrapParens(property.initializer);
+      const value = bare(property.initializer);
       const key = propertyName(property) ?? '';
-      if (isFunction(value) || (ts.isIdentifier(value) && CALLED_AFTER_BIND.has(key))) after.push(value);
+      if (isWrittenFunction(value) || (ts.isIdentifier(value) && CALLED_AFTER_BIND.has(key))) after.push(value);
     }
   }
   const within = (use: ts.Node, places: Iterable<ts.Node>): boolean => {

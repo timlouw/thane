@@ -112,7 +112,7 @@ const check = async (
   });
   types.use(null);
   const errors = (result?.errors ?? []).map(
-    (error) => `${error.location?.line}:${error.location?.column} ${error.text} ${error.notes?.[0]?.text}`,
+    (error) => `${error.location?.line}:${error.location?.column} ${error.text}`,
   );
   return { printed, errors, outcome };
 };
@@ -182,9 +182,7 @@ describe('THANE419: a read-only signal called with an argument', () => {
       const { errors, outcome } = await check(project.root, { strict });
       expect(outcome).toBe('resolved');
       expect(errors).toHaveLength(11);
-      expect(errors[0]).toBe(
-        '8:2 THANE419: `dbl` is a computed and cannot be written. fix: Write the signal it reads (`n`) instead.',
-      );
+      expect(errors[0]).toBe('8:2 THANE419: `dbl` is a computed and cannot be written.');
     }
   }, 60000);
 

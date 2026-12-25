@@ -90,7 +90,8 @@ await user.load(); // the value, for other async code
   ([An Async Computed](directives/when.md#an-async-computed)). A function as `ready`, `(u) => …`, receives what
   it loaded: `u` is a `T`, without the `undefined`. An async computed that a template shows has its failure shown too, by a `failed`
   template or by a read of its `error()`, and by that read where it is loaded again (`reload()`, or an action's
-  `optimistic()`): the build refuses one that is not ([THANE420](lint-rules.md#thane420)).
+  `optimistic()`): the build refuses one that is not ([THANE420](lint-rules.md#thane420)), unless its function
+  catches its own failures and gives them as a part of its value.
 - **Ownership.** As a computed: one created in a component's setup is disposed with the component, which aborts
   its run and so cancels a request that was given `signal`. It cannot be written
   ([THANE419](lint-rules.md#thane419)), and its function writes no signal

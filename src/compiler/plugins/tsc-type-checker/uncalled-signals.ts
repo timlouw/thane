@@ -21,13 +21,8 @@ import type { Diagnostic as TypeDiagnostic } from 'typescript/sync';
 import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, type LintSeverities } from '../../errors.js';
 import type { TypeSource } from '../../utils/callee-kinds.js';
-import {
-  isAsyncComputed,
-  isDeclaredSignal,
-  isSignalByType,
-  uncalledSignals,
-  type UncalledSignal,
-} from '../thane-linter/rules/no-uncalled-signal.js';
+import { kindsIn, locate } from '../thane-linter/rules/lint-utils.js';
+import { uncalledSignals, type UncalledSignal } from '../thane-linter/rules/no-uncalled-signal.js';
 
 export interface UncalledSignalErrors {
   /**
@@ -56,12 +51,7 @@ export const uncalledSignalErrors = (
   const sitesOf = (file: ts.SourceFile): UncalledSignal[] => {
     let found = sites.get(file);
     if (!found) {
-      const byType = isSignalByType(file, file.fileName, types);
-      found = uncalledSignals(
-        file,
-        (node) => isDeclaredSignal(node) || byType(node),
-        isAsyncComputed(file, file.fileName, types),
-      ).filter((site) => site.position !== 'event');
+      found = uncalledSignals(file, kindsIn(file, file.fileName, types)).filter((site) => site.position !== 'event');
       sites.set(file, found);
     }
     return found;
@@ -76,11 +66,9 @@ export const uncalledSignalErrors = (
       if (!site || known.includes(site)) return undefined;
       reported.set(file, [...known, site]);
       types.reportUncalled(file.fileName, site.start);
-      const { line, character } = file.getLineAndCharacterOfPosition(site.node.getStart(file));
       return createDiagnostic('error', ErrorCode.NO_UNCALLED_SIGNAL, site.message, site.fix, {
         file: file.fileName,
-        line: line + 1,
-        column: character + 1,
+        ...locate(file, site.node),
       });
     },
     follows({ fileName, pos: start }) {

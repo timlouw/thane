@@ -1,0 +1,7 @@
+Built the task list in `src/main.rx` (the only file I wrote; `tests/visible.ts` is back to its original content). `./check` passes and all 4 visible tests pass. Runs used: 7 of 15, 8 left.
+
+How it works: one `st` source holds the last server list, a log of changes, and an undo window of up to 5 changes. What the page shows is the server list with the live log entries applied in order. Each save is an action that dispatches its state writes through `onFlush`. A save's accept triggers a re-read, and a re-read marks which entries it settles. Out-of-order answers are ignored by a monotonic mark. Declined saves remove their entry and restore any change an undo took back.
+
+I also ran 11 temporary probe tests (declined toggle and rename, declined undo restoring the change, delete then undo, retry, reload failure after a save, a reload while another save is in the air, out-of-order saves, undo of an in-air change). All passed; I restored the visible file afterwards.
+
+Unsure: the Enter and Escape keys in the rename input are written but not exercised by any test. The window cap after a declined undo and the "could not reload" guard are reasoned, not tested. The `if`/`return` pattern inside `saveChange` and the `effect (booted) { load() }` mount trigger compiled but are not checked against the guide's intended idiom.

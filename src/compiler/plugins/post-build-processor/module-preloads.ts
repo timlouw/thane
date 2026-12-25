@@ -9,6 +9,7 @@
  */
 import path from 'node:path';
 import type { Metafile } from '../../bundler.js';
+import { attributeValue } from '../../utils/html-attributes.js';
 
 type Outputs = Metafile['outputs'];
 
@@ -51,17 +52,8 @@ export const preloadsOf = (outputs: Outputs, entries: string[], component: strin
   const lazy = component === null ? undefined : outputOf(outputs, component);
   if (lazy === undefined || entries.includes(lazy)) return files;
   const listed = new Set([...entries, ...files]);
-  for (const file of [lazy, ...staticImports(outputs, [lazy])]) {
-    if (!listed.has(file)) {
-      listed.add(file);
-      files.push(file);
-    }
-  }
-  return files;
+  return [...files, ...[lazy, ...staticImports(outputs, [lazy])].filter((file) => !listed.has(file))];
 };
-
-/** `value` as the text of an attribute in double quotes: an address is written into a page through it */
-export const attributeValue = (value: string): string => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 /** `html` with a `<link rel="modulepreload">` for each address, before the first module script of its head */
 export const withModulePreloads = (html: string, hrefs: string[]): string => {

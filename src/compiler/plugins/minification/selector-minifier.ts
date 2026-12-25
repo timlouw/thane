@@ -20,7 +20,7 @@ import { parse } from '../../typescript.js';
 
 const CHARS = 'abcdefghijklmnopqrstuvwxyz';
 
-export const generateMinifiedSelector = (index: number): string => {
+const generateMinifiedSelector = (index: number): string => {
   const prefixIndex = Math.floor(index / CHARS.length);
   const suffixIndex = index % CHARS.length;
   let prefix = '';
@@ -77,21 +77,15 @@ export class SelectorMap {
   get size(): number {
     return this.originalToMinified.size;
   }
-
-  clear(): void {
-    this.originalToMinified.clear();
-    this.stylesheets.clear();
-    this.nextIndex = 0;
-  }
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
 
 /** Selectors shaped like a custom element name; single words are too easily ordinary strings. */
-export const isMinifiableSelector = (selector: string): boolean => /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(selector);
+const isMinifiableSelector = (selector: string): boolean => /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(selector);
 
 /** How often `name` appears as a whole identifier-like token, in any context and any case: `<My-Card>` is the same element. */
-export const countTokens = (text: string, name: string): number => {
+const countTokens = (text: string, name: string): number => {
   const pattern = new RegExp(`(?<![\\w-])${escapeRegExp(name)}(?![\\w-])`, 'gi');
   let count = 0;
   while (pattern.exec(text) !== null) count++;
@@ -101,7 +95,7 @@ export const countTokens = (text: string, name: string): number => {
 const tagPattern = (names: string): RegExp => new RegExp(`(</?)(${names})(?=[\\s>/])`, 'g');
 
 /** How often the selector is used as an element tag (`<my-card`, `</my-card>`). */
-export const countHtmlTags = (html: string, name: string): number => {
+const countHtmlTags = (html: string, name: string): number => {
   let count = 0;
   const pattern = tagPattern(escapeRegExp(name));
   while (pattern.exec(html) !== null) count++;

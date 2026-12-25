@@ -5,9 +5,9 @@
 import { randomBytes } from 'node:crypto';
 import { copyFileSync, linkSync, mkdirSync, rmSync } from 'node:fs';
 import { hostname as machineName } from 'node:os';
-import { basename, dirname, join, extname, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, extname, relative, resolve } from 'node:path';
 import type { Server } from 'bun';
-import { consoleColors, ansi, getContentType, logger } from '../../utils/index.js';
+import { ansi, consoleColors, getContentType, logger, resolveRequestPath } from '../../utils/index.js';
 import { compress } from './compression.js';
 import type { HotUpdate } from '../../cli/hot-updates.js';
 import { HOT_MODULE_PREFIX, HOT_PACKAGE_PREFIX } from '../component-precompiler/hot-modules.js';
@@ -55,27 +55,6 @@ const BROWSER_ERROR_SENTINEL = 'THANE_BROWSER_ERROR';
 /** The topic every page's browser-event socket subscribes to: `reload`, or a rebuild's hot updates as JSON */
 const RELOAD_TOPIC = 'thane-reload';
 
-/**
- * The file a request path points at inside `distDir`, or null when the path is malformed or
- * leaves the directory. A URL pathname is percent-encoded (`My%20Logo.png`); it is decoded
- * before it is resolved, so file names with spaces or non-ASCII characters are found, and the
- * containment check runs on the decoded path, so an encoded `..%2F` cannot slip past it.
- */
-export const resolveRequestPath = (distDir: string, pathname: string): string | null => {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    return null;
-  }
-  // No file has a NUL in its name, and the file system throws for one
-  if (decoded.includes('\0')) return null;
-  const root = resolve(distDir);
-  const requested = resolve(root, '.' + decoded);
-  if (requested !== root && !requested.startsWith(root + sep)) return null;
-  return requested;
-};
-
 /** The addresses that stand for every network interface of the machine */
 const EVERY_INTERFACE = new Set(['0.0.0.0', '::', '[::]']);
 
@@ -102,10 +81,18 @@ export const isAllowedHost = (host: string | null, names: ReadonlySet<string> = 
   );
 };
 
-type ResolvedBrowserLocation = {
-  source: string;
-  line: number;
-  column: number;
+/** A file of the output as an address names it, `assets/a.js` */
+const addressIn = (distDir: string, file: string): string => relative(resolve(distDir), file).replace(/\\/gu, '/');
+
+/** Where a script of a page is, for the terminal: its path in the output, or the last part of any other address */
+const browserLocation = (distDir: string, source: string, line: string | number, column: string | number): string => {
+  let name = basename(source);
+  if (URL.canParse(source)) {
+    const { protocol, pathname, href } = new URL(source);
+    const file = protocol.startsWith('http') ? resolveRequestPath(distDir, pathname) : null;
+    name = (file && addressIn(distDir, file)) || basename(pathname) || pathname || href;
+  }
+  return `${name}:${line}:${column}`;
 };
 
 /** A message a page relays, as the server prints it */
@@ -294,9 +281,11 @@ export class DevServer {
 
   private logBrowserRelayMessage(message: BrowserRelayMessage): void {
     const summaryMessage = this.formatBrowserMessage(message.level, message.message || 'Unknown browser error');
-    const location = this.formatBrowserLocation(
-      this.resolveBrowserLocation(message.source, message.lineno, message.colno),
-    );
+    const { source, lineno, colno } = message;
+    const location =
+      source && lineno !== undefined && colno !== undefined
+        ? browserLocation(this.options.distDir, source, lineno, colno)
+        : undefined;
     const stackLines = this.compactStackLines(message.stack, summaryMessage, location);
 
     // A message's further lines are indented: none of them reads as a line of the server's own
@@ -322,127 +311,19 @@ export class DevServer {
     return normalized;
   }
 
-  private resolveBrowserLocation(source?: string, line?: number, column?: number): ResolvedBrowserLocation | null {
-    if (!source || line == null || column == null) {
-      return null;
+  /** The places a stack names, the innermost first: each once, and not the one the error itself is said to be at */
+  private compactStackLines(stack = '', summaryMessage: string, sourceLocation?: string): string[] {
+    const places = new Set<string>();
+    for (const line of stack.split(/\r?\n/u)) {
+      if (line.toLowerCase().includes(summaryMessage.toLowerCase())) continue;
+      const [, source, lineNumber, column] = /(https?:\/\/[^\s)]+):(\d+):(\d+)/u.exec(line) ?? [];
+      const place = source
+        ? browserLocation(this.options.distDir, source, lineNumber!, column!)
+        : (/\(([^()]+:\d+:\d+)\)/u.exec(line)?.[1] ?? /(?:^|\s)([^\s()]+:\d+:\d+)\s*$/u.exec(line)?.[1]);
+      if (place && place !== sourceLocation) places.add(place);
+      if (places.size === RELAY_STACK_LINES) break;
     }
-
-    const generatedFilePath = this.resolveGeneratedFilePath(source);
-    if (generatedFilePath) {
-      return {
-        source: this.normalizeGeneratedSource(generatedFilePath),
-        line,
-        column,
-      };
-    }
-
-    return this.createFallbackLocation(source, line, column);
-  }
-
-  private createFallbackLocation(source: string, line: number, column: number): ResolvedBrowserLocation {
-    let compactSource = source;
-    try {
-      const parsed = new URL(source);
-      compactSource = basename(parsed.pathname) || parsed.pathname || parsed.href;
-    } catch {
-      compactSource = basename(source);
-    }
-
-    return {
-      source: compactSource,
-      line,
-      column,
-    };
-  }
-
-  private formatBrowserLocation(location: ResolvedBrowserLocation | null): string {
-    if (!location) {
-      return '';
-    }
-
-    return `${location.source}:${location.line}:${location.column}`;
-  }
-
-  private compactStackLines(stack?: string, summaryMessage?: string, sourceLocation?: string): string[] {
-    if (!stack) {
-      return [];
-    }
-
-    const normalizedSummary = (summaryMessage ?? '').toLowerCase();
-    const lines: string[] = [];
-    const seen = new Set<string>();
-
-    for (const rawLine of stack.split(/\r?\n/u)) {
-      const trimmed = rawLine.trim();
-      if (!trimmed) {
-        continue;
-      }
-
-      const compactLine = trimmed.replace(/^(?:at\s+)/u, 'at ');
-      const normalizedLine = compactLine.toLowerCase();
-      if (normalizedSummary && normalizedLine.includes(normalizedSummary)) {
-        continue;
-      }
-
-      const rewrittenLine = this.rewriteStackLine(compactLine).replace(/\s+/gu, ' ');
-      const stackLocation = this.extractStackLocation(rewrittenLine);
-      if (!stackLocation || seen.has(stackLocation) || (sourceLocation && stackLocation === sourceLocation)) {
-        continue;
-      }
-
-      seen.add(stackLocation);
-      lines.push(`at ${stackLocation}`);
-      if (lines.length === RELAY_STACK_LINES) break;
-    }
-
-    return lines;
-  }
-
-  private rewriteStackLine(line: string): string {
-    const locationMatch = line.match(/(https?:\/\/[^\s)]+):(\d+):(\d+)/u);
-    if (!locationMatch) {
-      return line;
-    }
-
-    const [, source, lineNumber, columnNumber] = locationMatch;
-    const resolved = this.resolveBrowserLocation(source, Number(lineNumber), Number(columnNumber));
-    if (!resolved) {
-      return line.replace(/\(https?:\/\/[^/]+\//gu, '(').replace(/^(?:https?:\/\/[^/]+\/)/u, '');
-    }
-
-    return line.replace(locationMatch[0], this.formatBrowserLocation(resolved));
-  }
-
-  private extractStackLocation(line: string): string | null {
-    const inParensMatch = line.match(/\(([^()]+:\d+:\d+)\)/u);
-    if (inParensMatch?.[1]) {
-      return inParensMatch[1];
-    }
-
-    const directMatch = line.match(/(?:^|\s)([^\s()]+:\d+:\d+)$/u);
-    if (directMatch?.[1]) {
-      return directMatch[1];
-    }
-
-    return null;
-  }
-
-  private resolveGeneratedFilePath(source: string): string | null {
-    try {
-      const parsed = new URL(source);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        return null;
-      }
-
-      return resolveRequestPath(this.options.distDir, parsed.pathname);
-    } catch {
-      return null;
-    }
-  }
-
-  private normalizeGeneratedSource(generatedFilePath: string): string {
-    const relativePath = relative(resolve(this.options.distDir), generatedFilePath);
-    return relativePath.replace(/\\/gu, '/');
+    return [...places].map((place) => `at ${place}`);
   }
 
   /** `build`: the build the page loads from (currentBuild), which it names when it connects */
@@ -605,10 +486,7 @@ export class DevServer {
 })();
 </script>`;
 
-    if (html.includes('</head>')) {
-      return html.replace('</head>', `${script}</head>`);
-    }
-    return `${script}${html}`;
+    return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, (close) => script + close) : script + html;
   }
 
   private createServeOptions(port: number): Bun.Serve.Options<PageSocket> {
@@ -643,12 +521,11 @@ export class DevServer {
 
       if (canCompress) {
         headers['Vary'] = 'Accept-Encoding';
-        const raw = await Bun.file(filePath).bytes();
         const encoding = acceptEncoding.includes('br') ? 'br' : acceptEncoding.includes('gzip') ? 'gzip' : null;
 
         if (encoding) {
           headers['Content-Encoding'] = encoding;
-          return new Response(await compress(raw, encoding, isProd), { headers });
+          return new Response(await compress(await Bun.file(filePath).bytes(), encoding, isProd), { headers });
         }
       }
 
@@ -695,6 +572,7 @@ export class DevServer {
           return new Response('Forbidden', { status: 403 });
         }
 
+        const outputFile = addressIn(canonicalDistDir, requestedPath);
         const indexPath = join(canonicalDistDir, 'index.html');
         const hasFileExtension = extname(requestedUrl).length > 0;
         /** Whether `path` is a file; a path the file system refuses (too long, or a name it does not allow) is none */
@@ -710,7 +588,7 @@ export class DevServer {
           // Development files are revalidated: an asset keeps its name when it is edited, and so does an
           // entry file under --no-hash-file-names, and a reloaded page must see the change. In production a
           // file is kept for a year when its name carries the hash of its content, and revalidated otherwise.
-          const named = this.contentNamed.has(relative(canonicalDistDir, requestedPath).replace(/\\/gu, '/'));
+          const named = this.contentNamed.has(outputFile);
           try {
             return await compressAndRespond(
               requestedPath,
@@ -724,10 +602,9 @@ export class DevServer {
         }
 
         // A file of an earlier build, which a page that loaded from that build asks for
-        const keptFile = relative(canonicalDistDir, requestedPath).replace(/\\/gu, '/');
-        if (this.options.keptDir && this.kept.has(keptFile)) {
+        if (this.options.keptDir && this.kept.has(outputFile)) {
           return compressAndRespond(
-            join(this.options.keptDir, keptFile),
+            join(this.options.keptDir, outputFile),
             req,
             getContentType(requestedUrl),
             'no-cache',

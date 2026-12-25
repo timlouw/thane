@@ -1,0 +1,3 @@
+I built the task list in `src/app/tasks.store.ts` and `src/app/app.component.ts`: every change is kept in a log laid over the last list read from the server, so the rows, count and undo history are all derived from it. `./check` passes, and the 4 visible tests plus 5 temporary ones for declines, undo, retry and overlapping saves passed (the temporary ones are removed; 10 runs are left).
+
+I was unsure about two readings of the brief: a declined undo names the task by the title it had just before the undo click, and an undo saved after an earlier change was declined restores the value as if that change had never been made.

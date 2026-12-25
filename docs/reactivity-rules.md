@@ -874,7 +874,7 @@ export const Glossary = defineComponent(() => {
 ```
 
 ```text
-src/main.ts:7:10 - error THANE007: A `repeat()` row has 2 root elements, and a row is one element, which the list clones and keeps track of.
+src/main.ts:7:19 - error THANE007: A `repeat()` row has 2 root elements, and a row is one element, which the list clones and keeps track of.
   fix: Wrap the row's content in one element.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane007
 ```
@@ -1405,8 +1405,9 @@ src/main.ts:12:55 - error TS2353: Object literal may only specify known properti
 A load can fail, and a page that shows only what loaded then stays as it was: on its loading text after a first
 load, on the old value after a reload. So the build refuses an async computed that a template shows while nothing
 gives its failure somewhere to go: a `failed` template in a `when()` of it (AS-7), a read of its `error()` (AS-4),
-or another async computed that waits for it with `load()` and fails with it (AS-6). The files of the whole build
-count: a store's computed is shown by a page.
+or another async computed that waits for it with `load()` and fails with it (AS-6). One whose function catches its
+own failures, and gives them as a part of its value, never fails. The files of the whole build count: a store's
+computed is shown by a page.
 
 ```ts
 // store.ts

@@ -1,0 +1,5 @@
+I built the task list in `src/App.tsx` (default-exported `App`, with `src/api.js`, `src/flights.js` and `src/api.d.ts` untouched). `./check` passes, and `./test` passes all 4 visible tests. I used 2 of the 15 runs (13 left).
+
+Design: the server list is one store field, and the page shows it with an overlay of the changes and undos not yet covered by a list read. Each overlay entry patches only the fields it sets, so a declined change drops out without disturbing later ones. Undo keeps a stack of at most 5 changes, each with the title, done mark and deleted state it showed before it was made. Undo pushes a new change of its own, and a declined undo puts its target back in the stack in order. Only the newest list read is applied, and a read drops overlay entries only from the front, once accepted before that read was asked.
+
+Unsure about: the hidden tests may read "the title before" differently for an undo that follows a declined change; I used the value the task showed at the moment of the change. I also kept rename editors per row, so several can be open at once, and a row deleted while its editor is open keeps the editor state until the row comes back.

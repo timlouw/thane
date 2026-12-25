@@ -27,6 +27,7 @@ import {
   type Type,
 } from 'typescript/sync';
 import { canonicalName, createModuleResolver, slashes } from '../typescript.js';
+import { bare, isWrittenFunction } from './ast-utils.js';
 
 /**
  * - `signal`: a `Signal`, which is read with `name()` and written with `name(value)`
@@ -340,14 +341,17 @@ export const createTypeSource = (): TypeSource => {
 
   /** The value that a variable or a member is declared with */
   const heldBy = (declaration: ts.Node | undefined): ts.Expression | undefined => {
-    let held =
+    const held =
       declaration && (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration))
         ? declaration.initializer
         : undefined;
-    while (held && (ts.isParenthesizedExpression(held) || ts.isAsExpression(held) || ts.isSatisfiesExpression(held))) {
-      held = held.expression;
-    }
-    return held;
+    return held && bare(held);
+  };
+
+  /** The parts of the type of what stands there: none for a file that was not checked, or a place that holds nothing */
+  const partsAt = (fileName: string, start: number, end: number): readonly Type[] => {
+    const node = located(fileName, start, end);
+    return node && checker ? partsOf(typeAt(node)) : [];
   };
 
   /** Whether a source is the project's own: no declaration, no package's, and none of thane's */
@@ -387,33 +391,21 @@ export const createTypeSource = (): TypeSource => {
           (flags & SymbolFlags.GetAccessor) !== 0 && !declarations.every(isBuiltin),
       );
     },
-    mayBeMissing(fileName, start, end) {
-      const node = located(fileName, start, end);
-      if (!node || !checker) return false;
-      const type = typeAt(node);
-      return partsOf(type).some((part) => (part.flags & (TypeFlags.Undefined | TypeFlags.Null)) !== 0);
-    },
-    isTemplate(fileName, start, end) {
-      const node = located(fileName, start, end);
-      if (!node || !checker) return false;
-      const type = typeAt(node);
-      // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
-      return partsOf(type).some((part) =>
+    mayBeMissing: (fileName, start, end) =>
+      partsAt(fileName, start, end).some((part) => (part.flags & (TypeFlags.Undefined | TypeFlags.Null)) !== 0),
+    // The brand of `Fragment` is a unique symbol: its member's name starts with the symbol's own
+    isTemplate: (fileName, start, end) =>
+      partsAt(fileName, start, end).some((part) =>
         part.getProperties().some((member) => String(member.escapedName).startsWith('__@fragmentBrand')),
-      );
-    },
+      ),
     mayBeFunction(fileName, start, end, returned) {
-      const node = located(fileName, start, end);
-      if (!node || !checker) return false;
       const signatures = (type: Type): readonly Signature[] =>
         type.flags & (TypeFlags.Any | TypeFlags.Unknown) ? [] : checker!.getApparentType(type).getCallSignatures();
-      const called = (type: Type): boolean => partsOf(type).some((part) => signatures(part).length > 0);
-      const type = typeAt(node);
+      const called = (parts: readonly Type[]): boolean => parts.some((part) => signatures(part).length > 0);
+      const parts = partsAt(fileName, start, end);
       return returned
-        ? partsOf(type).some((part) =>
-            signatures(part).some((signature) => called(checker!.getReturnTypeOfSignature(signature))),
-          )
-        : called(type);
+        ? parts.flatMap(signatures).some((signature) => called(partsOf(checker!.getReturnTypeOfSignature(signature))))
+        : called(parts);
     },
     isData(fileName, start, end) {
       const node = located(fileName, start, end);
@@ -468,7 +460,7 @@ export const createTypeSource = (): TypeSource => {
       const fn =
         declaration && (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration))
           ? declaration
-          : held && (ts.isArrowFunction(held) || ts.isFunctionExpression(held))
+          : held && isWrittenFunction(held)
             ? held
             : undefined;
       return fn?.body && isOwn(fn.getSourceFile()) ? fn : undefined;

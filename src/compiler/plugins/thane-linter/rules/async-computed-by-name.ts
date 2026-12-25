@@ -21,46 +21,29 @@
  */
 
 import * as ts from 'typescript/ast';
-import type { Diagnostic } from '../../../types.js';
-import type { LintRuleDefinition } from './types.js';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { UNTYPED, type CalleeKinds } from '../../../utils/callee-kinds.js';
-import { createReporter } from './lint-utils.js';
+import { bare, isFunctionCall, isWrittenFunction } from '../../../utils/ast-utils.js';
+import { FN } from '../../../utils/constants.js';
+import { lintRule } from './lint-utils.js';
 
-const check = (sourceFile: ts.SourceFile, filePath: string, types: CalleeKinds = UNTYPED): Diagnostic[] => {
-  const { diagnostics, report } = createReporter(sourceFile, filePath, ErrorCode.ASYNC_COMPUTED_BY_NAME, 'warning');
-
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'computed') {
-      let given = node.arguments[0];
-      while (given && ts.isParenthesizedExpression(given)) given = given.expression;
-      if (
-        given &&
-        !ts.isArrowFunction(given) &&
-        !ts.isFunctionExpression(given) &&
-        types.kindAt(filePath, node.getStart(sourceFile), node.end) === 'async-computed'
-      ) {
-        report(
-          given,
-          `\`${snippet(given.getText(sourceFile), 40)}\` is given to \`computed\` by name, so the signals it reads after an \`await\` are not followed.`,
-          'Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.',
-        );
+export const asyncComputedByName = lintRule(
+  ErrorCode.ASYNC_COMPUTED_BY_NAME,
+  'warning',
+  ({ sourceFile, text, kindOf, report }) => {
+    const visit = (node: ts.Node): void => {
+      if (isFunctionCall(node, FN.COMPUTED) && kindOf(node) === 'async-computed') {
+        const given = node.arguments[0] && bare(node.arguments[0]);
+        if (given && !isWrittenFunction(given)) {
+          report(
+            given,
+            `\`${snippet(text(given), 40)}\` is given to \`computed\` by name, so the signals it reads after an \`await\` are not followed.`,
+            'Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.',
+          );
+        }
       }
-    }
-    node.forEachChild(visit);
-  };
+      node.forEachChild(visit);
+    };
 
-  visit(sourceFile);
-  return diagnostics;
-};
-
-export const asyncComputedByName: LintRuleDefinition = {
-  meta: {
-    code: ErrorCode.ASYNC_COMPUTED_BY_NAME,
-    name: 'async-computed-by-name',
-    severity: 'warning',
-    description:
-      'An async computed follows the function written in its call across each await, not one passed by name.',
+    visit(sourceFile);
   },
-  check,
-};
+);

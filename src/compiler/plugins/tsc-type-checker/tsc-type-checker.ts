@@ -10,7 +10,14 @@ import {
 import { createProgram, errorsOf, parseConfigFile, readConfigFile, slashes } from '../../typescript.js';
 import { hasTypeErrors, type OnStartResult, type Plugin } from '../../bundler.js';
 import { syncProjectTypes } from '../router-typegen/router-typegen.js';
-import { collectFilesRecursively, logger, PLUGIN_NAME, sourceCache, supportsColor } from '../../utils/index.js';
+import {
+  collectFilesRecursively,
+  isInside,
+  logger,
+  PLUGIN_NAME,
+  sourceCache,
+  supportsColor,
+} from '../../utils/index.js';
 import {
   ErrorCode,
   ReportedFailure,
@@ -81,6 +88,13 @@ const reportTypeCheck = ({ own, config, typeErrors }: TypeCheckResult, strict: b
   return strict ? typeErrors.length + ownErrors : ownErrors;
 };
 
+/** The result of a check that could not run, and why (THANE200) */
+const notChecked = (message: string, fix: string, location?: Diagnostic['location']): TypeCheckResult => ({
+  own: [],
+  typeErrors: [],
+  config: createDiagnostic('error', ErrorCode.FILE_NOT_FOUND, message, fix, location),
+});
+
 /**
  * The type check itself, once the generated types are in place. Its program is given to `types`, which answers
  * the build's other plugins from it (utils/callee-kinds.ts). It prints nothing but that it runs: what it found
@@ -96,33 +110,21 @@ async function checkProject(
 ): Promise<TypeCheckResult> {
   const configPath = path.join(projectRoot, 'tsconfig.json');
   if (!existsSync(configPath)) {
-    return {
-      own: [],
-      typeErrors: [],
-      config: createDiagnostic(
-        'error',
-        ErrorCode.FILE_NOT_FOUND,
-        `There is no tsconfig.json in ${displayPath(projectRoot) || 'the project folder'}, so the type check cannot run.`,
-        'Add one that extends `thane/tsconfig.json`, as `thane init` writes it.',
-      ),
-    };
+    return notChecked(
+      `There is no tsconfig.json in ${displayPath(projectRoot) || 'the project folder'}, so the type check cannot run.`,
+      'Add one that extends `thane/tsconfig.json`, as `thane init` writes it.',
+    );
   }
 
   logger.info(NAME, 'Running TypeScript type check...');
 
   const configFile = readConfigFile(configPath);
   if (configFile.error) {
-    return {
-      own: [],
-      typeErrors: [],
-      config: createDiagnostic(
-        'error',
-        ErrorCode.FILE_NOT_FOUND,
-        `tsconfig.json could not be read: ${snippet(flattenDiagnosticMessage(configFile.error, ' '), 110)}`,
-        'Correct the file: it is JSON, and comments are allowed.',
-        { file: configPath, line: 0, column: 0 },
-      ),
-    };
+    return notChecked(
+      `tsconfig.json could not be read: ${snippet(flattenDiagnosticMessage(configFile.error, ' '), 110)}`,
+      'Correct the file: it is JSON, and comments are allowed.',
+      { file: configPath, line: 0, column: 0 },
+    );
   }
 
   const { fileNames, options, errors } = parseConfigFile(configPath);
@@ -282,10 +284,7 @@ export const TSCTypeCheckerPlugin = (options?: {
   let checked = false;
   const projectRoot = (): string => path.resolve(options?.projectRoot ?? process.cwd());
   /** A source of the project itself: not a package's, and not a file from outside the project's folder */
-  const ofProject = (file: string): boolean => {
-    const inside = path.relative(projectRoot(), file);
-    return inside !== '' && !inside.startsWith('..') && !path.isAbsolute(inside) && !file.includes('node_modules');
-  };
+  const ofProject = (file: string): boolean => isInside(projectRoot(), file) && !file.includes('node_modules');
 
   /** Runs in onStart: the bundler waits for it, and never overlaps two builds. */
   const runTypeCheck = async (): Promise<OnStartResult | undefined> => {

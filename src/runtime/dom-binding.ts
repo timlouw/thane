@@ -19,12 +19,6 @@ const KEY_FUNCTIONS = typeof __THANE_KEY_FUNCTIONS__ === 'undefined' || __THANE_
 
 /** Lazy template element for HTML parsing. */
 let tempEl: HTMLTemplateElement | null = null;
-const getTempEl = (): HTMLTemplateElement => {
-  if (!tempEl) {
-    tempEl = document.createElement('template');
-  }
-  return tempEl;
-};
 
 /**
  * @internal — Core conditional binding: one branch of a `when()`. The content sits between two comment
@@ -46,7 +40,7 @@ const bindConditional = (
     if (evalCondition()) {
       if (showing) return;
       showing = true;
-      const tpl = getTempEl();
+      const tpl = (tempEl ??= document.createElement('template'));
       tpl.innerHTML = template;
       end.parentNode!.insertBefore(tpl.content, end);
       cleanups = initNested(start.nextSibling!);
@@ -257,6 +251,11 @@ export function createKeyedReconciler<T>(
     : undefined;
 
   const managedItems: ManagedItem<T>[] = [];
+  /** The list's rows are these from now on. They go into the one array, as a variable that is given another is slower to read */
+  const setRows = (rows: ManagedItem<T>[]): void => {
+    managedItems.length = rows.length;
+    for (let i = 0; i < rows.length; i++) managedItems[i] = rows[i]!;
+  };
   // Rows are found by key through a Map that is built the first time an operation needs
   // many lookups and kept in step from then on. Creating rows never pays for it, and the
   // first few lookups (a selection, a swap) scan the rows instead of building it.
@@ -366,8 +365,7 @@ export function createKeyedReconciler<T>(
       if (wanted === currentEl || wanted === currentEl?.nextSibling) currentEl = wanted.nextSibling;
       else container.insertBefore(wanted, currentEl);
     }
-    managedItems.length = len;
-    for (let i = 0; i < len; i++) managedItems[i] = next[i]!;
+    setRows(next);
     if (ROW_INDEX && trackIndex) syncIndexes!();
   };
 
@@ -403,6 +401,7 @@ export function createKeyedReconciler<T>(
     // Fast path: pure append — every existing row keeps its key and position and the new
     // items follow. Without this, appending walks the general path below: a Set of every
     // key, a Map lookup per item and a full reorder pass, to do a run of inserts at the end.
+    // Its loops are written out: through `matchInPlace` an append of 1,000 rows took 5% more script time.
     if (newLength > oldLength) {
       let isAppend = true;
       for (let i = 0; i < oldLength; i++) {
@@ -453,6 +452,8 @@ export function createKeyedReconciler<T>(
       let mismatchCount = 0,
         mismatch1 = -1,
         mismatch2 = -1;
+      // The rows that are wanted at the first two places that have another
+      let row1: ManagedItem<T> | undefined, row2: ManagedItem<T> | undefined;
 
       for (let i = 0; i < newLength; i++) {
         const newItem = newItems[i]!;
@@ -467,9 +468,13 @@ export function createKeyedReconciler<T>(
         }
         if (existing.value !== newItem) updateRow(existing, newItem, i);
         if (managed !== existing) {
-          mismatchCount++;
-          if (mismatchCount === 1) mismatch1 = i;
-          else if (mismatchCount === 2) mismatch2 = i;
+          if (++mismatchCount === 1) {
+            mismatch1 = i;
+            row1 = existing;
+          } else if (mismatchCount === 2) {
+            mismatch2 = i;
+            row2 = existing;
+          }
         }
       }
 
@@ -482,9 +487,7 @@ export function createKeyedReconciler<T>(
       if (created === 0 && mismatchCount === 2) {
         const m1 = managedItems[mismatch1]!,
           m2 = managedItems[mismatch2]!;
-        const k1 = keyFn(newItems[mismatch1]!, mismatch1),
-          k2 = keyFn(newItems[mismatch2]!, mismatch2);
-        if (find(k1) === m2 && find(k2) === m1) {
+        if (row1 === m2 && row2 === m1) {
           const el1 = m1.el,
             el2 = m2.el;
           const next1 = el1.nextSibling,
@@ -515,8 +518,7 @@ export function createKeyedReconciler<T>(
       if (retainedKeys.delete(managed.key!)) kept.push(managed);
       else removeItem(managed);
     }
-    managedItems.length = kept.length;
-    for (let i = 0; i < kept.length; i++) managedItems[i] = kept[i]!;
+    setRows(kept);
     keyMap = null;
 
     const newManagedItems: ManagedItem<T>[] = [];

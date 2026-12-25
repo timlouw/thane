@@ -196,6 +196,10 @@ describe('comments and markup declarations', () => {
     '<!-- head --><div><!-- a <b> inside --><span>t</span></div><!-- tail -->',
     ['<div> tag 13-17 open-end 18 close 53-59', '  <span> tag 39-44 open-end 45 close 46-53', '    text "t" 45-46'],
   );
+  tree('a comment with nothing in it, as short as a browser takes it', '<!-->a<!---><b>b</b>', [
+    '<b> tag 12-14 open-end 15 close 16-20',
+    '  text "b" 15-16',
+  ]);
   tree('a doctype is text', '<!DOCTYPE html><p>a</p>', ['<p> tag 15-17 open-end 18 close 19-23', '  text "a" 18-19']);
 });
 

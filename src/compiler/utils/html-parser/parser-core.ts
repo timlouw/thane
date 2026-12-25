@@ -2,8 +2,8 @@
  * HTML Parser — Core state-machine parser
  */
 
-import type { ParserState, HtmlElement, BindingInfo, ParseDiagnostic, ParsedTemplate } from './types.js';
-import { HTML_ELEMENTS, VOID_ELEMENTS } from './types.js';
+import type { HtmlElement, BindingInfo, ParseDiagnostic, ParsedTemplate } from './types.js';
+import { HTML_ELEMENTS } from './types.js';
 import {
   findBindingsInText,
   findBindingsInAttributes,
@@ -14,8 +14,8 @@ import {
   type BindingDetectionOptions,
 } from './binding-detection.js';
 import { foreignName } from './foreign-names.js';
-import { foreignContent, holdsHtml } from './html-utils.js';
-import { BIND_PROPERTIES, PARSER_STATE } from '../../../contracts/index.js';
+import { createEmptyElement, foreignContent, holdsHtml } from './html-utils.js';
+import { BIND_PROPERTIES } from '../../../contracts/index.js';
 import { boundListenerKey, isBoundWrite } from '../template-markup.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
 
@@ -33,54 +33,29 @@ const isForeign = (element: HtmlElement): boolean => {
 /** The start of `text` as its file has it on one line: what an error is located by */
 const firstLine = (text: string): string => /^[^\r\n]{0,60}/.exec(text)![0];
 
-/**
- * Mutable builder type used during parsing. All discriminant fields are writable.
- * Narrowed to the HtmlElement union when pushed into the tree.
- */
-interface MutableHtmlElement {
-  tagName: string;
-  tagStart: number;
-  tagNameEnd: number;
-  openTagEnd: number;
-  closeTagStart: number;
-  closeTagEnd: number;
-  attributes: Map<string, import('./types.js').AttributeInfo>;
-  children: HtmlElement[];
-  parent: HtmlElement | null;
-  isSelfClosing: boolean;
-  isVoid: boolean;
-  textContent: import('./types.js').TextNode[];
-  /** The `${…}`s alone in the tag (an element ref), as written, with their spans */
-  tagValues?: { text: string; start: number; end: number }[] | undefined;
-}
+/** What the parser is reading: what stands before `pos` */
+type ParserState =
+  | 'TEXT'
+  | 'TAG_OPEN'
+  | 'TAG_NAME'
+  | 'TAG_SPACE'
+  | 'ATTR_NAME'
+  | 'ATTR_EQ'
+  | 'ATTR_VALUE_Q'
+  | 'ATTR_VALUE_UQ'
+  | 'TAG_CLOSE';
 
-function createEmptyElement(tagName: string, tagStart: number, tagNameEnd: number): MutableHtmlElement {
-  const isVoid = VOID_ELEMENTS.has(tagName.toLowerCase());
-  return {
-    tagName,
-    tagStart,
-    tagNameEnd,
-    openTagEnd: 0,
-    closeTagStart: 0,
-    closeTagEnd: 0,
-    attributes: new Map(),
-    children: [],
-    parent: null,
-    isSelfClosing: false,
-    isVoid,
-    textContent: [],
-  };
-}
+const isSpace = (char: string): boolean => /[ \t\n\r\f]/.test(char);
 
 export function parseHtmlTemplate(html: string, options?: BindingDetectionOptions): ParsedTemplate {
   const roots: HtmlElement[] = [];
   const bindings: BindingInfo[] = [];
   const diagnostics: ParseDiagnostic[] = [];
 
-  let state: ParserState = PARSER_STATE.TEXT;
+  let state: ParserState = 'TEXT';
   let pos = 0;
 
-  let currentElement: MutableHtmlElement | null = null;
+  let currentElement: HtmlElement | null = null;
   let elementStack: HtmlElement[] = [];
 
   let tagName = '';
@@ -94,59 +69,27 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
   let textStart = 0;
   let textContent = '';
 
-  let commentBuffer = '';
-  let commentStart = 0;
-
-  /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
   /** What is wrong with the attributes, found over the whole template and thrown together */
   const errors: TemplateError[] = [];
+  /** The first `${when(…)}` alone in a tag: reported once its element is read to its end */
   let whenInTag: { element: HtmlElement; value: { text: string; start: number; end: number } } | undefined;
 
   const flushText = () => {
     if (textContent.trim()) {
-      const parent = elementStack[elementStack.length - 1];
-      if (parent) {
-        parent.textContent.push({
-          content: textContent,
-          start: textStart,
-          end: pos,
-        });
-        findBindingsInText(textContent, textStart, parent, bindings, options);
-      } else {
-        const virtualRoot: HtmlElement = {
-          tagName: '__root__',
-          tagStart: 0,
-          tagNameEnd: 0,
-          openTagEnd: 0,
-          closeTagStart: 0,
-          closeTagEnd: 0,
-          attributes: new Map(),
-          children: [],
-          parent: options?.within ?? null,
-          isSelfClosing: false,
-          isVoid: false,
-          textContent: [],
-        };
-        findBindingsInText(textContent, textStart, virtualRoot, bindings, options);
-      }
+      const parent = elementStack.at(-1);
+      parent?.textContent.push({ content: textContent, start: textStart, end: pos });
+      // Beside the roots, text stands in what is around the template
+      const around = parent ?? { ...createEmptyElement('__root__'), parent: options?.within ?? null };
+      findBindingsInText(textContent, textStart, around, bindings, options);
     }
     textContent = '';
   };
 
-  const pushElement = (mutable: MutableHtmlElement): HtmlElement => {
-    const element = mutable as HtmlElement;
-    const parent = elementStack[elementStack.length - 1];
-    if (parent) {
-      parent.children.push(element);
-      element.parent = parent;
-    } else {
-      roots.push(element);
-      element.parent = options?.within ?? null;
-    }
-    if (!element.isSelfClosing && !element.isVoid) {
-      elementStack.push(element);
-    }
-    return element;
+  const pushElement = (element: HtmlElement): void => {
+    const parent = elementStack.at(-1);
+    (parent?.children ?? roots).push(element);
+    element.parent = parent ?? options?.within ?? null;
+    if (!element.isSelfClosing && !element.isVoid) elementStack.push(element);
   };
 
   const closeElement = (closingTagName: string, closeStart: number, closeEnd: number) => {
@@ -219,15 +162,15 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       element.closeTagStart = end;
       element.closeTagEnd = end;
     }
-    const pushed = pushElement(element);
-    const tag = snippet(pushed.tagName, 30);
+    pushElement(element);
+    const tag = snippet(element.tagName, 30);
     // A name that starts with a capital is a component's, as JSX places one: HTML's own are written in lower case
     if (/^[A-Z]/.test(tag) && !(tag === tag.toUpperCase() && HTML_ELEMENTS.has(tag.toLowerCase()))) {
       throw new TemplateError(
         ErrorCode.TEMPLATE_STRUCTURE,
         `\`<${tag}>\` is written as an element: the browser makes an unknown \`<${tag.toLowerCase()}>\` of it, and no component is mounted.`,
         `Place the component with a call in the content: \`\${${tag}({ … })}\`, with its props in the object.`,
-        firstLine(html.slice(pushed.tagStart)),
+        firstLine(html.slice(element.tagStart)),
       );
     }
     // Web components, Vue and Svelte put what a parent passes in a `<slot>`: here it is a prop
@@ -240,19 +183,19 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       );
     }
     // `/>` ends an element of HTML only where it has no content at all (`<br />`): on any other it is read as `>`
-    if (selfClosing && !pushed.isVoid && !isForeign(pushed)) {
+    if (selfClosing && !element.isVoid && !isForeign(element)) {
       throw new TemplateError(
         ErrorCode.TEMPLATE_STRUCTURE,
         `\`<${tag} />\` does not end the \`<${tag}>\`: in HTML \`/>\` is read as \`>\`, so what follows is put inside it.`,
         `Write \`<${tag}></${tag}>\`.`,
-        firstLine(html.slice(pushed.tagStart)),
+        firstLine(html.slice(element.tagStart)),
       );
     }
-    errors.push(...findBindingsInAttributes(pushed, bindings, options));
-    const when = pushed.tagValues?.find((value) => isWhenInTag(value.text));
-    if (when && !whenInTag) whenInTag = { element: pushed, value: when };
+    errors.push(...findBindingsInAttributes(element, bindings, options));
+    const when = element.tagValues?.find((value) => isWhenInTag(value.text));
+    if (when && !whenInTag) whenInTag = { element, value: when };
     currentElement = null;
-    state = PARSER_STATE.TEXT;
+    state = 'TEXT';
     textContent = '';
     textStart = end;
   };
@@ -262,7 +205,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
     const nextChar = html[pos + 1];
 
     switch (state) {
-      case PARSER_STATE.TEXT:
+      case 'TEXT':
         if (char === '$' && nextChar === '{' && !isEscaped(html, pos)) {
           // An expression is text up to its closing brace, whatever it holds; unclosed, to the end
           const end = templateExpressionEnd(html, pos);
@@ -274,17 +217,22 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
 
         if (char === '<') {
           flushText();
-          if (nextChar === '!') {
-            if (html.substring(pos, pos + 4) === '<!--') {
-              state = PARSER_STATE.COMMENT;
-              commentBuffer = '';
-              commentStart = pos;
-              pos += 4;
-              continue;
+          if (html.startsWith('<!--', pos)) {
+            // `<!-->` is a whole comment, as a browser reads it
+            const end = html.indexOf('-->', pos + 2);
+            if (end === -1) {
+              throw new TemplateError(
+                ErrorCode.TEMPLATE_STRUCTURE,
+                `The comment \`${snippet(html.slice(pos), 40)}\` is never closed, so the rest of the template is inside it.`,
+                'End the comment with `-->`.',
+                firstLine(html.slice(pos)),
+              );
             }
+            pos = end + 3;
+            continue;
           }
           tagStart = pos;
-          state = PARSER_STATE.TAG_OPEN;
+          state = 'TAG_OPEN';
         } else {
           if (textContent === '') {
             textStart = pos;
@@ -293,25 +241,25 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         }
         break;
 
-      case PARSER_STATE.TAG_OPEN:
+      case 'TAG_OPEN':
         if (char === '/') {
-          state = PARSER_STATE.TAG_CLOSE;
+          state = 'TAG_CLOSE';
           tagName = '';
         } else if (/[a-zA-Z]/.test(char)) {
-          state = PARSER_STATE.TAG_NAME;
+          state = 'TAG_NAME';
           tagName = char;
         } else {
-          state = PARSER_STATE.TEXT;
+          state = 'TEXT';
           textContent += '<' + char;
           textStart = tagStart;
         }
         break;
 
-      case PARSER_STATE.TAG_NAME:
+      case 'TAG_NAME':
         if (/[\w\-:]/.test(char)) {
           tagName += char;
-        } else if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
-          state = PARSER_STATE.TAG_SPACE;
+        } else if (isSpace(char)) {
+          state = 'TAG_SPACE';
           currentElement = createEmptyElement(tagName, tagStart, pos);
         } else if (char === '>') {
           currentElement = createEmptyElement(tagName, tagStart, pos);
@@ -322,19 +270,25 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
           pos++;
         } else {
           // A character that cannot continue a tag name, most likely after a missing space
-          // (`<button@click=…>`): it is reported, and read again as the start of the attributes
-          diagnostics.push({
-            message: `Missing space after <${tagName}: "${char}" cannot be part of a tag name, and is read as the start of an attribute`,
-            position: pos,
-            severity: 'error',
-          });
+          // (`<button@click=…>`). What follows is read as the attributes, for the mistakes in those: a `when()`
+          // there has an error of its own, which says where it goes
+          if (!html.startsWith('${when(', pos)) {
+            errors.push(
+              new TemplateError(
+                ErrorCode.TEMPLATE_STRUCTURE,
+                `\`<${snippet(tagName, 30)}\` has no space after it: \`${char}\` cannot be part of a tag name.`,
+                `Write \`<${snippet(tagName, 30)} ${char}…\`.`,
+                firstLine(html.slice(tagStart)),
+              ),
+            );
+          }
           currentElement = createEmptyElement(tagName, tagStart, pos);
-          state = PARSER_STATE.TAG_SPACE;
+          state = 'TAG_SPACE';
           continue;
         }
         break;
 
-      case PARSER_STATE.TAG_SPACE:
+      case 'TAG_SPACE':
         if (char === '>') {
           finishOpenTag(pos + 1, false);
         } else if (char === '/' && nextChar === '>') {
@@ -349,31 +303,31 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         } else if (/[([*#{]/.test(char) && html[pos - 1] !== '$') {
           // No attribute of HTML starts with one of these: Angular's `(click)`, `[src]`, `*ngIf` and `#box`, JSX's `{...props}`
           const name = /^[^\s=>]+/.exec(html.slice(pos))![0];
-          throw foreignName(name, currentElement as HtmlElement)!;
+          throw foreignName(name, currentElement!)!;
         } else if (/[a-zA-Z_:@.?]/.test(char)) {
           // `.` and `?` start no attribute of HTML: a name that begins with one is reported (THANE006)
-          state = PARSER_STATE.ATTR_NAME;
+          state = 'ATTR_NAME';
           attrName = char;
           attrStart = pos;
         }
         break;
 
-      case PARSER_STATE.ATTR_NAME:
+      case 'ATTR_NAME':
         if (/[\w\-:@.]/.test(char)) {
           attrName += char;
         } else if (char === '=') {
-          state = PARSER_STATE.ATTR_EQ;
-        } else if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
+          state = 'ATTR_EQ';
+        } else if (isSpace(char)) {
           let lookAhead = pos + 1;
-          while (lookAhead < html.length && /\s/.test(html[lookAhead]!)) {
+          while (lookAhead < html.length && isSpace(html[lookAhead]!)) {
             lookAhead++;
           }
           if (lookAhead < html.length && html[lookAhead] === '=') {
             pos = lookAhead - 1;
-            state = PARSER_STATE.ATTR_NAME;
+            state = 'ATTR_NAME';
           } else {
             setAttribute('', pos, pos, pos);
-            state = PARSER_STATE.TAG_SPACE;
+            state = 'TAG_SPACE';
           }
         } else if (char === '>') {
           setAttribute('', pos, pos, pos);
@@ -381,28 +335,28 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         }
         break;
 
-      case PARSER_STATE.ATTR_EQ:
+      case 'ATTR_EQ':
         if (char === '"' || char === "'") {
           quoteChar = char;
           attrValue = '';
           attrValueStart = pos + 1;
-          state = PARSER_STATE.ATTR_VALUE_Q;
+          state = 'ATTR_VALUE_Q';
         } else if (char === '$' && nextChar === '{') {
           const valueEnd = templateExpressionEnd(html, pos);
           if (valueEnd !== -1) {
             setAttribute(html.substring(pos, valueEnd), valueEnd, pos, valueEnd);
             pos = valueEnd - 1;
-            state = PARSER_STATE.TAG_SPACE;
+            state = 'TAG_SPACE';
           }
-        } else if (char !== ' ' && char !== '\t' && char !== '\n' && char !== '\r') {
+        } else if (!isSpace(char)) {
           attrValue = char;
           attrValueStart = pos;
-          state = PARSER_STATE.ATTR_VALUE_UQ;
+          state = 'ATTR_VALUE_UQ';
         }
         break;
 
-      case PARSER_STATE.ATTR_VALUE_Q:
-      case PARSER_STATE.ATTR_VALUE_UQ:
+      case 'ATTR_VALUE_Q':
+      case 'ATTR_VALUE_UQ':
         if (char === '$' && nextChar === '{' && !isEscaped(html, pos)) {
           // An expression is part of the value up to its closing brace, whatever quotes it holds:
           // `class="${on() ? "a" : "b"}"` is one value
@@ -411,18 +365,18 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
           pos = end === -1 ? html.length : end;
           continue;
         }
-        if (state === PARSER_STATE.ATTR_VALUE_Q) {
+        if (state === 'ATTR_VALUE_Q') {
           if (char === quoteChar) {
             setAttribute(attrValue, pos + 1, attrValueStart, pos);
-            state = PARSER_STATE.TAG_SPACE;
+            state = 'TAG_SPACE';
           } else {
             attrValue += char;
           }
           break;
         }
-        if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
+        if (isSpace(char)) {
           setAttribute(attrValue, pos, attrValueStart, pos);
-          state = PARSER_STATE.TAG_SPACE;
+          state = 'TAG_SPACE';
         } else if (char === '>') {
           setAttribute(attrValue, pos, attrValueStart, pos);
           finishOpenTag(pos + 1, false);
@@ -431,39 +385,25 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
         }
         break;
 
-      case PARSER_STATE.TAG_CLOSE:
+      case 'TAG_CLOSE':
         if (/[\w\-:]/.test(char)) {
           tagName += char;
         } else if (char === '>') {
           flushText();
           closeElement(tagName, tagStart, pos + 1);
-          state = PARSER_STATE.TEXT;
+          state = 'TEXT';
           textContent = '';
           textStart = pos + 1;
         }
         break;
-
-      case PARSER_STATE.COMMENT:
-        commentBuffer += char;
-        if (commentBuffer.endsWith('-->')) {
-          state = PARSER_STATE.TEXT;
-          textContent = '';
-          textStart = pos + 1;
-        }
-        break;
-
-      default: {
-        const exhaustive: never = state;
-        throw new Error(`Unhandled parser state: ${String(exhaustive)}`);
-      }
     }
 
     pos++;
   }
 
-  // The template ends inside a tag, a quoted value or a comment: a browser drops what is left unfinished, and
+  // The template ends inside a tag or a quoted value: a browser drops what is left unfinished, and
   // the bindings in it were never found
-  if (state === PARSER_STATE.ATTR_VALUE_Q) {
+  if (state === 'ATTR_VALUE_Q') {
     throw new TemplateError(
       ErrorCode.TEMPLATE_STRUCTURE,
       `The value of \`${snippet(attrName, 30)}\` on \`<${snippet(tagName, 30)}>\` opens with a quote that is never closed, so the rest of the template is read as the value.`,
@@ -471,15 +411,7 @@ export function parseHtmlTemplate(html: string, options?: BindingDetectionOption
       firstLine(html.slice(attrStart)),
     );
   }
-  if (state === PARSER_STATE.COMMENT) {
-    throw new TemplateError(
-      ErrorCode.TEMPLATE_STRUCTURE,
-      `The comment \`${snippet(html.slice(commentStart), 40)}\` is never closed, so the rest of the template is inside it.`,
-      'End the comment with `-->`.',
-      firstLine(html.slice(commentStart)),
-    );
-  }
-  if (state !== PARSER_STATE.TEXT && state !== PARSER_STATE.TAG_OPEN) {
+  if (state !== 'TEXT' && state !== 'TAG_OPEN') {
     throw new TemplateError(
       ErrorCode.TEMPLATE_STRUCTURE,
       `The tag \`${snippet(html.slice(tagStart), 40)}\` is never closed: the template ends inside it.`,

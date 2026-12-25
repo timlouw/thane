@@ -16,15 +16,13 @@ import type { Diagnostic } from '../../types.js';
 import { createBuildConfig, resolveCLIOptions } from '../../cli/cli-common.js';
 import { buildAndReadJs } from '../../testing/build-project.js';
 import { logger } from '../../utils/index.js';
-import {
-  noDefaultExportComponent,
-  requireConstTaggedTemplates,
-  noNestedHtmlTags,
-  noConditionalTemplateInit,
-  componentConstDeclaration,
-  noAliasedComponentExport,
-  duplicateMountTarget,
-} from './rules/index.js';
+import { noDefaultExportComponent } from './rules/no-default-export-component.js';
+import { requireConstTaggedTemplates } from './rules/require-const-tagged-templates.js';
+import { noNestedHtmlTags } from './rules/no-nested-html-tags.js';
+import { noConditionalTemplateInit } from './rules/no-conditional-template-init.js';
+import { componentConstDeclaration } from './rules/component-const-declaration.js';
+import { noAliasedComponentExport } from './rules/no-aliased-component-export.js';
+import { duplicateMountTarget } from './rules/duplicate-mount-target.js';
 
 const parsed = (source: string): ts.SourceFile => parse('test.ts', source);
 

@@ -29,6 +29,7 @@
 import * as ts from 'typescript/ast';
 import { INTERNAL_RUNTIME_SPECIFIER, PUBLIC_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
 import { ErrorCode, TemplateError, snippet } from '../../errors.js';
+import { bare, isAsync, isFunctionCall, isWrittenFunction, type WrittenFunction } from '../../utils/ast-utils.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 import type { SourceEdit } from '../../utils/source-editor.js';
 
@@ -40,17 +41,6 @@ export const MAY_HOLD_COMPUTED = /\bcomputed\s*\(/;
 /** What replaces a value that keeps arriving, the form the docs show */
 const KEEPS_ARRIVING =
   'Keep the values in a `signal()`: an `effect()` opens the source and writes each one, and `onCleanup()` closes it.';
-
-type FunctionWritten = ts.ArrowFunction | ts.FunctionExpression;
-
-/** Through the parentheses around what a call is given */
-const bare = (node: ts.Expression): ts.Expression => {
-  while (ts.isParenthesizedExpression(node)) node = node.expression;
-  return node;
-};
-
-const isAsync = (fn: FunctionWritten): boolean =>
-  !!fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
 /** Whether the file imports `name` from thane, under its own name */
 export const importsFromThane = (sourceFile: ts.SourceFile, name: string): boolean =>
@@ -67,13 +57,23 @@ export const importsFromThane = (sourceFile: ts.SourceFile, name: string): boole
     );
   });
 
-/** A name for the run that the file does not write: `_r`, or `_r1`, `_r2`… */
-const runName = (text: string): string => {
+/** A name that the file does not write: `base`, or `base1`, `base2`… */
+export const unusedName = (text: string, base: string): string => {
   for (let count = 0; ; count++) {
-    const name = count === 0 ? '_r' : `_r${count}`;
+    const name = count === 0 ? base : `${base}${count}`;
     if (!new RegExp(`(?<![\\w$])${name}(?![\\w$])`).test(text)) return name;
   }
 };
+
+/**
+ * The edit that imports a helper of the runtime where the file ends: an import there is hoisted as any other is,
+ * and no edit of another transform starts there
+ */
+export const runtimeImport = ({ text }: ts.SourceFile, helper: string): SourceEdit => ({
+  start: text.length,
+  end: text.length,
+  replacement: `\nimport { ${helper} } from '${INTERNAL_RUNTIME_SPECIFIER}';\n`,
+});
 
 /** What an async computed is called in a sentence: by the name it is declared under, where it has one */
 const named = (call: ts.CallExpression, first = false): string => {
@@ -101,7 +101,8 @@ export const asyncComputedEdits = (
 ): SourceEdit[] => {
   if (!importsFromThane(sourceFile, COMPUTED)) return [];
   const edits: SourceEdit[] = [];
-  const run = runName(sourceFile.text);
+  // The name of the run
+  const run = unusedName(sourceFile.text, '_r');
   const start = (node: ts.Node): number => node.getStart(sourceFile);
   const insert = (at: number, replacement: string): void => void edits.push({ start: at, end: at, replacement });
   /** Stops the build at `node`, with what is wrong there and what to write instead */
@@ -122,7 +123,7 @@ export const asyncComputedEdits = (
   };
 
   /** A function written in the call: every `await` and `catch` of its own, in the order they end */
-  const inline = (computed: ts.CallExpression, given: ts.Expression, fn: FunctionWritten): void => {
+  const inline = (computed: ts.CallExpression, given: ts.Expression, fn: WrittenFunction): void => {
     const awaits: ts.AwaitExpression[] = [];
     const catches: ts.CatchClause[] = [];
     const visit = (node: ts.Node): void => {
@@ -166,15 +167,10 @@ export const asyncComputedEdits = (
   };
 
   const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === COMPUTED &&
-      node.arguments[0]
-    ) {
+    if (isFunctionCall(node, COMPUTED) && node.arguments[0]) {
       const given = node.arguments[0];
       const fn = bare(given);
-      if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && isAsync(fn)) {
+      if (isWrittenFunction(fn) && isAsync(fn)) {
         if (fn.asteriskToken) {
           report(
             fn,
@@ -191,10 +187,6 @@ export const asyncComputedEdits = (
   };
   visit(sourceFile);
 
-  if (edits.length > 0) {
-    // An import where the file ends is hoisted as any other is, and no edit of another transform starts there
-    const end = sourceFile.text.length;
-    insert(end, `\nimport { ${RUNTIME_HELPER.ASYNC_COMPUTED} } from '${INTERNAL_RUNTIME_SPECIFIER}';\n`);
-  }
+  if (edits.length > 0) edits.push(runtimeImport(sourceFile, RUNTIME_HELPER.ASYNC_COMPUTED));
   return edits;
 };

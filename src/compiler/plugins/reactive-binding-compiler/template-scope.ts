@@ -29,10 +29,19 @@
  */
 
 import * as ts from 'typescript/ast';
-import { isAsyncComputedCall, isNameOnly, propsNames } from '../../utils/ast-utils.js';
+import {
+  bare,
+  boundNames,
+  isAsyncComputedCall,
+  isFunctionCall,
+  isNameOnly,
+  isWrittenFunction,
+  propsNames,
+} from '../../utils/ast-utils.js';
 import { isSignalKind, type CalleeKind } from '../../utils/callee-kinds.js';
 import { FN } from '../../utils/constants.js';
 import { PROPS, TRACKED, type TemplateScope } from '../../utils/html-parser/index.js';
+import { declaredIn } from '../../utils/scope.js';
 
 /** What the build's type check says of the expression from `start` to `end` of the file, or of that member of it */
 export interface TypesOfFile {
@@ -47,13 +56,7 @@ export interface TypesOfFile {
  */
 export type ComponentScope = TemplateScope & { readonly unsure: ReadonlySet<string>; followsProps(): boolean };
 
-const SIGNAL_FACTORIES = new Set<string>(['signal', 'computed', FN.LINKED]);
-
-/** Through `!` and parentheses, which change nothing of what is called */
-const bare = (node: ts.Expression): ts.Expression => {
-  while (ts.isNonNullExpression(node) || ts.isParenthesizedExpression(node)) node = node.expression;
-  return node;
-};
+const SIGNAL_FACTORIES = [FN.SIGNAL, FN.COMPUTED, FN.LINKED];
 
 /** The name a chain of property reads starts from (`store` in `store.cart.total`), and whether it reads one */
 const rootOf = (callee: ts.Expression): { root: string | undefined; member: boolean } => {
@@ -77,9 +80,6 @@ type Declared =
   /** A function that is its own signal: `isActive` from thane/router, which a binding subscribes to */
   | { kind: 'subscribable' };
 
-const isFunctionNode = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression =>
-  ts.isArrowFunction(node) || ts.isFunctionExpression(node);
-
 /**
  * The declarations of a list of statements that are signals or functions; a later one hides an earlier. `actions`
  * gets the names declared as `action(…)`, each of which is a value like any other with two signals on it.
@@ -96,28 +96,15 @@ const declareFrom = (
     } else if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name)) continue;
-        let init = declaration.initializer;
-        while (init && (ts.isParenthesizedExpression(init) || ts.isAsExpression(init))) init = init.expression;
         const name = declaration.name.text;
-        if (init && ts.isCallExpression(init) && ts.isIdentifier(init.expression) && init.expression.text === FN.ACTION)
-          actions.add(name);
+        const init = declaration.initializer && bare(declaration.initializer);
+        if (isFunctionCall(init, FN.ACTION)) actions.add(name);
         else actions.delete(name);
-        if (init && isFunctionNode(init)) into.set(name, { kind: 'function', node: init });
-        else if (
-          init &&
-          ts.isCallExpression(init) &&
-          ts.isIdentifier(init.expression) &&
-          SIGNAL_FACTORIES.has(init.expression.text)
-        ) {
+        if (init && isWrittenFunction(init)) into.set(name, { kind: 'function', node: init });
+        else if (SIGNAL_FACTORIES.some((factory) => isFunctionCall(init, factory)))
           into.set(name, { kind: 'signal', async: isAsyncComputedCall(init) });
-        } else if (
-          init &&
-          ts.isCallExpression(init) &&
-          ts.isIdentifier(init.expression) &&
-          init.expression.text === 'ref'
-        ) {
-          into.set(name, { kind: 'ref' });
-        } else into.set(name, null); // something else: not a function of the component
+        else if (isFunctionCall(init, 'ref')) into.set(name, { kind: 'ref' });
+        else into.set(name, null); // something else: not a function of the component
       }
     }
   }
@@ -125,8 +112,7 @@ const declareFrom = (
 
 /** The names a declaration binds: one, or each one of a destructuring pattern */
 const addBinding = (name: ts.BindingName, names: Set<string>): void => {
-  if (ts.isIdentifier(name)) names.add(name.text);
-  else for (const element of name.elements) if (element.name) addBinding(element.name, names);
+  for (const { text } of boundNames(name)) names.add(text);
 };
 
 /** The names a list of statements takes out of a value by destructuring: `t` in `const { t } = useI18n()` */
@@ -149,29 +135,10 @@ const declarationSites = (
   setup?: ts.FunctionLikeDeclaration,
 ): Map<string, ts.Identifier> => {
   const sites = new Map<string, ts.Identifier>();
-  const bind = (name: ts.BindingName): void => {
-    if (ts.isIdentifier(name)) sites.set(name.text, name);
-    else for (const element of name.elements) if (element.name) bind(element.name);
-  };
-  const from = (statements: readonly ts.Statement[]): void => {
-    for (const statement of statements) {
-      if (ts.isVariableStatement(statement)) {
-        for (const declaration of statement.declarationList.declarations) bind(declaration.name);
-      } else if (ts.isFunctionDeclaration(statement) && statement.name) {
-        sites.set(statement.name.text, statement.name);
-      } else if (ts.isImportDeclaration(statement) && statement.importClause) {
-        const { name, namedBindings: named } = statement.importClause;
-        if (name) sites.set(name.text, name);
-        if (named && ts.isNamespaceImport(named)) sites.set(named.name.text, named.name);
-        else if (named) for (const element of named.elements) sites.set(element.name.text, element.name);
-      }
-    }
-  };
-  from(sourceFile.statements);
-  // What the setup is given, `props` in `({ props }) => …`: a prop that a template calls is asked for there, since
-  // the branch of a `when()` reads it under the name of its parameter and the file never writes the call
-  for (const parameter of setup?.parameters ?? []) bind(parameter.name);
-  if (setup?.body && ts.isBlock(setup.body)) from(setup.body.statements);
+  // What the setup is given too, `props` in `({ props }) => …`: a prop that a template calls is asked for there,
+  // since the branch of a `when()` reads it under the name of its parameter and the file never writes the call
+  for (const scope of [sourceFile, setup, setup?.body])
+    if (scope) for (const [name, declared] of declaredIn(scope)) sites.set(name, declared.name);
   return sites;
 };
 

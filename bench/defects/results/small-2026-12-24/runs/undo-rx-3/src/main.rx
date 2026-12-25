@@ -1,0 +1,152 @@
+import pure { fetchTasks } from "./api"
+import { Task, renameTask, setDone, deleteTask, restoreTask } from "./api"
+
+// One change: what it sets, and what the row showed before it (for undo and for messages).
+type Rec = { id: number; task: number; kind: string; title: string; done: boolean; prevTitle: string; prevDone: boolean; undoes: number; drops: number; acked: boolean }
+
+// the server's list: asked again each time `asks` moves (an accepted save, a retry)
+source asks := 0
+server = asks >= 0 ? await fetchTasks() : []
+source kept: Task[] := []                     // the last list that loaded
+source loaded := false
+source retrying := false
+base = server catch (e) => kept               // a failed reload keeps the last list
+
+source ov: Rec[] := []                        // changes made and not yet read back from the server
+source log: Rec[] := []                       // changes that can still be undone, and undos
+source seq := 0
+source saves := 0
+source message := ""
+source editing := -1
+source draft := ""
+
+fn applyRec(s: Task[], r: Rec): Task[] =>
+  r.kind == "delete" ? []
+  : r.kind == "restore" ? [{ id: r.task, title: r.title, done: r.done }]
+  : r.kind == "rename" ? s.map(t => ({ ...t, title: r.title }))
+  : s.map(t => ({ ...t, done: r.done }))
+
+fn stateOf(bs: Task[], layers: Rec[], id: number): Task[] =>
+  layers.reduce((s, r) => r.task == id ? applyRec(s, r) : s, bs.filter(t => t.id == id))
+
+allIds = [...base.map(t => t.id), ...ov.map(r => r.task)]
+ids = allIds.filter((x, i) => allIds.indexOf(x) == i).sort((a, b) => a - b)
+shown = loaded ? ids.flatMap(id => stateOf(base, ov, id)) : []
+doneCount = shown.filter(r => r.done).length
+countText = `${doneCount} of ${shown.length} done`
+undoable = log.filter(r => r.undoes == 0 && !log.some(u => u.undoes == r.id) && !log.some(d => d.drops == r.id))
+
+fn failText(r: Rec, msg: string): string =>
+  r.kind == "rename" ? `could not rename "${r.prevTitle}": ${msg}`
+  : r.kind == "done" ? (r.done ? `could not mark "${r.prevTitle}" done: ${msg}` : `could not mark "${r.prevTitle}" not done: ${msg}`)
+  : r.kind == "delete" ? `could not delete "${r.prevTitle}": ${msg}`
+  : `could not restore "${r.prevTitle}": ${msg}`
+
+action change(kind: string, task: number, title: string, done: boolean, undoes: number, fallbackTitle: string) {
+  let cur = stateOf(base, ov, task)
+  let prev = cur.length > 0 ? cur[0] : { id: task, title: fallbackTitle, done: false }
+  let und = undoable
+  let drop = undoes == 0 && und.length >= 5 ? und[0].id : 0
+  let id = seq + 1
+  let r: Rec = { id: id, task: task, kind: kind, title: title, done: done, prevTitle: prev.title, prevDone: prev.done, undoes: undoes, drops: drop, acked: false }
+  onFlush(() => {
+    seq := id
+    message := ""
+    ov := xs => [...xs, r]
+    log := ls => [...ls, r]
+    saves := n => n + 1
+  })
+  try {
+    if (kind == "rename") { await renameTask(task, title) }
+    else if (kind == "done") { await setDone(task, done) }
+    else if (kind == "delete") { await deleteTask(task) }
+    else { await restoreTask(task) }
+    onFlush(() => {
+      saves := n => n - 1
+      ov := xs => xs.map(x => x.id == id ? { ...x, acked: true } : x)
+      asks := n => n + 1
+    })
+  } catch (e) {
+    onFlush(() => {
+      saves := n => n - 1
+      ov := xs => xs.filter(x => x.id != id)
+      log := ls => ls.filter(x => x.id != id)
+      message := failText(r, e.message)
+    })
+  }
+}
+
+action saveTitle(task: number, shown: string) {
+  let t = draft.trim()
+  onFlush(() => { editing := -1 })
+  if (t != "" && t != shown) { change("rename", task, t, false, 0, shown) }
+}
+
+action undoLatest() {
+  let und = undoable
+  if (und.length > 0) {
+    let t = und[und.length - 1]
+    if (t.kind == "delete") { change("restore", t.task, t.prevTitle, t.prevDone, t.id, t.prevTitle) }
+    else if (t.kind == "rename") { change("rename", t.task, t.prevTitle, false, t.id, t.title) }
+    else { change("done", t.task, t.title, t.prevDone, t.id, t.title) }
+  }
+}
+
+export default component App() {
+  effect (server catch (e) => null) {
+    if ($0 != null) {
+      kept := $0
+      loaded := true
+      ov := xs => xs.filter(r => !r.acked)
+    }
+  }
+  effect (server catch (e) => e) {
+    retrying := false
+    if (loaded && $0.length == null) { message := `could not reload: ${$0.message}` }
+  }
+
+  <main>
+    <h1>Tasks</h1>
+    <section>
+      {loading fallback { <p data-testid="tasks">loading tasks</p> } {
+        {errored fallback(e) {
+          {if !loaded {
+            {if retrying {
+              <p data-testid="tasks">loading tasks</p>
+            } else {
+              <p data-testid="tasks">{`tasks error: ${e.message}`}</p>
+              <button data-testid="retry" onClick={() => { retrying := true; asks := n => n + 1 }}>retry</button>
+            }}
+          }}
+        } { <i hidden>{server.length}</i> }}
+      }}
+      {if loaded {
+        {if shown.length == 0 {
+          <p data-testid="tasks">no tasks</p>
+        } else {
+          <ul>
+            {for r in shown {
+              <li>
+                <span data-testid="task">{r.title}{r.done ? " (done)" : ""}</span>{" "}
+                <input type="checkbox" data-testid="done" checked={r.done} onChange={() => { change("done", r.id, r.title, !r.done, 0, r.title) }} />{" "}
+                <button data-testid="edit" onClick={() => { draft := r.title; editing := r.id }}>edit</button>{" "}
+                <button data-testid="delete" onClick={() => { change("delete", r.id, r.title, r.done, 0, r.title) }}>delete</button>
+                {if editing == r.id {
+                  <span>
+                    <input data-testid="title-input" value={draft} onInput={(e) => { draft := e.target.value }} onKeyDown={(e) => { if (e.key == "Enter") { saveTitle(r.id, r.title) } else if (e.key == "Escape") { editing := -1 } }} />
+                    <button data-testid="save" onClick={() => { saveTitle(r.id, r.title) }}>save</button>
+                    <button data-testid="cancel" onClick={() => { editing := -1 }}>cancel</button>
+                  </span>
+                }}
+              </li>
+            }}
+          </ul>
+        }}
+      }}
+    </section>
+    <p data-testid="count">{countText}</p>
+    <p data-testid="saving">{saves > 0 ? "saving" : ""}</p>
+    <p data-testid="message">{message}</p>
+    <button data-testid="undo" disabled={undoable.length == 0} onClick={() => { undoLatest() }}>Undo ({undoable.length})</button>
+  </main>
+}

@@ -694,18 +694,12 @@ export const buildDomModel = (html: string, foreign?: ForeignRoot): DomModel => 
     skipNewline = false;
     if (!data || templateContent > 0) return;
     const top = current();
-    if (top && !top.foreign && (RAW_TEXT.has(top.node.tag) || RCDATA.has(top.node.tag))) {
+    if (top && !top.foreign && hasTextContent(top.node.tag)) {
       insert(make('text', '', new Map(), data));
       return;
     }
     const m = mode();
-    if (m === 'table' || m === 'tablebody' || m === 'row') {
-      if (!isWhitespace(data))
-        problem(
-          'The browser moves text out of the table: text belongs in a cell.',
-          'Put the text in a `<td>` or `<th>`.',
-        );
-    } else if (m === 'colgroup') {
+    if (m === 'table' || m === 'tablebody' || m === 'row' || m === 'colgroup') {
       if (!isWhitespace(data))
         problem(
           'The browser moves text out of the table: text belongs in a cell.',

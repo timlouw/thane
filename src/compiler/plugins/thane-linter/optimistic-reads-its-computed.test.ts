@@ -10,7 +10,7 @@ import { parse } from '../../typescript.js';
 import { ErrorCode } from '../../errors.js';
 import { checkFiles } from '../../testing/examples.js';
 import { UNTYPED } from '../../utils/callee-kinds.js';
-import { optimisticReadsItsComputed } from './rules/index.js';
+import { optimisticReadsItsComputed } from './rules/optimistic-reads-its-computed.js';
 
 /** What the rule reports for a source: each diagnostic as its line and its two sentences */
 const lint = (source: string): string[] => {
