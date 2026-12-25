@@ -44,10 +44,11 @@ a slow link, each the median of five visits.
 - **They read Thane's source.** A model has seen a great deal of the other three and nothing of Thane. After the
   guide of 2,000 words, each session read more than 100 KB of the package's own types and source: the whole router,
   the command line's options, async computeds and how styles are bundled. The package does not hold the documentation,
-  where all of that is written.
+  where most of that is written. How to serve a build from a server of one's own is written nowhere.
 - **They wrote a server.** The app has to answer 404 for a page that is not there, and join several answers of an
-  API into one page. Next.js, SvelteKit and Angular have a server for that. Thane has none, and each session wrote
-  its own for Node, of about 500 lines.
+  API into one page. Next.js, SvelteKit and Angular have a server for the first. Thane has none, and each session wrote
+  its own for Node, of 104 to 126 lines. The second took each of them another 340 to 410, and the sessions of the
+  other three wrote as much for it.
 - **All three met one error without an answer.** A component that mounts itself, as a tree of evolutions does, has no
   type that TypeScript can work out. It printed three errors, and none said what to write. The build now prints one,
   with the type to write, and [the docs have the example](../components.md).
