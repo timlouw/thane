@@ -33,6 +33,7 @@ import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } fr
 import { createTypeSource, type CheckedProgram, type TypeSource } from '../../utils/callee-kinds.js';
 import { writeToComputed } from './computed-writes.js';
 import { withExportHint } from './missing-exports.js';
+import { withOwnTypeHint } from './self-mounted.js';
 import { uncalledSignalErrors } from './uncalled-signals.js';
 
 const NAME = PLUGIN_NAME.TYPE_CHECK;
@@ -157,7 +158,7 @@ async function checkProject(
       })
       .filter((d) => !uncalled.follows(d))
       .map(withExportHint);
-    return { own, typeErrors: [...configErrors, ...typeErrors] };
+    return { own, typeErrors: [...configErrors, ...withOwnTypeHint(typeErrors, checked.asWritten)] };
   } finally {
     if (!types) kinds.use(null);
   }

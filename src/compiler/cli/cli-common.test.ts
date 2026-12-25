@@ -365,6 +365,17 @@ describe('createBuildConfig', () => {
     }
   });
 
+  test('the browser a prerender uses is no variable of the app', () => {
+    const saved = process.env['THANE_BROWSER'];
+    process.env['THANE_BROWSER'] = '/usr/bin/chromium';
+    try {
+      expect(createBuildConfig(baseOptions).define).toEqual({});
+    } finally {
+      if (saved === undefined) delete process.env['THANE_BROWSER'];
+      else process.env['THANE_BROWSER'] = saved;
+    }
+  });
+
   test('an empty envPrefix is refused: every variable of the machine starts with it', () => {
     process.env['FAKE_SECRET_TOKEN'] = 'not-for-the-bundle';
     try {

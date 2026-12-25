@@ -196,6 +196,8 @@ cd my-app && bun install && bun run dev
 
 The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts and every diagnostic with its fix, in under 2,000 words.
 
+Thane builds with [Bun](https://bun.sh) 1.5.0. Where there is only Node and npm, `npm install thane` and `npm install --save-dev bun@1.5.0` put both in the project, and its npm scripts run `thane`.
+
 Or in a project of your own, `bun add thane`, and:
 
 ```typescript
@@ -209,7 +211,7 @@ export const MyCounter = defineComponent(() => {
 mount(MyCounter);
 ```
 
-The compiler derives the selector from the export name (`MyCounter` → `my-counter`) and compiles the template to DOM operations at build time. A component's CSS is scoped to it when the component is first used.
+The compiler derives the selector from the export name (`MyCounter` → `my-counter`) and compiles the template to DOM operations at build time. A component's CSS is scoped to it by the build.
 
 For a site, `thane build --prod --prerender` writes each page with the content the app shows on it: the browser
 paints the page from its one file, and the app takes it over when its script has arrived. An app built without

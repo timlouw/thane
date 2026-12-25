@@ -304,6 +304,13 @@ A project made by `thane init` names that version as `engines.bun` in its `packa
 action of a CI workflow and several hosts look for it. When you move a project to a later Thane, write the version
 that `thane --version` prints there too.
 
+A machine with Node and npm alone, such as a host that builds an app with them, gets Bun as a package of the project,
+and `npm run build` finds it there. Without it, a script that runs `thane` ends in `env: 'bun': No such file or directory`:
+
+```bash
+npm install --save-dev bun@1.5.0
+```
+
 ## CLI Options
 
 | Flag                                             | Type            | Default                       | Description                                                   |
