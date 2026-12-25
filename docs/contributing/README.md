@@ -15,9 +15,9 @@ Thanks for your interest in contributing! This guide covers everything you need.
 
 1. Create a feature branch from `master`.
 2. Make your changes.
-3. Ensure all tests pass (`bun run test` and `bun run e2e:test`).
-4. Ensure code is formatted (`bun run format:check`).
-5. Open a pull request against `master`.
+3. Run `bun run verify`: the format check, the build, the example apps, the unit tests and the browser tests
+   ([Testing](testing.md)). A pull request is checked with the same command.
+4. Open a pull request against `master`.
 
 ## Reporting Issues
 

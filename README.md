@@ -62,29 +62,20 @@ person or a coding agent runs after every change.
 
 The evidence, and what each piece of it shows:
 
-- **[The rules are numbered, and run](docs/reactivity-rules.md).** 32 rules of what an app has to get right for
+- **[The rules are numbered, and run](docs/reactivity-rules.md).** 34 rules of what an app has to get right for
   the page to follow its state, each with an example that builds and one the build refuses. The test suite builds
   every example, so the page cannot say what the compiler does not do.
 - **[Another checker's list of mistakes](docs/benchmarks/reactivescript-scenarios.md).** ReactiveScript's
   specification has 75 programs about writes and async values that its checker refuses. Written in Thane, the
   build refuses 40, 16 build and are correct, 3 build and misbehave, and 16 need something Thane does not have.
-- **[A defect benchmark](docs/benchmarks/defects.md).** A coding agent that had never seen Thane built three
-  features from a guide of 1,999 words and `thane check`, on two models. In 30 sessions no hidden test failed:
-  the same as in React, which the models know well, though a Thane session wrote about twice as much to get
-  there. The suite is too easy to rank the two, and the page says so. A third set, with a model of the size
-  between, ran Thane against ReactiveScript alone: 12 and 10 runs of 15 with no defect, with the Thane sessions
-  at 57% of the output tokens, and two bugs found in Thane, fixed since. Two more sets ran Thane alone, before
-  and after a change the first of them pointed to: 13 and then 15 runs of 15 with no defect. A sixth set is the
-  suite made larger, seven features in five frameworks with Angular 22 among them, 105 sessions: React, Solid
-  2.0, Angular and Thane are level on six of the seven, a task list with undo is where every framework's runs
-  fail the same two tests, and four more bugs were found in Thane, fixed since. A seventh ran the 21 Thane
-  sessions again: 16 runs with no defect against 17, and one attribute that built and did nothing, a type error
-  since. An eighth and a ninth ran them twice more: 13 runs with no defect while one rule's text said less than
-  it meant, and 18 once it said where a save is written, with no failed test outside the task list with undo. The
-  eighth also found a list that was updated in the middle of its own update, fixed since. A tenth ran all 105
-  sessions of the sixth again, with a newer version of the model: React, Solid 2.0, Angular and Thane finish all 21
-  runs each with no failed hidden test, and ReactiveScript 17 of 21, so the suite no longer tells the four apart. A
-  Thane session wrote 1.25 times the output of an Angular one and 1.47 times that of a React one to get there.
+- **[A defect benchmark](docs/benchmarks/defects.md).** A coding agent builds the same features in five frameworks,
+  and hidden tests count the reactive-state defects in what it leaves. What it knows of Thane is a guide of under
+  2,000 words and `thane check`. In the last full set, 105 sessions with a model of middle size, every run in
+  Thane, React, Solid 2.0 and Angular passed every hidden test, and 17 of 21 in ReactiveScript did. With a small
+  model on the four harder features, 10 of 12 Thane runs had no defect, against 12 for Solid 2.0, 11 for React and
+  Angular, and 2 for ReactiveScript. The suite does not rank the first four, and a Thane session writes more than a
+  React one to get there: 1.47 times the output in the first set, 1.36 times in the second. The page has every set,
+  and what each of them found wrong in Thane.
 - **[Thane beside React, Solid 2.0, ReactiveScript, Svelte and TSRX](docs/comparison.md).** The same code in
   each, what a browser downloads, which mistakes each one reports and when, and what the others have that
   Thane does not.

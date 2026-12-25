@@ -129,9 +129,9 @@ class: a Thane component is a function, with no decorators and no shadow DOM.
 
 - [ReactiveScript's Rejected Programs, in Thane](benchmarks/reactivescript-scenarios.md): 75 programs that
   ReactiveScript's checker refuses, each written in Thane, built, and run when it builds.
-- [The Defect Benchmark: a Pilot](benchmarks/defects.md): an agent builds the same three features in React 19,
-  Solid 2.0, ReactiveScript and Thane, and hidden tests count the defects. In 30 Thane sessions on two models,
-  with `AGENTS.md` and `thane check` and nothing else, no hidden test failed. The page says what that shows and
-  what it does not.
+- [The Defect Benchmark](benchmarks/defects.md): an agent builds the same features in React 19,
+  Solid 2.0, Angular 22, ReactiveScript and Thane, and hidden tests count the defects. With `AGENTS.md` and
+  `thane check` and nothing else, all 21 Thane sessions of the last full set passed every hidden test, and 10 of 12
+  with a small model on the four harder features did. The page says what that shows and what it does not.
 
 ← [Back to Docs](README.md)

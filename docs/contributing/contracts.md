@@ -8,7 +8,7 @@ Compiled components call helpers in the runtime, so the compiler and the runtime
 src/contracts/
   index.ts                    # Barrel re-exports
   compiler/
-    kinds.ts                  # Parser states and binding kinds (compiler-internal types)
+    kinds.ts                  # Binding kinds (compiler-internal types)
     generated-artifacts.ts    # What the code generator returns for a component's bindings
   runtime/
     internal-helpers.ts       # RUNTIME_HELPER, HOT_RUNTIME_HELPER: every helper compiled code imports; the package entry names
@@ -64,6 +64,9 @@ components must be rebuilt with the matching version.
   bundle it.
 - `__T(html) → HTMLTemplateElement`: builds a compiled template (a component's, a row's, a list's empty
   template). `__nc`: the one empty cleanups array shared by rows that have no cleanups.
+- `__tf(html)` is `__T` for a template whose markup is SVG or MathML, which the compiler writes inside an
+  `<svg _>` or a `<math _>` of its own: the outer element is taken off. `__bf(initNested)` does the same for a
+  `when()` branch, around its `initNested`. An app without such a template bundles neither.
 - `__at(el, name, value)`: writes the attribute a binding gives. `null` and `undefined` remove it; anything else
   is written as text, `true` and `false` as those words.
 - `__sv(select, value)`: writes the value of a `<select>` whose options a binding makes, and writes it again when they
@@ -109,12 +112,17 @@ components must be rebuilt with the matching version.
   `try { … } finally { run.p(); }`, and each `catch` of the function starts with `run.a();`. A function the build
   does not rewrite (one given by name, one that returns a promise without `async`) is passed as `() => fn`. An app
   without an async computed does not bundle it.
-- `_l` on an async computed (`ASYNC_LOADED`): a property, not a helper. The runtime sets it to `1` before it
-  writes the value of the first run that gives one, and never unsets it. The compiled
-  `when(user, ready, { loading, failed })` reads it in two of its conditions, so that whether a value has loaded
-  comes from the run, not from the value: `user.error() === undefined && (!user.loading() || user._l)` for `ready`,
-  the same with `user.loading() && !user._l` for `loading`, and `user.error() !== undefined` for `failed`. Each is
-  an ordinary `__bindIfExpr` over the computed's `error` and `loading` signals, with two anchors of its own.
+- `_l` on an async computed (`ASYNC_LOADED`): a property, not a helper. The runtime sets it to `2` before it
+  writes the value of a run, and to `1` when a signal the run read changes: above `1` (`ASYNC_KEPT`), what loaded
+  still answers what the computed asks. The compiled `when(user, ready, { loading, failed })` reads it, so that
+  whether a value has loaded comes from the run, not from the value, and what loaded stays when reading the same
+  thing again fails:
+  - `loading`: `user.error() === undefined && user.loading() && !user._l`;
+  - `ready`: `(user.error() === undefined || user._l > 1) && (!user.loading() || user._l)`;
+  - `failed`: `user.error() !== undefined && !(user._l > 1)`.
+
+  In a branch of a condition on the computed's own `loading()`, `ready` and `failed` leave the `_l > 1` part out.
+  Each is an ordinary `__bindIfExpr` over the computed's `error` and `loading` signals, with two anchors of its own.
 - `__opt() → (computed, next) => void`: the optimistic values of one call of an action
   ([Actions](../api-reference.md#actions)). The compiled function of an action takes it before anything else of
   it runs, `const _o = __opt();` (`_o1`… where the file writes `_o`), and each `user.optimistic(next)` written in

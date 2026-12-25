@@ -135,7 +135,7 @@ html`${when(found, (product) => html`<h1>${product().title}</h1>`, html`<p>No su
 
 Its bindings subscribe to the signal when the branch shows, so they never subscribe to one that is not there. Read
 as `found?.()` in a binding instead, it is a build error (THANE018): that binding would subscribe as the component
-mounts. A prop that may not be passed is shown the same way, `when(props.label, (label) => html`…`)`, and
+mounts. A prop that may not be passed is shown the same way, ``when(props.label, (label) => html`…`)``, and
 `props.label?.()` in a binding is the same error. A signal that is always there is still not a condition:
 `when(open, …)` is a build error (THANE414); `when(open(), …)` is meant.
 
@@ -198,7 +198,7 @@ One of the three shows at a time:
   of the parameter replaced by a read of the computed. A template works as well, and reads `user()` as any
   other template does.
 - **Either option can be left out, and shows nothing then.** Each is an `html` template, a fragment or a child
-  component call, as a branch is; `{ loading }` names a fragment `const loading = html`…``. A `when()` without a
+  component call, as a branch is; `{ loading }` names a fragment ``const loading = html`…` ``. A `when()` without a
   `failed` template shows nothing while the latest run has failed, so the build asks that something else shows
   the failure then, by reading the computed's `error()` ([THANE420](../lint-rules.md#thane420)).
 

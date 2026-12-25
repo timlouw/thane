@@ -142,8 +142,8 @@ See [bench/README.md](../../bench/README.md) for the workflow and how to read th
 
 ## The Defect Benchmark
 
-`bench/defects/` gives a coding agent the same brief in React 19, Solid 2.0, ReactiveScript and Thane, runs what
-it built against hidden tests, and counts the ones that fail by the kind of defect. It installs each framework's
+`bench/defects/` gives a coding agent the same brief in React 19, Solid 2.0, Angular 22, ReactiveScript and Thane,
+runs what it built against hidden tests, and counts the ones that fail by the kind of defect. It installs each framework's
 packages in a folder of its own and drives the Chromium that Playwright bundles. It is not part of
 `bun run verify`.
 

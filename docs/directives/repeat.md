@@ -21,7 +21,7 @@ The row is an arrow function written in the call, `(item) => html`…`` or `(ite
 returns its template directly: the compiler reads the template there. Its parameters are plain names, and the
 item has the type of the list's items. A function passed by its name, a body in braces, an item taken apart
 (`({ id, name }) => …`) and a parameter with a type or a default value are build errors (THANE010), each with
-what to write. A row that reads nothing of its item takes no parameter: `() => html`<li>…</li>``.
+what to write. A row that reads nothing of its item takes no parameter: ``() => html`<li>…</li>` ``.
 
 The options are written in the call, as an object literal: the compiler reads them there. Anything else as the
 third argument, an option `repeat()` does not have, or a fourth argument is a build error (THANE010). The key's

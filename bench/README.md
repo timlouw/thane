@@ -19,9 +19,8 @@ comparison and for a final check before a release.
 
 ## Requirements
 
-- Bun (the Thane compiler runs on it). On Windows, Bun 1.3.4 cannot drive Chrome through
-  Playwright (the launch times out); use Bun 1.4 or later. The harness builds with the Bun that
-  runs it.
+- The Bun that Thane builds with (`engines.bun` in `package.json`): the harness builds with the
+  Bun that runs it.
 - Google Chrome installed. The official runner measures on Chrome, so the harness uses the same
   binary. Without it the harness falls back to the Chromium that Playwright bundles and says so;
   only compare runs taken on the same browser.
@@ -153,9 +152,7 @@ geometric mean                                        0.71x
 ### Which metric to watch
 
 - **script** is the JavaScript time the operation caused, including event dispatch and
-  microtasks. This is the part the compiler and runtime control, and it is where Thane trails the
-  fastest implementations. It is the metric to optimise
-  against.
+  microtasks. This is the part the compiler and runtime control: it is the metric to optimise against.
 - **total** is click to the end of the frame that shows the result. It is dominated by style,
   layout and paint, which every framework pays roughly equally, so it moves much less than script
   and is what the public leaderboard sorts by. It also holds the wait for that frame, so under
