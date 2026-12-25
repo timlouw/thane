@@ -194,7 +194,7 @@ bunx thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts, how to run, build and publish an app, and every diagnostic with its fix, in under 3,000 words.
+The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts, how to run, build and publish an app, and the errors with their fixes, in under 3,000 words. `npx skills add timlouw/thane` gives an agent the same guide in a folder that has no Thane in it yet.
 
 Thane builds with [Bun](https://bun.sh) 1.5.0. Where there is only Node and npm, `npm install thane` and `npm install --save-dev bun@1.5.0` put both in the project, and its npm scripts run `thane`.
 

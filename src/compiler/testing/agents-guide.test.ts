@@ -5,12 +5,13 @@
  * - it stays under 3,000 words;
  * - its examples are one app, a file to a block, and the app passes the build's check, types included, with
  *   nothing reported;
- * - it has a line for every diagnostic code, with what to write instead, and it writes every export of
- *   `thane`, every function of `thane/router`, a binding of every kind, both directives, the two-way bindings,
- *   the class toggle and every event modifier. A code, an export, a kind of binding or a modifier added to the
- *   compiler fails here until the guide shows it.
+ * - it has a line for every diagnostic code but the rare ones, with what to write instead, and it writes every
+ *   export of `thane`, every function of `thane/router`, a binding of every kind, both directives, the two-way
+ *   bindings, the class toggle and every event modifier. A code, an export, a kind of binding or a modifier added
+ *   to the compiler fails here until the guide shows it.
  *
  * - what it says of a project is what `thane init` writes, and its server serves a build.
+ * - the skill, skills/thane/SKILL.md, has the same text.
  *
  * `thane init` copies the guide into a new project (scaffold.test.ts), and the package surface check
  * (scripts/check-exports.ts) finds it in the packed tarball.
@@ -56,9 +57,20 @@ describe('the guide for agents', () => {
     expect(await checkFiles(files)).toBe('');
   }, 60_000);
 
-  test('every diagnostic code has its line, in order: the code, what is wrong, and what to write instead', () => {
+  /**
+   * The codes without a line: mistakes no session made, whose message says what to write. A code added to the
+   * compiler gets a line, or its place here
+   */
+  const RARE = [
+    ...['THANE011', 'THANE012', 'THANE013', 'THANE018', 'THANE200', 'THANE202', 'THANE203', 'THANE405', 'THANE408'],
+    ...['THANE411', 'THANE415', 'THANE426', 'THANE429', 'THANE431', 'THANE432'],
+  ];
+
+  test('every other diagnostic code has its line, in order: the code, what is wrong, and what to write instead', () => {
     const lines = guide.split('\n').filter((line) => /^- THANE\d{3}\b/.test(line));
-    expect(lines.map((line) => line.slice(2, 10))).toEqual(Object.values(ErrorCode).sort());
+    const codes = lines.map((line) => line.slice(2, 10));
+    expect(codes).toEqual([...codes].sort());
+    expect([...codes, ...RARE].sort()).toEqual(Object.values(ErrorCode).sort());
     expect(lines.filter((line) => !/^- THANE\d{3} \S.*: \S/.test(line))).toEqual([]);
   });
 
@@ -131,6 +143,14 @@ describe('what the guide says of a project', () => {
       rmSync(root, { recursive: true, force: true });
     }
     expect([...guide.matchAll(/\bbun@([\d.]+)/g)].map((match) => match[1])).toEqual([bunVersion()]);
+  });
+
+  test('the skill has the same text: bun scripts/skill.ts writes it', () => {
+    const [, about, text = ''] = read('skills/thane/SKILL.md').split(/^---\n/m);
+    expect(about).toMatch(/^name: thane\ndescription: \S.*\n$/);
+    // Under a line that keeps an agent from reading the two
+    expect(text).toMatch(/^\nThis is the installed package's `AGENTS\.md`[^\n]*\n\n# Thane\n/);
+    expect(text.slice(text.indexOf('# Thane\n'))).toBe(guide);
   });
 
   test('its server gives each file, page and unknown path of a build the answer a host gives', async () => {

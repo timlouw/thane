@@ -85,6 +85,7 @@ bench/                         # In-repo benchmark harness (bench/README.md)
   defects/                     # The defect benchmark: briefs, hidden tests, reference apps, and the harness that scores an agent's app (bench/defects/README.md)
 
 AGENTS.md                      # The guide the package ships for coding agents
+skills/thane/SKILL.md          # The same guide as a skill (`npx skills add timlouw/thane`), written by scripts/skill.ts
 
 docs/                          # Developer documentation
   contributing/                # This guide: setup, testing, architecture, contracts

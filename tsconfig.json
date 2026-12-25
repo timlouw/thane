@@ -29,12 +29,10 @@
     "moduleResolution": "NodeNext",
     "outDir": "dist",
     "rootDir": "src",
-    "sourceMap": true,
     "types": ["bun"],
 
     /* Library & Monorepo Support */
-    "declaration": true,
-    "declarationMap": true
+    "declaration": true
   },
   "include": ["src/**/*.ts"],
   "exclude": ["dist", "node_modules"]
