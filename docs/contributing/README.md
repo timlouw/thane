@@ -21,7 +21,7 @@ Thanks for your interest in contributing! This guide covers everything you need.
 
 ## Reporting Issues
 
-Use the [GitHub issue tracker](https://github.com/timlouw/thane/issues) to report bugs or request features. Include reproduction steps and the Thane version when filing bugs.
+Use the [GitHub issue tracker](https://github.com/thanejs/thane/issues) to report bugs or request features. Include reproduction steps and the Thane version when filing bugs.
 
 ## License
 

@@ -25,7 +25,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:10:5 - error THANE419: `rows` is a computed and cannot be written.
   fix: Write a signal it is worked out from instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 ## 2. STALE_CAPTURE: refused (THANE419)
@@ -52,7 +52,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:11:5 - error THANE419: `rows` is a computed and cannot be written.
   fix: Write a signal it is worked out from instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 ## 3. STALE_CAPTURE: refused (THANE419)
@@ -81,5 +81,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:10:5 - error THANE419: `done` is a computed and cannot be written.
   fix: Write a signal it is worked out from instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```

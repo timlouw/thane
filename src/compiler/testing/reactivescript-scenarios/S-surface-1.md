@@ -25,7 +25,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:5:28 - error THANE418: `n(2)` writes a signal inside the computed `m`, which only works out its value.
   fix: Make `n` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
 ## 3. SNAPSHOT_INITIALIZER: refused (THANE417)
@@ -45,5 +45,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:5:17 - error THANE417: `signal(form().email)` reads `form()` once, in setup, and will not follow it.
   fix: Write `linked(() => form().email)`, which follows it and can still be written, or `untrack()` the read if once is meant.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```

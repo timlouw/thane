@@ -40,7 +40,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:32 - error THANE419: `a` is a computed and cannot be written.
   fix: Write the signal it reads (`pair`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 ## 3. WRITE_TO_NON_SOURCE: refused (THANE419)
@@ -61,5 +61,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:7:32 - error THANE419: `rest` is a computed and cannot be written.
   fix: Write the signal it reads (`pair`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```

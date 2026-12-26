@@ -19,5 +19,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:29 - error THANE419: `total` is a computed and cannot be written.
   fix: Write a signal it is worked out from instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```

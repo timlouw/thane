@@ -20,5 +20,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:9 - error THANE420: `detail` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `detail.error()`.
   fix: Give its `when()` one, `when(detail, ready, { loading, failed })`, or show `detail.error()`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane420
 ```

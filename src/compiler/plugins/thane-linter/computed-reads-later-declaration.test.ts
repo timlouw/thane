@@ -168,7 +168,7 @@ export const App = defineComponent(() => {
       [
         'src/main.ts:4:52 - error THANE431: The computed `a` reads `b` as it is made, and `b` is declared after it, so the read throws.',
         '  fix: Declare `b` above it; if `b` reads it as well, work one of the two out from the signals both read.',
-        '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431',
+        '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane431',
       ].join('\n'),
     );
   }, 60_000);

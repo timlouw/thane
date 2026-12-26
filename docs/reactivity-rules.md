@@ -48,7 +48,7 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:6:38 - error THANE419: `doubled` is a computed and cannot be written.
   fix: Write the signal it reads (`count`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 <a id="sg-2"></a>
@@ -85,7 +85,7 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:6:42 - error THANE417: `double` was read once from `count()` in setup and will not update.
   fix: Read `count() * 2` in the template, or make `double` a `computed`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 The same variable in a computed, which then never runs again:
@@ -104,7 +104,7 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:6:31 - error THANE417: `double` was read once from `count()` in setup, so this `computed` will not run again when that changes.
   fix: Read `count() * 2` here, in the place of `double`, or `untrack()` it in setup if once is meant.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 <a id="sg-3"></a>
@@ -147,7 +147,7 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:7:5 - error THANE418: `last(count())` writes a signal inside the computed `double`, which only works out its value.
   fix: Make `last` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
 <a id="sg-4"></a>
@@ -208,7 +208,7 @@ export const EditUser = defineComponent(() => {
 ```text
 src/main.ts:7:5 - error THANE418: `edited(false)` writes a signal inside the linked signal `name`, which only works out its value.
   fix: Make `edited` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
 A signal whose first value is read from another, which keeps that value when the other changes:
@@ -226,7 +226,7 @@ export const EditUser = defineComponent(() => {
 ```text
 src/main.ts:5:16 - error THANE417: `signal(user().name)` reads `user()` once, in setup, and will not follow it.
   fix: Write `linked(() => user().name)`, which follows it and can still be written, or `untrack()` the read if once is meant.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 An effect that copies one signal into another, which is the second way to write the same:
@@ -245,7 +245,7 @@ export const EditUser = defineComponent(() => {
 ```text
 src/main.ts:6:3 - error THANE417: An effect that only copies `user().name` into `name` is a second way to write a signal that follows another.
   fix: Declare `name = linked(() => user().name)` in place of the signal and the effect.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 <a id="sg-5"></a>
@@ -289,7 +289,7 @@ export const Clock = defineComponent(() => {
 ```text
 src/main.ts:8:12 - error THANE428: `() => clearInterval(id)` is returned from an effect's function, and nothing calls what an effect returns.
   fix: Register it in the run instead: `onCleanup(() => clearInterval(id))`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane428
 ```
 
 A function that is returned without being written there, which the build knows by its type:
@@ -308,7 +308,7 @@ export const Clock = defineComponent(() => {
 ```text
 src/main.ts:6:16 - error THANE428: `delay.subscribe((ms) => seen(ms))` is returned from an effect's function, and nothing calls what an effect returns.
   fix: Register it in the run instead, `onCleanup(delay.subscribe((ms) => seen(ms)))`, or give the function a body in braces if it is no cleanup.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane428
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane428
 ```
 
 An effect that writes a signal it reads, with another value each time:
@@ -330,7 +330,7 @@ export const Search = defineComponent(() => {
 ```text
 src/main.ts:8:5 - error THANE435: `searches(searches() + 1)` writes `searches` in an effect that reads it, with another value each time: it runs again without end.
   fix: Read it without following it, `untrack(() => searches())`, or write it in the handler that makes the change.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane435
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane435
 ```
 
 <a id="sg-6"></a>
@@ -370,7 +370,7 @@ export const Cart = defineComponent(() => {
 ```text
 src/main.ts:6:42 - error THANE431: The computed `label` reads `total` as it is made, and `total` is declared after it, so the read throws.
   fix: Declare `total` above it; if `total` reads it as well, work one of the two out from the signals both read.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane431
 ```
 
 <a id="sg-7"></a>
@@ -405,7 +405,7 @@ export const Todos = defineComponent(() => {
 ```text
 src/main.ts:5:76 - error THANE432: `signal(item.title)` makes a signal inside the computed `rows`: each run makes it anew, and what was written to it is lost.
   fix: Make it once, in the setup or the store, or in the function of an async computed, which runs once for each load.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane432
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane432
 ```
 
 <a id="sg-8"></a>
@@ -450,10 +450,10 @@ export const Todos = defineComponent(() => {
 ```text
 src/main.ts:6:5 - error THANE434: `todos().push({ id: todos().length + 1, …` changes in place what `todos` holds: it is the same value still, so nothing updates.
   fix: Write a new array: `todos([...todos(), { id: todos().length + 1, title…])`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane434
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane434
 src/main.ts:10:87 - error THANE434: `todo.done = true` changes in place something in what `todos` holds: it is the same value still, so nothing updates.
   fix: Write a new object into a new array: `todos(todos().map((x) => (x === … ? { ...x, done: … } : x)))`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane434
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane434
 ```
 
 ## Templates
@@ -511,16 +511,16 @@ export const Basket = defineComponent(() => {
 ```text
 src/main.ts:7:21 - error THANE414: `@input=${note}` calls the signal `note` with the event, which sets it to the event.
   fix: Write a handler that sets it: `@input=${(e) => note(e.currentTarget.value)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane414
 src/main.ts:8:16 - error THANE414: `${note}` is the signal `note` itself, a function, and not its value.
   fix: Call it: `${note()}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane414
 src/main.ts:8:24 - error THANE414: `${stock}` is the signal `stock` itself, a function, and not its value.
   fix: Call it: `${stock()}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane414
 src/main.ts:8:72 - error THANE414: `${cart.total}` is the signal `cart.total` itself, a function, and not its value.
   fix: Call it: `${cart.total()}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane414
 ```
 
 <a id="tm-2"></a>
@@ -568,7 +568,7 @@ export const Price = defineComponent(() => {
 ```text
 src/main.ts:8:20 - error THANE417: `total()` reads `sum`, which was read once in setup and will not update.
   fix: Read `price() * qty()` inside `total`, which runs each time the template needs it.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 <a id="tm-3"></a>
@@ -622,7 +622,7 @@ export const Signup = defineComponent(() => {
 ```text
 src/main.ts:5:18 - error THANE017: `bind:text` on `<p>` is not a two-way binding.
   fix: Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane017
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane017
 ```
 
 ## Components
@@ -671,7 +671,7 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:5:23 - error THANE417: `label` was read once from `props` in setup and will not update.
   fix: Read `props.label` in the template, or make `label` a `computed`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 ## Conditionals
@@ -711,7 +711,7 @@ export const Panel = defineComponent(() => {
 ```text
 src/main.ts:5:22 - error THANE404: `open() && html`<p>Open</p>`` shows a template with `&&`, and in a template a conditional is `when()`.
   fix: Write `${when(open(), html`<p>Open</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane404
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane404
 ```
 
 <a id="wh-2"></a>
@@ -746,7 +746,7 @@ export const Panel = defineComponent(() => {
 ```text
 src/main.ts:6:20 - error THANE014: `when()`'s second argument, `label()`, is not a template.
   fix: Make it an `html` template, a fragment, a component call, or a function `(value) => html`…`` of the condition's value.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane014
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane014
 ```
 
 <a id="wh-3"></a>
@@ -786,7 +786,7 @@ export const Detail = defineComponent<{ id: number }>(({ props }) => {
 ```text
 src/main.ts:8:21 - error THANE018: `found?.()` reads a signal that may be missing, and a binding cannot follow a signal that is not there.
   fix: Read it inside `when(found, (s) => html`…${s()}…`)`, which binds the branch only while there is one.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane018
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane018
 ```
 
 ## Lists
@@ -840,7 +840,7 @@ export const Todos = defineComponent(() => {
 ```text
 src/main.ts:7:21 - error THANE404: `todos().map((todo) => html`<li>${todo.title}</l…` makes rows with `.map()`, and in a template a list is `repeat()`.
   fix: Write `${repeat(todos(), (todo) => html`<li>${todo.title}</li>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane404
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane404
 ```
 
 <a id="rp-2"></a>
@@ -876,7 +876,7 @@ export const Glossary = defineComponent(() => {
 ```text
 src/main.ts:7:19 - error THANE007: A `repeat()` row has 2 root elements, and a row is one element, which the list clones and keeps track of.
   fix: Wrap the row's content in one element.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane007
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane007
 ```
 
 <a id="rp-3"></a>
@@ -914,10 +914,10 @@ export const Todos = defineComponent(() => {
 ```text
 src/main.ts:7:31 - error THANE403: The template `html`<li>${todo.title}</li>`` stands where the compiler does not compile it, and a template is no value when the code runs.
   fix: Make it a fragment, `const name = html`…``, placed in a template as `${name}`; markup that takes values is a component.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane403
 src/main.ts:8:19 - error THANE010: `repeat()`'s row, `row`, is not an arrow function, and the compiler reads a row's template in the call.
   fix: Write the row in the call: `repeat(items(), (item) => html`<li>${item.name}</li>`)`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane010
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane010
 ```
 
 <a id="rp-4"></a>
@@ -955,7 +955,7 @@ export const Names = defineComponent(() => {
 ```text
 src/main.ts:6:10 - error THANE011: `repeat()`'s `empty` template, `<li>No ${noun()}</li>`, has a `${…}`, and it is static: the expression would be shown as written.
   fix: Show it with a `when()` beside the list: `${when(items().length === 0, html`<p>…</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane011
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane011
 ```
 
 ## Async Computeds
@@ -1065,7 +1065,7 @@ export const Profile = defineComponent(() => {
 ```text
 src/main.ts:13:25 - warning THANE429: `load` is given to `computed` by name, so the signals it reads after an `await` are not followed.
   fix: Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane429
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane429
 ```
 
 <a id="as-3"></a>
@@ -1114,7 +1114,7 @@ export const Search = defineComponent(() => {
 ```text
 src/main.ts:6:28 - warning THANE424: `fetch(`/api/search?q=${encodeURICom…` in the async computed `results` is not given the run's `signal`: an overtaken run's request goes on.
   fix: Take the signal and pass it on: `computed(async (signal) => … fetch(url, { signal }) …)`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane424
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane424
 ```
 
 A source that gives a value on each turn is not a run with one value:
@@ -1138,7 +1138,7 @@ export const Ticker = defineComponent(() => {
 ```text
 src/main.ts:9:5 - error THANE426: `for await` in the async computed `price` gives a value on each turn, and an async computed has one value for a run.
   fix: Keep the values in a `signal()`: an `effect()` opens the source and writes each one, and `onCleanup()` closes it.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane426
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane426
 ```
 
 Values that keep arriving are a signal's. The effect opens the source for the symbol it reads, and `onCleanup()`
@@ -1259,7 +1259,7 @@ export const Profile = defineComponent(() => {
 ```text
 src/main.ts:12:28 - error THANE419: `user` is a computed and cannot be written.
   fix: Write the signal it reads (`id`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 <a id="as-6"></a>
@@ -1335,7 +1335,7 @@ export const Profile = defineComponent(
 ```text
 src/store.ts:12:46 - error THANE427: `user()` in the async computed `team` does not wait for `user`: it is `undefined` until that has loaded.
   fix: Wait for it: `await user.load()`, which gives its value, and fails when `user` fails.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane427
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane427
 ```
 
 <a id="as-7"></a>
@@ -1394,7 +1394,7 @@ export const Profile = defineComponent(() => {
 ```text
 src/main.ts:12:53 - error THANE014: `when()` is given the options `{ loading: html`<p>Loading…</p>` }` with `user()`, which is not an async computed.
   fix: Give it the async computed itself, `when(user, …)`, or a template as the else-branch: `when(c, html`…`, html`…`)`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane014
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane014
 src/main.ts:12:55 - error TS2353: Object literal may only specify known properties, and 'loading' does not exist in type 'Fragment'.
 ```
 
@@ -1463,7 +1463,7 @@ export const Profile = defineComponent(
 ```text
 src/store.ts:6:14 - error THANE420: `user` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `user.error()`.
   fix: Give its `when()` one, `when(user, ready, { loading, failed })`, or show `user.error()`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane420
 ```
 
 ## Actions
@@ -1587,7 +1587,7 @@ export const Profile = defineComponent(() => {
 ```text
 src/main.ts:12:10 - error THANE425: `user.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
   fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane425
 ```
 
 <a id="ac-3"></a>
@@ -1719,7 +1719,7 @@ export const Todos = defineComponent(() => {
 ```text
 src/main.ts:12:5 - error THANE430: `todos.optimistic()` is worked out from `todos()`, and covers any value that loads before the save ends.
   fix: Give it a function of the value it covers: `todos.optimistic((shown) => [...(shown ?? []), { id: -Date.now(), title }])`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane430
 ```
 
 <a id="ac-4"></a>
@@ -1767,7 +1767,7 @@ export const Profile = defineComponent(() => {
 ```text
 src/main.ts:5:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane421
 ```
 
 An action that catches its own failures throws nothing, and its `error()` stays empty: every `await` of its
@@ -1824,7 +1824,7 @@ export const Profile = defineComponent(() => {
 ```text
 src/main.ts:6:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane421
 ```
 
 <a id="ac-5"></a>
@@ -1868,7 +1868,7 @@ export const Feedback = defineComponent(() => {
 ```text
 src/main.ts:8:5 - error THANE422: `count(n + 1)` writes `count` from `n`, which was read before the `await`: a change made while it waited is lost.
   fix: Read the signal again after the `await`, in the write: `count(count() + 1)`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane422
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane422
 ```
 
 <a id="ac-6"></a>
@@ -1929,10 +1929,10 @@ export const Search = defineComponent(() => {
 ```text
 src/main.ts:11:34 - error THANE423: `results(found)` writes a signal in `.then()` outside an `action()`: nothing knows which call started last, or that one failed.
   fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane423
 src/main.ts:12:22 - error THANE423: `loading(false)` writes a signal in `.finally()` outside an `action()`: nothing knows which call started last, or that one failed.
   fix: A load is `computed(async (signal) => …)` in its signal's place; a save is `action(async () => …)`, which may write signals after its `await`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane423
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane423
 ```
 
 <a id="ac-7"></a>
@@ -1998,7 +1998,7 @@ export const Tasks = defineComponent(() => {
 ```text
 src/main.ts:9:5 - error THANE436: `load()` loads `tasks`, and is called from `onMount`: a load is an async computed, and an action saves what the user changes.
   fix: Declare `const tasks = computed(async () => fetchTasks())`: `tasks.reload()` loads again, and `tasks.optimistic(…, { key })` shows a change.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane436
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane436
 ```
 
 ## What Only a Running App Shows

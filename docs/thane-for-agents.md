@@ -13,7 +13,7 @@ The guide is one file of under 3,000 words. It is in three places, with the same
 | :--------------------------------- | :------------------------------------------------------------------------------------- |
 | `AGENTS.md` at the root of the app | [`thane init`](cli.md#thane-init) writes it, under a line that names the Thane version |
 | `node_modules/thane/AGENTS.md`     | The package ships it                                                                   |
-| The skills folder of the agent     | `npx skills add timlouw/thane` puts it into a project, as a skill                      |
+| The skills folder of the agent     | `npx skills add thanejs/thane` puts it into a project, as a skill                      |
 
 An agent that reads `AGENTS.md` at the root of a project, as most do, has the guide before it writes a line. The
 skill is for a folder that has no Thane in it yet, where an agent is to start the app: without it the agent begins
@@ -95,7 +95,7 @@ nothing. Each diagnostic says where and what is wrong, and one with a code of Th
 ```text
 src/pages/cart.ts:9:20 - error THANE417: `double` was read once from `count()` in setup and will not update.
   fix: Read `count() * 2` in the template, or make `double` a `computed`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 Check failed with 1 error.
 ```
 

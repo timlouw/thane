@@ -15,13 +15,13 @@
     "frontend",
     "light-dom"
   ],
-  "homepage": "https://github.com/timlouw/thane#readme",
+  "homepage": "https://github.com/thanejs/thane#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/timlouw/thane.git"
+    "url": "git+https://github.com/thanejs/thane.git"
   },
   "bugs": {
-    "url": "https://github.com/timlouw/thane/issues"
+    "url": "https://github.com/thanejs/thane/issues"
   },
   "engines": {
     "bun": "1.5.0"

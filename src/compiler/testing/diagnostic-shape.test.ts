@@ -1017,7 +1017,7 @@ describe('every diagnostic', () => {
   test("has its code, and the address of the code's entry in the docs", () => {
     for (const d of reported) {
       expect(d.code).toMatch(/^THANE\d{3}$/);
-      expect(d.docs).toBe(`https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#${d.code.toLowerCase()}`);
+      expect(d.docs).toBe(`https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#${d.code.toLowerCase()}`);
       expect(d.docs).toBe(docsFor(d.code));
     }
   });
@@ -1199,7 +1199,7 @@ describe('every place the compiler reports from', () => {
 // ---------------------------------------------------------------------------------------------------------------
 
 describe('a diagnostic as it is printed', () => {
-  const DOCS = 'https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403';
+  const DOCS = 'https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane403';
   const at = { file: FILE, line: 12, column: 9 };
   const diagnostic = createDiagnostic('error', 'THANE403', 'What is wrong.', 'What to write instead.', at);
 

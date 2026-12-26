@@ -160,7 +160,7 @@ describe('THANE430 in a build', () => {
       [
         'src/main.ts:5:3 - error THANE430: `store.likes.optimistic()` is worked out from `store.likes()`, and covers any value that loads before the save ends.',
         '  fix: Give it a function of the value it covers: `store.likes.optimistic((shown) => (shown ?? 0) + 1)`.',
-        '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430',
+        '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane430',
       ].join('\n'),
     );
   }, 60_000);

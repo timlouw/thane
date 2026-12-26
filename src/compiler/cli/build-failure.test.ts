@@ -14,7 +14,7 @@ import { TEST_TSCONFIG, createTempProject, removeTempProject, type TempProject }
 import { ReportedFailure, reportedCount, toBuildMessage } from '../errors.js';
 
 const CLI = resolve(import.meta.dir, '..', '..', '..', 'dist', 'compiler', 'cli', 'thane.js');
-const DOCS = 'https://github.com/timlouw/thane/blob/master/docs/lint-rules.md';
+const DOCS = 'https://github.com/thanejs/thane/blob/master/docs/lint-rules.md';
 const RULE = '---------------------------------------------------------------';
 
 const lines = (...source: string[]): string => source.join('\n') + '\n';

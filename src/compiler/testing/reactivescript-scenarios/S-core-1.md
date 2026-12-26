@@ -23,7 +23,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:8:5 - error THANE419: `double` is a computed and cannot be written.
   fix: Write the signal it reads (`count`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 ## 2. W-2: correct
@@ -49,5 +49,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:4:52 - error THANE431: The computed `a` reads `b` as it is made, and `b` is declared after it, so the read throws.
   fix: Declare `b` above it; if `b` reads it as well, work one of the two out from the signals both read.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane431
 ```

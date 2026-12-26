@@ -26,7 +26,7 @@ export const App = defineComponent(() => html`${Safe({ children: html`<p>${value
 ```text
 src/main.ts:7:7 - error THANE420: `value` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `value.error()`.
   fix: Give its `when()` one, `when(value, ready, { loading, failed })`, or show `value.error()`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane420
 ```
 
 ## 2. UNHANDLED_FAILURE: refused (THANE420)
@@ -55,7 +55,7 @@ export const App = defineComponent(() => html`${Panel({ body: value() })}`);
 ```text
 src/main.ts:7:7 - error THANE420: `value` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `value.error()`.
   fix: Give its `when()` one, `when(value, ready, { loading, failed })`, or show `value.error()`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane420
 ```
 
 ## 3. UNHANDLED_FAILURE: misbehaves
@@ -97,5 +97,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:8:9 - error THANE421: `save` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(save.error(), html`<p>Not saved</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane421
 ```

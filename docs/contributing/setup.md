@@ -9,7 +9,7 @@
 ## Clone & Install
 
 ```bash
-git clone https://github.com/timlouw/thane.git
+git clone https://github.com/thanejs/thane.git
 cd thane
 bun install
 ```

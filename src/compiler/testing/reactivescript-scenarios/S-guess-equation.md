@@ -19,7 +19,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:32 - error THANE419: `upper` is a computed and cannot be written.
   fix: Write the signal it reads (`name`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 ## 2. WRITE_TO_NON_SOURCE: refused (TS2339)
@@ -75,5 +75,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:8:5 - error THANE430: `likes.optimistic()` is worked out from `likes()`, and covers any value that loads before the save ends.
   fix: Give it a function of the value it covers: `likes.optimistic((shown) => (shown ?? 0) + 1)`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane430
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane430
 ```

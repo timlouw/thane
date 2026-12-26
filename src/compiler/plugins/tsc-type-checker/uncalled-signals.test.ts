@@ -8,7 +8,7 @@
 import { describe, expect, test } from 'bun:test';
 import { checkExample } from '../../testing/examples.js';
 
-const DOCS = '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane414';
+const DOCS = '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane414';
 const lines = (...source: string[]): string => source.join('\n') + '\n';
 
 /** What a check prints for a value given without its call, at `where` */
@@ -184,7 +184,7 @@ describe('what is not an uncalled signal stays as it was', () => {
       [
         'src/main.ts:5:18 - error THANE017: `bind:text` on `<p>` is not a two-way binding.',
         '  fix: Use `bind:value=${signal}` or `bind:checked=${signal}`, the two there are.',
-        '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane017',
+        '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane017',
       ].join('\n'),
     );
   }, 60000);

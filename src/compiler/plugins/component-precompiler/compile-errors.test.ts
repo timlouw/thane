@@ -60,7 +60,7 @@ describe('a component the compiler cannot process', () => {
     expect(printed[0]!.replace(/^\.tmp-thane-\w+/, '<project>').split('\n')).toEqual([
       '<project>/src/main.ts:2:65 - error THANE006: `:src` is not a binding: the `:` prefix means nothing in a template.',
       '  fix: Write `src=${…}`.',
-      '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane006',
+      '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane006',
     ]);
   }, 60000);
 

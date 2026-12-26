@@ -30,7 +30,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:7:9 - error THANE421: `placeOrder` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(placeOrder.error(), html`<p>Not saved</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane421
 ```
 
 ## 2. UNCAUGHT_ACTION_FAILURE: refused (THANE421)
@@ -60,5 +60,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:8:9 - error THANE421: `placeOrder` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(placeOrder.error(), html`<p>Not saved</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane421
 ```

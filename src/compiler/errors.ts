@@ -95,14 +95,14 @@ export const withConfiguredSeverity = (
 };
 
 /** The page with an entry for every code, each under an anchor of the code's own name (`#thane403`) */
-const DOCS_PAGE = 'https://github.com/timlouw/thane/blob/master/docs/lint-rules.md';
+const DOCS_PAGE = 'https://github.com/thanejs/thane/blob/master/docs/lint-rules.md';
 
 /** Where a code is documented */
 export const docsFor = (code: string): string => `${DOCS_PAGE}#${code.toLowerCase()}`;
 
 /** What a diagnostic for a fault of the compiler's own says to do */
 export const REPORT_IT =
-  'This is a bug in Thane: report it with the template at https://github.com/timlouw/thane/issues.';
+  'This is a bug in Thane: report it with the template at https://github.com/thanejs/thane/issues.';
 
 /**
  * Source text as a diagnostic quotes it: on one line, and cut to `max` characters, so that a sentence that
@@ -197,7 +197,7 @@ export const displayPath = (file: string): string => {
  *
  *     src/pages/home.ts:12:9 - error THANE403: `header` holds an `html` template and is declared with `let`.
  *       fix: Declare it with `const`.
- *       docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane403
+ *       docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane403
  */
 export function formatDiagnostic(diagnostic: Diagnostic): string {
   const { severity, code, message, fix, docs, location } = diagnostic;

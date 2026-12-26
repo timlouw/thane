@@ -8,7 +8,7 @@
   "js-framework-benchmark": {
     "customURL": "/dist/",
     "frameworkVersion": "0.2.0",
-    "frameworkHomeURL": "https://github.com/timlouw/thane"
+    "frameworkHomeURL": "https://github.com/thanejs/thane"
   },
   "scripts": {
     "build": "thane build --entry ./main.ts --out ./dist --assets ./assets --html ./index.html",

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test';
 import { checkFiles } from '../../testing/examples.js';
 
-const DOCS = '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane438';
+const DOCS = '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane438';
 const diagnostic = (where: string, message: string, fix: string): string =>
   `${where}: ${message}\n  fix: ${fix}\n${DOCS}`;
 

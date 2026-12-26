@@ -368,7 +368,7 @@ mount(App);
       [
         'src/main.ts:17:33 - error THANE425: `user.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.',
         '  fix: Call it in the function given to `action()`: `const save = action(async () => { user.optimistic(…); await … });`.',
-        '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425',
+        '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane425',
       ].join('\n'),
     );
   }, 60000);

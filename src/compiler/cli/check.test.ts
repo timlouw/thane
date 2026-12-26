@@ -17,7 +17,7 @@ import {
 } from '../testing/build-project.js';
 
 const CLI = resolve(import.meta.dir, '..', '..', '..', 'dist', 'compiler', 'cli', 'thane.js');
-const DOCS = 'https://github.com/timlouw/thane/blob/master/docs/lint-rules.md';
+const DOCS = 'https://github.com/thanejs/thane/blob/master/docs/lint-rules.md';
 const KEYS = ['code', 'severity', 'file', 'line', 'column', 'message', 'fix', 'docs'];
 
 const lines = (...source: string[]): string => source.join('\n') + '\n';

@@ -419,7 +419,7 @@ mount(App);
       [
         'src/store.ts:8:32 - warning THANE429: `loadUser` is given to `computed` by name, so the signals it reads after an `await` are not followed.',
         '  fix: Write its body in the call, `computed(async (signal) => …)`, where the build follows it across each `await`.',
-        '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane429',
+        '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane429',
       ].join('\n'),
     );
   }, 60000);

@@ -9,10 +9,10 @@
 **The compile-time component framework · Zero virtual DOM · About 1 KB for a counter**
 
 [![package version](https://img.shields.io/npm/v/thane?style=flat-square&color=cb3837&label=package)](https://www.npmjs.com/package/thane)
-[![license](https://img.shields.io/github/license/timlouw/thane?style=flat-square&color=blue)](https://github.com/timlouw/thane/blob/master/LICENSE)
-[![bundle size](https://img.shields.io/badge/counter_app-~1KB_gzip-brightgreen?style=flat-square)](https://github.com/timlouw/thane)
+[![license](https://img.shields.io/github/license/thanejs/thane?style=flat-square&color=blue)](https://github.com/thanejs/thane/blob/master/LICENSE)
+[![bundle size](https://img.shields.io/badge/counter_app-~1KB_gzip-brightgreen?style=flat-square)](https://github.com/thanejs/thane)
 [![TypeScript](https://img.shields.io/badge/TypeScript-first-3178c6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![CI](https://img.shields.io/github/actions/workflow/status/timlouw/thane/ci.yml?style=flat-square&label=tests)](https://github.com/timlouw/thane/actions)
+[![CI](https://img.shields.io/github/actions/workflow/status/thanejs/thane/ci.yml?style=flat-square&label=tests)](https://github.com/thanejs/thane/actions)
 
 <br />
 
@@ -52,7 +52,7 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:6:42 - error THANE417: `double` was read once from `count()` in setup and will not update.
   fix: Read `count() * 2` in the template, or make `double` a `computed`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 ```
 
 The same goes for a signal shown without its call, a computed that writes a signal, loaded data with nothing to
@@ -194,7 +194,7 @@ bunx thane init my-app
 cd my-app && bun install && bun run dev
 ```
 
-The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts, how to run, build and publish an app, and the errors with their fixes, in under 3,000 words. `npx skills add timlouw/thane` gives an agent the same guide in a folder that has no Thane in it yet.
+The package ships a guide for coding agents, `AGENTS.md`, and `thane init` puts it at the root of the project: every form the compiler accepts, how to run, build and publish an app, and the errors with their fixes, in under 3,000 words. `npx skills add thanejs/thane` gives an agent the same guide in a folder that has no Thane in it yet.
 
 Thane builds with [Bun](https://bun.sh) 1.5.0. Where there is only Node and npm, `npm install thane` and `npm install --save-dev bun@1.5.0` put both in the project, and its npm scripts run `thane`.
 

@@ -8,7 +8,7 @@ Please do not open a public issue, pull request or discussion for a security bug
 
 Report it privately through one of these channels:
 
-1. **GitHub private vulnerability reporting** (preferred): open the [Security tab](https://github.com/timlouw/thane/security) of this repository and choose **Report a vulnerability**. This creates a private advisory that only you and the maintainer can see.
+1. **GitHub private vulnerability reporting** (preferred): open the [Security tab](https://github.com/thanejs/thane/security) of this repository and choose **Report a vulnerability**. This creates a private advisory that only you and the maintainer can see.
 2. **Email**: tim@cybernyte.com. If you need to encrypt the report, say so in a first message and a key will be sent back.
 
 Include as much of the following as you can:

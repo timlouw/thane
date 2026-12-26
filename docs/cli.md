@@ -131,7 +131,7 @@ that counts the errors. It exits with status 1:
 ```text
 src/pages/cart.ts:14:3 - error THANE419: `doubled` is a computed and cannot be written.
   fix: Write the signal it reads (`count`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 Build failed with 1 error.
 ```
 
@@ -239,7 +239,7 @@ The last line says how the check ended:
 ```text
 src/pages/cart.ts:9:20 - error THANE417: `double` was read once from `count()` in setup and will not update.
   fix: Read `count() * 2` in the template, or make `double` a `computed`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417
 src/pages/cart.ts:12:9 - error TS2322: Type 'string' is not assignable to type 'number'.
 Check failed with 2 errors.
 ```
@@ -262,7 +262,7 @@ With `--json`, `thane check` prints one JSON object on a line for each diagnosti
 without one prints nothing. The exit status is the same. It is what a script, a CI step or an AI agent reads:
 
 ```jsonl
-{"code":"THANE417","severity":"error","file":"src/pages/cart.ts","line":9,"column":20,"message":"`double` was read once from `count()` in setup and will not update.","fix":"Read `count() * 2` in the template, or make `double` a `computed`.","docs":"https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane417"}
+{"code":"THANE417","severity":"error","file":"src/pages/cart.ts","line":9,"column":20,"message":"`double` was read once from `count()` in setup and will not update.","fix":"Read `count() * 2` in the template, or make `double` a `computed`.","docs":"https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane417"}
 {"code":"TS2322","severity":"error","file":"src/pages/cart.ts","line":12,"column":9,"message":"Type 'string' is not assignable to type 'number'.","fix":null,"docs":null}
 ```
 

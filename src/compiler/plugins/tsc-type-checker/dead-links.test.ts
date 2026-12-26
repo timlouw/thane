@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test';
 import { checkExample, checkFiles, filesOfExample } from '../../testing/examples.js';
 
-const DOCS = '  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane437';
+const DOCS = '  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane437';
 const ADD = 'Correct the path, or add its route: a link that something else than the app answers has `rel="external"`.';
 
 const at = (where: string, message: string, fix = ADD): string =>

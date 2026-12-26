@@ -1,5 +1,5 @@
 /**
- * Writes skills/thane/SKILL.md, the guide for coding agents as a skill: `npx skills add timlouw/thane` puts it into
+ * Writes skills/thane/SKILL.md, the guide for coding agents as a skill: `npx skills add thanejs/thane` puts it into
  * a project whether or not Thane is installed there yet. Its text is AGENTS.md, under the name and the description
  * that say when to read it.
  *

@@ -179,7 +179,7 @@ A production build leaves out the parts of the router that an app does not use.
 
 #### Documentation
 
-- **`AGENTS.md`, a guide to Thane for coding agents,** ships in the package, is copied into a new project by `thane init`, and is a skill: `npx skills add timlouw/thane`. [Thane for Agents](docs/thane-for-agents.md) is the page for the people who work with one.
+- **`AGENTS.md`, a guide to Thane for coding agents,** ships in the package, is copied into a new project by `thane init`, and is a skill: `npx skills add thanejs/thane`. [Thane for Agents](docs/thane-for-agents.md) is the page for the people who work with one.
 - **[SECURITY.md](SECURITY.md)** says what is supported and how to report a problem.
 - **[Reactivity Rules](docs/reactivity-rules.md):** what an app has to get right for the page to follow its state, each with an example that builds and one that does not. The test suite builds them all.
 - **[Thane beside other frameworks](docs/comparison.md),** and three benchmarks with their results: [defects in what a coding agent writes](docs/benchmarks/defects.md), [a whole app from one description](docs/benchmarks/agent-framework-benchmark.md) in eight frameworks, and [ReactiveScript's rejected programs](docs/benchmarks/reactivescript-scenarios.md) written in Thane.

@@ -37,5 +37,5 @@ export const Counter = defineComponent(() => {
 ```text
 src/main.ts:7:7 - error THANE435: `n(n() + 1)` writes `n` in an effect that reads it, with another value each time: it runs again without end.
   fix: Read it without following it, `untrack(() => n())`, or write it in the handler that makes the change.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane435
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane435
 ```

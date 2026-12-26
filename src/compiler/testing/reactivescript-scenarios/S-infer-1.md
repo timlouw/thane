@@ -25,7 +25,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:9 - error THANE421: `like` is an action whose `error()` nothing reads, so a call of it that fails shows nothing.
   fix: Show it where the action is called: `${when(like.error(), html`<p>Not saved</p>`)}`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane421
 ```
 
 ## 2. GUESS_OUTSIDE_HOLD: refused (THANE425)
@@ -49,5 +49,5 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:8:11 - error THANE425: `saved.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
   fix: Call it in the function given to `action()`: `const save = action(async () => { saved.optimistic(…); await … });`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane425
 ```

@@ -20,7 +20,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:5:59 - error THANE431: The computed `a` reads `b` as it is made, and `b` is declared after it, so the read throws.
   fix: Declare `b` above it; if `b` reads it as well, work one of the two out from the signals both read.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane431
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane431
 ```
 
 ## 3. CYCLE: no equivalent
@@ -49,7 +49,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:9 - error THANE420: `user` is shown in a template, and nothing shows that it failed: no `failed` template, and no read of `user.error()`.
   fix: Give its `when()` one, `when(user, ready, { loading, failed })`, or show `user.error()`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane420
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane420
 src/main.ts:6:9 - error TS2322: Type 'AsyncComputed<string>' is not assignable to type 'ReadonlySignal<string>'.
   Types of property 'subscribe' are incompatible.
     Type '(callback: (value: string | undefined) => void, skipInitial?: boolean | undefined) => () => void' is not assignable to type '(callback: (value: string) => void, skipInitial?: boolean | undefined) => () => void'.
@@ -95,7 +95,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:28 - error THANE418: `bump()` writes `n` inside the computed `x`, which only works out its value.
   fix: Make `n` a `computed`, or a `linked()` signal when a handler writes it too, or write it where the change is made.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane418
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane418
 ```
 
 ## 11. IO_IN_FN: correct
@@ -131,7 +131,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:6:32 - error THANE419: `double` is a computed and cannot be written.
   fix: Write the signal it reads (`n`) instead.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane419
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane419
 ```
 
 ## 15. GUESS_OUTSIDE_HOLD: refused (THANE425)
@@ -156,7 +156,7 @@ export const App = defineComponent(() => {
 ```text
 src/main.ts:9:11 - error THANE425: `shown.optimistic()` is not written in the function of an action, and an optimistic value belongs to the action that saves it.
   fix: Call it in the function given to `action()`: `const save = action(async () => { shown.optimistic(…); await … });`.
-  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane425
+  docs: https://github.com/thanejs/thane/blob/master/docs/lint-rules.md#thane425
 ```
 
 ## 16. INVALID_REFRESH_TARGET: refused (TS2339)
