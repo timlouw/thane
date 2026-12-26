@@ -7,14 +7,17 @@ the agent is told, what the build guarantees, and what the agent will get wrong 
 
 ## The Guide: `AGENTS.md`
 
-The guide is one file of under 3,000 words. It is in two places, with the same text:
+The guide is one file of under 3,000 words. It is in three places, with the same text:
 
 | Where                              | How it gets there                                                                      |
 | :--------------------------------- | :------------------------------------------------------------------------------------- |
 | `AGENTS.md` at the root of the app | [`thane init`](cli.md#thane-init) writes it, under a line that names the Thane version |
 | `node_modules/thane/AGENTS.md`     | The package ships it                                                                   |
+| The skills folder of the agent     | `npx skills add timlouw/thane` puts it into a project, as a skill                      |
 
-An agent that reads `AGENTS.md` at the root of a project, as most do, has the guide before it writes a line. When
+An agent that reads `AGENTS.md` at the root of a project, as most do, has the guide before it writes a line. The
+skill is for a folder that has no Thane in it yet, where an agent is to start the app: without it the agent begins
+in the package's code. When
 the app moves to a later Thane, copy the package's file over the one at the root.
 
 What is in it:
@@ -28,15 +31,19 @@ What is in it:
   again, which styles reach where.
 - **How to start, run, build and publish a project,** with npm alone too: its files and scripts, `thane serve --prod`
   for the finished app, and that an app needs no server of its own. For one that does, a whole one of twenty lines.
-- **Every diagnostic code on one line**, with what was written and what to write instead.
+- **The exact types** that an agent would otherwise look up in the package: an async computed's and an action's
+  methods, what `route` holds, the search parsers, the fields of a page's head.
+- **The diagnostics an agent meets, a line for each code**, with what was written and what to write instead. The rare
+  ones are not in it: their message says as much.
 - **What differs from React**, in a sentence: no JSX, no hooks, no classes, and a setup that runs once.
 - **How to check the work:** `thane check`, until it ends with `Check passed.`
 
 The guide cannot fall behind the compiler. The test suite builds the app in it, and fails when a diagnostic code
-has no line in it, when an export, a kind of binding, a directive or an event modifier is not written in it, when
-the two files differ, when its project is not the one `thane init` writes, when its server answers wrongly, or when it
-is longer than 3,000 words ([The Pages That Are Run](contributing/testing.md#the-pages-that-are-run)). An agent reads it whole before every
-task, so what is added to it takes the place of something.
+has no line in it and is not listed as a rare one, when an export, a kind of binding, a directive or an event modifier
+is not written in it, when the skill's text differs, when its project is not the one `thane init` writes, when its
+server answers wrongly, or when it is longer than 3,000 words
+([The Pages That Are Run](contributing/testing.md#the-pages-that-are-run)). An agent reads it whole before every task,
+so what is added to it takes the place of something.
 
 ## What Is Guaranteed
 
@@ -56,6 +63,8 @@ until the state changes. In Thane the build refuses the mistakes it can read, ea
 | A write after an `await` from a value read before it                         | [THANE422](lint-rules.md#thane422)                                     |
 | A signal written in `.then()` or after an `await`, outside an action         | [THANE423](lint-rules.md#thane423)                                     |
 | A load written in an action, and kept in a signal                            | [THANE436](lint-rules.md#thane436)                                     |
+| A link to a path that no route has                                           | [THANE437](lint-rules.md#thane437)                                     |
+| A component styled by a class it does not have                               | [THANE438](lint-rules.md#thane438)                                     |
 | A cleanup returned from an effect, which nothing would run                   | [THANE428](lint-rules.md#thane428)                                     |
 | A type error of any kind                                                     | Its TypeScript code, and the build stops                               |
 
@@ -138,8 +147,9 @@ class: a Thane component is a function, with no decorators and no shadow DOM.
   `thane check` and nothing else, all 21 Thane sessions of the last full set passed every hidden test, and 10 of 12
   with a small model on the four harder features did. The page says what that shows and what it does not.
 - [The Agent Framework Benchmark](benchmarks/agent-framework-benchmark.md): an agent builds a whole app from a
-  written spec. All six Thane sessions passed its 54 tests, and their apps send 18 KiB of script, where those of
-  SvelteKit, Angular and Next.js send 47, 102 and 144. With the guide as it is now a Thane session cost $3.95, where
-  one with SvelteKit cost $3.63, with Next.js $3.79 and with Angular $4.48.
+  written spec. All 18 Thane sessions passed its 54 tests. With the guide as it is now a session cost $3.09, where one
+  with Astro cost $2.84, with Vue $3.07, with React $3.61, with SvelteKit $3.63, with Next.js $3.87, with Angular $4.57
+  and with ReactiveScript $6.03. The Thane apps send 15 KiB of script, and those of Vue, the next that draw in the
+  browser, 42.
 
 ← [Back to Docs](README.md)

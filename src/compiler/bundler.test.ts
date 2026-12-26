@@ -567,7 +567,10 @@ describe('a watched build', () => {
       "the build after a package's file was edited",
     );
 
+    // What a tool keeps beside the packages is none of the build's
     const edited = builds();
+    mkdirSync(join(root, 'node_modules/.cache'));
+    writeFileSync(join(root, 'node_modules/tool.js'), 'export {};\n');
     await Bun.sleep(2500);
     expect(builds()).toBe(edited);
   }, 30_000);

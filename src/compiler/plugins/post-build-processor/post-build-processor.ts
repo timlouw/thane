@@ -131,7 +131,13 @@ export const PostBuildPlugin = (config: PostBuildOptions): Plugin => {
       if (written > 0) logger.info(NAME, `Wrote the head of ${written} static route(s) into their own index.html`);
     }
     await fs.promises.writeFile(config.outputHTMLFilePath, root, 'utf8');
+    const before = writtenPages;
     writtenPages = routes.length > 0 ? routes : [{ route: '/', file: 'index.html' }];
+    // The page of a route that is gone
+    for (const { file } of before) {
+      if (file === 'index.html' || writtenPages.some((page) => page.file === file)) continue;
+      await fs.promises.rm(path.join(outDir, file), { force: true });
+    }
     if (!buildContext.prerender) return;
 
     const { publicInputDir, base } = config;
@@ -207,8 +213,9 @@ export const PostBuildPlugin = (config: PostBuildOptions): Plugin => {
       let emptiedOnce = false;
 
       build.onStart(async () => {
-        // A development build empties the folder once: its later builds leave the assets and the public files
-        if (!hotUpdates || !emptiedOnce) await prepareOutDir();
+        // A folder that is served is emptied once: it holds the last build that succeeded until the next one has.
+        // The bundler takes away the scripts that a later build does not write, and writePages the pages
+        if (!serve || !emptiedOnce) await prepareOutDir();
         emptiedOnce = true;
         // Resolved: on Windows, Bun fails to make a folder that is there already when its path starts with `..`
         await fs.promises.mkdir(path.resolve(outDir), { recursive: true });

@@ -54,7 +54,7 @@ describe('a ref in a tag is assigned its element', () => {
   });
 
   test('the component keeps the lean factory: ref() owns nothing', () => {
-    expect(compile('<input ${input} />')).toContain("__registerComponentLean('app'");
+    expect(compile('<input ${input} />')).toContain("__registerComponentLean('_app'");
   });
 });
 

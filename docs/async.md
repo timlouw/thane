@@ -6,6 +6,7 @@ that keeps arriving has a third.
 | What it is                                              | What to write                                              |
 | :------------------------------------------------------ | :--------------------------------------------------------- |
 | A value that is loaded: a user, a list, a search result | An async computed: `computed(async (signal) => …)`         |
+| What a page is about, there before the page shows       | The page's load: `definePage(pattern, load, setup)` ([Loading a Page's Data](routing.md#loading-a-pages-data)) |
 | A change that is saved: a rename, an order, a message   | An action: `action(async (…) => …)`                        |
 | Values that keep arriving: a socket, a subscription     | A `signal()` that a connection writes, opened in an effect |
 
@@ -268,7 +269,7 @@ export const ask = action(async (question: string) => {
 | [THANE422](lint-rules.md#thane422)   | `count(n + 1)` after an `await`, where `n` was read from `count` before it                        | `count(count() + 1)`                                  |
 | [THANE423](lint-rules.md#thane423)   | A signal written in `.then()`, or after an `await`, by what is no action                          | An async computed for a load, an action for a save    |
 | [THANE436](lint-rules.md#thane436)   | A load in an action that the app calls itself: from `onMount`, in a setup, as a module loads       | An async computed                                     |
-| [THANE424](lint-rules.md#thane424)   | A warning: a `fetch()` in an async computed without the run's `signal`                            | `fetch(url, { signal })`                              |
+| [THANE424](lint-rules.md#thane424)   | A warning: a `fetch()` in an async computed or in a page's load without its `signal`             | `fetch(url, { signal })`                              |
 | [THANE425](lint-rules.md#thane425)   | `user.optimistic()` outside the function of an action                                             | The call in the function given to `action()`          |
 | [THANE426](lint-rules.md#thane426)   | `for await`, a generator or `await using` in an async computed                                    | A signal that an effect's connection writes           |
 | [THANE427](lint-rules.md#thane427)   | `user()` of one async computed in the function of another                                         | `await user.load()`                                   |

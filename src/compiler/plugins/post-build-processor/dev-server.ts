@@ -574,7 +574,6 @@ export class DevServer {
 
         const outputFile = addressIn(canonicalDistDir, requestedPath);
         const indexPath = join(canonicalDistDir, 'index.html');
-        const hasFileExtension = extname(requestedUrl).length > 0;
         /** Whether `path` is a file; a path the file system refuses (too long, or a name it does not allow) is none */
         const isFile = async (path: string): Promise<boolean> => {
           try {
@@ -612,13 +611,13 @@ export class DevServer {
         }
 
         // A static route's own page, which a production build writes with the route's head in it
-        if (!hasFileExtension) {
-          const routePage = join(requestedPath, 'index.html');
-          if (await isFile(routePage)) return compressAndRespond(routePage, req, getContentType(routePage), 'no-cache');
-        }
+        const routePage = join(requestedPath, 'index.html');
+        if (await isFile(routePage)) return compressAndRespond(routePage, req, getContentType(routePage), 'no-cache');
 
-        // Anything else that is not a file: a missing asset, or a client route served by index.html (if there is one)
-        return hasFileExtension || !(await isFile(indexPath))
+        // Anything else that is not a file: a client route served by index.html (if there is one), or a missing asset.
+        // Both can have an extension, /users/jane.doe and /logo.png: a browser asks for HTML where a page is opened
+        const isPage = extname(requestedUrl) === '' || (req.headers.get('accept') ?? '').includes('text/html');
+        return !isPage || !(await isFile(indexPath))
           ? new Response('Not Found', { status: 404 })
           : compressAndRespond(indexPath, req, getContentType(indexPath), 'no-cache');
       },

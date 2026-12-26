@@ -242,8 +242,8 @@ sessions ran into, and what each set found in Thane.
 
 ## The Agent Framework Benchmark
 
-What it costs a coding agent to build one complete app in Thane, Next.js, SvelteKit and Angular, and what a browser
-downloads of the result: Nolan Lawson's benchmark, run with Thane in it.
+What it costs a coding agent to build one complete app in Thane, Astro, Vue, React, Next.js, SvelteKit, Angular and
+ReactiveScript, and what a browser downloads of the result: Nolan Lawson's benchmark, run with Thane in it.
 
 **→ [The Agent Framework Benchmark](benchmarks/agent-framework-benchmark.md)**
 
@@ -251,7 +251,7 @@ downloads of the result: Nolan Lawson's benchmark, run with Thane in it.
 
 ## Lint Rules
 
-The lint rules (THANE400–THANE436) and the compiler's build errors (THANE006–THANE018) that catch silent failures
+The lint rules (THANE400–THANE438) and the compiler's build errors (THANE006–THANE018) that catch silent failures
 before they reach the browser.
 
 **→ [Lint Rules](lint-rules.md)**

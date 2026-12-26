@@ -57,8 +57,8 @@ mount(LongNamedPanel);
     const alone = await prod(app);
     expect(alone).not.toContain('long-named-panel');
     const left = {
-      '.build/main.js': "document.querySelector('.long-named-panel');\n",
-      '.build/main.css': '.long-named-panel{}',
+      '.build/main.js': "document.querySelector('long-named-panel');\n",
+      '.build/main.css': 'long-named-panel{}',
     };
     expect(await prod(app, left)).toBe(alone);
     // A source of the project that names the selector keeps it
@@ -254,7 +254,7 @@ import { ChildCard } from './child.js';
 
 export const ParentPage = defineComponent(() => ({
   template: html\`<div>\${ChildCard({})}</div>\`,
-  styles: css\`.child-card { margin: 1px; }\`,
+  styles: css\`:host { margin: 1px; }\`,
 }));
 mount(ParentPage);
 `,
@@ -264,8 +264,9 @@ mount(ParentPage);
     expect(js).not.toContain('parent-page');
     const host = js.match(/<([a-z]+-[a-z]+)><\/\1>/)?.[1];
     expect(host).toBeDefined();
-    // the parent's stylesheet addresses the child's host class under its new name
-    expect(js).toContain(`.${host!}{margin:1px}`);
+    // The class each component's styles are scoped by is the short name too
+    expect(js).toContain(`.${host!}{display:block}`);
+    expect(js).toMatch(/\.[a-z]+-[a-z]+\{margin:1px\}/);
   });
 
   test('a selector that also appears inside other strings is left alone', async () => {
@@ -308,7 +309,7 @@ mount(ParentPage);
     expect(js).toContain('"child-card"');
   });
 
-  test('host classes are renamed in an imported stylesheet, and never in one from a package', async () => {
+  test('a class of the app that is named like a component is not its host, and stays as it is written', async () => {
     const js = await prod(
       `
 import { defineComponent, mount } from 'thane';
@@ -317,17 +318,16 @@ import theme from 'fake-lib/theme.css';
 import { ChildCard } from './child.js';
 
 export const ParentPage = defineComponent(() => ({
-  template: html\`<div>\${ChildCard({})}</div>\`,
+  template: html\`<div class="child-card">\${ChildCard({})}</div>\`,
   styles: pageStyles + theme,
 }));
 mount(ParentPage);
 `,
       { 'src/child.ts': CHILD, 'src/page.css': '.child-card {\n  margin: 1px;\n}\n', ...FAKE_LIB },
     );
-    const host = js.match(/<([a-z]+-[a-z]+)><\/\1>/)?.[1];
-    expect(host).toBeDefined();
-    expect(host).not.toBe('child-card');
-    expect(js).toContain(`.${host!}{margin:1px}`);
+    expect(js).toContain('<div class="child-card"><child-card></child-card></div>');
+    expect(js).toContain('.child-card{margin:1px}');
+    expect(js).toContain('._child-card{display:block}');
     expect(js).toContain('.theme-box{padding:2px}');
   });
 
@@ -342,7 +342,7 @@ export const ParentPage = defineComponent(() => ({
 }));
 mount(ParentPage);
 `,
-      { 'src/child.ts': CHILD, 'src/assets/site.css': '.child-card { outline: 1px solid; }' },
+      { 'src/child.ts': CHILD, 'src/assets/site.css': 'child-card { outline: 1px solid; }' },
     );
     expect(js).toContain('<child-card></child-card>');
   });

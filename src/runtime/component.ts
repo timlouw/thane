@@ -60,6 +60,15 @@ export interface PageContext<Pattern extends string = string> {
   route: RouteContext<Pattern>;
 }
 
+/**
+ * What the setup of a page that loads its data receives: a page's context, and what the load returned. A load that
+ * returns null or undefined shows the `notFound` route instead, so a setup never receives either.
+ */
+export interface LoadedPageContext<Pattern extends string, Data> extends PageContext<Pattern> {
+  /** What the page's load returned, loaded again for each navigation that mounts the page */
+  data: NonNullable<Data>;
+}
+
 declare const pageOf: unique symbol;
 
 /**
@@ -107,7 +116,11 @@ type SetupContext = ComponentContext<any> & { route: UntypedRouteContext | undef
 /** @internal — A component: `__f` makes an instance in `target`, and gives the function that destroys it. */
 export interface ComponentRef {
   __f: (target: HTMLElement, props?: any, route?: UntypedRouteContext) => () => void;
+  /** What loads a page's data: the router calls it before the page mounts, and puts what it gives on the route */
+  __l?: PageLoad;
 }
+
+type PageLoad = (route: UntypedRouteContext, signal: AbortSignal) => unknown;
 
 /** @internal — A `<template>` holding `markup`: every compiled template (component, list row, empty list) is one. */
 export const __T = (markup: string): HTMLTemplateElement => {
@@ -120,7 +133,7 @@ export const __T = (markup: string): HTMLTemplateElement => {
 // Style Management
 // ============================================================================
 
-/** What has been added to the page: the selectors of the components with styles, and the texts of the global styles */
+/** What has been added to the page: the host classes of the components with styles, and the texts of the global styles */
 const _adopted = new Set<string>();
 
 /**
@@ -159,7 +172,7 @@ export function registerGlobalStyles(...styles: string[]): void {
 // ============================================================================
 
 /**
- * Define a component by its setup function. Its selector, the class of its host element, is derived from the name
+ * Define a component by its setup function. Its selector, the name of its host element, is derived from the name
  * it is declared under: `MyCounter` is `my-counter`. The compiler turns each call into the component's code; run
  * uncompiled, it throws.
  *
@@ -193,6 +206,27 @@ export function definePage<const Pattern extends PagePattern>(
   pattern: Pattern,
   setup: (ctx: PageContext<Pattern>) => ComponentReturnType | Fragment,
 ): Page<Pattern>;
+/**
+ * Define a page that shows loaded data. `load` gets the route and a signal that aborts when the visitor goes
+ * elsewhere meanwhile, and the setup gets what it returned as `data`. The page on screen stays until the load is
+ * done, so the next one shows whole: no loading state, and the scroll position and the address's `#id` find their
+ * place. A load that returns null or undefined shows the `notFound` route, and one that throws the `error` route.
+ *
+ * @example
+ * export const UserPage = definePage(
+ *   '/users/:id',
+ *   ({ params }, signal) => fetchUser(params.id, signal),
+ *   ({ data }) => {
+ *     setMeta({ title: data.name });
+ *     return html`<h1>${data.name}</h1>`;
+ *   },
+ * );
+ */
+export function definePage<const Pattern extends Exclude<PagePattern, 'loading'>, Data>(
+  pattern: Pattern,
+  load: (route: RouteContext<Pattern>, signal: AbortSignal) => Data | Promise<Data>,
+  setup: (ctx: LoadedPageContext<Pattern, Data>) => ComponentReturnType | Fragment,
+): Page<Pattern>;
 export function definePage(): never {
   throw new Error(
     "[thane] definePage() ran uncompiled. The compiler turns each page's definePage() call into the page's " +
@@ -211,13 +245,13 @@ export function definePage(): never {
  * @internal — emitted by the compiler; not part of the public API.
  */
 export function __registerComponentLean(
-  selector: string,
+  hostClass: string,
   setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
   const component: ComponentRef = {
     __f: (target, props, route) => {
-      target.classList.add(selector);
+      target.classList.add(hostClass);
       const ctx: SetupContext = { root: target as ComponentRoot, props: props || {}, route };
       const result = setup(ctx) as InternalComponentResult;
       // The template's elements are listed before the clone is inserted: the target may hold other nodes
@@ -231,7 +265,7 @@ export function __registerComponentLean(
   };
   // In a page the development server serves, a component is swapped when its file changes
   if ((typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) && hotRuntime()) {
-    return hotRegister(hotRuntime()!, selector, component);
+    return hotRegister(hotRuntime()!, hostClass, component);
   }
   return component;
 }
@@ -245,14 +279,14 @@ export function __registerComponentLean(
  * @internal — emitted by the compiler; not part of the public API.
  */
 export function __registerComponent(
-  selector: string,
+  hostClass: string,
   setup: (ctx: SetupContext) => ComponentReturnType | Fragment,
   compiledTemplate: HTMLTemplateElement,
 ): any {
   const whole = (ctx: SetupContext): InternalComponentResult => {
     const owned: Owner = [];
     // Development builds: an error about one of its computeds names the component
-    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = selector;
+    if (typeof __THANE_DEV__ === 'undefined' || __THANE_DEV__) owned._c = hostClass.slice(1);
     const result = __owning(owned, () => setup(ctx)) as InternalComponentResult;
     return {
       __b: (_, elements, cleanups) => {
@@ -265,7 +299,24 @@ export function __registerComponent(
       },
     };
   };
-  return __registerComponentLean(selector, whole, compiledTemplate);
+  return __registerComponentLean(hostClass, whole, compiledTemplate);
+}
+
+/**
+ * The registration of a page that loads its data, `definePage('/users/:id', load, ({ data }) => …)`: the router
+ * calls `load` before it mounts the page, and hands over what it gave as the route's `data`.
+ *
+ * @internal — emitted by the compiler; not part of the public API.
+ */
+export function __registerPage(
+  hostClass: string,
+  load: PageLoad,
+  setup: (ctx: SetupContext & { data: unknown }) => ComponentReturnType | Fragment,
+  compiledTemplate: HTMLTemplateElement,
+): any {
+  const page = __registerComponent(hostClass, (ctx) => setup({ ...ctx, data: ctx.route!.data }), compiledTemplate);
+  page.__l = load;
+  return page;
 }
 
 type Props = Record<string, unknown>;

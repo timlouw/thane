@@ -32,6 +32,8 @@ export interface Snapshot {
  * property, which markup does not hold), and gives the page's content.
  */
 export const READ_PAGE = `(() => {
+  // What the router shows while a page is on its way is no part of a page
+  document.querySelector('router-loading')?.remove();
   for (const field of document.querySelectorAll('input,textarea,select')) {
     if (field.tagName === 'TEXTAREA') field.textContent = field.value;
     else if (field.tagName === 'SELECT') {

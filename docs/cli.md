@@ -21,7 +21,7 @@ when one of those files exists, it stops and writes none.
 
 `AGENTS.md` is the guide to Thane for coding agents, at the root of the project, where an agent that works on the
 app reads it before it looks anywhere else: a few examples that between them use every form the compiler accepts,
-each diagnostic code with what to write instead, and `thane check` as the way to verify work. It is the guide the package ships, `node_modules/thane/AGENTS.md`, under a first line that names the Thane version it was written from.
+the exact types of the API, the diagnostics an agent meets with what to write instead, and `thane check` as the way to verify work. It is the guide the package ships, `node_modules/thane/AGENTS.md`, under a first line that names the Thane version it was written from.
 The copy stays as it is when the app moves to a later Thane: copy the package's over it then.
 
 ### `thane generate component`
@@ -52,7 +52,7 @@ Default port: `4200`. Always a development build: `thane dev --prod` is an error
 project, a stylesheet it imports, a file it imports from outside the project. A file saved as it was starts no
 build. After a build that failed, any source file of the project that changes or appears starts the next one.
 Packages are looked at once a second: `bun add`, `bun update` and an edit to a package's file that the app uses each
-start a build when they are done. (Another version of Thane or of TypeScript is what runs the command itself: start
+start a build when they are done, and what a tool keeps in `node_modules` (`node_modules/.cache`) starts none. (Another version of Thane or of TypeScript is what runs the command itself: start
 it again after that.)
 
 The server answers a request that names it as `localhost` (or a name under it, `app.localhost`), by an IP address, or
@@ -214,8 +214,10 @@ thane serve --prod --port 8080
 thane serve --prod --prerender
 ```
 
-It is one command that runs the finished app: a path without a file is answered with `index.html`, so every route
-opens. As the `npm start` of a project that is given its port, write `thane serve --prod --port $PORT`, and
+It is one command that runs the finished app. An address that is no file is a page of the app, and is answered with
+`index.html`: so is one with a dot in it, `/users/jane.doe`, when a browser opens it. A script, an image or a `fetch()`
+that asks for such a file gets a `404`. The last build that succeeded stays on while the next one runs, and after one
+that fails. As the `npm start` of a project that is given its port, write `thane serve --prod --port $PORT`, and
 `--host 0.0.0.0` where other machines are to reach it.
 
 `thane serve --prod --prerender` builds, [prerenders](#prerendering) and serves the prerendered pages. `--prerender`
@@ -446,8 +448,8 @@ reads it as a build does: a warning does not fail the check, and an error does.
 }
 ```
 
-The codes `lint` sets are those of the lint rules and THANE419: THANE400, THANE403 to THANE405, THANE408,
-THANE409, THANE411 to THANE415, THANE417 to THANE424 and THANE427 to THANE436. Any other key stops the command with
+The codes `lint` sets are those of the lint rules, THANE419, THANE437 and THANE438: THANE400, THANE403 to THANE405,
+THANE408, THANE409, THANE411 to THANE415, THANE417 to THANE424 and THANE427 to THANE438. Any other key stops the command with
 an error that names it and lists these codes. The compiler's own errors, of a template (THANE006 to THANE018), of
 an action (THANE425) and of an async computed (THANE426), and the build's (THANE200, THANE202, THANE203) cannot be
 set: what they report would not be compiled correctly. A severity other than those three prints a warning and is

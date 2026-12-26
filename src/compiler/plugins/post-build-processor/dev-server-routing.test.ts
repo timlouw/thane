@@ -54,7 +54,7 @@ const OWN_HEADERS = ['cache-control', 'content-encoding', 'content-type', 'vary'
 /** Start a server for the duration of `fn`, with its console output silenced. */
 const withServer = async (
   options: Partial<DevServerOptions>,
-  fn: (get: (path: string, acceptEncoding?: string) => Promise<Served>) => Promise<void>,
+  fn: (get: (path: string, acceptEncoding?: string, accept?: string) => Promise<Served>) => Promise<void>,
 ) => {
   const info = console.info;
   console.info = () => {};
@@ -67,9 +67,9 @@ const withServer = async (
     console.info = info;
   }
   const base = (server as unknown as { server: { url: URL } }).server.url.href.replace(/\/$/, '');
-  const get = async (path: string, acceptEncoding = 'identity'): Promise<Served> => {
+  const get = async (path: string, acceptEncoding = 'identity', accept = '*/*'): Promise<Served> => {
     const res = await fetch(base + path, {
-      headers: { 'accept-encoding': acceptEncoding },
+      headers: { accept, 'accept-encoding': acceptEncoding },
       decompress: false,
     } as RequestInit);
     const raw = new Uint8Array(await res.arrayBuffer());
@@ -122,7 +122,7 @@ const routes = (isProd: boolean, vary: Record<string, string>): Array<[string, S
   ['/main.js?v=1', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
   ['/main-k3jd92ls.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary, true)],
   ['/assets/team-building.js', file(isProd, 'text/javascript; charset=utf-8', MAIN_JS, vary)],
-  // A directory without an extension falls back to index.html; with an extension it is a 404
+  // A directory without an extension falls back to index.html; with one it is a 404 to what does not ask for a page
   ['/assets', index(vary)],
   ['/assets/', index(vary)],
   ['/dir.d', status(404, 'Not Found')],
@@ -168,6 +168,23 @@ describe('dev server routing without compression', () => {
       expect(await get('/__thane-browser-events')).toEqual(index());
     });
   });
+});
+
+test('an address whose last part has a dot is a page where a page is opened, and a missing file where one is asked for', async () => {
+  // What a browser sends for a page, for an image, and for a script or a fetch
+  const opened = 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8';
+  for (const isProd of [true, false]) {
+    await withServer({ isProd, useGzip: false }, async (get) => {
+      for (const path of ['/users/jane.doe', '/pokemon/mr.mime', '/dir.d', '/report.pdf']) {
+        expect([path, await get(path, 'identity', opened)]).toEqual([path, index()]);
+        for (const accept of ['image/avif,image/webp,image/png,image/svg+xml,*/*;q=0.8', '*/*']) {
+          expect([path, await get(path, 'identity', accept)]).toEqual([path, status(404, 'Not Found')]);
+        }
+      }
+      // A file that is there is that file, opened or asked for
+      expect((await get('/caf%C3%A9.txt', 'identity', opened)).body).toBe('cafe');
+    });
+  }
 });
 
 describe('the host a request names', () => {

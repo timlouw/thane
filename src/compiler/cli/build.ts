@@ -166,6 +166,10 @@ export const buildDefines = (
     __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
     // The router's wait for a view transition before it swaps two pages, left out when no module imports viewTransition
     __THANE_TRANSITIONS__: String(routeTables?.usesTransitions ?? true),
+    // What the router shows while a page is on its way, left out when the table says `loading: false`, and the bar of
+    // it, left out when the app has a loading page of its own
+    __THANE_LOADING__: String(routeTables?.usesLoading ?? true),
+    __THANE_LOADING_BAR__: String(routeTables?.usesLoadingBar ?? true),
     // The lists' code that keeps each row's position, left out when no `repeat()` row has an index
     __THANE_ROW_INDEX__: String(lists?.rowIndex ?? true),
     // The lists' code for a key function, left out when every list's key is a property's name
@@ -203,12 +207,17 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   );
 
   const plugins = [
-    TSCTypeCheckerPlugin({ strict: config.strictTypeCheck, projectRoot, types, severities: config.lint }),
-    ThaneLinterPlugin({ severities: config.lint, types }),
+    TSCTypeCheckerPlugin({
+      strict: config.strictTypeCheck,
+      projectRoot,
+      types,
+      severities: config.lint,
+      entryPoints: config.entryPoints,
+    }),
+    ThaneLinterPlugin({ severities: config.lint, types, context: buildContext }),
     ComponentPrecompilerPlugin(buildContext),
     GlobalCSSBundlerPlugin({
       minify: config.isProd,
-      selectorMap: () => buildContext.selectorMap,
       hot: buildContext.hot,
     }),
     ...(config.isProd

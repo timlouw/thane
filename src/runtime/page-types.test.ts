@@ -21,7 +21,17 @@ const VALID: Record<string, string> = {
     "definePage('/users/:id', ({ route }) => {\n    const tab: string = route.search.tab;\n    const page: number = route.search.page;\n    return html`${tab} ${page}`;\n  });",
   'what failed, on the page of the error route':
     "definePage('error', ({ route }) => {\n    const failure: unknown = route.error;\n    const pattern: 'error' = route.pattern;\n    return html`${String(failure)} ${pattern}`;\n  });",
+  'the route that is on its way, on the loading page':
+    "definePage('loading', ({ route }) => {\n    const pattern: '/' | '/about' | '/users/:id' | '/users/:id/posts/:post' | 'notFound' | 'error' = route.pattern;\n    const id: string | undefined = route.params['id'];\n    const title: string = route.title;\n    return html`${pattern} ${id ?? ''} ${title} ${route.path}`;\n  });",
+  'a loading page of the app’s own, with its delay':
+    "defineRoutes({ '/': { component: plain }, notFound: { component: plain }, loading: { component: loadingPage, delay: 0 } });\n  defineRoutes({ '/': { component: plain }, notFound: { component: plain }, loading: { component: plain } });",
+  "the router's bar as the app wants it, and none":
+    "defineRoutes({ notFound: { component: plain }, loading: { color: 'var(--brand)', height: '6px', label: 'Laai', delay: 0 } });\n  defineRoutes({ notFound: { component: plain }, loading: false });",
   'the path, on the page of the notFound route': "definePage('notFound', ({ route }) => html`${route.path}`);",
+  'the data a load returned, without what it returns for a page that is not there':
+    "definePage(\n    '/users/:id',\n    async ({ params }, signal) => {\n      const id: string = params.id;\n      const aborts: AbortSignal = signal;\n      return id && !aborts.aborted ? { name: id } : null;\n    },\n    ({ route, data }) => {\n      const name: string = data.name;\n      return html`${name} ${route.params.id}`;\n    },\n  );",
+  'a load by its name, and the same page in a route table':
+    "const load = (route: { params: { id: string } }) => [route.params.id];\n  const loaded = definePage('/users/:id', load, ({ data }) => html`${data.length}`);\n  defineRoutes({ '/users/:id': { component: loaded }, notFound: { component: plain } });",
   'a setup that returns its template, styles and hooks':
     "definePage('/about', () => ({ template: html`<p>About</p>`, styles: '', onMount: () => {}, onDestroy: () => {} }));",
   'a route table with each page at its pattern, given and loaded by name':
@@ -45,6 +55,22 @@ const INVALID: Record<string, [string, RegExp]> = {
     "definePage('/about', ({ route }) => html`${route.params.id}`);",
     /Property 'id' does not exist/,
   ],
+  'a field the loaded data does not have': [
+    "definePage('/users/:id', async () => ({ name: '' }), ({ data }) => html`${data.nam}`);",
+    /Property 'nam' does not exist/,
+  ],
+  'data, on a page that loads none': [
+    "definePage('/users/:id', ({ data }) => html`${data}`);",
+    /Property 'data' does not exist/,
+  ],
+  'what a load that returns nothing gave': [
+    "definePage('/about', async () => {}, ({ data }) => html`${data.name}`);",
+    /Property 'name' does not exist/,
+  ],
+  'a parameter of another route, in a load': [
+    "definePage('/about', async ({ params }) => params.id, ({ data }) => html`${data}`);",
+    /Property 'id' does not exist/,
+  ],
   'a pattern that is no route': [
     "definePage('/usres/:id', () => html`<p></p>`);",
     /'"\/usres\/:id"' is not assignable to parameter of type/,
@@ -56,6 +82,30 @@ const INVALID: Record<string, [string, RegExp]> = {
   'the error, on a page of another route': [
     "definePage('/about', ({ route }) => html`${String(route.error)}`);",
     /Property 'error' does not exist/,
+  ],
+  'the page of a route as the loading page': [
+    "defineRoutes({ '/about': { component: aboutPage }, notFound: { component: plain }, loading: { component: aboutPage } });",
+    /This page is the page of '\/about', and this route is 'loading'/,
+  ],
+  'a loading page that has to be loaded itself': [
+    'defineRoutes({ notFound: { component: plain }, loading: { component: () => Promise.resolve(loadingPage) } });',
+    /is not assignable to type/,
+  ],
+  'a loading page that loads data': [
+    "definePage('loading', async () => ({ name: '' }), ({ data }) => html`${data.name}`);",
+    /'"loading"' is not assignable to parameter of type/,
+  ],
+  'a loading page that needs props': [
+    'const card = defineComponent<{ id: string }>(({ props }) => html`${props.id}`);\n  defineRoutes({ notFound: { component: plain }, loading: { component: card } });',
+    /The router gives a page no props, and this component needs some/,
+  ],
+  'an option of the bar beside a loading page': [
+    "defineRoutes({ notFound: { component: plain }, loading: { component: loadingPage, color: 'red' } });",
+    /is not assignable to type/,
+  ],
+  'a route whose key is no path': [
+    'defineRoutes({ about: { component: plain }, notFound: { component: plain } });',
+    /A route's key is its path, '\/about', or one of 'notFound', 'error' and 'loading'/,
   ],
   'props, on a page': [
     "definePage('/about', ({ props }) => html`${String(props)}`);",
@@ -136,6 +186,7 @@ const setup = [
   "const postPage = definePage('/users/:id/posts/:post', ({ route }) => html`${route.params.post}`);",
   "const missingPage = definePage('notFound', ({ route }) => html`${route.path}`);",
   "const errorPage = definePage('error', ({ route }) => html`${String(route.error)}`);",
+  "const loadingPage = definePage('loading', ({ route }) => html`${route.title}`);",
   'declare const untyped: () => Promise<any>;',
   'void mount;',
 ];

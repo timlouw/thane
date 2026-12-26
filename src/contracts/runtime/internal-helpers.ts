@@ -31,6 +31,7 @@ export const RUNTIME_HELPER = {
   SCOPE_STYLES: '__scopeStyles',
   REGISTER_COMPONENT: '__registerComponent',
   REGISTER_COMPONENT_LEAN: '__registerComponentLean',
+  REGISTER_PAGE: '__registerPage',
   ROW_CHILD: '__rc',
   MOUNT_FRAGMENT: '__mf',
   SIGNAL: '__sig',

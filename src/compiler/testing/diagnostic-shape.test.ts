@@ -27,12 +27,13 @@ import {
   snippet,
   toBuildMessage,
 } from '../errors.js';
-import type { Diagnostic } from '../types.js';
+import type { ComponentDefinition, Diagnostic } from '../types.js';
 import { allRules } from '../plugins/thane-linter/rules/index.js';
 import { asyncComputedByName } from '../plugins/thane-linter/rules/async-computed-by-name.js';
 import { noChangeInPlace } from '../plugins/thane-linter/rules/no-change-in-place.js';
 import { unhandledActionFailure } from '../plugins/thane-linter/rules/unhandled-action-failure.js';
 import { noReturnedCleanup } from '../plugins/thane-linter/rules/no-returned-cleanup.js';
+import { componentNames, componentSelectors } from '../plugins/thane-linter/component-selectors.js';
 import { asyncComputedEdits } from '../plugins/async-computed/async-computed.js';
 import { optimisticEdits } from '../plugins/async-computed/optimistic.js';
 import { transformDefineComponentSource } from '../plugins/reactive-binding-compiler/index.js';
@@ -306,13 +307,15 @@ ${'settle'.repeat(20)}(load(), ${'profile'.repeat(20)});
 ${'settle'.repeat(20)}(load(), (found) => ${'profile'.repeat(20)}(${LONG_CALL}));
 load().then(${'keep'.repeat(20)});`,
   ],
-  // A fetch without the run's signal, in each wording: in a computed that has a name, and in one that has none
+  // A fetch without the run's signal, in each wording: in a computed that has a name, in one that has none, and in
+  // the load of a page
   [
     ErrorCode.FETCH_WITHOUT_SIGNAL,
     `import { computed } from 'thane';
 const user = computed(async () => (await fetch(${LONG_CALL})).json());
 const ${'profile'.repeat(20)} = computed(async () => fetch('/api/profile', { method: 'POST' }));
-const list = [computed(async () => fetch('/api/list'))];`,
+const list = [computed(async () => fetch('/api/list'))];
+export const UserPage = definePage('/users/:id', async () => (await fetch('/api/user')).json(), UserSetup);`,
   ],
   [
     ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
@@ -422,6 +425,7 @@ const TEMPLATE: readonly (readonly [code: ErrorCode, template: string, setup?: s
   [ErrorCode.FOREIGN_NAME, `<${'section-'.repeat(8)}x className="wide">\${open()}</${'section-'.repeat(8)}x>`],
   [ErrorCode.FOREIGN_NAME, '<label htmlFor="name">${open()}</label>'],
   [ErrorCode.FOREIGN_NAME, `<button @click="${LONG_CALL}">\${open()}</button>`],
+  [ErrorCode.FOREIGN_NAME, `<form @submit.prevent><button @click>\${open()}</button></form>`],
   [ErrorCode.FOREIGN_NAME, '<button @click>${open()}</button>'],
   [ErrorCode.FOREIGN_NAME, `<p v-${'if'.repeat(40)}="open">\${open()}</p>`],
   [ErrorCode.TEMPLATE_STRUCTURE, '<div><slot></slot>${open()}</div>'],
@@ -595,6 +599,36 @@ export const App = defineComponent(
   () => html\`<p>\${store.${'total'.repeat(20)}}</p>\${when(store.open, html\`<b>x</b>\`)}<ul>\${repeat(store.names, (name) => html\`<li>\${name}</li>\`)}</ul>\`,
 );
 `;
+
+/**
+ * An app the type check reports links of (THANE437), in each wording: a path that no route has, written out and as
+ * one of several a value may have, and a route's pattern
+ */
+const DEAD_LINKS: Readonly<Record<string, string>> = {
+  'src/main.ts': `import { defineComponent, html, mount } from 'thane';
+import { routes } from './routes.js';
+const to = Math.random() > 1 ? '/${'nowhere-'.repeat(20)}' : '/gone';
+const Shell = defineComponent(
+  () => html\`<a href="/${'nowhere-'.repeat(20)}">a</a><a href=\${to}>b</a><a href="/users/:id/${'posts-'.repeat(20)}">c</a>\`,
+);
+mount(Shell, { routes });
+`,
+  'src/routes.ts': `import { defineComponent, html } from 'thane';
+import { defineRoutes } from 'thane/router';
+const Page = defineComponent(() => html\`<p>x</p>\`);
+export const routes = defineRoutes({ '/users/:id': { component: Page }, notFound: { component: Page } });
+`,
+  '.thane/types/routes.d.ts':
+    "import 'thane/router';\ndeclare global { namespace ThaneTypeRegistry { interface RouteTables { a: { routePaths: '/users/:id' } } } }\n",
+};
+
+/** A module that means a component's element and does not name it (THANE438), in each wording */
+const [PLACED, OWN] = ['Panel'.repeat(20), 'Shell'.repeat(20)];
+const selectorOf = (name: string): string => name.replace(/(?<=[a-z])(?=[A-Z])/g, '-').toLowerCase();
+const SELECTORS = `const ${OWN} = defineComponent(() => ({
+  template: html\`<p class="_${selectorOf(PLACED)}">\${${PLACED}()}</p>\`,
+  styles: css\`._${selectorOf(PLACED)} {} .${selectorOf(PLACED)} {} ${selectorOf(OWN)} {}\`,
+}));`;
 
 /**
  * Modules with an async computed the compiler stops at (THANE426), in each wording: a `for await` and an
@@ -834,6 +868,16 @@ beforeAll(async () => {
   const byType = parse(FILE, BY_TYPE);
   take(ErrorCode.NO_RETURNED_CLEANUP, noReturnedCleanup.check(byType, FILE, functions), [reported, located]);
 
+  // The scan's word for the components of the project: the one the module declares, and the one it places
+  const project = [PLACED, OWN].map((name): ComponentDefinition => ({
+    name,
+    selector: selectorOf(name),
+    filePath: FILE,
+    exported: true,
+  }));
+  const selectors = await componentSelectors(parse(FILE, SELECTORS), componentNames(project), async () => undefined);
+  take(ErrorCode.COMPONENT_SELECTOR, selectors, [reported, located]);
+
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedSelector, true), [reported, located]);
   take(ErrorCode.SHARED_SELECTOR, await logged(sharedPageSelector, true), [reported, located]);
   take(ErrorCode.TEMPLATE_STRUCTURE, await logged(placedByTag, true), [reported, located]);
@@ -877,6 +921,16 @@ beforeAll(async () => {
     take(ErrorCode.NO_UNCALLED_SIGNAL, await logged(run, true), [reported, located]);
   } finally {
     await removeTempProject(uncalled);
+  }
+
+  // The type check of an app with links that go nowhere
+  const { 'src/main.ts': shell, ...others } = DEAD_LINKS;
+  const dead = await createTempProject(shell!, others);
+  try {
+    const run = (): Promise<void> => runTypeCheck({ strict: true, projectRoot: dead.root });
+    take(ErrorCode.NO_DEAD_LINK, await logged(run, true), [reported, located]);
+  } finally {
+    await removeTempProject(dead);
   }
 }, 120_000);
 
@@ -942,6 +996,8 @@ describe('every diagnostic', () => {
         ErrorCode.NO_SIGNAL_IN_COMPUTED,
         ErrorCode.OPTIMISTIC_READS_ITS_COMPUTED,
         ErrorCode.NO_CHANGE_IN_PLACE,
+        ErrorCode.NO_DEAD_LINK,
+        ErrorCode.COMPONENT_SELECTOR,
         ErrorCode.REPEAT_ROW_ROOT,
         ErrorCode.VALUE_AS_TEXT,
         ErrorCode.FOREIGN_NAME,

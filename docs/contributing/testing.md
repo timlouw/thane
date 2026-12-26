@@ -58,13 +58,15 @@ on that page, or is listed in that test as a rule of form.
 file its first line names. `src/compiler/testing/agents-guide.test.ts` builds that app, and fails when:
 
 - the app does not pass the check with nothing reported;
-- a code of `src/compiler/errors.ts` has no line in the guide, with what to write instead;
+- a code of `src/compiler/errors.ts` has no line in the guide, with what to write instead, and is not in the test's
+  list of rare ones;
 - an export of `thane`, a function of `thane/router`, a kind of binding, a directive or an event modifier is not
   written in it;
 - the files and scripts it gives a project are not the ones `thane init` writes, or the Bun it names is not the one
   this Thane builds with;
 - its `server.js`, which the test runs beside a built app, answers a page, a script, an asset or a path outside the
   output folder wrongly;
+- the skill, `skills/thane/SKILL.md`, has another text: `bun scripts/skill.ts` writes it from the guide;
 - the guide is longer than 3,000 words. An agent reads it whole before every task, so what is added to it takes
   the place of something.
 

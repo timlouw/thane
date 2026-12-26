@@ -69,6 +69,7 @@ const KEPT: Record<string, EntrySurface> = {
       'Component',
       'Fragment',
       'MountHandle',
+      'LoadedPageContext',
       'PageContext',
       'Ref',
       'RoutePaths',
@@ -126,6 +127,7 @@ const KEPT: Record<string, EntrySurface> = {
       '__rc',
       '__registerComponent',
       '__registerComponentLean',
+      '__registerPage',
       '__rowOf',
       '__select',
       '__sig',
@@ -192,6 +194,15 @@ const REMOVED: Record<string, string[]> = {
 /** Entries that no longer exist. */
 const REMOVED_ENTRIES = ['thane/compiler', 'thane/compiler/cli'];
 
+/** What the kept types with parameters are written with */
+const TYPE_ARGUMENTS: Record<string, string> = {
+  Signal: '<number>',
+  ReadonlySignal: '<number>',
+  AsyncComputed: '<number>',
+  Component: '<{}>',
+  LoadedPageContext: "<'/a', number>",
+};
+
 /** Files the tarball must still contain. */
 const SHIPPED_FILES = ['dist/compiler/cli/thane.js', 'client.d.ts', 'AGENTS.md'];
 
@@ -233,6 +244,8 @@ try {
   for (const folder of ['compiler', 'contracts', 'runtime']) {
     for (const entry of readdirSync(join(installed, 'dist', folder), { recursive: true })) {
       const module = String(entry).replaceAll('\\', '/');
+      // The sources are not in the package, so a source map would lead nowhere
+      if (module.endsWith('.map')) fail(`the tarball ships dist/${folder}/${module}`);
       if (!module.endsWith('.js')) continue;
       const source = `src/${folder}/${module.slice(0, -3)}.ts`;
       if (!existsSync(join(repoRoot, source)))
@@ -287,10 +300,7 @@ try {
     if (surface.values.length > 0) kept.push(`import { ${surface.values.join(', ')} } from '${entry}';`);
     if (surface.types.length > 0) kept.push(`import type { ${surface.types.join(', ')} } from '${entry}';`);
     kept.push(`export const values${i} = [${surface.values.join(', ')}];`);
-    for (const t of surface.types)
-      kept.push(
-        `export type T${i}_${t} = ${t}${['Signal', 'ReadonlySignal', 'AsyncComputed'].includes(t) ? '<number>' : t === 'Component' ? '<{}>' : ''};`,
-      );
+    for (const t of surface.types) kept.push(`export type T${i}_${t} = ${t}${TYPE_ARGUMENTS[t] ?? ''};`);
   });
   writeFileSync(join(src, 'kept.ts'), kept.join('\n') + '\n');
 

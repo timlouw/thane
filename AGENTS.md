@@ -2,12 +2,12 @@
 
 Thane is a TypeScript UI framework: signals for state, and `html` templates compiled into DOM updates. Nothing re-renders: a component's setup runs once. No JSX, hooks or classes. Run `thane check` after every change.
 
-This page is all an app needs: the forms, [how to start, run, build and publish it](#start-run-build-publish), and each
-error with its fix. The examples are one app. Another form is likely an error.
+This page is the manual: every form, every type, [how to start, run, build and publish
+it](#start-run-build-publish), and the common errors with fixes. The package's README, types and source add nothing an app needs. The examples are one app.
 
-**Never load in an action:** a `signal()` that an action fills, called from `onMount` or a setup, is an error. Load in
-`computed(async …)`: `todos.reload()` loads again, `todos.optimistic(…, { key })` shows a change until saved; a form
-edits `linked(() => todo()?.title ?? '')`.
+**Where data loads.** What a page is about loads in the page's `load`, before it shows:
+`definePage(pattern, load, ({ data }) => …)`. What loads again while it is on screen (a search, a list that is
+edited) is a `computed(async …)`. Never load in an action, `onMount` or a setup.
 
 ```ts
 // app/todos.store.ts
@@ -15,8 +15,8 @@ import { action, computed, effect, signal, untrack } from 'thane';
 
 export type Todo = { id: number; title: string; done: boolean };
 
-// Set as the app is built: THANE_API_URL=https://api.example.com thane build --prod. A visitor can read it: no secrets
-const api = import.meta.env.THANE_API_URL ?? '';
+// Set for the build: THANE_API_URL=https://api.example.com thane build --prod. A visitor can read it: no secrets
+export const api = import.meta.env.THANE_API_URL ?? '';
 export const send = async (path: string, init: RequestInit) => {
   const response = await fetch(api + path, init);
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
@@ -34,9 +34,8 @@ export const shown = computed(() => todos() ?? []);
 export const left = computed(() => shown().filter((todo) => !todo.done).length);
 
 // An action saves a change. A call never rejects: toggle.pending() while one runs, toggle.error() until the next.
-// todos.optimistic(…) shows the user's choice over what todos loaded until the save throws, or returns and
-// todos has loaded again (it reloads todos). The key names what the choice sets: its latest choice shows,
-// whichever save answers first
+// todos.optimistic(…) shows the user's choice until the save throws, or returns and todos has loaded again (it
+// reloads todos). The key names what is set: its latest choice shows, whichever save answers first
 export const toggle = action(async (todo: Todo) => {
   const done = !todo.done;
   todos.optimistic((rows) => rows.map((row) => (row.id === todo.id ? { ...row, done } : row)), {
@@ -64,7 +63,8 @@ import styles from './todo-list.component.css'; // or styles: css`…`; both sco
 // A signal prop is typed Signal or ReadonlySignal
 const Badge = defineComponent<{ count: ReadonlySignal<number> }>(({ props }) => html`<b>${props.count()}</b>`);
 
-// `export const Name` gives the selector (todo-list). Props are the generic; a Fragment prop is a slot
+// `export const Name` gives the selector (todo-list). Props are the generic; a Fragment prop is a slot.
+// Read a prop where it is used, props.heading: what a setup works out from one is a computed(() => …), not a const
 export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(({ props }) => {
   const draft = signal('');
   const input = ref<HTMLInputElement>();
@@ -92,6 +92,7 @@ export const TodoList = defineComponent<{ heading: string; footer?: Fragment }>(
           <ul class:busy=${todos.loading()}>
             ${repeat(
               shown(),
+              // Plain names, the item and its index: not ({ title }) =>
               (todo, index) => html`
                 <li class:done=${todo.done} style="opacity: ${todo.done ? 0.5 : 1}" @click=${toggle(todo)}>
                   ${index + 1}. ${todo.title}
@@ -132,18 +133,19 @@ In a template:
 - `name=${…}` binds an attribute (`null` or `undefined` leaves it out; `disabled` and such take a
   boolean), `class:name=${condition}` toggles a class, and `bind:value` takes a `Signal<string>` itself,
   `bind:checked` a `Signal<boolean>`.
+- A label names its field by `for`: around a `<select>`, the options' text is in its name too.
+- A line break leaves no space between two elements, or beside a `when()`, list or component: write
+  `</b> ${when(…)}` on one line.
 - `@event=${…}` takes a handler (`${save}`, `${(e) => …}`) or an expression that runs on the event (`${draft('')}`).
   `e.currentTarget` is typed; in a row, cast `e.target`. Modifiers chain (`@keydown.enter.prevent`): `.prevent`,
   `.stop`, `.self`, `.once`, `.passive`, `.capture`, and the keys `.enter`, `.tab`, `.delete`, `.esc`, `.escape`,
   `.space`, `.up`, `.down`, `.left`, `.right`.
-- A `repeat()` row is one element or one child component call; `key` is a property's name or `(item) => id`. A
-  child given the row's item is mounted again for a new item object: keep a row's state in the list's component
+- A `repeat()` row is one element or one child component call; `key` is a property's name or `(item) => id`. A child given the row's item is mounted again for a new item object: keep a row's state in the list's component
   or a store.
 - In `` when(value, (v) => html`…`) `` `v` is the value while truthy (not `0`, `''`); given `todos` itself, what
   it loaded. A hidden branch's components are destroyed.
-- `when(todos, ready, { loading, failed })` keeps `ready` while `todos` loads again, and when a reload fails
-  (show `todos.error()` too). `failed` is for a first load, or one after a signal changed. Loading on every
-  run, and `failed` for every failure: `` when(todos.loading(), html`…`, when(todos, ready, { failed })) ``.
+- `when(todos, ready, { loading, failed })` keeps `ready` while `todos` loads again, and when a reload fails: show
+  `todos.error()` too.
 
 ```ts
 // app/routes.ts
@@ -151,44 +153,54 @@ import { defineRoutes, searchNumber, searchString } from 'thane/router';
 import { Failed, NotFound } from './shell.component.js';
 import { todos } from './todos.store.js';
 
-export default defineRoutes({
-  '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
-  '/todos/:id': {
-    component: () => import('./todo.page.js').then((m) => m.TodoPage),
-    meta: (route) => ({ title: `Todo ${route.params.id}` }),
-    search: { page: searchNumber(1) }, // ?page=2 is route.search.page; also searchFlag, searchOneOf
-    canEnter: async () => (await todos.load()).length > 0 || '/', // true, false or a path
+export default defineRoutes(
+  {
+    '/': { component: () => import('./todo.page.js').then((m) => m.HomePage), meta: { title: 'Todos' } },
+    '/todos/:id': {
+      component: () => import('./todo.page.js').then((m) => m.TodoPage),
+      meta: (route) => ({ title: `Todo ${route.params.id}` }),
+      search: { page: searchNumber(1) }, // ?page=2 is route.search.page, no number is 1; also searchFlag, searchOneOf
+      canEnter: async () => (await todos.load()).length > 0 || '/', // true, false or a path
+    },
+    '/users': {
+      component: () => import('./users.page.js').then((m) => m.UsersPage),
+      meta: { title: 'Users', description: 'Everyone' }, // also image, canonical, robots, jsonLd
+      search: { q: searchString(''), sort: searchString('name') },
+    },
+    '/users/:id': { component: () => import('./users.page.js').then((m) => m.UserPage) },
+    '/all': { redirectTo: '/' },
+    notFound: { component: NotFound },
+    error: { component: Failed }, // a page that did not load
+    loading: { color: 'teal' }, // the bar meanwhile, or { component: Loading }
   },
-  '/users': {
-    component: () => import('./users.page.js').then((m) => m.UsersPage),
-    meta: { title: 'Users', description: 'Everyone' }, // also image, canonical, robots, jsonLd
-    search: { q: searchString('') },
-  },
-  '/users/:id': { component: () => import('./users.page.js').then((m) => m.UserPage) },
-  '/all': { redirectTo: '/' },
-  notFound: { component: NotFound },
-  error: { component: Failed }, // a page that did not load
-});
+  { meta: { siteUrl: 'https://todos.example', title: 'Todos', titleTemplate: '%s | Todos' } }, // the site's own head
+);
 ```
 
 ```ts
 // app/users.page.ts
 import { computed, definePage, effect, html, repeat, signal, when } from 'thane';
 import { href, setMeta } from 'thane/router';
-import { send } from './todos.store.js';
+import { api, send } from './todos.store.js';
 
 type User = { id: number; name: string };
 
 export const UsersPage = definePage('/users', ({ route }) => {
   const q = signal(route.search.q);
+  const sort = signal(route.search.sort);
   const users = computed(async (signal) => {
-    const response = await send(`/api/users?q=${encodeURIComponent(q())}`, { signal });
+    const response = await send(`/api/users?q=${encodeURIComponent(q())}&sort=${sort()}`, { signal });
     return (await response.json()) as User[];
   });
-  // The address follows the field, and the page stays: navigate() to another query mounts it again
-  effect(() => history.replaceState(history.state, '', href('/users', { q: q() || undefined })));
+  // The address follows the fields, and the page stays: navigate() to another query mounts it again
+  effect(() => history.replaceState(history.state, '', href('/users', { q: q() || undefined, sort: sort() })));
   return html`
-    <label>Search <input type="search" bind:value=${q} /></label>
+    <label for="q">Search</label>
+    <input id="q" type="search" bind:value=${q} />
+    <label for="sort">Sort by</label>
+    <select id="sort" bind:value=${sort}>
+      ${repeat(['name', 'id'], (name) => html`<option value=${name}>${name}</option>`, { key: (name) => name })}
+    </select>
     ${when(
       users,
       html`
@@ -205,22 +217,19 @@ export const UsersPage = definePage('/users', ({ route }) => {
   `;
 });
 
-export const UserPage = definePage('/users/:id', ({ route }) => {
-  const user = computed(async (signal) => {
-    const response = await send(`/api/users/${route.params.id}`, { signal });
-    return (await response.json()) as User;
-  });
-  effect(() => {
-    const loaded = user();
-    if (loaded) setMeta({ title: loaded.name }); // a head that waits for data
-  });
-  return html`
-    ${when(user, (u) => html`<h1>${u.name}</h1>`, {
-      loading: html`<p>Loading</p>`,
-      failed: html`<h1>${user.error()?.message.startsWith('404') ? 'Not found' : 'Not loaded'}</h1>`,
-    })}
-  `;
-});
+// definePage(pattern, load, setup): the page on screen stays until the load is done. null shows the notFound route,
+// a throw the error route. A load may await many requests: Promise.all(ids.map((id) => …))
+export const UserPage = definePage(
+  '/users/:id',
+  async ({ params }, signal) => {
+    const response = await fetch(`${api}/api/users/${params.id}`, { signal });
+    return response.status === 404 ? null : ((await response.json()) as User);
+  },
+  ({ data }) => {
+    setMeta({ title: data.name });
+    return html`<h1>${data.name}</h1>`; // plain values
+  },
+);
 ```
 
 ```ts
@@ -291,23 +300,30 @@ markActiveLinks(); // aria-current="page"
 mount(Shell, { routes, transition: viewTransition });
 ```
 
-`mount()` returns a `MountHandle`, which `unmount(handle)` destroys. A setup gets a
-`ComponentContext` (`props`, `root`) or a `PageContext` (`route`, `root`); `root` is the host element. Other types:
-`Ref`, `AsyncComputed`, `Action`, `RoutePaths`, `Component`. For head tags of your own, `thane/router` has
-`metaName()`, `metaProperty()` and `linkTag()`.
+The rest of the API:
 
-How it behaves, so that you need not read Thane's source:
+- `AsyncComputed<T>`: `todos(): T | undefined`, `loading(): boolean`, `error(): Error | undefined`, `reload(): void`,
+  `load(): Promise<T>` (rejects with what failed), `optimistic(next: T | ((now: T) => T), { key })`, `dispose()`.
+  `Action`: `toggle(…): Promise<boolean>`, `pending(): boolean`, `error(): Error | undefined`.
+- `route`, in a `load` too: `params` (decoded strings), `search`, `searchParams`, `path`, `hash`, `state`.
+- `searchString(fallback?)`, `searchNumber(fallback?)`, `searchFlag()`, `searchOneOf(['name', 'id'], fallback?)`, or
+  any `(raw: string | undefined) => T`.
+- Head fields: `title` (without one, the site's `title` as it is), `description`, `image`, `canonical`, `robots`,
+  `type`, `siteName`, `locale`, `jsonLd`. Tags of your own, in `customMeta`: `metaName()`, `metaProperty()`, `linkTag()`.
+- `mount()` returns a `MountHandle`, which `unmount(handle)` destroys. A setup gets a `ComponentContext` (`props`,
+  `root`, the host element) or a `PageContext` (`route`, `root`; `LoadedPageContext` adds `data`). Types: `Component`, `Ref`, `RoutePaths`.
+
+How it behaves, which Thane's own tests cover in three browsers (test what the app adds):
 
 - **Loading.** An async computed runs when something first reads it. One in a module loads once and is kept for every
-  page; one in a setup ends with its component, which aborts its request. One that needs another waits for it:
+  page; one in a setup ends with its component, and a page's `load` runs at every visit. One that needs another waits for it:
   `const [a, b] = await Promise.all([first.load(), second.load()])`.
-- **Routes.** A new path or query mounts its page again; a new hash does not. The page on screen stays until the next
-  one is there, which starts at its top or at the address's `#id`; back and forward restore the scroll. A path
-  starts with a fixed part: `/:slug` alone is refused. The site's own head is `defineRoutes(routes, { meta: {
-  siteUrl, title, titleTemplate: '%s | Shop' } })`.
-- **Styles.** A component's rules reach the components inside it, and the pages are inside the shell: write the shell's
-  as `nav > a` or with a class. Styles for the whole document are `registerGlobalStyles(tokens, base)`, each a `css`
-  text or an imported `.css` file. `@import` does not work.
+- **Routes.** A new path or query loads and mounts its page again; a new hash does not. A page starts at its top or at
+  the address's `#id`; back and forward restore the scroll. The shell shows before a page has loaded: a
+  `min-height` on `main` keeps the footer still. A path starts with a fixed part: `/:slug` alone is refused.
+- **Styles.** A component renders in an element of its own, `<todo-list>`, inline until its `:host` has a `display`.
+  A parent's CSS addresses it as `todo-list`. Its rules reach the components
+  inside it, so the shell's reach every page: write those as `nav > a`, or with a class no page has. The document's are `registerGlobalStyles(tokens, base)`, each a `css` text or an imported `.css` file.
 - **A component that mounts itself** has its type written out: `const Tree: Component<{ nodes: Node[] }> =
   defineComponent<{ nodes: Node[] }>(…)`.
 
@@ -334,17 +350,17 @@ public/        copied to the site's root: public/favicon.svg is /favicon.svg
 }
 ```
 
-- `thane dev` serves a development build on port 4200 (`--port 3000`) and updates the open pages as files change. It
-  never serves a production build.
-- `thane build --prod` writes `dist/`: `index.html` and scripts with hashed names, one for each lazy page.
-  `console.*` calls are taken out.
-- `thane serve --prod` builds that and serves it, an unknown path as `index.html`: how to run or test the finished app,
-  also as an `npm start` (`thane serve --prod --port $PORT`). `--host 0.0.0.0` opens it to other machines.
+- `thane dev` serves a development build on port 4200 (`--port 3000`) and updates the open pages as files change.
+- `thane build --prod` writes `dist/`: `index.html` and scripts. `console.*` calls are
+  taken out.
+- `thane serve --prod` builds that and serves it: hashed scripts as immutable, the rest as `no-cache`, an unknown path as
+  `index.html`. As `npm start`: `THANE_API_URL=$API_URL thane serve --prod --port $PORT`.
 - `thane --help` lists the options. `thane.config.json` takes them too: `{ "port": 3000 }`.
 
 **An app needs no server of its own.** `dist/` is files: put it on any static host, with `index.html` as the answer for a
-path without a file. The browser loads the data. `thane build --prod --prerender` also writes what each page shows into
-its HTML, with a Chrome or Edge on the machine. Write a server only for an API, a secret key or a real 404 status. This one is whole:
+path without a file. The pages load their data in the browser, from many addresses too. `thane build --prod --prerender`
+also writes what each page shows into its HTML. Write a server only for an API of your own, a
+secret key or a real 404 status:
 
 ```js
 // server.js, run by: bun server.js
@@ -358,44 +374,38 @@ Bun.serve({
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/api/')) return Response.json({ error: 'Your API is here' }, { status: 501 });
     if (/-\w{8}\.js$/.test(pathname) && files.has(pathname)) return send(pathname, 'max-age=31536000, immutable');
-    // A route has a page of its own, which names its title: /users/index.html
+    // Each route has its page: /users/index.html
     const page = `${pathname.replace(/\/$/, '')}/index.html`;
     for (const file of [pathname, page]) if (files.has(file)) return send(file);
-    return send('/index.html', 'no-cache', /\.\w+$/.test(pathname) ? 404 : 200);
+    // A page is opened, or a file is missing
+    return send('/index.html', 'no-cache', request.headers.get('Accept')?.includes('text/html') ? 200 : 404);
   },
 });
 ```
 
+An address known only when the server starts: `<meta name="api" content="">` in `index.html`, which the server fills in
+(Bun's `HTMLRewriter`) and the app reads.
+
 ## `thane check`
 
-`thane check` (`bun run check`) prints build and type errors. Work is done at `Check passed.` Do what a code's `fix:` line says:
+`thane check` (`bun run check`) prints build and type errors, each with a `fix:` line that says what to write. Work is
+done at `Check passed.` What it refuses most:
 
 - THANE006 another framework's name (`className`, `onClick`, `key`, `ref`, `:src`, `v-if`): `class`, `@click`, `{ key: 'id' }`, `${input}`, `src`, `when()`.
 - THANE007 a `repeat()` row that is not one element: one root; filter the array to leave rows out.
 - THANE009 a repeated attribute, `<div />`, `<Badge />`, or markup the browser moves (a `<div>` in a `<p>`, `<textarea>${…}</textarea>`): `<div></div>`, `${Badge({ … })}`, `<textarea value=${…}>`.
-- THANE010 a `repeat()` row or options held elsewhere: in the call.
-- THANE011 `empty` with two roots or `${…}`: one static element.
-- THANE012 a compiler name (`_subs`): rename.
-- THANE013 two components with one selector: rename one.
-- THANE014 a `when()` branch that is missing, no template or `` () => html`…` ``, or a template around a lone `when()`: `` when(c, html`…`) ``.
+- THANE010 a `repeat()` row or options held elsewhere, or `({ title }) =>`: in the call, `(todo) =>`.
+- THANE014 a `when()` branch that is no template, or a template around a lone `when()`: `` when(c, html`…`) ``.
 - THANE015 `@keyDown`, an unknown modifier, or `.passive.prevent`: `@keydown`; the modifiers above.
 - THANE016 a `${…}` alone in a tag that is no `ref()`, or a ref in a row: `name=${…}`; `e.target`.
 - THANE017 `bind:text`, `bind:checked` on a radio, a bare `class:name`, or one beside `class=${…}`: `bind:value`; `checked=${size() === 's'} @change=${size('s')}`; `class:name=${…}`.
-- THANE018 `found?.()` or `found && found()` in a binding: `` when(found, (s) => html`${s()}`) ``.
-- THANE200 no `tsconfig.json`: one extending `thane/tsconfig.json`.
-- THANE202 a compiler bug: report it.
-- THANE203 a source outside `tsconfig.json`: add it to `include`.
 - THANE400 `export default defineComponent(…)`: `export const Name = defineComponent(…)`.
 - THANE403 a template in a `let`, or as a value (`${panel()}`): `const`; `when()`, a component.
 - THANE404 `` c ? html`…` : html`…` ``, `` c && html`…` `` or `` items.map(() => html`…`) ``: `when(c, A, B)`, `when(c, A)`, `repeat(items, (item) => A)`.
-- THANE405 `` const t = c ? html`…` : html`…` ``: `when()` in one template.
-- THANE408 a component in a `let`, property or call: `const`.
-- THANE409 `export { Local as Name }`, `export default Name`: export where declared.
-- THANE411 two `mount()`s on one target: a `target` each.
+- THANE409 `export { Local as Name }`: export where declared.
 - THANE412 two `return`s in a setup: one, with `when()`.
-- THANE413 `import { html as h }` or `import * as thane`: thane's own names.
+- THANE413 `import { html as h }`: thane's own names.
 - THANE414 a signal without its call (`${count}`, `!open`, `@click=${open}`): `${count()}`, `!open()`, `@click=${open(true)}`.
-- THANE415 an unknown setup key: `template`, `styles`, `onMount`, `onDestroy`.
 - THANE417 a setup variable, `signal()` or `effect()` copying a signal or prop, or a `let` as state: read it where used, a `computed()`, or `linked(() => count())`; `signal()`.
 - THANE418 a `computed()` or `linked()` that writes a signal: its own `computed()`, or a handler's write.
 - THANE419 a write to a `computed()` or a `ReadonlySignal`: write the signal it reads.
@@ -403,15 +413,11 @@ Bun.serve({
 - THANE421 an action whose `error()` nothing reads, or a `catch` around its call: show `toggle.error()`; `if (await toggle(todo))`.
 - THANE422 `count(n + 1)` after an `await`, `n` read before it: `count(count() + 1)`.
 - THANE423 a signal written in `.then()` or after an `await` outside an `action()`: load in `computed(async …)`, save in `action()`.
-- THANE424 a `fetch()` in an async computed without its `signal`: `fetch(url, { signal })`.
+- THANE424 a `fetch()` in an async computed or a page's load without its `signal`: `fetch(url, { signal })`.
 - THANE425 `todos.optimistic()` outside an action: in the function given to `action()`.
-- THANE426 `for await` or a generator in an async computed: a `signal()` an `effect()` writes.
 - THANE427 `todos()` in another async computed: `await todos.load()`.
 - THANE428 a cleanup returned from an `effect()` or `onMount`: `onCleanup(fn)` in it.
-- THANE429 a named async function in `computed()`: `computed(async (signal) => …)`.
 - THANE430 `todos.optimistic([...todos(), todo])`: `todos.optimistic((rows) => [...rows, todo])`.
-- THANE431 a `computed()` that reads a `const` declared after it: declare that first.
-- THANE432 a `signal()`, `computed()` or `effect()` made in a `computed()`: in the setup.
 - THANE433 `{name}`, `{{ name }}` or markup in a string: `${name()}`, `` html`…` ``.
 - THANE434 `items().push(item)` or `todo.done = true`: `items([...items(), item])`, `{ ...todo, done: true }`.
 - THANE435 `count(count() + 1)` in an `effect()`: `untrack()` the read.

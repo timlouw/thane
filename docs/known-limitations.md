@@ -25,7 +25,7 @@ value (THANE404). So it is in a ternary, after `&&` and in a `.map()`: a conditi
 
 ### Unique Selectors
 
-A component's selector is the class of its host element, which scopes its styles and names it for hot updates, so the selectors of an app's components differ: two components with one selector (two components declared under one name in different files, or two names that derive one selector) fail the build (THANE013). Give one of them another name: the selector is derived from the name, and `defineComponent` takes none of its own (THANE409). A private component counts too: two files that each declare a `Row` of their own need one of them renamed.
+A component's selector names its host element, the class its styles are scoped by and its hot updates, so the selectors of an app's components differ: two components with one selector (two components declared under one name in different files, or two names that derive one selector) fail the build (THANE013). Give one of them another name: the selector is derived from the name, and `defineComponent` takes none of its own (THANE409). A private component counts too: two files that each declare a `Row` of their own need one of them renamed.
 
 ### One Return Object per Setup
 

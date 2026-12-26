@@ -281,16 +281,32 @@ test.describe('reactivity findings', () => {
       }),
     );
     expect(hosts).toEqual([
-      'dialog-.dialog',
-      'link-.link',
-      'input-.input',
-      'select-.select',
-      'image-.image',
-      'header-.header',
-      'option-.option',
+      'dialog-._dialog',
+      'link-._link',
+      'input-._input',
+      'select-._select',
+      'image-._image',
+      'header-._header',
+      'option-._option',
     ]);
     await expect(texts.nth(5)).toHaveCSS('color', 'rgb(21, 22, 23)');
     expect(await page.locator('dialog, link:not([rel]), input, select, img, header, option').count()).toBe(0);
+    expect(probe.pageErrors).toEqual([]);
+  });
+
+  test("a class of an app's own that is a component's name gets none of the component's :host rules", async ({
+    page,
+  }) => {
+    const probe = await mountProbe(page, 'classNamedLikeComponent');
+    const paddings = await page.evaluate(() =>
+      [...document.querySelectorAll('.cn-parent, .cn-parent *')].map(
+        (el) => `${el.localName} ${getComputedStyle(el).padding}`,
+      ),
+    );
+    expect(paddings).toEqual(['section 0px', expect.stringMatching(/^\S+-\S+ 7px$/), 'b 0px', 'i 0px']);
+    // The component's rule for the class is for its own element of it
+    await expect(page.locator('b.price-tag')).toHaveCSS('color', 'rgb(31, 32, 33)');
+    await expect(page.locator('i.price-tag')).not.toHaveCSS('color', 'rgb(31, 32, 33)');
     expect(probe.pageErrors).toEqual([]);
   });
 

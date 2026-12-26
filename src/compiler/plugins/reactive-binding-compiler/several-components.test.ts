@@ -52,9 +52,9 @@ const build = (mode: 'dev' | 'prod' = 'dev'): Promise<string> =>
 describe('several components in one file', () => {
   test('each is registered under its own selector, with its own template', async () => {
     const js = await build();
-    expect(js).toMatch(/var ScoreBadge = __registerComponentLean\("score-badge", [\s\S]*?\n\}, __tpl\);/);
-    expect(js).toMatch(/var ScoreTally = __registerComponentLean\("score-tally", [\s\S]*?\n\}, __tpl1\);/);
-    expect(js).toMatch(/var ScoreBoard = __registerComponentLean\("score-board", [\s\S]*?\n\}, __tpl2\);/);
+    expect(js).toMatch(/var ScoreBadge = __registerComponentLean\("_score-badge", [\s\S]*?\n\}, __tpl\);/);
+    expect(js).toMatch(/var ScoreTally = __registerComponentLean\("_score-tally", [\s\S]*?\n\}, __tpl1\);/);
+    expect(js).toMatch(/var ScoreBoard = __registerComponentLean\("_score-board", [\s\S]*?\n\}, __tpl2\);/);
     // Each template is declared before its component, and holds its own signal's initial value
     expect(js.indexOf('var __tpl = __T(`<b>')).toBeLessThan(js.indexOf('var ScoreBadge'));
     expect(js).toContain('var __tpl = __T(`<b><!----> <!----></b><s><!---->2<!----></s>`);');
@@ -188,8 +188,8 @@ describe('several components compiled by transformDefineComponentSource', () => 
       ].join('\n'),
       '/virtual/nested-components.ts',
     )!;
-    expect(out).toContain("__registerComponentLean('outer', () => {");
-    expect(out).toContain("const Inner = __registerComponentLean('inner', () => ({ }), __tpl1);");
+    expect(out).toContain("__registerComponentLean('_outer', () => {");
+    expect(out).toContain("const Inner = __registerComponentLean('_inner', () => ({ }), __tpl1);");
     expect(out).toContain('const __tpl1 = __T(`<em>in</em>`);');
   });
 });

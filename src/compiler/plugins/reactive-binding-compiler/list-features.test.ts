@@ -168,6 +168,8 @@ describe('The build constants', () => {
       usesLinks: false,
       usesSearch: false,
       usesTransitions: false,
+      usesLoading: false,
+      usesLoadingBar: false,
     } as Parameters<typeof buildDefines>[1];
     const lists = { ...noListFeatures(), lists: true };
     const built = { define: {}, isProd: true } as unknown as BuildConfig;
@@ -178,6 +180,8 @@ describe('The build constants', () => {
       __THANE_LINKS__: 'false',
       __THANE_SEARCH__: 'false',
       __THANE_TRANSITIONS__: 'false',
+      __THANE_LOADING__: 'false',
+      __THANE_LOADING_BAR__: 'false',
       __THANE_ROW_INDEX__: 'false',
       __THANE_KEY_FUNCTIONS__: 'false',
     });
@@ -190,6 +194,8 @@ describe('The build constants', () => {
       __THANE_LINKS__: 'true',
       __THANE_SEARCH__: 'true',
       __THANE_TRANSITIONS__: 'true',
+      __THANE_LOADING__: 'true',
+      __THANE_LOADING_BAR__: 'true',
       __THANE_ROW_INDEX__: 'true',
       __THANE_KEY_FUNCTIONS__: 'true',
     });

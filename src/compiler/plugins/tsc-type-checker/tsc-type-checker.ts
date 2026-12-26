@@ -32,6 +32,7 @@ import type { Diagnostic } from '../../types.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
 import { createTypeSource, type CheckedProgram, type TypeSource } from '../../utils/callee-kinds.js';
 import { writeToComputed } from './computed-writes.js';
+import { deadLinkErrors, withLinksOfApp } from './dead-links.js';
 import { withExportHint } from './missing-exports.js';
 import { withOwnTypeHint } from './self-mounted.js';
 import { uncalledSignalErrors } from './uncalled-signals.js';
@@ -44,9 +45,10 @@ const NO_INPUTS = 18003;
 /** What a type check of a project found */
 export interface TypeCheckResult {
   /**
-   * The diagnostics that are the build's own: a computed called with an argument (THANE419, computed-writes.ts)
-   * and a signal a template is given without its call (THANE414, uncalled-signals.ts), with the severity `lint`
-   * gives the code. An error among them fails the build, strict or not.
+   * The diagnostics that are the build's own: a computed called with an argument (THANE419, computed-writes.ts), a
+   * signal a template is given without its call (THANE414, uncalled-signals.ts) and a link to a path that no route
+   * has (THANE437, dead-links.ts), with the severity `lint` gives the code. An error among them fails the build,
+   * strict or not.
    */
   own: Diagnostic[];
   /**
@@ -55,8 +57,8 @@ export interface TypeCheckResult {
    */
   config?: Diagnostic;
   /**
-   * The type check's own diagnostics, located in the sources as written. The ones that are reported as THANE419
-   * or THANE414 are left out.
+   * The type check's own diagnostics, located in the sources as written. The ones that are reported as THANE419,
+   * THANE414 or THANE437 are left out.
    */
   typeErrors: TypeDiagnostic[];
 }
@@ -108,6 +110,7 @@ async function checkProject(
   projectRoot: string,
   types?: TypeSource,
   severities?: LintSeverities,
+  entryPoints?: string[],
 ): Promise<TypeCheckResult> {
   const configPath = path.join(projectRoot, 'tsconfig.json');
   if (!existsSync(configPath)) {
@@ -139,6 +142,7 @@ async function checkProject(
     [...fileNames, ...generatedTypeFiles.map(slashes)],
     { ...options, noEmit: true },
     slashes(path.join(generatedTypesRoot, 'template-types.d.ts')),
+    severities?.[ErrorCode.NO_DEAD_LINK] !== 'off',
   );
   // The kinds the check asks itself: the build's, or its own where no build runs
   const kinds = types ?? createTypeSource();
@@ -146,17 +150,18 @@ async function checkProject(
   try {
     const own: Diagnostic[] = [];
     const uncalled = uncalledSignalErrors(kinds, checked.asWritten, severities);
-    const typeErrors = checked
-      .diagnostics()
+    const links = deadLinkErrors(checked.asWritten);
+    const found = checked.diagnostics();
+    const typeErrors = (entryPoints ? await withLinksOfApp(found, entryPoints, projectRoot) : found)
       .filter((d) => {
-        // A computed called with an argument, and a signal a template is given without its call, are the build's
-        // to report, unless `lint` turns the code off
-        const ours = writeToComputed(d, kinds, checked.asWritten) ?? uncalled.at(d);
+        // A computed called with an argument, a signal a template is given without its call and a link that no route
+        // has are the build's to report, unless `lint` turns the code off
+        const ours = writeToComputed(d, kinds, checked.asWritten) ?? uncalled.at(d) ?? links.at(d);
         const configured = ours && withConfiguredSeverity(ours, severities);
         if (configured) own.push(configured);
         return !configured;
       })
-      .filter((d) => !uncalled.follows(d))
+      .filter((d) => !uncalled.follows(d) && !links.follows(d))
       .map(withExportHint);
     return { own, typeErrors: [...configErrors, ...withOwnTypeHint(typeErrors, checked.asWritten)] };
   } finally {
@@ -188,9 +193,14 @@ interface TypedProgram extends CheckedProgram {
  * The program of the project, which reads each project source with its template values typed (template-types.ts),
  * and the declaration of their types as one more file, `declarationFile`, which is not on disk. A diagnostic in
  * such a source is moved back to the source as written. A program without the DOM library has no event types, so
- * nothing is typed there.
+ * nothing is typed there. `checkLinks` says whether the links are.
  */
-const typedProgram = (fileNames: string[], options: RawCompilerOptions, declarationFile: string): TypedProgram => {
+const typedProgram = (
+  fileNames: string[],
+  options: RawCompilerOptions,
+  declarationFile: string,
+  checkLinks: boolean,
+): TypedProgram => {
   const hasDom = !options.lib || options.lib.some((lib) => lib.toLowerCase().includes('dom'));
   const roots = [...new Set(hasDom ? [...fileNames, declarationFile] : fileNames)];
   const files = new Map<string, string>(hasDom ? [[declarationFile, TEMPLATE_TYPES_DECLARATION]] : []);
@@ -205,7 +215,7 @@ const typedProgram = (fileNames: string[], options: RawCompilerOptions, declarat
       if (!hasDom || read.has(name) || !isProjectSource(name)) continue;
       read.add(name);
       const written = asWritten(name);
-      const rewrite = written && rewriteTemplates(written);
+      const rewrite = written && rewriteTemplates(written, checkLinks);
       if (!rewrite) continue;
       files.set(name, rewrite.text);
       rewritten.set(name, rewrite);
@@ -263,6 +273,8 @@ export const TSCTypeCheckerPlugin = (options?: {
   projectRoot?: string | undefined;
   /** Given the program of each check, for the build's other plugins to ask (utils/callee-kinds.ts) */
   types?: TypeSource | undefined;
+  /** The app's entry points: the links of the files they reach are checked, and without them those of every file */
+  entryPoints?: string[] | undefined;
   /** The severity of each code, from thane.config.json's `lint`, for the diagnostics that are the build's own */
   severities?: LintSeverities | undefined;
   /**
@@ -296,7 +308,7 @@ export const TSCTypeCheckerPlugin = (options?: {
       logger.info(PLUGIN_NAME.TYPES_SYNC, `Generated hidden type file(s) for ${generatedCount} route table(s)`);
     }
     // A check that cannot run throws, and the build fails on it: a check that did not run has not passed
-    const result = await checkProject(projectRoot(), options?.types, options?.severities);
+    const result = await checkProject(projectRoot(), options?.types, options?.severities, options?.entryPoints);
     checked = !result.config;
     if (options?.collect) {
       options.collect(result);

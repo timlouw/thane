@@ -194,6 +194,7 @@ The word is `pending()` on an action and `loading()` on a value that is read: a 
 | :--------------------- | :----------------------------------------------------------------- | :---------------------------------------- |
 | `defineComponent`      | `<P>(setup: (ctx: ComponentContext<P>) => ComponentReturnType \| Fragment) => Component<P>` | Define a component: its setup returns its object, or its template alone |
 | `definePage`           | `(pattern, setup: (ctx: PageContext<typeof pattern>) => ComponentReturnType \| Fragment) => Page<typeof pattern>` | Define a route's page: `pattern` is the route's, and types `route.params` ([Pages](routing.md#pages)) |
+| `definePage`           | `(pattern, load: (route, signal: AbortSignal) => Data \| Promise<Data>, setup: (ctx: LoadedPageContext<typeof pattern, Data>) => …) => Page<typeof pattern>` | A page that loads its data before it shows, and reads it as `data` ([Loading a Page's Data](routing.md#loading-a-pages-data)) |
 | `mount`                | `(component, options?: { target?, props? }) => MountHandle`, `(shell, options: MountOptions & { routes }) => MountHandle`, `(routes, options?: { target?, scrollRestoration?, transition? }) => MountHandle` | Mount a component, a shell with the routes, or the routes alone. `scrollRestoration` and `transition` without routes are a type error |
 | `unmount`              | `(handle: MountHandle) => void`                                    | Destroy a mounted component               |
 | `registerGlobalStyles` | `(...styles: string[]) => void`                                    | Register global styles (deduplicated)     |
@@ -220,7 +221,7 @@ may be missing is a condition, a `Signal | undefined` among them, and the narrow
 
 | Export         | Signature                                               | Description                                                              |
 | :------------- | :------------------------------------------------------ | :----------------------------------------------------------------------- |
-| `defineRoutes` | `(routes: { [pattern: string]: Route; notFound: Route; error?: Route }, options?: RouterOptions) => typeof routes` | Define the route map with type-safe keys, which `mount()` takes. `options` gives the site's head and the app's own head fields ([Route Heads](routing.md#route-heads)) |
+| `defineRoutes` | `(routes: { [path: '/…']: Route; notFound: Route; error?: Route; loading?: { component: Page; delay?: number } \| { color?: string; height?: string; label?: string; delay?: number } \| false }, options?: RouterOptions) => typeof routes` | Define the route map with type-safe keys, which `mount()` takes. `loading` is what shows [while a page is on its way](routing.md#while-a-page-is-on-its-way). `options` gives the site's head and the app's own head fields ([Route Heads](routing.md#route-heads)) |
 | `navigate`     | `(path: RoutePaths) => void`, `(pattern, params) => void` | Navigate to a path, or to a route pattern with its parameters filled in |
 | `href`         | `(pattern, params) => RoutePaths`                       | A route pattern's path with its parameters filled in, URL-encoded: `href('/users/:id', { id: 7 })` is `/users/7`; the route's search values go into the query |
 | `searchString`, `searchNumber`, `searchFlag`, `searchOneOf` | `(…) => SearchParser<T>` | Parsers for a route's `search` schema ([Search Parameters](routing.md#search-parameters)) |
@@ -257,6 +258,7 @@ The entry that compiled code imports its helpers from (`__registerComponent`, `_
 | `Action<A>`                | What `action()` returns, `A` being its arguments as a tuple: a prop or a parameter that receives one ([Actions](#actions)) |
 | `ComponentContext<P>`      | The setup function's parameter, for example in a helper shared by several setup functions  |
 | `PageContext<Pattern>`     | A page's: `PageContext<'/users/:id'>['route']` is the type of that page's `route`          |
+| `LoadedPageContext<Pattern, Data>` | That of a page that loads its data: a page's, and `data`                           |
 | `Component<P>`             | What `defineComponent()` returns: a parameter that receives a component to `mount()`        |
 | `Fragment`                 | An `html` template as a value: a fragment a module exports, a prop that holds one (a slot)  |
 | `Ref<T>`                   | What `ref<T>()` gives: `el`, the element of the tag that holds it                              |
@@ -270,6 +272,7 @@ import type {
   AsyncComputed,
   Action,
   ComponentContext,
+  LoadedPageContext,
   PageContext,
   Component,
   Fragment,
@@ -320,6 +323,11 @@ interface ComponentContext<P = {}> {
 interface PageContext<Pattern extends string = string> {
   root: HTMLElement; // Host DOM element
   route: RouteContext<Pattern>; // The route the page is shown for (Route Context, below)
+}
+
+// What the setup of definePage('/users/:id', load, …) receives
+interface LoadedPageContext<Pattern extends string, Data> extends PageContext<Pattern> {
+  data: NonNullable<Data>; // What the load returned
 }
 
 // Calling a component in a template gives a Fragment

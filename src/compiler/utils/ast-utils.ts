@@ -170,6 +170,10 @@ export const hotSignalEdits = (
 /** A page's definition: `definePage('/users/:id', …)` */
 export const isDefinePageCall = (node: ts.CallExpression): boolean => isFunctionCall(node, FN.DEFINE_PAGE);
 
+/** What loads a page's data before it shows: `definePage('/users/:id', load, ({ data }) => …)` */
+export const pageLoad = (call: ts.CallExpression): ts.Expression | undefined =>
+  isDefinePageCall(call) && call.arguments.length > 2 ? call.arguments[1] : undefined;
+
 /** A component's definition, a page's among them: `defineComponent(…)` or `definePage(…)` */
 export const isDefineComponentCall = (node: ts.CallExpression): boolean => {
   return isFunctionCall(node, FN.DEFINE_COMPONENT) || isDefinePageCall(node);
@@ -214,12 +218,13 @@ const extractStaticValue = (arg: ts.Expression): string | number | boolean | nul
 /**
  * The setup function of a `defineComponent(…)` or `definePage(…)` call: the first argument of a component
  * (`defineComponent(() => …)`), and the second of a page, after its route's pattern
- * (`definePage('/users/:id', () => …)`). The second also where a component's call starts with a selector, which
- * a lint rule reports (THANE409): the rest of the file is still read. Undefined when that argument is missing or
- * is not an arrow function or function expression.
+ * (`definePage('/users/:id', () => …)`), or the third of one that loads data
+ * (`definePage('/users/:id', load, ({ data }) => …)`). The second also where a component's call starts with a
+ * selector, which a lint rule reports (THANE409): the rest of the file is still read. Undefined when that argument
+ * is missing or is not an arrow function or function expression.
  */
 export const getSetupFunction = (call: ts.CallExpression): WrittenFunction | undefined => {
-  const arg = call.arguments[isDefinePageCall(call) || writtenSelector(call) ? 1 : 0];
+  const arg = call.arguments[pageLoad(call) ? 2 : isDefinePageCall(call) || writtenSelector(call) ? 1 : 0];
   return arg && isWrittenFunction(arg) ? arg : undefined;
 };
 

@@ -2,16 +2,17 @@
  * Thane Linter — runs each rule on the .ts files that hold what it is about (a component, a `mount()` call, a
  * `computed()`, an `action()`, a promise that is waited for: see FILES), reusing the compiler's AST.
  * Rules are functions: (sourceFile, filePath, types) → Diagnostic[], where `types` says what a called name is
- * by its type (utils/callee-kinds.ts).
+ * by its type (utils/callee-kinds.ts). One check needs the project's components as well (component-selectors.ts).
  */
 
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from '../../bundler.js';
 import { sourceCache, logger, PLUGIN_NAME, extendsComponentQuick } from '../../utils/index.js';
-import { hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
+import { ErrorCode, hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
 import { allRules } from './rules/index.js';
-import type { Diagnostic } from '../../types.js';
+import { componentNames, componentSelectors } from './component-selectors.js';
+import type { BuildContext, ComponentDefinition, Diagnostic } from '../../types.js';
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.LINTER;
@@ -39,6 +40,9 @@ const actionCall: Holds = (source) => source.includes('action(');
 const waits: Holds = (source) => /\bawait\b|\.\s*(?:then|catch|finally)\s*\(/.test(source);
 /** Anything: a signal may come from another module, and be used in one that imports nothing of thane's */
 const anything: Holds = () => true;
+
+/** A template of thane's, or an import of a stylesheet */
+const styles: Holds = (source) => template(source) || /\.css['"]/.test(source);
 
 /** The files each rule is about. A rule that is not here is about components. */
 const FILES: Readonly<Record<string, Holds>> = {
@@ -88,6 +92,9 @@ export interface ThaneLinterOptions {
    */
   severities?: LintSeverities | undefined;
 
+  /** The build's components, for the check of the selectors that mean one */
+  context?: Pick<BuildContext, 'components'> | undefined;
+
   /** What a called name is by its type, from the build's type check; without it every answer is 'unknown' */
   types?: CalleeKinds | undefined;
 
@@ -96,8 +103,11 @@ export interface ThaneLinterOptions {
 }
 
 export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
-  const types = options.types ?? UNTYPED;
+  const { context, types = UNTYPED } = options;
   const severities = options.severities ?? {};
+  // The components of the build's latest scan, by selector and by name: each rebuild scans again
+  let scanned: readonly ComponentDefinition[] = [];
+  let names = componentNames(scanned);
 
   return {
     name: NAME,
@@ -108,15 +118,23 @@ export const ThaneLinterPlugin = (options: ThaneLinterOptions = {}): Plugin => {
         if (!source) return undefined;
 
         const diagnostics: Diagnostic[] = [];
+        const add = (found: Diagnostic[]): void => {
+          for (const diagnostic of found) {
+            const configured = withConfiguredSeverity(diagnostic, severities);
+            if (configured) diagnostics.push(configured);
+          }
+        };
 
         for (const rule of allRules) {
           if (severities[rule.code] === 'off') continue;
           if (!(FILES[rule.code] ?? component)(source.source)) continue;
 
-          for (const diagnostic of rule.check(source.sourceFile, args.path, types)) {
-            const configured = withConfiguredSeverity(diagnostic, severities);
-            if (configured) diagnostics.push(configured);
-          }
+          add(rule.check(source.sourceFile, args.path, types));
+        }
+        if (context && severities[ErrorCode.COMPONENT_SELECTOR] !== 'off' && styles(source.source)) {
+          if (scanned !== context.components) names = componentNames((scanned = context.components));
+          const sourceOf = async ({ filePath }: ComponentDefinition) => (await sourceCache.get(filePath))?.sourceFile;
+          add(await componentSelectors(source.sourceFile, names, sourceOf));
         }
 
         if (diagnostics.length > 0) {

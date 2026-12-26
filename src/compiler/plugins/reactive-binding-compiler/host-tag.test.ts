@@ -33,8 +33,8 @@ describe('The element a child component is mounted in', () => {
     expect(out).toContain('<link-></link->');
     expect(out).toContain('<card></card>');
     expect(out).not.toMatch(/<dialog[ >]|<link[ >]/);
-    // Its class, which scopes its styles, is the selector as it is
-    expect(out).toMatch(/__registerComponent(?:Lean)?\('dialog'/);
+    // Its class, which scopes its styles, is a name of Thane's own
+    expect(out).toMatch(/__registerComponent(?:Lean)?\('_dialog'/);
   });
 
   test('a host that compiled code creates, where the parser keeps none in the template, has the same name', () => {

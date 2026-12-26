@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import path from 'node:path';
-import { SelectorMap, planSelectorRenames, renameSelectorsInHtml } from './selector-minifier.js';
-import type { SelectorPlanInput } from './selector-minifier.js';
+import { planSelectorRenames, renameSelectorsInHtml } from './selector-minifier.js';
+import type { SelectorMap, SelectorPlanInput } from './selector-minifier.js';
 
 const ROOT = path.resolve('/project');
 const file = (relativePath: string, text: string): { path: string; text: string } => ({
@@ -22,7 +22,7 @@ describe('planSelectorRenames', () => {
     expect(plan({}).get('my-card')).toBe('a-a');
   });
 
-  test('host classes in css templates, imported stylesheets and index.html tags are renameable', () => {
+  test('tags in index.html are renamed too, and a class of the same name is another thing', () => {
     const page = file(
       'src/page.ts',
       "import styles from './page.css';\nexport const MyPage = defineComponent(() => ({ template: html`<div>${MyCard({})}</div>`, styles: css`.my-card { margin: 0; }` }));",
@@ -35,7 +35,6 @@ describe('planSelectorRenames', () => {
     });
     expect(map.get('my-card')).toBe('a-a');
     expect(map.get('my-page')).toBe('a-b');
-    expect(map.hasStylesheet(path.join(ROOT, 'src/page.css'))).toBe(true);
   });
 
   const keptBecause = (label: string, input: Partial<SelectorPlanInput>): void => {
@@ -57,7 +56,7 @@ describe('planSelectorRenames', () => {
     tsFiles: [CARD, file('src/page.ts', "document.querySelector('my-card');")],
   });
   keptBecause('in a stylesheet no module imports', {
-    cssFiles: [file('src/assets/site.css', '.my-card { color: red; }')],
+    cssFiles: [file('src/assets/site.css', 'my-card { color: red; }')],
   });
   keptBecause('as an element selector in an imported stylesheet', {
     tsFiles: [CARD, file('src/page.ts', "import s from './page.css';")],
@@ -72,14 +71,10 @@ describe('planSelectorRenames', () => {
   keptBecause('as an attribute value in index.html', {
     html: '<body><div data-mount="my-card"></div></body>',
   });
-  keptBecause('in a css template that belongs to another library', {
-    tsFiles: [CARD, file('src/page.ts', "import { css } from 'other-lib';\nexport const s = css`.my-card { }`;")],
-  });
-
   test('kept when a stylesheet imported from a package mentions it', () => {
     const input: Partial<SelectorPlanInput> = {
       tsFiles: [CARD, file('src/page.ts', "import theme from 'some-theme/theme.css';")],
-      readExternalStylesheet: (specifier) => (specifier === 'some-theme/theme.css' ? '.my-card { }' : undefined),
+      readExternalStylesheet: (specifier) => (specifier === 'some-theme/theme.css' ? 'my-card { }' : undefined),
     };
     expect(plan(input).get('my-card')).toBeUndefined();
     expect(plan({ ...input, readExternalStylesheet: () => '.unrelated { }' }).get('my-card')).toBe('a-a');
@@ -117,8 +112,9 @@ describe('planSelectorRenames', () => {
     const map = plan({
       reserved: ['a-a'],
       tsFiles: [CARD, file('src/page.ts', 'export const t = html`<div class="a-b"></div>`;')],
+      cssFiles: [file('src/page.css', '.a-c { color: red; }')],
     });
-    expect(map.get('my-card')).toBe('a-c');
+    expect(map.get('my-card')).toBe('a-d');
   });
 
   test('one unsafe selector does not stop the others', () => {
@@ -139,9 +135,10 @@ describe('planSelectorRenames', () => {
 
 describe('renameSelectorsInHtml', () => {
   test('renames tags and leaves everything else in the document alone', () => {
-    const map = new SelectorMap();
-    map.register('my-app');
-    map.register('my-app-shell');
+    const map = new Map([
+      ['my-app', 'a-a'],
+      ['my-app-shell', 'a-b'],
+    ]);
     const html = '<title>my-app</title><my-app class="my-app"></my-app><my-app-shell/><p>my-app</p>';
     expect(renameSelectorsInHtml(html, map)).toBe('<title>my-app</title><a-a class="my-app"></a-a><a-b/><p>my-app</p>');
   });

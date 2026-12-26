@@ -59,7 +59,7 @@ describe('a signal written while a computed works out its value', () => {
     const other = signal(0);
     const reads: (() => number)[] = [];
     const ref = __registerComponent(
-      'price-tag',
+      '_price-tag',
       () => {
         reads.push(computed(() => other(1)));
         // An effect of the setup creates one

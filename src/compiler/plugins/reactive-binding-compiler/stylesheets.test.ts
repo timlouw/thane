@@ -20,7 +20,7 @@ export const Card = defineComponent(() => ({ template: html\`<p class="pulse">ca
   return out;
 };
 
-const FINISHED = `styles: __styles('card', ".card .pulse{color:red}")`;
+const FINISHED = `styles: __styles('_card', "._card .pulse{color:red}")`;
 
 describe('a stylesheet the build knows whole is scoped by a build that runs once', () => {
   test('a css template of the setup, in the text the page gets', () => {
@@ -51,8 +51,8 @@ describe('a stylesheet the build knows whole is scoped by a build that runs once
 
   test('an escape of the template is what the template means by it', () => {
     const out = compile('', String.raw`styles: css${'`'}.pulse::before { content: "\\201C \\"{\\"" }${'`'}`);
-    const [, text] = /__styles\('card', ("(?:[^"\\]|\\.)*")\)/.exec(out)!;
-    expect(JSON.parse(text!)).toBe(String.raw`.card .pulse::before{content:"\201C \"{\""}`);
+    const [, text] = /__styles\('_card', ("(?:[^"\\]|\\.)*")\)/.exec(out)!;
+    expect(JSON.parse(text!)).toBe(String.raw`._card .pulse::before{content:"\201C \"{\""}`);
   });
 
   test('a .css file: the text is in place of the import, and none of the scoping is bundled', async () => {
@@ -60,15 +60,15 @@ describe('a stylesheet the build knows whole is scoped by a build that runs once
       extraFiles: { 'src/card.css': KEYFRAMES },
       config: { isProd: true },
     });
-    expect(js).toContain('@keyframes card-pulse{');
-    expect(js).toContain('.card .pulse{animation:card-pulse 1s}');
+    expect(js).toContain('@keyframes _card-pulse{');
+    expect(js).toContain('._card .pulse{animation:_card-pulse 1s}');
     // The pattern the scoper finds keyframes with
     expect(js).not.toContain('keyframes\\s');
   });
 });
 
 describe('any other stylesheet is scoped as the app runs', () => {
-  const scopedInPage = (styles: string): string => `styles: __styles('card', ${styles}, __scopeStyles)`;
+  const scopedInPage = (styles: string): string => `styles: __styles('_card', ${styles}, __scopeStyles)`;
 
   test('one with a substitution', () => {
     const out = compile("const red = 'red';", 'styles: css`.pulse { color: ${red}; }`');

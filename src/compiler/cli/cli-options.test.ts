@@ -356,7 +356,7 @@ describe('config file keys nothing reads are reported', () => {
   test('lint: a code that no rule reports, or a key that is no code, stops the command and names the codes', () => {
     const settable =
       'It sets THANE400, THANE403 to THANE405, THANE408, THANE409, THANE411 to THANE415, THANE417 to THANE424 ' +
-      'and THANE427 to THANE436.';
+      'and THANE427 to THANE438.';
     // The compiler's own codes, the build's, and a code that is not there: no severity of theirs is read
     for (const code of ['THANE013', 'THANE200', 'THANE202', 'THANE203', 'THANE425', 'THANE426', 'THANE499']) {
       const config = { 'thane.config.json': JSON.stringify({ lint: { [code]: 'off' } }) };

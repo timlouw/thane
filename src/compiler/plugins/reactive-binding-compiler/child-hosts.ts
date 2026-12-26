@@ -30,6 +30,13 @@ import { ErrorCode, TemplateError, snippet } from '../../errors.js';
  */
 export const hostTag = (selector: string): string => (HTML_ELEMENTS.has(selector) ? `${selector}-` : selector);
 
+/**
+ * The class of a component's host element, by which its stylesheet applies to it alone: `_todo-item`, or the short
+ * name a production build gives the selector. Neither is a class that an app writes: a `Card` whose template holds a
+ * `<div class="card">` has one element of each, and `:host` is the outer one.
+ */
+export const hostClass = (selector: string, short?: string): string => short ?? `_${selector}`;
+
 const modelOf = (html: string, foreign?: ForeignRoot): DomModel => buildDomModel(cookTemplateText(html), foreign);
 
 /** A component that stands in an `<svg>` or a `<math>`: its element is one of HTML, which neither shows */

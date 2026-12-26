@@ -14,7 +14,7 @@ The bundler then runs these plugins, in this order:
 Source (.ts, .css)
   │
   ├─ 1. Type Checker       → (build start) writes .thane/types, then runs the TypeScript check
-  ├─ 2. Thane Linter       → 28 lint rules (THANE400–THANE436) on each component and entry file, and on a file that holds a template, imports thane, creates a computed, an effect or an action, or waits for a promise; two of them on every file
+  ├─ 2. Thane Linter       → 28 lint rules (THANE400–THANE436) on each component and entry file, and on a file that holds a template, imports thane, creates a computed, an effect or an action, or waits for a promise; two of them on every file; and the selectors that mean a component (THANE438)
   ├─ 3. Component Compiler → html`` → static template + __b() binding function; css`` compiled
   ├─ 4. Global CSS Bundler → .css imports → string exports
   ├─ 5. Minification       → (build start, prod only) plans selector renames from the sources
@@ -143,11 +143,11 @@ Every selector of a component's `styles` is prefixed with the component's class 
   color: blue;
 }
 
-/* Output (for component selector 'my-card') */
-.my-card .card {
+/* Output (for a component named `MyCard`) */
+._my-card .card {
   padding: 1rem;
 }
-.my-card .card h1 {
+._my-card .card h1 {
   color: blue;
 }
 ```
@@ -184,7 +184,7 @@ In a `css` template the substitutions are located by the TypeScript parser and c
 
 ### Selector minification
 
-Component selectors are replaced with shorter names (e.g., `product-card` → `a-b`). The **Minification** plugin decides which before anything is compiled: it reads the project's own TypeScript, stylesheets and `index.html` and renames a selector only when every appearance of its text is a place the compiler writes itself (see [Styling](styling.md#selector-minification)). The compiler then writes the short name where it writes a selector: the registration, the host element of a child component, the root tag in `index.html`, and `.product-card` class selectors in component stylesheets.
+Component selectors are replaced with shorter names (e.g., `product-card` → `a-b`). The **Minification** plugin decides which before anything is compiled: it reads the project's own TypeScript, stylesheets and `index.html` and renames a selector only when every appearance of its text is a place the compiler writes itself (see [Styling](styling.md#selector-minification)). The compiler then writes the short name where it writes a selector: the host element of a child component, the class its styles are scoped by, and the root tag in `index.html`.
 
 ## index.html
 
@@ -222,8 +222,9 @@ The compiler is designed for aggressive tree-shaking:
   keeps it
 - The parts of the router an app's routes do not use are left out of a production build the same way: the guard
   and redirect step without a `canEnter` or a `redirectTo`, the head renderer when the routes set no head field but
-  `title`, typed search values without a `search` schema, link handling without a plain `<a href>`, and the wait
-  for a view transition without `viewTransition`. `thane serve --prod` keeps them all, for the same reason: a
+  `title`, typed search values without a `search` schema, link handling without a plain `<a href>`, the wait
+  for a view transition without `viewTransition`, and what shows while a page is on its way with `loading: false`
+  (only the bar of it with a loading page of the app's own). `thane serve --prod` keeps them all, for the same reason: a
   guard added while it runs has to run
 - Each component imports exactly the runtime helpers its compiled code calls
 

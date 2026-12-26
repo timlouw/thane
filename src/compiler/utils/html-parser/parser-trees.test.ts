@@ -772,7 +772,10 @@ describe('errors thrown by binding detection', () => {
       ['<button @click="save">x</button>', 'Write `@click=${save}`.'],
       ['<button @click="save(1, 2)">x</button>', 'Write `@click=${save(1, 2)}`.'],
       ['<button @click="count++">x</button>', 'Write `@click=${handler}`.'],
-      ['<form @submit.prevent>x</form>', 'Write `@submit.prevent=${handler}`.'],
+      [
+        '<form @submit.prevent>x</form>',
+        'Write `@submit.prevent=${handler}`, or `@submit.prevent=${() => {}}` for the modifier alone.',
+      ],
     ];
     for (const [template, fix] of fixes) {
       const message = refusal(template);

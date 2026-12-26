@@ -42,7 +42,7 @@ mount(App);
 describe('setup shapes: the template returned alone', () => {
   test("a concise body that is a template: lean, the template is the component's", async () => {
     const r = await compile('export const App = defineComponent(() => html`<p>a</p>`);');
-    expect(r.registration).toBe('var App = __registerComponentLean("app", () => ({}), __tpl);');
+    expect(r.registration).toBe('var App = __registerComponentLean("_app", () => ({}), __tpl);');
     expect(r.tpl).toBe('<p>a</p>');
   });
 
@@ -52,7 +52,7 @@ describe('setup shapes: the template returned alone', () => {
   return html\`<button @click=\${() => n(n() + 1)}>\${n()}</button>\`;
 });`);
     expect(r.registration).toMatch(
-      /^var App = __registerComponentLean\("app", \(\) => \{\n  const n = signal\(1\);\n  return \{\n    __b: \(_ctx, _ns, _subs\) => \{/,
+      /^var App = __registerComponentLean\("_app", \(\) => \{\n  const n = signal\(1\);\n  return \{\n    __b: \(_ctx, _ns, _subs\) => \{/,
     );
     expect(r.tpl).toBe('<button><!---->1<!----></button>');
   });
@@ -70,7 +70,7 @@ describe('setup shapes: the template returned alone', () => {
 describe('setup shapes: concise and block bodies', () => {
   test('concise body: lean, template stripped', async () => {
     const r = await compile('export const App = defineComponent(() => ({ template: html`<p>a</p>` }));');
-    expect(r.registration).toBe('var App = __registerComponentLean("app", () => ({}), __tpl);');
+    expect(r.registration).toBe('var App = __registerComponentLean("_app", () => ({}), __tpl);');
     expect(r.tpl).toBe('<p>a</p>');
     expect([r.stylesCall, r.stylesImported]).toEqual([false, false]);
   });
@@ -81,7 +81,7 @@ describe('setup shapes: concise and block bodies', () => {
   return { template: html\`<p>a</p>\` };
 });`);
     expect(r.registration).toBe(
-      ['var App = __registerComponentLean("app", () => {', '  const n = 1;', '  return {};', '}, __tpl);'].join('\n'),
+      ['var App = __registerComponentLean("_app", () => {', '  const n = 1;', '  return {};', '}, __tpl);'].join('\n'),
     );
   });
 
@@ -92,7 +92,7 @@ describe('setup shapes: concise and block bodies', () => {
 });`);
     expect(
       block.registration.startsWith(
-        'var App = __registerComponent("app", () => {\n  const n = 1;\n  return {\n    __b: (_ctx, _ns) => {\n',
+        'var App = __registerComponent("_app", () => {\n  const n = 1;\n  return {\n    __b: (_ctx, _ns) => {\n',
       ),
     ).toBe(true);
     expect(block.registration.endsWith('    },\n    onMount: () => {\n      log("m");\n    }\n  };\n}, __tpl);')).toBe(
@@ -104,7 +104,7 @@ describe('setup shapes: concise and block bodies', () => {
   onMount: () => { log('m'); },
 }));`);
     expect(
-      concise.registration.startsWith('var App = __registerComponent("app", () => ({\n  __b: (_ctx, _ns) => {\n'),
+      concise.registration.startsWith('var App = __registerComponent("_app", () => ({\n  __b: (_ctx, _ns) => {\n'),
     ).toBe(true);
     expect(concise.registration.endsWith('  },\n  onMount: () => {\n    log("m");\n  }\n}), __tpl);')).toBe(true);
   });
@@ -115,7 +115,7 @@ describe('setup shapes: concise and block bodies', () => {
 });`);
     expect(r.registration).toBe(
       [
-        'var App = __registerComponent("app", function() {',
+        'var App = __registerComponent("_app", function() {',
         '  return { onMount: () => {',
         '    log("m");',
         '  } };',
@@ -131,7 +131,7 @@ export const App = defineComponent(
 );
 mount(App);
 `);
-    expect(js).toMatch(/var App = __registerComponentLean\(\s*"app",\s*\(\) => \(\{\}\),\s*__tpl\s*\);/);
+    expect(js).toMatch(/var App = __registerComponentLean\(\s*"_app",\s*\(\) => \(\{\}\),\s*__tpl\s*\);/);
   });
 });
 
@@ -143,7 +143,7 @@ describe('setup shapes: parenthesised bodies', () => {
 })));`);
     expect(r.registration).toBe(
       [
-        'var App = __registerComponent("app", () => ({',
+        'var App = __registerComponent("_app", () => ({',
         '  onMount: () => {',
         '    log("m");',
         '  }',
@@ -162,8 +162,8 @@ describe('setup shapes: parenthesised bodies', () => {
 })));`);
     expect(r.registration).toBe(
       [
-        'var App = __registerComponentLean("app", () => ({',
-        '  styles: __styles("app", `p { color: red; }`, __scopeStyles)',
+        'var App = __registerComponentLean("_app", () => ({',
+        '  styles: __styles("_app", `p { color: red; }`, __scopeStyles)',
         '}), __tpl);',
       ].join('\n'),
     );
@@ -177,8 +177,8 @@ describe('setup shapes: parenthesised bodies', () => {
 }));`);
     expect(r.registration).toBe(
       [
-        'var App = __registerComponentLean("app", () => ({',
-        '  styles: __styles("app", `p { color: red; }`, __scopeStyles)',
+        'var App = __registerComponentLean("_app", () => ({',
+        '  styles: __styles("_app", `p { color: red; }`, __scopeStyles)',
         '}), __tpl);',
       ].join('\n'),
     );
@@ -191,7 +191,7 @@ describe('setup shapes: styles', () => {
     const r = await compile(`const styles = css\`p { color: red; }\`;
 export const App = defineComponent(() => ({ template: html\`<p>a</p>\`, styles }));`);
     expect(r.registration).toBe(
-      'var App = __registerComponentLean("app", () => ({ styles: __styles("app", styles, __scopeStyles) }), __tpl);',
+      'var App = __registerComponentLean("_app", () => ({ styles: __styles("_app", styles, __scopeStyles) }), __tpl);',
     );
     expect([r.stylesCall, r.stylesImported]).toEqual([true, true]);
   });
@@ -204,7 +204,7 @@ describe('setup shapes: lifecycle hooks', () => {
   onMount: () => {},
   onDestroy: () => { /* nothing */ },
 }));`);
-    expect(r.registration).toBe('var App = __registerComponentLean("app", () => ({}), __tpl);');
+    expect(r.registration).toBe('var App = __registerComponentLean("_app", () => ({}), __tpl);');
   });
 
   test('empty onMount with a non-empty onDestroy: the empty one is stripped, full', async () => {
@@ -215,7 +215,7 @@ describe('setup shapes: lifecycle hooks', () => {
 }));`);
     expect(r.registration).toBe(
       [
-        'var App = __registerComponent("app", () => ({',
+        'var App = __registerComponent("_app", () => ({',
         '  onDestroy: () => {',
         '    log("d");',
         '  }',
@@ -232,7 +232,7 @@ describe('setup shapes: lifecycle hooks', () => {
 }));`);
     expect(method.registration).toBe(
       [
-        'var App = __registerComponent("app", () => ({',
+        'var App = __registerComponent("_app", () => ({',
         '  onMount() {',
         '    log("m");',
         '  },',
@@ -247,7 +247,7 @@ export const App = defineComponent(() => {
   const onDestroy = () => log('d');
   return { template: html\`<p>a</p>\`, onMount: start, onDestroy };
 });`);
-    expect(reference.registration).toContain('__registerComponent("app"');
+    expect(reference.registration).toContain('__registerComponent("_app"');
     expect(reference.registration).toContain('return { onMount: start, onDestroy };');
   });
 
@@ -257,7 +257,7 @@ export const App = defineComponent(() => {
   onMount() {},
   onDestroy: function () {},
 }));`);
-    expect(r.registration).toBe('var App = __registerComponentLean("app", () => ({}), __tpl);');
+    expect(r.registration).toBe('var App = __registerComponentLean("_app", () => ({}), __tpl);');
   });
 
   test('properties in any order: styles before the template', async () => {
@@ -277,7 +277,7 @@ export const App = defineComponent(() => {
   onMount: () => log('m'),
 }));`);
     expect(r.registration).toBe(
-      ['var App = __registerComponent("app", () => ({', '  onMount: () => log("m")', '}), __tpl);'].join('\n'),
+      ['var App = __registerComponent("_app", () => ({', '  onMount: () => log("m")', '}), __tpl);'].join('\n'),
     );
   });
 });
@@ -323,7 +323,7 @@ describe('setup shapes: several return statements and nested functions', () => {
     expect(r.tpl).toBe('<p>a</p>');
     expect(r.registration).toBe(
       [
-        'var App = __registerComponent("app", () => {',
+        'var App = __registerComponent("_app", () => {',
         '  const arrow = () => ({ template: 1 });',
         '  const fexpr = function() {',
         '    return { styles: "x" };',
@@ -346,7 +346,7 @@ describe('setup shapes: several return statements and nested functions', () => {
   void arrow; void fexpr;
   return { template: html\`<p>a</p>\`, onMount: () => { log('m'); } };
 });`);
-    expect(r.registration).toContain('var App = __registerComponent("app", () => {');
+    expect(r.registration).toContain('var App = __registerComponent("_app", () => {');
     expect(r.registration).toContain('  return { onMount: () => {');
     expect([r.stylesCall, r.stylesImported]).toEqual([false, false]);
   });

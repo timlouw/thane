@@ -72,6 +72,10 @@ export enum ErrorCode {
   NO_CHANGE_IN_PLACE = 'THANE434',
   NO_ENDLESS_EFFECT = 'THANE435',
   LOAD_IN_ACTION = 'THANE436',
+  // The type check's: a link to a path that no route has
+  NO_DEAD_LINK = 'THANE437',
+  // The linter's, which reads the stylesheets too: a component's element by something else than its name or `:host`
+  COMPONENT_SELECTOR = 'THANE438',
 }
 
 /** What `lint` in thane.config.json sets a code to: left out, or reported as a warning or an error */

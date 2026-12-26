@@ -135,7 +135,15 @@ describe('getSetupFunction', () => {
       'FunctionExpression',
       'function setup() { return {}; }',
     ]);
-    expect(setupText("definePage('/users/:id', () => ({}), __tpl)")).toEqual(['ArrowFunction', '() => ({})']);
+  });
+
+  test('a page that loads its data: the setup is the third argument, after the load', () => {
+    expect(setupText("definePage('/users/:id', loadUser, () => ({}))")).toEqual(['ArrowFunction', '() => ({})']);
+    expect(setupText("definePage('/users/:id', async () => 1, (ctx) => ({}))")).toEqual([
+      'ArrowFunction',
+      '(ctx) => ({})',
+    ]);
+    expect(setupText("definePage('/users/:id', () => ({}), setup)")).toBeUndefined();
   });
 
   test('a component whose call starts with a selector (THANE409): the setup is the second argument', () => {

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { readFile, writeFile } from 'node:fs/promises';
-import type { PluginBuild } from '../../bundler.js';
+import { existsSync, readdirSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { createBundler, type PluginBuild } from '../../bundler.js';
 import { runBuild } from '../../cli/build.js';
 import { createTempProject, createTestBuildConfig, removeTempProject } from '../../testing/build-project.js';
 import { createBuildContext } from '../../utils/index.js';
@@ -159,4 +160,87 @@ describe('an edited index.html is rendered like the built one', () => {
     expect(built).toContain('\n    <!-- a note -->');
     expect(edited).toBe(built.replace('<title>t</title>', '<title>t</title>\n    <meta name="edited">'));
   }, 20000);
+});
+
+describe('a build that is served', () => {
+  test('is on until the next one succeeds: a build that fails takes nothing away', async () => {
+    const table = (about: string): string => `
+import { defineRoutes } from 'thane/router';
+export default defineRoutes({
+  '/': { component: () => import('./page.js').then((m) => m.Page) },
+  ${about}
+  notFound: { component: () => import('./page.js').then((m) => m.Page) },
+});
+`;
+    const about = "'/about': { component: () => import('./page.js').then((m) => m.Page), meta: { title: 'About' } },";
+    const page =
+      "import { defineComponent, html } from 'thane';\nexport const Page = defineComponent(() => html`<p>one</p>`);\n";
+    const project = await createTempProject(
+      "import { mount } from 'thane';\nimport routes from './routes.js';\nmount(routes);\n",
+      {
+        'src/routes.ts': table(about),
+        'src/page.ts': page,
+      },
+    );
+    const { outDir, root } = project;
+    // What an earlier build left goes with the first build
+    await mkdir(join(outDir, 'old'), { recursive: true });
+    await writeFile(join(outDir, 'old', 'index.html'), 'old');
+    const config = createTestBuildConfig(project, { isProd: true, serve: true, port: 0 });
+    const plugin = PostBuildPlugin({ ...config, buildContext: await createBuildContext(root) });
+    let ended = 0;
+    let failed = false;
+    const bundler = createBundler({
+      entryPoints: [project.entryPath],
+      outdir: outDir,
+      plugins: [
+        plugin,
+        {
+          name: 'ends',
+          setup: (build) =>
+            void build.onEnd(({ errors }) => {
+              ended++;
+              failed = errors.length > 0;
+            }),
+        },
+      ],
+    });
+    /** Writes `text` into `file` and waits for the build after it, looking all the while whether the site is there */
+    const write = async (file: string, text: string): Promise<boolean> => {
+      const before = ended;
+      await writeFile(join(root, file), text);
+      let on = true;
+      for (let i = 0; i < 2000 && ended === before; i++) {
+        on &&= existsSync(join(outDir, 'index.html'));
+        await Bun.sleep(5);
+      }
+      return on;
+    };
+    const info = console.info;
+    console.info = () => {};
+    try {
+      await bundler.watch({ root, ignored: [outDir] });
+      expect(existsSync(join(outDir, 'old'))).toBe(false);
+      const files = readdirSync(outDir, { recursive: true }).sort();
+      expect(files).toContain(join('about', 'index.html'));
+
+      expect(await write('src/page.ts', "import './gone.js';")).toBe(true);
+      expect(failed).toBe(true);
+      expect(readdirSync(outDir, { recursive: true }).sort()).toEqual(files);
+
+      expect(await write('src/page.ts', page.replace('one', 'two'))).toBe(true);
+      expect(failed).toBe(false);
+      const js = readdirSync(outDir).filter((file) => file.endsWith('.js'));
+      expect(js.length).toBe(files.filter((file) => String(file).endsWith('.js')).length);
+      expect((await Promise.all(js.map((file) => readFile(join(outDir, file), 'utf8')))).join()).toContain('two');
+
+      // The page of a route that is gone goes with it
+      expect(await write('src/routes.ts', table(''))).toBe(true);
+      expect(existsSync(join(outDir, 'about', 'index.html'))).toBe(false);
+    } finally {
+      console.info = info;
+      await bundler.dispose();
+      await removeTempProject(project);
+    }
+  }, 60_000);
 });

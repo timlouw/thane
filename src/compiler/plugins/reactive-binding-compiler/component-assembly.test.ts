@@ -26,7 +26,7 @@ describe('component assembly', () => {
 export const Cmt = defineComponent(() => ({ template: html\`<p>a</p>\` }));
 `);
     expect(out).toContain('/** Built with defineComponent() like every component. */');
-    expect(out).toContain("export const Cmt = __registerComponentLean('cmt', () => ({ }), __tpl);");
+    expect(out).toContain("export const Cmt = __registerComponentLean('_cmt', () => ({ }), __tpl);");
   });
 
   test('template text and a string mentioning defineComponent( stay as written', () => {
@@ -36,7 +36,7 @@ export const Doc = defineComponent(() => ({ template: html\`<code>defineComponen
 `);
     expect(out).toContain("const hint = 'call defineComponent(setup) once per file';");
     expect(out).toContain('__T(`<code>defineComponent(() => …)</code>`)');
-    expect(out).toContain("export const Doc = __registerComponentLean('doc', () => ({ }), __tpl);");
+    expect(out).toContain("export const Doc = __registerComponentLean('_doc', () => ({ }), __tpl);");
   });
 
   test('type arguments containing parentheses are renamed with the call', () => {
@@ -48,7 +48,7 @@ export const Grid = defineComponent<{ rows: { (): number[] }; pick: (n: number) 
 }));
 `);
     expect(out).not.toMatch(/\bdefineComponent\s*[<(]/);
-    expect(registrationHead(out)).toBe("__registerComponentLean('grid', ");
+    expect(registrationHead(out)).toBe("__registerComponentLean('_grid', ");
   });
 
   test('type arguments and comments before the ( go', () => {
@@ -57,7 +57,7 @@ export const Tagged = defineComponent /* setup below */ <{ n: number }>(({ props
   template: html\`<p>\${props.n}</p>\`,
 }));
 `);
-    expect(registrationHead(out)).toBe("__registerComponentLean('tagged', ");
+    expect(registrationHead(out)).toBe("__registerComponentLean('_tagged', ");
   });
 
   test("a selector written in the call, which the lint rule reports (THANE409), goes: the name's is written in its place", () => {
@@ -65,7 +65,7 @@ export const Tagged = defineComponent /* setup below */ <{ n: number }>(({ props
 export const Tagged = defineComponent<{ n: number }>('x-tagged', ({ props }) => html\`<p>\${props.n}</p>\`);
 `);
     expect(out).not.toContain('x-tagged');
-    expect(registrationHead(out)).toBe("__registerComponentLean('tagged', ");
+    expect(registrationHead(out)).toBe("__registerComponentLean('_tagged', ");
   });
 
   test("a page's pattern goes: the selector derived from its name is written in its place", () => {
@@ -74,7 +74,7 @@ export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${rou
 `);
     expect(out).not.toContain('definePage');
     expect(out).not.toContain('/users/:id');
-    expect(registrationHead(out)).toBe("__registerComponentLean('user-page', ");
+    expect(registrationHead(out)).toBe("__registerComponentLean('_user-page', ");
   });
 
   test('a page compiles to what a component of its name and setup compiles to', () => {
@@ -87,7 +87,21 @@ export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${rou
       `import { css, defineComponent } from 'thane';\nexport const UserPage = defineComponent(${setup});\n`,
     );
     expect(page).toBe(component);
-    expect(registrationHead(page)).toBe("__registerComponentLean('user-page', ");
+    expect(registrationHead(page)).toBe("__registerComponentLean('_user-page', ");
+  });
+
+  test('a page that loads its data keeps its load, before its setup, in a registration of its own', () => {
+    const page = (load: string) => `import { definePage } from 'thane';
+import { loadUser } from './users.js';
+export const UserPage = definePage('/users/:id', ${load}, ({ data }) => html\`<h1>\${data.name}</h1>\`);
+`;
+    for (const load of ['loadUser', 'async ({ params }, signal) => loadUser(params.id, signal)']) {
+      const out = compile(page(load));
+      expect(out).not.toContain('/users/:id');
+      expect(out).toContain(`export const UserPage = __registerPage('_user-page', ${load}, ({ data }) => ({`);
+      expect(out).toContain('import { __registerPage');
+      expect(out).toContain('data.name');
+    }
   });
 
   test("a page's pattern that is a name, its type argument and a comment before the ( go too", () => {
@@ -96,7 +110,7 @@ const PATTERN = '/users/:id';
 export const UserPage = definePage /* the route */ <typeof PATTERN>(PATTERN, () => html\`<p>User</p>\`);
 `);
     expect(out).toContain("const PATTERN = '/users/:id';");
-    expect(registrationHead(out)).toBe("__registerComponentLean('user-page', ");
+    expect(registrationHead(out)).toBe("__registerComponentLean('_user-page', ");
   });
 
   test('a file of a component and a page imports neither function once compiled', () => {
@@ -105,9 +119,9 @@ const Name = defineComponent<{ id: string }>(({ props }) => html\`<b>\${props.id
 export const UserPage = definePage('/users/:id', ({ route }) => html\`<h1>\${Name({ id: route.params.id })}</h1>\`);
 `);
     expect(out).not.toMatch(/\bdefine(Component|Page)\b/);
-    expect(out).toContain("const Name = __registerComponentLean('name', ");
+    expect(out).toContain("const Name = __registerComponentLean('_name', ");
     // The page owns its child, so it takes the registration that destroys what a setup made
-    expect(out).toContain("export const UserPage = __registerComponent('user-page', ");
+    expect(out).toContain("export const UserPage = __registerComponent('_user-page', ");
   });
 
   test('the binding function is inserted before a stripped first property at the same position', () => {
