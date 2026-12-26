@@ -106,13 +106,14 @@ export async function runCheck(config: BuildConfig): Promise<CheckDiagnostic[]> 
           projectRoot,
           types,
           severities: config.lint,
+          entryPoints: config.entryPoints,
           // A check never stops at the types: what they say is shown with the rest
           collect: ({ own, config: unread, typeErrors }) => {
             if (unread) found.push(ofDiagnostic(unread));
             found.push(...own.map(ofDiagnostic), ...typeErrors.map(ofTypeError));
           },
         }),
-        ThaneLinterPlugin({ severities: config.lint, types, keepGoing: true }),
+        ThaneLinterPlugin({ severities: config.lint, types, context: buildContext, keepGoing: true }),
         ComponentPrecompilerPlugin(buildContext),
         GlobalCSSBundlerPlugin(),
         TypesEndPlugin(types),

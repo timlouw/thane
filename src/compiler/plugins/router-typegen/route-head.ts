@@ -88,9 +88,10 @@ export interface RouteTableHead {
   site: Record<string, unknown>;
   custom: Record<string, CustomFieldSource>;
   /**
-   * Every route but notFound and error. `meta` is null when the route computes it (a function). `component` is
-   * the source file the route loads its component from, `() => import('./home.page.js')`, and null for a
-   * component given itself, a redirect, and a loader the source does not show
+   * Every route: not `notFound`, `error` and `loading`, which have no path. `meta` is null when the route
+   * computes it (a function). `component` is the source file the route loads its component from,
+   * `() => import('./home.page.js')`, and null for a component given itself, a redirect, and a loader the source
+   * does not show
    */
   routes: Array<{ path: string; meta: Record<string, unknown> | null; component: string | null }>;
   /** Each route's search values, from its `search` schema */
@@ -103,6 +104,8 @@ export interface RouteTableHead {
   usesGuards: boolean;
   /** True when a route has a `search` schema, or when that cannot be told */
   usesSearch: boolean;
+  /** What the table's `loading` says: the router's bar (also when it says nothing), a page of the app's, or nothing */
+  loading: 'bar' | 'page' | 'none';
   /** What could not be read, for a verbose note */
   notes: string[];
 }
@@ -397,6 +400,7 @@ export const readRouteTableHeads = async (
     let usesHead = optionsArg !== undefined;
     let usesGuards = false;
     let usesSearch = false;
+    let loading: RouteTableHead['loading'] | undefined;
     let site: Record<string, unknown> = {};
     let custom: Record<string, CustomFieldSource> = {};
     const options = optionsArg && bare(optionsArg);
@@ -430,9 +434,11 @@ export const readRouteTableHeads = async (
     const table = routesArg && bare(routesArg);
     if (!table || !ts.isObjectLiteralExpression(table)) {
       const uses = { usesHead: true, usesGuards: true, usesSearch: true }; // cannot tell
-      tables.push({ file, site, custom, routes, search, readable: false, ...uses, notes });
+      tables.push({ file, site, custom, routes, search, readable: false, ...uses, loading: 'bar', notes });
       continue;
     }
+    // A spread, or a name alone, may be the table's `loading` too
+    const isWritten = table.properties.every(ts.isPropertyAssignment);
     for (const property of table.properties) {
       if (!ts.isPropertyAssignment(property)) {
         usesHead = true;
@@ -443,6 +449,10 @@ export const readRouteTableHeads = async (
       const routePath = propertyName(property);
       if (!routePath) continue;
       const route = bare(property.initializer);
+      if (routePath === 'loading') {
+        loading = loadingOf(route);
+        continue;
+      }
       if (!ts.isObjectLiteralExpression(route)) {
         usesHead = true;
         usesGuards = true;
@@ -492,9 +502,18 @@ export const readRouteTableHeads = async (
       }
       if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta, component });
     }
-    tables.push({ file, site, custom, routes, search, readable: true, usesHead, usesGuards, usesSearch, notes });
+    const uses = { usesHead, usesGuards, usesSearch, loading: (isWritten && loading) || 'bar' } as const;
+    tables.push({ file, site, custom, routes, search, readable: true, ...uses, notes });
   }
   return tables;
+};
+
+/** What a table's `loading` says. A value the source does not show may be the bar's */
+const loadingOf = (value: ts.Expression): RouteTableHead['loading'] => {
+  if (value.kind === ts.SyntaxKind.FalseKeyword) return 'none';
+  const isPage =
+    ts.isObjectLiteralExpression(value) && value.properties.some((property) => propertyName(property) === 'component');
+  return isPage ? 'page' : 'bar';
 };
 
 /** Whether `file` imports `name` from thane/router */
@@ -616,6 +635,10 @@ export const routeTablesOf = async (
   usesSearch: boolean;
   /** True when a module imports `viewTransition`: the router then waits for a transition before a swap */
   usesTransitions: boolean;
+  /** False when every table says `loading: false` */
+  usesLoading: boolean;
+  /** False when no table has the router's own bar: each has a loading page of the app's, or none */
+  usesLoadingBar: boolean;
 }> => {
   const resolve = createModuleResolver(projectRoot);
   const tables: RouteTableHead[] = [];
@@ -638,5 +661,7 @@ export const routeTablesOf = async (
     usesLinks,
     usesSearch: unread || tables.some((table) => table.usesSearch),
     usesTransitions,
+    usesLoading: unread || tables.some((table) => table.loading !== 'none'),
+    usesLoadingBar: unread || tables.some((table) => table.loading === 'bar'),
   };
 };

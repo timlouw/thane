@@ -56,7 +56,38 @@ styles: css`
 
 `:host` is rewritten to the class of the component's host element (`._ui-card`), so it is that element and no other: a class your template writes, `class="ui-card"` included, is another one.
 
-A parent or a global stylesheet addresses a component by its element, `ui-card { margin: 1rem; }`.
+### A Component From Outside
+
+A parent or a global stylesheet addresses a component by its element:
+
+```typescript
+export const Dashboard = defineComponent(() => ({
+  template: html`<main>${UiCard()}</main>`,
+  styles: css`
+    ui-card {
+      margin: 1rem;
+    }
+  `,
+}));
+```
+
+The rule becomes `._dashboard ui-card`, so it is about the cards in this component and no others. What addresses a
+component's element, and what does not:
+
+| Where the rule is              | What to write      | What it means                                                       |
+| :----------------------------- | :----------------- | :------------------------------------------------------------------ |
+| The component's own stylesheet | `:host { … }`      | Its element                                                         |
+| The component's own stylesheet | `.ui-card { … }`   | An element in its template with that class, if there is one         |
+| The component's own stylesheet | `ui-card { … }`    | A card inside this card, and never this one: a warning              |
+| A parent's stylesheet          | `ui-card { … }`    | Its element                                                         |
+| A parent's stylesheet          | `.ui-card { … }`   | An element with that class. A warning where no template has one     |
+| Anywhere                       | `._ui-card { … }`  | The class is the build's own, and another in production: an error   |
+
+The warnings and the error are [THANE438](lint-rules.md#thane438). The error is one in a template too: `class="_ui-card"`
+would give an element of the app the card's `:host` rules. A component that has the name of an element of HTML gets a
+hyphen after it, so that the two stay apart: `Header` is `<header->`, and its parent writes `header- { … }`.
+
+A [page](routing.md#pages) has no element of its own name. `:host` in its stylesheet is the `<router-outlet>` it stands in.
 
 ### `:host()` with Conditions
 

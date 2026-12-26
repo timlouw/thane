@@ -1,6 +1,6 @@
 # Lint Rules
 
-Thane includes 28 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE436; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired, and not used again) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. One more code, THANE419, is reported by the build's type check and fails the build like a lint error.
+Thane includes 28 compile-time lint rules (THANE400–THANE418, THANE420–THANE424 and THANE427–THANE436; THANE401, THANE402, THANE406, THANE407, THANE410 and THANE416 are retired, and not used again) that catch patterns the compiler cannot process correctly, and ones that leave a page wrong when a request is slow or fails. These rules run during `thane dev` and `thane build` — errors prevent the build from completing, warnings are displayed but don't block. Three more codes are set and reported like theirs: THANE419 and THANE437 come from the build's type check, and THANE438 from a check that also reads the project's components and stylesheets.
 
 The compiler reports a few more problems itself, while it compiles a template
 ([Template Errors](#template-errors)), or an async computed or an action
@@ -11,7 +11,7 @@ The codes that are about what changes on a page (signals, bindings, props, condi
 actions) are also the failing examples of the numbered [Reactivity Rules](reactivity-rules.md), each next to the
 form that builds.
 
-A project sets the severity of any rule and of THANE419, or turns it off, with `lint` in `thane.config.json`:
+A project sets the severity of any rule and of those three, or turns it off, with `lint` in `thane.config.json`:
 `"lint": { "THANE405": "off" }` ([Lint Severities](cli.md#lint-severities)). What the compiler itself reports is
 always an error: the [template errors](#template-errors), the
 [errors of an async computed or an action](#async-computed-and-action-errors), THANE404 for a ternary, an `&&` or a
@@ -81,6 +81,8 @@ everything a build would without building. `thane check --json` gives each as on
 | THANE434 | [no-change-in-place](#thane434)              | Error    |
 | THANE435 | [no-endless-effect](#thane435)               | Error    |
 | THANE436 | [load-in-action](#thane436)                  | Error    |
+| THANE437 | [no-dead-link](#thane437)                    | Error    |
+| THANE438 | [component-selector](#thane438)              | Error, Warning |
 
 ---
 
@@ -1877,6 +1879,127 @@ Not reported:
 - an action that also waits for something and leaves its answer, as a sign-in does as the app starts:
   `await signIn(auth); user(auth.currentUser)`. A load asks for a value and does nothing else;
 - a copy of what an async computed loaded: `rows(await team.load())`.
+
+---
+
+<a id="thane437"></a>
+
+## THANE437 — no-dead-link
+
+**Severity:** Error
+
+A link to a path that no route has shows the `notFound` page, or what the server answers, and nothing said so before a
+visitor clicked it. `navigate()` and `href()` take the app's own paths by their types; the `href` of a link is text.
+
+```typescript
+// ❌ BAD — the app has the routes '/', '/about' and '/users/:id'
+html`
+  <a href="/abuot">About</a>
+  <a href="/usres/${user.id}">Profile</a>
+  <a href="/users/:id">Profile</a>
+`;
+```
+
+```typescript
+// ✅ GOOD
+html`
+  <a href="/about">About</a>
+  <a href=${href('/users/:id', { id: user.id })}>Profile</a>
+  <a href="/api/export" rel="external">Export</a>
+`;
+```
+
+```text
+src/shell.ts:4:12 - error THANE437: No route of the app has the path `/abuot`.
+  fix: Correct the path, or add its route: a link that something else than the app answers has `rel="external"`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane437
+```
+
+The type check finds them, so a link is judged by what TypeScript knows of it: a path that is written out, one with a
+`${…}` in it (which may be the text of a parameter, and holds no slash), a `const`, and each side of a condition.
+`navigate('/users/7/nope')`, written out, is reported too.
+
+Not reported:
+
+- a path the build knows nothing of: a `string` from an API, or in a list of links. A list typed with
+  [`RoutePaths`](routing.md#type-safe-routes) is checked where it is written;
+- another site, `mailto:`, a `#section`, a relative path, and a file: a path with a dot in it, `/report.pdf`;
+- a link with `download` or `rel="external"`, which the router leaves to the browser. Write the second for a path that
+  a server answers and the app does not: `/api/export`, `/admin`;
+- a path with a `%` or a `&` in it, whose characters an address may write in more than one way;
+- anything in an app without a route table, and in a file that the app's entry does not reach.
+
+A route that is there and a page that is not are held together already: a route whose `import()` finds no file, or picks
+a name its module does not export, stops the build.
+
+---
+
+<a id="thane438"></a>
+
+## THANE438 — component-selector
+
+**Severity:** Error for the build's own class, Warning for the others
+
+A component stands in an element of its own name, `<app-icon>`. A parent's stylesheet addresses it by that name, and the
+component's own by `:host`. Other ways of writing it matched nothing, or matched in development and stopped in production.
+
+```typescript
+// ❌ BAD
+export const Toolbar = defineComponent(() => ({
+  template: html`<nav>${AppIcon({ name: 'home' })}</nav>`,
+  styles: css`
+    .app-icon {
+      /* a warning: no element has this class */
+      width: 1rem;
+    }
+    ._app-icon {
+      /* an error: the class is the build's own, and another in production */
+      width: 1rem;
+    }
+  `,
+}));
+```
+
+```typescript
+// ✅ GOOD — the element, from a parent
+export const Toolbar = defineComponent(() => ({
+  template: html`<nav>${AppIcon({ name: 'home' })}</nav>`,
+  styles: css`
+    app-icon {
+      width: 1rem;
+    }
+  `,
+}));
+
+// ✅ GOOD — and :host, from the component itself
+export const AppIcon = defineComponent<{ name: string }>(({ props }) => ({
+  template: html`<svg><use href="#${props.name}"></use></svg>`,
+  styles: css`
+    :host {
+      display: inline-block;
+    }
+  `,
+}));
+```
+
+```text
+src/toolbar.ts:5:5 - warning THANE438: `.app-icon` matches nothing: no template here has it, and `AppIcon` is the element `<app-icon>`.
+  fix: Write the element's name: `app-icon { … }`.
+  docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane438
+```
+
+| What is written                                   | Severity | What it did                                                                        |
+| :------------------------------------------------ | :------- | :--------------------------------------------------------------------------------- |
+| `._app-icon` in a stylesheet                      | Error    | Matched in development, and nothing in production, where the class is a short name  |
+| `class="_app-icon"` in a template                 | Error    | Gave that element the `:host` rules of `AppIcon`                                    |
+| `.app-icon` in the stylesheet of a parent         | Warning  | Nothing                                                                            |
+| `header` in the stylesheet of a parent of `Header` | Warning  | Nothing: the element of a component with the name of an element of HTML is `<header->` |
+| `app-icon` in the stylesheet of `AppIcon` itself   | Warning  | Nothing: it is one inside this one                                                 |
+
+The second pair is reported only where neither the parent's file nor the component's has an element with that class, or
+of that name, and no text in either is that word. The last one is not reported where the component places itself, as a
+tree does. The check reads the `css` of the app's files and the `.css` files they import, not a stylesheet that
+`index.html` links.
 
 ---
 

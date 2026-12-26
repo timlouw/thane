@@ -283,12 +283,13 @@ describe('a table that is not one of the project’s', () => {
     const { dir } = project({
       'src/main.ts': "import { mount } from 'thane';\nimport { AppRoutes } from 'some-package';\nmount(AppRoutes);\n",
     });
-    const { tables, usesHead, usesGuards, usesSearch } = await routeTablesOf([join(dir, 'src', 'main.ts')], dir);
-    expect({ tables, usesHead, usesGuards, usesSearch }).toEqual({
+    expect(await routeTablesOf([join(dir, 'src', 'main.ts')], dir)).toMatchObject({
       tables: [],
       usesHead: true,
       usesGuards: true,
       usesSearch: true,
+      usesLoading: true,
+      usesLoadingBar: true,
     });
   });
 });
@@ -307,6 +308,36 @@ describe('whether an app needs typed search values', () => {
     expect(await search(`'/': { ${PAGE}, canEnter: () => true }, notFound: { ${PAGE} }`)).toBe(false);
     expect(await search(`'/': { ${PAGE} }, notFound: { ${PAGE} }`)).toBe(false);
     expect(await search(`'/': { ...{ ${PAGE} } }, notFound: { ${PAGE} }`)).toBe(true);
+  });
+});
+
+describe('what an app shows while a page is on its way', () => {
+  const loading = async (entry: string, before = '') => {
+    const { dir } = project({
+      'src/main.ts': "import Routes from './routes.js';\nconsole.log(Routes);\n",
+      'src/routes.ts': `import { defineRoutes } from 'thane/router';\n${before}\nexport default defineRoutes({ '/': { ${PAGE} }, notFound: { ${PAGE} }${entry} });\n`,
+    });
+    const { tables, usesLoading, usesLoadingBar } = await routeTablesOf([join(dir, 'src', 'main.ts')], dir);
+    // It is no route: a build writes no page for it, and its name is no path
+    expect(tables[0]!.routes.map(({ path }) => path)).toEqual(['/']);
+    return { usesLoading, usesLoadingBar };
+  };
+
+  test("the router's bar, without an entry and with one that says how it looks", async () => {
+    for (const entry of ['', ", loading: { color: 'red' }", ', loading: {}'])
+      expect(await loading(entry)).toEqual({ usesLoading: true, usesLoadingBar: true });
+  });
+
+  test('a page of its own: no bar; false: nothing at all', async () => {
+    expect(await loading(', loading: { component: Loading }')).toEqual({ usesLoading: true, usesLoadingBar: false });
+    expect(await loading(', loading: false')).toEqual({ usesLoading: false, usesLoadingBar: false });
+  });
+
+  test('what the compiler cannot read may be the bar: a name, a spread', async () => {
+    const all = { usesLoading: true, usesLoadingBar: true };
+    expect(await loading(', loading: given', 'const given = false;')).toEqual(all);
+    expect(await loading(', loading', 'const loading = false;')).toEqual(all);
+    expect(await loading(', loading: false, ...rest', 'const rest = {};')).toEqual(all);
   });
 });
 

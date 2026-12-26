@@ -28,6 +28,8 @@ import type { ReadonlySignal, Signal } from './types.js';
 import { applyHead, resolveHead } from './router-head.js';
 import type { CustomMetaFields, CustomMetaValues, RouteMeta, SiteMeta } from './router-head.js';
 import type { SearchSchema } from './router-search.js';
+import { endLoading, holdLoading, startLoading } from './router-loading.js';
+import type { LoadingBar, LoadingPage, RouteLoading } from './router-loading.js';
 
 /**
  * False in a production build (`thane build --prod` defines it), which leaves the development checks
@@ -65,6 +67,11 @@ declare const __THANE_SEARCH__: boolean | undefined;
  * before two pages are swapped is then left out.
  */
 declare const __THANE_TRANSITIONS__: boolean | undefined;
+/**
+ * False in a production build of an app whose route table says `loading: false`: what shows while a page is on its
+ * way is then left out. Undefined everywhere else, which keeps it.
+ */
+declare const __THANE_LOADING__: boolean | undefined;
 
 // ─────────────────────────────────────────────────────────────
 //  Route type registry — augmented by generated files
@@ -113,12 +120,12 @@ type TablePaths<T> = T extends { routePaths: infer P extends string } ? P : neve
 type RegisteredRoutePatterns = TablePaths<RouteTableEntry>;
 
 /**
- * What `definePage()` takes first: one of the app's route patterns, `'notFound'` or `'error'`; any string while
- * no route types are generated.
+ * What `definePage()` takes first: one of the app's route patterns, `'notFound'`, `'error'` or `'loading'`; any
+ * string while no route types are generated.
  */
 export type PagePattern = [RegisteredRoutePatterns] extends [never]
   ? string
-  : RegisteredRoutePatterns | 'notFound' | 'error';
+  : RegisteredRoutePatterns | 'notFound' | 'error' | 'loading';
 
 /** A path, and the same path with a query or a hash */
 type WithQuery<T extends string> = T | `${T}?${string}` | `${T}#${string}`;
@@ -180,7 +187,8 @@ type RouteContextBase<TPattern extends string, TParams, TSearch = Readonly<Recor
 
 /**
  * What a page reads as `route`, typed from the pattern its `definePage()` is given: `'/users/:id'` gives
- * `route.params.id`. The page of the `error` route also reads `route.error`, what failed.
+ * `route.params.id`. The page of the `error` route also reads `route.error`, what failed. The `loading` page reads
+ * the route that is on its way: its pattern, its parameters, and the title its `meta` gives.
  */
 export type RouteContext<TPattern extends string> = TPattern extends 'notFound'
   ? RouteContextBase<'notFound', {}>
@@ -189,7 +197,9 @@ export type RouteContext<TPattern extends string> = TPattern extends 'notFound'
         /** What failed: the page's chunk did not load, its loader gave no page, or its component threw while mounting */
         readonly error: unknown;
       }
-    : RouteContextBase<TPattern, RouteParamsObject<TPattern>, RouteSearchValues<TPattern>>;
+    : TPattern extends 'loading'
+      ? RouteContextBase<Exclude<PagePattern, 'loading'>, Readonly<Record<string, string>>>
+      : RouteContextBase<TPattern, RouteParamsObject<TPattern>, RouteSearchValues<TPattern>>;
 
 /** The route as a guard, a redirect function or a head function of the route table receives it */
 export interface UntypedRouteContext extends RouteContextBase<string, Record<string, string>> {
@@ -284,18 +294,23 @@ export interface RouterOptions<C extends CustomMetaFields = {}> {
  */
 export type RoutesMap<T extends string = string> = Record<T, Route>;
 
-/**
- * The return type of `defineRoutes()` — a routes map with a mandatory `notFound` route.
- */
-export type RoutesConfig = Record<string, Route> & {
+/** What a route table holds beside its routes: the pages that stand in for any of them */
+interface SharedRoutes {
+  /** Shown at an address that no route has, and for a page whose load returned null */
   notFound: Route;
   /** Shown when a page's chunk fails to load, its loader gives no page or its component throws while mounting, given the error */
   error?: Route;
-};
-export type RegisteredRoutes<K extends string = string> = Record<Exclude<K, 'notFound' | 'error'>, Route> & {
-  notFound: Route;
-  error?: Route;
-};
+  /**
+   * Shown over the page on screen while the next one is on its way: `{ component: LoadingPage }`, or the bar it is
+   * without one, `{ color: 'tomato' }`. `false` shows nothing.
+   */
+  loading?: RouteLoading;
+}
+
+/** A route table, as `defineRoutes()` takes it: a route for each path, and the pages that stand in for any of them */
+export type RoutesConfig = { [path: `/${string}`]: Route } & SharedRoutes;
+/** The return type of `defineRoutes()` */
+export type RegisteredRoutes<K extends string = string> = RoutesConfig & Record<Exclude<K, keyof SharedRoutes>, Route>;
 
 export interface ScrollRestorationConfig {
   /** Scroll behavior to use when applying restoration or reset. */
@@ -336,16 +351,25 @@ interface RouterConfig {
 
 /**
  * Validates the route table at the type level. Root-level params are disallowed: `/:anything` is rejected, every
- * route must begin with a static segment (the special `notFound` and `error` keys are exempt). A route's head
- * fields are the built-in and the custom ones, and a page is mounted at its own pattern.
+ * route must begin with a static segment. A route's key is its path: the names without a slash are `notFound`,
+ * `error` and `loading`. A route's head fields are the built-in and the custom ones, and a page is mounted at its own
+ * pattern.
  */
-type ValidateRoutes<T extends Record<string, Route>, C extends CustomMetaFields> = {
-  [K in keyof T]: K extends 'notFound' | 'error'
-    ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]> & CheckProps<T[K]>
-    : K extends `/:${string}`
-      ? never
-      : CheckRoute<T[K], C> & CheckPage<T[K], K & string> & CheckLoader<T[K]> & CheckProps<T[K]>;
+type ValidateRoutes<T, C extends CustomMetaFields> = {
+  [K in keyof T]: K extends 'loading'
+    ? CheckPage<T[K], K> & CheckProps<T[K]>
+    : K extends 'notFound' | 'error'
+      ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]> & CheckProps<T[K]>
+      : K extends `/:${string}`
+        ? never
+        : K extends `/${string}`
+          ? CheckRoute<T[K], C> & CheckPage<T[K], K> & CheckLoader<T[K]> & CheckProps<T[K]>
+          : NoPath;
 };
+
+/** What the type checker shows for a key that is neither a path nor one of the three names */
+type NoPath =
+  "A route's key is its path, '/about', or one of 'notFound', 'error' and 'loading': no address reaches another key.";
 
 /** The pattern of the page a value is; never for what is no page */
 type PatternOf<X> = 0 extends 1 & X ? never : X extends Page<infer P> ? P : never;
@@ -458,7 +482,7 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
     }
     let outlet = target;
     let shellHandle: MountHandle | undefined;
-    const { notFound, error, ...routeMap } = routes;
+    const { notFound, error, loading, ...routeMap } = routes;
 
     // ── A shell component, whose <router-outlet> the pages go into ──
     if (shell) {
@@ -484,7 +508,7 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
       outlet = found;
       if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = placePage(target, outlet);
     } else if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) _showOwn = takeLater(target);
-    startRouter({ routes: routeMap, notFound, error }, outlet, options);
+    startRouter({ routes: routeMap, notFound, error, loading }, outlet, options);
     return {
       root: (shellHandle?.root ?? target) as any,
       destroy: () => {
@@ -512,7 +536,15 @@ export function defineRoutes<const T extends RoutesConfig, const C extends Custo
 //  Internal state (single-instance)
 // ─────────────────────────────────────────────────────────────
 
-let _config: { routes: RoutesMap; notFound: Route; error?: Route | undefined } | null = null;
+/** A route table as the router keeps it: the routes, and the pages that stand in for any of them */
+interface RouteTable {
+  routes: RoutesMap;
+  notFound: Route;
+  error?: Route | undefined;
+  loading?: LoadingBar | LoadingPage | false | undefined;
+}
+
+let _config: RouteTable | null = null;
 let _target: HTMLElement | null = null;
 const _currentPath: Signal<string> = signal<string>(typeof window !== 'undefined' ? window.location.pathname : '');
 let _currentHandle: MountHandle | null = null;
@@ -833,7 +865,26 @@ const applyRouteMeta = (): void => {
   applyHead(resolveHead(_siteMeta, { ..._routeMeta, ..._metaOverrides }, window.location.pathname, _customMeta));
 };
 
+/** What a loading page reads: the route that is on its way, with the title its `meta` gives */
+const loadingContext = (match: MatchResult): UntypedRouteContext => {
+  const context = routeContext(match);
+  const { meta } = match.route;
+  return { ...context, title: (typeof meta === 'function' ? meta(context) : meta)?.title ?? '' };
+};
+
+/** Loads the route of the address, and takes away what shows meanwhile once its page is there or is not coming */
 const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset | null = null): Promise<void> => {
+  const entered = enterRoute(scrollAction, popScrollPosition);
+  // Its ticket: a load that a newer one overtook leaves what shows to that one
+  const navigationId = _navigationId;
+  try {
+    await entered;
+  } finally {
+    if ((typeof __THANE_LOADING__ === 'undefined' || __THANE_LOADING__) && navigationId === _navigationId) endLoading();
+  }
+};
+
+const enterRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset | null): Promise<void> => {
   if (!_config || !_target) return;
 
   const target = _target;
@@ -862,6 +913,10 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
   const notFound: MatchResult = { pattern: 'notFound', route: _config.notFound, params: {} };
   let match = matchRoute(pathname, _config.routes) ?? notFound;
   _routeError = undefined;
+  if (typeof __THANE_LOADING__ === 'undefined' || __THANE_LOADING__) {
+    const { loading = {} } = _config;
+    if (loading) startLoading(loading, () => loadingContext(match));
+  }
 
   // Once for the route, and once more for the error route when the route's page failed to load or mount
   for (;;) {
@@ -947,6 +1002,7 @@ const loadRoute = async (scrollAction: ScrollAction, popScrollPosition: Offset |
     // one, under the new URL), and a newer navigation, or a stop, takes the outlet as it does above.
     if ((typeof __THANE_TRANSITIONS__ === 'undefined' || __THANE_TRANSITIONS__) && _transition && _currentHandle) {
       _routePending = true;
+      if (typeof __THANE_LOADING__ === 'undefined' || __THANE_LOADING__) holdLoading();
       await _transition();
       if (navigationId !== _navigationId || _target !== target) return;
       _routePending = false;
@@ -1159,11 +1215,7 @@ const onPopstate = (event: PopStateEvent): void => {
  *
  * @internal — called by `mount()`; an app mounts its routes instead.
  */
-export function startRouter(
-  config: { routes: RoutesMap; notFound: Route; error?: Route | undefined },
-  target: HTMLElement,
-  routerConfig?: RouterConfig,
-): void {
+export function startRouter(config: RouteTable, target: HTMLElement, routerConfig?: RouterConfig): void {
   // The one router goes on as it is (a development build has thrown before this: see defineRoutes)
   if (_config) return;
   _scrollConfig = normalizeScrollRestoration(routerConfig?.scrollRestoration);
@@ -1209,6 +1261,7 @@ export function stopRouter(): void {
   // A load still waiting for its component or its data stands down when it resumes
   _navigationId++;
   _dataLoad?.abort();
+  if (typeof __THANE_LOADING__ === 'undefined' || __THANE_LOADING__) endLoading();
   _routePending = false;
   // No page will take the place of a prerendered page's content: it goes with the outlet, and its styles with it
   if (typeof __THANE_PRERENDER__ !== 'undefined' && __THANE_PRERENDER__) showOwn();

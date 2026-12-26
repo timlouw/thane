@@ -251,7 +251,7 @@ ReactiveScript, and what a browser downloads of the result: Nolan Lawson's bench
 
 ## Lint Rules
 
-The lint rules (THANE400–THANE436) and the compiler's build errors (THANE006–THANE018) that catch silent failures
+The lint rules (THANE400–THANE438) and the compiler's build errors (THANE006–THANE018) that catch silent failures
 before they reach the browser.
 
 **→ [Lint Rules](lint-rules.md)**

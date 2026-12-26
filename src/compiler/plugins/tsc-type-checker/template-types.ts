@@ -19,6 +19,9 @@
  * - a two-way binding, `<input bind:value=${name}>`: `(name) satisfies ThaneBind<'value'>`, a writable signal of a
  *   string (of a boolean for `bind:checked`). Any other `bind:` is left as it is: the compiler reports it, with
  *   the two there are (THANE017);
+ * - a link's whole address, `<a href=${value}>`: `__thaneLink((value)) satisfies ThaneAttribute`, which refuses a
+ *   path that no route has (dead-links.ts). A path that the markup writes out is given to the same function after
+ *   the file's last line;
  * - an event attribute's handler, as follows.
  *
  * Each handler the compiler registers as the listener (an arrow function, a function expression, or a reference
@@ -42,6 +45,7 @@ import { isFunctionCall, isHtmlTemplate, isWrittenFunction, rawText, unwrapParen
 import { FN } from '../../utils/constants.js';
 import { needsOwnListener } from '../../utils/event-modifiers.js';
 import { BIND_ATTRIBUTE, MarkupReader } from '../../utils/template-markup.js';
+import { LINK_CHECK, LINK_TYPES_DECLARATION, linksOf, type Links } from './dead-links.js';
 
 /** The declaration of the types the rewrite names, globals of the checked program only. */
 export const TEMPLATE_TYPES_DECLARATION =
@@ -76,7 +80,8 @@ export const TEMPLATE_TYPES_DECLARATION =
   '  value: T extends (...args: never[]) => unknown\n' +
   "    ? 'this runs on the event and its value is a function, which nothing calls: pass the handler itself, @click=${handler}, or call it, @click=${(e) => handler(e)}'\n" +
   '    : T,\n' +
-  '): void;\n';
+  '): void;\n' +
+  LINK_TYPES_DECLARATION;
 
 /** A source rewritten for the type check, and the way back from its positions to the source's. */
 export interface RewrittenSource {
@@ -110,6 +115,8 @@ const isListenerValue = (expression: ts.Expression, sourceFile: ts.SourceFile): 
   return /^[A-Za-z_$][\w$.]*$/.test(expression.getText(sourceFile));
 };
 
+const NO_LINKS: Links = { written: [], values: new Set() };
+
 /**
  * The attribute a substitution starts the value of, when it is one that the compiler writes as a true-or-false
  * property of an HTML element (html-utils.ts has the table)
@@ -128,9 +135,15 @@ const isInRow = (node: ts.Node): boolean => {
   return false;
 };
 
-/** The insertions that type each substitution of every `html` template in the file. */
-const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
-  const insertions: Insertion[] = [];
+/** The insertions that type each substitution of every `html` template in the file, and each link */
+const templateInsertions = (sourceFile: ts.SourceFile, links: Links): Insertion[] => {
+  const insertions: Insertion[] = links.written.map(({ type, start, end }) => ({
+    at: sourceFile.text.length,
+    text: `\n;${LINK_CHECK}(undefined as any as ${type});`,
+    slot: { start, end },
+    opens: true,
+    depth: 0,
+  }));
   const visit = (node: ts.Node, depth: number): void => {
     const holdsValues = isHtmlTemplate(node) && ts.isTemplateExpression(node.template);
     if (holdsValues) {
@@ -180,7 +193,9 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
             const word = flag[1]!.toLowerCase() === 'hidden' ? " | 'until-found'" : '';
             return wrap('(', `) satisfies ThaneTrueOrFalse${word}`);
           }
-          return wrap('(', ') satisfies ThaneAttribute');
+          return links.values.has(span.expression)
+            ? wrap(`${LINK_CHECK}((`, ')) satisfies ThaneAttribute')
+            : wrap('(', ') satisfies ThaneAttribute');
         }
         wrap(`__thaneTag<'${tag}'>()(`, ')');
       });
@@ -193,13 +208,13 @@ const templateInsertions = (sourceFile: ts.SourceFile): Insertion[] => {
 };
 
 /**
- * The file with each substitution of its `html` templates typed, or null when it has none. `sourceFile` has its
- * parent nodes set.
+ * The file with each substitution of its `html` templates typed, and each of its links when `checkLinks` says so, or
+ * null when it has neither. `sourceFile` has its parent nodes set.
  */
-export const rewriteTemplates = (sourceFile: ts.SourceFile): RewrittenSource | null => {
+export const rewriteTemplates = (sourceFile: ts.SourceFile, checkLinks = true): RewrittenSource | null => {
   const { text } = sourceFile;
-  if (!text.includes(`${FN.HTML}\``) || !text.includes('${')) return null;
-  const insertions = templateInsertions(sourceFile);
+  if (!text.includes(`${FN.HTML}\``) && !text.includes('navigate(')) return null;
+  const insertions = templateInsertions(sourceFile, checkLinks ? linksOf(sourceFile) : NO_LINKS);
   if (insertions.length === 0) return null;
 
   let rewritten = '';

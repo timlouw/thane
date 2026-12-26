@@ -63,6 +63,8 @@ until the state changes. In Thane the build refuses the mistakes it can read, ea
 | A write after an `await` from a value read before it                         | [THANE422](lint-rules.md#thane422)                                     |
 | A signal written in `.then()` or after an `await`, outside an action         | [THANE423](lint-rules.md#thane423)                                     |
 | A load written in an action, and kept in a signal                            | [THANE436](lint-rules.md#thane436)                                     |
+| A link to a path that no route has                                           | [THANE437](lint-rules.md#thane437)                                     |
+| A component styled by a class it does not have                               | [THANE438](lint-rules.md#thane438)                                     |
 | A cleanup returned from an effect, which nothing would run                   | [THANE428](lint-rules.md#thane428)                                     |
 | A type error of any kind                                                     | Its TypeScript code, and the build stops                               |
 

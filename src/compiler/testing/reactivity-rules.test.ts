@@ -43,6 +43,9 @@ const FORM: readonly ErrorCode[] = [
   ErrorCode.FILE_NOT_FOUND,
   ErrorCode.PLUGIN_ERROR,
   ErrorCode.UNCHECKED_SOURCE,
+  // What a link and a stylesheet name
+  ErrorCode.NO_DEAD_LINK,
+  ErrorCode.COMPONENT_SELECTOR,
 ];
 
 /** What is wrong with a page's rules, one line each: their layout, their numbers and the examples each has */

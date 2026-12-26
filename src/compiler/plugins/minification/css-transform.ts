@@ -67,6 +67,16 @@ const rewrite = (
   return cursor === 0 ? css : out + css.slice(cursor);
 };
 
+/** The selectors of a stylesheet's rules, nested ones too, each with its place. A string or a comment in one is blank */
+export const selectorsOf = (css: string): Array<{ text: string; at: number }> => {
+  const blank = rewrite(css, (at, skipTo) =>
+    skipTo === -1 ? undefined : { end: skipTo + 1, text: ' '.repeat(skipTo + 1 - at) },
+  );
+  return [...blank.matchAll(/[^{};]+(?=\{)/g)]
+    .filter(([text]) => !text.trimStart().startsWith('@'))
+    .map(({ 0: text, index }) => ({ text, at: index }));
+};
+
 export interface CssTransformOptions {
   minify?: boolean | undefined;
   /** The stylesheet's file, named in warnings */

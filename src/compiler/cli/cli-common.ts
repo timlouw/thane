@@ -162,14 +162,20 @@ const loadConfigFile = (configPath?: string): { path: string; config: ThaneConfi
 const LINT_SEVERITIES: ReadonlySet<string> = new Set(['off', 'warning', 'error']);
 
 /**
- * The codes `lint` sets: each lint rule's, and THANE419, which the type check reports. The severity of any other
- * code is read by nothing: the compiler's own errors stay errors.
+ * The codes `lint` sets: each lint rule's, THANE419 and THANE437, which the type check reports, and THANE438, which
+ * the linter does beside its rules. The severity of any other code is read by nothing: the compiler's own errors
+ * stay errors.
  */
 const LINT_CODES: readonly string[] = [
-  ...new Set([...allRules.map((rule) => rule.code), ErrorCode.NO_WRITE_TO_COMPUTED]),
+  ...new Set([
+    ...allRules.map((rule) => rule.code),
+    ErrorCode.NO_WRITE_TO_COMPUTED,
+    ErrorCode.NO_DEAD_LINK,
+    ErrorCode.COMPONENT_SELECTOR,
+  ]),
 ].sort();
 
-/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE436` */
+/** The codes as a sentence reads them: `THANE400, THANE403 to THANE405, … and THANE427 to THANE438` */
 const codeList = (codes: readonly string[]): string => {
   const runs: string[][] = [];
   for (const code of codes) {

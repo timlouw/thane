@@ -308,8 +308,8 @@ describe('matchRoute + defineRoutes integration', () => {
       'notFound': stubNotFound,
     });
 
-    // Separate notFound from the route map (mirrors what mount.ts does)
-    const { notFound, ...routeMap } = config;
+    // The routes without the pages that stand in for any of them, as mount() gives them to the router
+    const { notFound, error, loading, ...routeMap } = config;
 
     const homeResult = matchRoute('/', routeMap);
     expect(titleOf(homeResult!.route)).toBe('Home');

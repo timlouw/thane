@@ -222,7 +222,7 @@ export function definePage<const Pattern extends PagePattern>(
  *   },
  * );
  */
-export function definePage<const Pattern extends PagePattern, Data>(
+export function definePage<const Pattern extends Exclude<PagePattern, 'loading'>, Data>(
   pattern: Pattern,
   load: (route: RouteContext<Pattern>, signal: AbortSignal) => Data | Promise<Data>,
   setup: (ctx: LoadedPageContext<Pattern, Data>) => ComponentReturnType | Fragment,

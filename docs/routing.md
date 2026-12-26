@@ -30,7 +30,7 @@ A route that shows a page consists of:
 
 A route that sends its path elsewhere has `redirectTo` alone ([Redirects and Guards](#redirects-and-guards)).
 
-The `notFound` route is **required** — it renders when no other route matches. An `error` route is optional: it renders when a page cannot be shown (see [The Error Route](#the-error-route)). Route patterns starting with `/:param` (root-level parameters) are refused, by the types and when `defineRoutes()` runs.
+The `notFound` route is **required** — it renders when no other route matches. An `error` route is optional: it renders when a page cannot be shown (see [The Error Route](#the-error-route)). `loading` is optional too: it says what shows while a page is on its way (see [While a Page Is on Its Way](#while-a-page-is-on-its-way)). Each of the three is one for the whole app. Any other key is a path, which starts with `/`. Route patterns starting with `/:param` (root-level parameters) are refused, by the types and when `defineRoutes()` runs.
 
 ## Mounting
 
@@ -105,6 +105,17 @@ The browser keeps these clicks:
 - a link with a `target` other than `_self`, a `download`, or `rel="external"`;
 - a link to another site, or to a `#hash` on this page (`#` alone is the top of the page);
 - a link to a path that no route has, such as a file (`/sitemap.xml`, `/report.pdf`): it loads as usual.
+
+A link to a path that no route has is a build error, unless it is one to a file ([THANE437](lint-rules.md#thane437)):
+
+```text
+src/shell.ts:12:14 - error THANE437: No route of the app has the path `/abuot`.
+  fix: Correct the path, or add its route: a link that something else than the app answers has `rel="external"`.
+```
+
+It covers what the build can read: a path that is written out, a path with a `${…}` in it, a constant, each side of a
+condition. A link whose path is any text, from an API or in a list typed `string`, passes. Type it as
+[`RoutePaths`](#type-safe-routes) and the list is checked where it is written.
 
 A production build leaves the link handling out when no template, and no `index.html`, has a plain link
 to a path (an `<a href>` without its own click handler); an app that has one pays about 1 KB raw, 0.4 KB
@@ -257,8 +268,12 @@ export const UserPage = definePage('/users/:id', ({ route }) => html`<h1>User: $
 
 `route` is typed from the pattern: `route.params.id` is a string here, and `route.params.idd` is a type error.
 Everything else is a component's: the template, `styles`, `onMount` and `onDestroy`, child components, and the
-selector derived from the name (`user-page`). The pages of the `notFound` and `error` routes are given those
-names: ``definePage('notFound', ({ route }) => html`<p>No page at ${route.path}</p>`)``.
+selector derived from the name (`user-page`). The pages of the table's `notFound`, `error` and `loading` are given
+those names: ``definePage('notFound', ({ route }) => html`<p>No page at ${route.path}</p>`)``.
+
+The router puts a page into the `<router-outlet>`, which is the page's element: `:host` in the page's stylesheet is the
+outlet while the page is on screen, and there is no `<user-page>`. A component that a template calls has an element of its
+own, because a template may hold many of them side by side; of pages there is one at a time.
 
 The build holds the page and the route table to each other, as type errors:
 
@@ -305,7 +320,7 @@ export const ProductPage = definePage(
   the signal is aborted when the visitor goes elsewhere before the load is done. A `fetch()` in it that is not given
   the signal is a warning ([THANE424](lint-rules.md#thane424)).
 - **The page on screen stays until the load is done,** as it does while a page's code is fetched, and then the next
-  one shows whole. It has no loading state to write, the address's `#section` and a restored scroll position find
+  one shows whole. It has no loading state to write (the router shows [a bar](#while-a-page-is-on-its-way)), the address's `#section` and a restored scroll position find
   their place, and `setMeta()` sets the head from the data as the page is set up.
 - **`null` or `undefined` shows the `notFound` route,** at the address as it is. `data` is therefore never either, in
   its type as well.
@@ -410,7 +425,7 @@ A page's setup receives its route, `definePage('/users/:id', ({ route }) => …)
 | `searchParams` | `URLSearchParams`        | URL query parameters                       |
 | `search`       | typed from the schema    | The route's [search parameters](#search-parameters), parsed |
 | `hash`         | `string`                 | URL hash fragment                          |
-| `title`        | `string`                 | The document title the route's head set    |
+| `title`        | `string`                 | The document title the route's head set. On the loading page: the one of the route that is on its way |
 | `state`        | `unknown`                | History state object                       |
 | `error`        | `unknown`                | On the page of the error route: what failed |
 
@@ -617,6 +632,77 @@ The URL and `currentPath()` change as soon as a navigation starts, so an active 
 - **A page's own data is waited for as its chunk is**, when it [loads it](#loading-a-pages-data): the page on screen stays, and a newer navigation aborts the load.
 - **A chunk that fails to load**, a load of a page's data that throws, a loader that gives no page, a guard or a `meta` function that throws, or a page component that throws while it mounts, is reported with `console.error`, and the error route is shown in its place (the outlet is left empty without one). The router stays usable and other pages still load. Browsers remember a failed module import for the life of the document, so that one page needs a reload to recover.
 
+### While a Page Is on Its Way
+
+A page that takes more than 200 ms to arrive, its code or [its data](#loading-a-pages-data), has a thin bar along the top
+of the screen until it is there. An app gets it without asking. `loading`, next to `notFound`, says how it looks:
+
+```typescript
+// routes.ts, next to notFound
+loading: { color: 'tomato', height: '4px', label: 'Loading the page', delay: 300 },
+```
+
+| Property | Without it                | What it is                                                            |
+| :------- | :------------------------ | :-------------------------------------------------------------------- |
+| `color`  | the colour of the text    | Any CSS colour, `'var(--brand)'` too                                  |
+| `height` | `'3px'`                   | Any CSS length                                                        |
+| `label`  | `'Loading'`               | What a screen reader calls the bar                                    |
+| `delay`  | `200`                     | How long the page may take before anything shows, in milliseconds     |
+
+`loading: false` shows nothing. A page of the app's own takes the place of the bar:
+
+```typescript
+// routes.ts, next to notFound
+loading: { component: LoadingPage },
+```
+
+```typescript
+// pages/loading.ts
+import { css, definePage, html, when } from 'thane';
+
+export const LoadingPage = definePage('loading', ({ route }) => ({
+  template: html`
+    <p>Loading ${route.title}</p>
+    ${when(route.pattern === '/orders/:id', html`<p>Order ${route.params.id} is on its way</p>`)}
+  `,
+  styles: css`
+    :host {
+      padding: 1rem;
+      border: 0;
+      border-radius: 8px;
+    }
+  `,
+}));
+```
+
+- **`route` is the route that is on its way:** its `pattern`, `params`, `path` and search values, and as `title` the one
+  its `meta` gives. So one page says something else for each route, or the same for all of them.
+- **It shows over the page on screen, which stays as it is under it.** Going back before the next page is there finds
+  what was typed, the state and the scroll position. It is over everything else, whatever `z-index` the app uses.
+- **How much it covers is its CSS.** It is a box in the middle of the screen until `:host` says otherwise, and the page
+  around it takes clicks. The whole screen, with the page showing through:
+
+```css
+:host {
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  background: rgb(255 255 255 / 80%); /* or a colour that hides the page */
+}
+```
+
+- **It is given itself, not a function that loads it:** it has to be there before the page it stands in for. It loads no
+  data of its own.
+- **A fast page shows none of it.** One that is on screen when a newer navigation starts goes on for that one, with its
+  `route`.
+
+`notFound` and `error` are one page for the app in the same way, and read the route the same way: `route.path` is the
+address that was asked for, and `isActive('/shop/*')` tells whether it is in a part of the site.
+
+A production build leaves out what is not used: the bar is 0.5 KB in gzip, a page of the app's own 0.3 KB and its own
+size, and `loading: false` nothing.
+
 ### The Error Route
 
 An `error` route next to `notFound` is shown when a page's chunk fails to load (the network dropped, a deploy replaced the chunk), when its loader gives no page (the module itself, or a name the module does not export, written in plain JavaScript or behind a cast), when its guard, its `meta` function or a value of its `search` throws, or when its component throws while mounting. The URL stays the failed page's; the error route's head applies, and its page receives what failed as `route.error`:
@@ -745,6 +831,7 @@ Thane generates type definitions for your routes automatically. After running `t
 2. Reject invalid paths at compile time
 3. Type the patterns and parameters of `href()` and `navigate(pattern, params)`
 4. Hold each page's pattern to the app's routes, and type its `route.search`
+5. Find the links of the app's templates that no route answers ([THANE437](lint-rules.md#thane437))
 
 A page's `route.params` needs no generated file: it is typed from the pattern `definePage()` is given.
 

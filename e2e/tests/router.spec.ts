@@ -637,6 +637,156 @@ test.describe('10. Route Swap', () => {
 });
 
 // ─────────────────────────────────────────────────────────────
+//  10b. What Shows Meanwhile
+// ─────────────────────────────────────────────────────────────
+
+test.describe('10b. What Shows Meanwhile', () => {
+  /** Hold every note back until the test opens the gate */
+  const holdNotes = async (page: any): Promise<() => void> => {
+    let open!: () => void;
+    const after = new Promise<void>((resolve) => (open = resolve));
+    await page.route('**/api/notes/*', async (route: any) => {
+      const id = route.request().url().split('/').at(-1);
+      await after;
+      await route.fulfill({ json: { title: `Note ${id}`, lines: ['one'] } }).catch(() => {});
+    });
+    return open;
+  };
+  const shown = 'router-loading';
+
+  test('a page that is there within the delay shows nothing meanwhile', async ({ page }) => {
+    await goto(page, '/');
+    await page.evaluate(() => {
+      (window as any).__shown = 0;
+      new MutationObserver(() => {
+        if (document.querySelector('router-loading')) (window as any).__shown++;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.getByTestId('nav-user').click();
+    await expect(page.getByTestId('user-page')).toBeVisible();
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).__shown)).toBe(0);
+  });
+
+  test('a slow page shows a bar along the top, over the page on screen, until it is there', async ({ page }) => {
+    const open = await holdNotes(page);
+    await goto(page, '/');
+    await page.getByTestId('nav-note').click();
+    const bar = page.getByRole('progressbar', { name: 'Loading' });
+    await expect(bar).toBeVisible();
+    await expect(page.getByTestId('home-page')).toBeVisible();
+    // The colour of the text, on the first pixels of the screen
+    expect(
+      await bar.evaluate((el: HTMLElement) => {
+        const { position, height, backgroundColor } = getComputedStyle(el);
+        const top = document.elementFromPoint(1, 1) === el;
+        return { position, height, top, ownColor: backgroundColor === getComputedStyle(document.body).color };
+      }),
+    ).toEqual({ position: 'fixed', height: '3px', top: true, ownColor: true });
+    // It takes no room, and no click that is not on it
+    await page.getByTestId('home-increment').click();
+    await expect(page.getByTestId('home-local-count')).toHaveText('1');
+    open();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+    await expect(page.locator(shown)).toHaveCount(0);
+  });
+
+  test('the bar has the colour, the height, the name and the delay the route table gives it', async ({ page }) => {
+    await holdNotes(page);
+    await goto(page, '/?loading=bar');
+    await page.getByTestId('nav-note').click();
+    const bar = page.getByRole('progressbar', { name: 'Een oomblik' });
+    await expect(bar).toHaveCSS('background-color', 'rgb(255, 99, 71)');
+    await expect(bar).toHaveCSS('height', '6px');
+  });
+
+  test("a loading page of the app's own is told which route is on its way, and covers what its CSS says", async ({
+    page,
+  }) => {
+    const open = await holdNotes(page);
+    await goto(page, '/?loading=page');
+    await page.getByTestId('nav-note').click();
+    await expect(page.getByTestId('loading-page')).toHaveText('Loading /notes/:id 1 at /notes/1');
+    await expect(page.getByTestId('loading-note')).toBeVisible();
+    await expect(page.getByTestId('home-page')).toBeVisible();
+    const box = await page.locator(shown).boundingBox();
+    expect(box).toMatchObject({ x: 0, y: 0, ...page.viewportSize() });
+    open();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 1');
+    await expect(page.locator(shown)).toHaveCount(0);
+  });
+
+  test('going back while it shows finds the page as it was left: its state, its fields and its scroll', async ({
+    page,
+  }) => {
+    const open = await holdNotes(page);
+    await goto(page, '/?loading=page');
+    await page.getByTestId('home-increment').click();
+    await page.evaluate(() => {
+      const field = document.querySelector('[data-testid="home-page"]')!.appendChild(document.createElement('input'));
+      field.id = 'typed';
+      window.scrollTo(0, 300);
+    });
+    await page.locator('#typed').evaluate((field: HTMLInputElement) => (field.value = 'half a sentence'));
+    await page.waitForTimeout(200);
+    const scrolled = await page.evaluate(() => Math.round(window.scrollY));
+    expect(scrolled).toBeGreaterThan(0);
+    await page.getByTestId('nav-note').evaluate((link: HTMLElement) => link.click());
+    await expect(page.getByTestId('loading-page')).toBeVisible();
+    await page.goBack();
+    await expect(page.locator(shown)).toHaveCount(0);
+    await expect(page.getByTestId('home-local-count')).toHaveText('1');
+    await expect(page.locator('#typed')).toHaveValue('half a sentence');
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(scrolled);
+    open();
+    await page.waitForTimeout(200);
+    await expect(page.getByTestId('home-page')).toBeVisible();
+  });
+
+  test('a newer navigation while it shows is what it says from then on', async ({ page }) => {
+    const open = await holdNotes(page);
+    await goto(page, '/?loading=page');
+    await page.evaluate(`window.navigate('/notes/1')`);
+    await expect(page.getByTestId('loading-page')).toContainText('at /notes/1');
+    await page.evaluate(`window.navigate('/notes/2')`);
+    await expect(page.getByTestId('loading-page')).toHaveText('Loading /notes/:id 2 at /notes/2');
+    await expect(page.locator(shown)).toHaveCount(1);
+    open();
+    await expect(page.getByTestId('page-title')).toHaveText('Note 2');
+    await expect(page.locator(shown)).toHaveCount(0);
+  });
+
+  test("a first visit shows it under the shell, for a page's code as for its data, with the title of its route", async ({
+    page,
+  }) => {
+    let open!: () => void;
+    const after = new Promise<void>((resolve) => (open = resolve));
+    await page.route(/\/about-[^/]*\.js$/, async (route: any) => {
+      await after;
+      await route.continue();
+    });
+    // Not until the page has loaded: a browser may count the file of the route to it
+    await page.goto('/about?loading=page', { waitUntil: 'commit' });
+    await expect(page.getByTestId('loading-page')).toContainText('Loading About');
+    open();
+    await expect(page.getByTestId('about-page')).toBeVisible();
+    await expect(page.locator(shown)).toHaveCount(0);
+  });
+
+  test('a page that fails takes it away as the error route shows', async ({ page }) => {
+    await page.route('**/api/notes/*', async (route: any) => {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await route.fulfill({ status: 500, json: {} }).catch(() => {});
+    });
+    await goto(page, '/');
+    await page.getByTestId('nav-note').click();
+    await expect(page.locator(shown)).toHaveCount(1);
+    await expect(page.getByTestId('error-page')).toBeVisible();
+    await expect(page.locator(shown)).toHaveCount(0);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────
 //  11. Route Transitions
 // ─────────────────────────────────────────────────────────────
 

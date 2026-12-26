@@ -171,6 +171,7 @@ export default defineRoutes(
     '/all': { redirectTo: '/' },
     notFound: { component: NotFound },
     error: { component: Failed }, // a page that did not load
+    loading: { color: 'teal' }, // the bar meanwhile, or { component: Loading }
   },
   { meta: { siteUrl: 'https://todos.example', title: 'Todos', titleTemplate: '%s | Todos' } }, // the site's own head
 );
@@ -299,7 +300,7 @@ markActiveLinks(); // aria-current="page"
 mount(Shell, { routes, transition: viewTransition });
 ```
 
-The rest of the API, in full:
+The rest of the API:
 
 - `AsyncComputed<T>`: `todos(): T | undefined`, `loading(): boolean`, `error(): Error | undefined`, `reload(): void`,
   `load(): Promise<T>` (rejects with what failed), `optimistic(next: T | ((now: T) => T), { key })`, `dispose()`.
@@ -320,9 +321,9 @@ How it behaves, which Thane's own tests cover in three browsers (test what the a
 - **Routes.** A new path or query loads and mounts its page again; a new hash does not. A page starts at its top or at
   the address's `#id`; back and forward restore the scroll. The shell shows before a page has loaded: a
   `min-height` on `main` keeps the footer still. A path starts with a fixed part: `/:slug` alone is refused.
-- **Styles.** A component renders in an element of its own, `<todo-list>`, inline until its `:host` has a `display`
-  (`contents`: as if it were not there). A parent's CSS addresses it as `todo-list`. Its rules reach the components
-  inside it, so the shell's reach every page: write those as `nav > a`, or with a class no page has. The document's are `registerGlobalStyles(tokens, base)`, each a `css` text or an imported `.css` file. No `@import`.
+- **Styles.** A component renders in an element of its own, `<todo-list>`, inline until its `:host` has a `display`.
+  A parent's CSS addresses it as `todo-list`. Its rules reach the components
+  inside it, so the shell's reach every page: write those as `nav > a`, or with a class no page has. The document's are `registerGlobalStyles(tokens, base)`, each a `css` text or an imported `.css` file.
 - **A component that mounts itself** has its type written out: `const Tree: Component<{ nodes: Node[] }> =
   defineComponent<{ nodes: Node[] }>(…)`.
 
@@ -350,7 +351,7 @@ public/        copied to the site's root: public/favicon.svg is /favicon.svg
 ```
 
 - `thane dev` serves a development build on port 4200 (`--port 3000`) and updates the open pages as files change.
-- `thane build --prod` writes `dist/`: `index.html` and scripts with hashed names. `console.*` calls are
+- `thane build --prod` writes `dist/`: `index.html` and scripts. `console.*` calls are
   taken out.
 - `thane serve --prod` builds that and serves it: hashed scripts as immutable, the rest as `no-cache`, an unknown path as
   `index.html`. As `npm start`: `THANE_API_URL=$API_URL thane serve --prod --port $PORT`.

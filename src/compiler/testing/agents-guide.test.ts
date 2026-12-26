@@ -63,7 +63,7 @@ describe('the guide for agents', () => {
    */
   const RARE = [
     ...['THANE011', 'THANE012', 'THANE013', 'THANE018', 'THANE200', 'THANE202', 'THANE203', 'THANE405', 'THANE408'],
-    ...['THANE411', 'THANE415', 'THANE426', 'THANE429', 'THANE431', 'THANE432'],
+    ...['THANE411', 'THANE415', 'THANE426', 'THANE429', 'THANE431', 'THANE432', 'THANE437', 'THANE438'],
   ];
 
   test('every other diagnostic code has its line, in order: the code, what is wrong, and what to write instead', () => {
