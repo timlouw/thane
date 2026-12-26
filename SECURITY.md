@@ -1,6 +1,6 @@
 # Security Policy
 
-Thane is a compile-time component framework. Its security surface is the published `thane` package: the runtime that ships in your application, the compiler and CLI that run on your machine, the development server, and the TypeScript plugin. This document says how to report a vulnerability in any of them, what to expect after you do, and what the framework does and does not guarantee.
+Thane is a compile-time component framework. Its security surface is the published `thane` package: the runtime that ships in your application, the compiler and CLI that run on your machine, and the development server. This document says how to report a vulnerability in any of them, what to expect after you do, and what the framework does and does not guarantee.
 
 ## Reporting a vulnerability
 
@@ -57,7 +57,6 @@ Anything that lets an attacker do something the documentation says they cannot, 
 - **Router.** Open redirects, path confusion, or route parameters that escape the type and shape the generated `.thane/types` declare.
 - **Compiler and CLI.** Path traversal or writes outside the project directory, command injection through configuration or CLI arguments, and any path by which the project's source, template text, configuration values or file names cause the compiler to execute code. (`--prerender` runs the built application in a headless browser by design.)
 - **Development server and hot updates.** Any page that is not served by `thane dev` reaching the hot-update or browser-events channel, cross-origin or DNS-rebinding access to the server, or reading files outside the project root through it. The server is a development tool, but a developer's machine is still a target.
-- **TypeScript plugin.** Code execution or file access through the plugin beyond what the editor's TypeScript host grants it.
 - **Supply chain.** Tampered or unexpected contents in the published npm package, install-time scripts, or a release process that can be made to publish code that is not in this repository.
 
 ### Out of scope
