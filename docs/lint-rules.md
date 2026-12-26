@@ -421,7 +421,9 @@ mount(App, { target: document.getElementById('app')! });
 mount(Nav, { target: document.getElementById('nav')! });
 ```
 
-The calls of one function, or of the module itself, are compared with each other, by the target as it is written.
+The calls of one function, or of the module itself, are compared with each other, by the target as it is written. A
+`const` that is looked up in the document, `const app = document.getElementById('app')`, is compared by what it is
+looked up by.
 A call whose options are not written in it (`mount(App, options)`) has a target the rule cannot read, and is not
 compared.
 
@@ -645,7 +647,8 @@ It reports where a template reads such a variable as a value: in text, in an att
 `when()`, the list of `repeat()` or a child's prop, and inside a function or a `computed` of the file that the
 template calls. The variable is a `const` or a `let` of a setup or of the module whose initialiser reads:
 
-- a signal: `count()`, a store's `user()`, a signal prop that is called (`props.count()`);
+- a signal: `count()`, a store's `user()`, a signal prop that is called (`props.count()`), or a function of the file that
+  gives what it reads of one: `const total = () => rows().length`, then `const shown = total()`;
 - a prop: `props.label`, `const { label } = props`, or `({ props: { label } })` in the setup's parameter;
 - another such variable (`const next = double + 1`).
 
@@ -737,8 +740,8 @@ effect(() => {
 });
 ```
 
-It reports a signal called with an argument in the function `computed()` is given, and in a function that one gives
-to a call, which is read as a callback that runs there (`items().forEach((item) => seen(item.id))`,
+It reports a signal called with an argument in the function `computed()` is given, there or by its name
+(`computed(total)`), and in a function that one gives to a call, which is read as a callback that runs there (`items().forEach((item) => seen(item.id))`,
 `register(() => picked(id()))`), in every file of the build: a computed of a store module is
 checked like a component's. The signal is one the file declares with `signal()`, a store's, or a signal prop: the
 last two are known by their types
@@ -1033,8 +1036,8 @@ src/pages/profile.ts:6:7 - error THANE421: `save` is an action whose `error()` n
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane421
 ```
 
-It is reported where the action is declared, `const save = action(…)`, when no file of the build reads its
-`error`: in a template, in an `effect()` that reports it, or after a call
+It is reported where the action is declared, `const save = action(…)`, and called, `@click=${save()}` or `@click=${save}`,
+when no file of the build reads its `error`: in a template, in an `effect()` that reports it, or after a call
 (`if (!(await save())) toast(save.error())`).
 
 An action that is handed on, as a prop, as an argument of a function or in an object, is not reported: what
@@ -1358,13 +1361,17 @@ visitor goes elsewhere before the page shows: `async ({ params }, signal) => …
 
 It is a warning because the value is right either way: the answer of an overtaken run is dropped. It reports a
 call of `fetch` (`window.fetch`, `globalThis.fetch` and `self.fetch` too) in the function of an async computed, or
-in a load written in the page's call, with no second argument, or with options written in the call that have no
-`signal`.
+in the load of a page, with no second argument, or with options written in the call that have no `signal`.
+
+It also follows a function that the run calls, one call deep, in the same file or in another of the app's: `getUser(id())`
+is reported where the `fetch` in `getUser` has no `signal`. Give the function the signal, `getUser(id(), signal)`, and
+pass it on there.
 
 Not reported:
 
 - options that come from somewhere else (`fetch(url, options)`, `fetch(url, { ...options })`), which may hold one;
-- a request made by a function the computed calls: give that function the signal, `api.user(id(), signal)`.
+- a function that keeps what it asked for, in a `Map` or a variable outside it, and gives it again: its request is not
+  this run's alone.
 
 ---
 
@@ -1636,13 +1643,15 @@ src/store.ts:2:51 - error THANE432: `signal(item)` makes a signal inside the com
 ```
 
 It reports a call of `signal()`, `computed()`, `linked()` or `effect()` in the function a `computed()` or a
-`linked()` is given, and in a function that one gives to a call, which is read as a callback that runs there
-(`.map((item) => signal(item))`). A computed made there is reported once, and its own function is held to the same.
+`linked()` is given, there or by its name, and in a function that one gives to a call, which is read as a callback that
+runs there (`.map((item) => signal(item))`). A computed made there is reported once, and its own function is held to the
+same. It also follows a function that the computed calls, one call deep, in the same file or in another of the app's:
+`items().map((item) => toRow(item))` is reported where `toRow` makes a signal, and so is `items().map(toRow)`.
 
 Not reported: the function of an async computed, which runs once for a load; a function the computed makes and
-puts in its value (`{ add: () => signal(0) }`), which makes its signal when it is called; a function declared
-elsewhere that the computed calls; and a function of the file's own, or one imported from another module, that has
-the name of one of the four.
+puts in its value (`{ add: () => signal(0) }`), which makes its signal when it is called; a function that keeps what it
+makes, in a `Map` or a variable outside it, and gives it again; and a function of the file's own, or one imported from
+another module, that has the name of one of the four.
 
 ---
 
@@ -1801,7 +1810,8 @@ src/stores/search.ts:8:3 - error THANE435: `searches(searches() + 1)` writes `se
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane435
 ```
 
-It reports a write that every run of the effect makes, of a value made from a read of the same signal that can never
+It reports a write that every run of the effect makes, itself or in a function that it calls (`effect(() => add())`,
+`effect(add)`), of a value made from a read of the same signal that can never
 be the value it read: that value with something added or taken off (`n() + 1`, `n() - step()`), turned round
 (`!open()`), or in a new array or object (`[...rows(), row]`, `{ ...form(), id }`, `rows().filter(isOpen)`), which is
 never the one before.

@@ -315,7 +315,10 @@ load().then(${'keep'.repeat(20)});`,
 const user = computed(async () => (await fetch(${LONG_CALL})).json());
 const ${'profile'.repeat(20)} = computed(async () => fetch('/api/profile', { method: 'POST' }));
 const list = [computed(async () => fetch('/api/list'))];
-export const UserPage = definePage('/users/:id', async () => (await fetch('/api/user')).json(), UserSetup);`,
+export const UserPage = definePage('/users/:id', async () => (await fetch('/api/user')).json(), UserSetup);
+const ${'askFor'.repeat(20)} = (path: string) => fetch(path);
+const ${'summary'.repeat(20)} = computed(async () => ${'askFor'.repeat(20)}('/api/summary'));
+export const TeamPage = definePage('/teams/:id', async () => ${'askFor'.repeat(20)}('/api/team'), TeamSetup);`,
   ],
   [
     ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,

@@ -12,11 +12,10 @@ import {
   propertyName,
   underOwnLoading,
   wrapped,
-  type WrittenFunction,
 } from '../../../utils/ast-utils.js';
 import { FN } from '../../../utils/constants.js';
 import { declarationOf, declaredIn, importedFrom, type Declared } from '../../../utils/scope.js';
-import { declaredFunction, eventOfSlot, slotsOf, type LintedFile } from './lint-utils.js';
+import { assignedBy, declaredFunction, eventOfSlot, slotsOf, type LintedFile } from './lint-utils.js';
 
 /**
  * Whether `name`, called in the file, is thane's: the file imports it from `thane`, or does not say where it is
@@ -31,46 +30,62 @@ export const readsThanes = (read: ts.Identifier): boolean => isFromThane(declara
 const isFromThane = (declared: Declared | undefined): boolean =>
   !declared || importedFrom(declared) === PUBLIC_RUNTIME_SPECIFIER;
 
-/** The function a call of `name` is given, written in the call: of `computed(async () => …)`, the arrow function */
-export const functionGivenTo = (node: ts.Node, name: string): WrittenFunction | undefined => {
+/**
+ * The function a call of `name` is given: of `computed(async () => …)` the arrow function, and of `effect(run)` the
+ * function that the file declares as `run`
+ */
+export const functionGivenTo = (node: ts.Node, name: string): DeclaredFunction | undefined => {
   if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== name) {
     return undefined;
   }
   const given = node.arguments[0] && bare(node.arguments[0]);
-  return given && isWrittenFunction(given) ? given : undefined;
+  if (!given || isWrittenFunction(given)) return given;
+  return ts.isIdentifier(given) ? declaredFunction(given) : undefined;
 };
 
 /** The function that works a value out, when `node` is a call that is given one: a `computed()` or a `linked()` */
-export const derivationIn = (node: ts.Node): WrittenFunction | undefined =>
+export const derivationIn = (node: ts.Node): DeclaredFunction | undefined =>
   functionGivenTo(node, FN.COMPUTED) ?? functionGivenTo(node, FN.LINKED);
 
 /** The function of an async computed, when `node` is one: `computed(async …)`, or by its type a promise's */
 export const asyncDerivationIn = (
   node: ts.Node,
   { kindOf }: Pick<LintedFile, 'kindOf'>,
-): WrittenFunction | undefined => {
+): DeclaredFunction | undefined => {
   const fn = functionGivenTo(node, FN.COMPUTED);
   return fn && (isAsync(fn) || kindOf(node as ts.CallExpression) === 'async-computed') ? fn : undefined;
 };
 
 /**
- * What a `computed()` or a `linked()` that is given `fn` is called in a sentence: by the name it is declared under,
- * where it has one, as in "the computed `rows`", and otherwise "a computed"
+ * What a call of `computed()` or `linked()` makes, in a sentence: by the name it is declared under, where it has one,
+ * as in "the computed `rows`", and otherwise "a computed"
  */
-export const madeWith = (fn: WrittenFunction, most: number, kind?: string): string => {
-  const call = wrapped(fn).parent as ts.CallExpression;
-  kind ??= (call.expression as ts.Identifier).text === FN.LINKED ? 'linked signal' : 'computed';
-  const { parent } = wrapped(call);
+export const madeBy = (call: ts.Node, most: number, kind?: string): string => {
+  kind ??= ((call as ts.CallExpression).expression as ts.Identifier).text === FN.LINKED ? 'linked signal' : 'computed';
+  const { parent } = wrapped(call as ts.CallExpression);
   return (ts.isVariableDeclaration(parent) || ts.isPropertyAssignment(parent)) && ts.isIdentifier(parent.name)
     ? `the ${kind} \`${snippet(parent.name.text, most)}\``
     : `${kind.startsWith('a') ? 'an' : 'a'} ${kind}`;
 };
 
-/** The call `fn` is given to as its first argument, when that is a call of `name`: `action(fn)`, `computed(fn)` */
+/** The call that `fn` is written in as its first argument, when that is a call of `name`: `action(async () => …)` */
 export const givenTo = (fn: ts.Node, name: string): ts.CallExpression | undefined => {
   if (!isWrittenFunction(fn)) return undefined;
   const call = wrapped(fn).parent;
   return ts.isCallExpression(call) && functionGivenTo(call, name) === fn ? call : undefined;
+};
+
+/** The call of `name` that is given `fn` by the name the file declares it under, and that alone uses it: `action(save)` */
+const givenByName = (fn: ts.Node, name: string): ts.CallExpression | undefined => {
+  const holder = ts.isFunctionDeclaration(fn) ? fn : isWrittenFunction(fn) ? wrapped(fn).parent : undefined;
+  const isNamed = holder && (ts.isFunctionDeclaration(holder) || ts.isVariableDeclaration(holder));
+  if (!isNamed || !holder.name || !ts.isIdentifier(holder.name)) return undefined;
+  const calls = namedInFile(holder.name, holder.getSourceFile())
+    .filter((use) => declarationOf(use)?.by === holder)
+    .map((use) => wrapped(use).parent);
+  return calls.length > 0 && calls.every((call) => functionGivenTo(call, name) === fn)
+    ? (calls[0] as ts.CallExpression)
+    : undefined;
 };
 
 /**
@@ -79,7 +94,7 @@ export const givenTo = (fn: ts.Node, name: string): ts.CallExpression | undefine
  */
 export const callAround = (node: ts.Node, name: string): ts.CallExpression | undefined => {
   for (let inner: ts.Node | undefined = node; inner; inner = inner.parent) {
-    const call = givenTo(inner, name);
+    const call = givenTo(inner, name) ?? givenByName(inner, name);
     if (call) return call;
   }
   return undefined;
@@ -145,15 +160,14 @@ export const runsNow = (fn: ts.Node): boolean => {
 export const writeIn = (
   fn: DeclaredFunction,
   writes: (callee: ts.Expression) => boolean,
-): ts.CallExpression | undefined => {
-  if (isAsync(fn) || !fn.body) return undefined;
-  const visit = (node: ts.Node): ts.CallExpression | undefined => {
-    if (ts.isFunctionLike(node) && !runsNow(node)) return undefined;
-    if (ts.isCallExpression(node) && node.arguments.length > 0 && writes(node.expression)) return node;
-    return node.forEachChild(visit);
-  };
-  return visit(fn.body);
-};
+): ts.CallExpression | undefined =>
+  isAsync(fn)
+    ? undefined
+    : findIn(
+        fn,
+        (node): node is ts.CallExpression =>
+          ts.isCallExpression(node) && node.arguments.length > 0 && writes(node.expression),
+      );
 
 /**
  * What follows a call to the function it runs, by the call's callee: `functionOf`, one that the file declares, or
@@ -175,6 +189,32 @@ export const calledFunctions = ({ sourceFile, filePath, types, kindOf }: LintedF
     },
   };
 };
+
+/** The first node of what a function does as it is called that `is` accepts: of its body, and of the callbacks it runs */
+export const findIn = <T extends ts.Node>(fn: DeclaredFunction, is: (node: ts.Node) => node is T): T | undefined => {
+  const visit = (node: ts.Node): T | undefined => {
+    if (ts.isFunctionLike(node) && !runsNow(node)) return undefined;
+    return is(node) ? node : node.forEachChild(visit);
+  };
+  return fn.body && visit(fn.body);
+};
+
+/**
+ * Whether a function keeps what it makes or asks for, to give it again: it puts something in a `Map`, or in a variable
+ * that is not its own. What it does is then done once, and not each time it is called.
+ */
+export const keepsWhatItMakes = (fn: DeclaredFunction): boolean =>
+  !!findIn(fn, (node): node is ts.Expression => {
+    if (ts.isCallExpression(node)) {
+      return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'set';
+    }
+    let target = assignedBy(node);
+    while (target && (ts.isPropertyAccessExpression(target) || ts.isElementAccessExpression(target))) {
+      target = bare(target.expression);
+    }
+    const declared = target && ts.isIdentifier(target) ? declarationOf(target) : undefined;
+    return !!target && !(declared && within(declared.by, fn));
+  });
 
 /** Whether `node` waits: an `await`, or a `for await`, which waits on each turn */
 export const waits = (node: ts.Node): boolean =>
@@ -267,17 +307,15 @@ const inTemplate = (node: ts.Node): boolean => {
   return false;
 };
 
-/** Whether `node` is written in the handler of an event of a template, which reads when the event comes */
-const inHandler = (node: ts.Node): boolean => {
+/** The handler of an event of a template that `node` is written in, which reads when the event comes */
+const handlerAround = (node: ts.Node): ts.Expression | undefined => {
   for (let outer = node.parent; outer; outer = outer.parent) {
-    if (
+    const slot =
       isHtmlTemplate(outer) &&
-      slotsOf(outer).some((slot) => within(node, slot.expression) && eventOfSlot(slot) !== undefined)
-    ) {
-      return true;
-    }
+      slotsOf(outer).find((slot) => within(node, slot.expression) && eventOfSlot(slot) !== undefined);
+    if (slot) return slot.expression;
   }
-  return false;
+  return undefined;
 };
 
 /** The `failed` template of a `when()` that is given `id`'s computed itself, when `id` is written in it */
@@ -329,6 +367,9 @@ const useOf = (id: ts.Identifier): Use | undefined => {
   }
   // `typeof user` in a type, and a statement of the name alone
   if (ts.isTypeQueryNode(parent) || ts.isExpressionStatement(parent)) return undefined;
+  // `@click=${save}`: the event calls it, as `@click=${save()}` does
+  const handler = handlerAround(id);
+  if (handler && bare(handler) === id) return undefined;
   return 'passed';
 };
 
@@ -384,14 +425,22 @@ const derivedAround = (node: ts.Node): ts.Identifier | undefined => {
   return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) ? parent.name : undefined;
 };
 
+/** The name of the `computed()` that is given a function by the name `reference`: `const shown = computed(rows)` */
+const derivedBy = (reference: ts.Identifier): ts.Identifier | undefined => {
+  const call = wrapped(reference).parent;
+  if (!derivationIn(call) || (call as ts.CallExpression).expression === reference) return undefined;
+  const { parent } = wrapped(call as ts.CallExpression);
+  return ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name) ? parent.name : undefined;
+};
+
 /** Whether a reference is shown: written in a template, or in a computed or a function that one reads */
 const isShown = (reference: ts.Identifier, types: CalleeKinds, seen: Set<ts.Identifier>): boolean => {
   if (inTemplate(reference)) return true;
-  const derived = derivedAround(reference);
+  const derived = derivedAround(reference) ?? derivedBy(reference);
   if (!derived || seen.has(derived)) return false;
   seen.add(derived);
   const references = types.referencesTo(derived) ?? namedInFile(derived, derived.getSourceFile());
-  return references.some((other) => !inHandler(other) && isShown(other, types, seen));
+  return references.some((other) => !handlerAround(other) && isShown(other, types, seen));
 };
 
 /**
