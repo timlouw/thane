@@ -42,8 +42,8 @@ Thane is pre-1.0. Security fixes are released on the latest published minor vers
 
 | Version | Supported |
 | --- | --- |
-| 0.2.x | Yes |
-| Earlier than 0.2.0 | No, upgrade |
+| 0.3.x | Yes |
+| Earlier than 0.3.0 | No, upgrade |
 
 Because compiled output is a contract between a compiler version and the runtime it ships with, a fix in generated code requires rebuilding the application with the fixed version. A library that ships pre-compiled Thane components must be rebuilt and republished too.
 

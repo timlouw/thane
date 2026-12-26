@@ -7,7 +7,7 @@
   "type": "module",
   "js-framework-benchmark": {
     "customURL": "/dist/",
-    "frameworkVersion": "0.2.0",
+    "frameworkVersion": "0.3.0",
     "frameworkHomeURL": "https://github.com/thanejs/thane"
   },
   "scripts": {

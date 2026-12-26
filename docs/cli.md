@@ -297,13 +297,13 @@ app. Each version of Thane is therefore released for one version of Bun, the one
 
 ```
 $ thane --version
-thane v0.2.0 (for Bun 1.5.0)
+thane v0.3.0 (for Bun 1.5.0)
 ```
 
 `thane check`, `build`, `dev` and `serve` stop on any other, older or newer, and say how to install the right one:
 
 ```
-Thane 0.2.0 builds with Bun 1.5.0, and this is Bun 1.6.2.
+Thane 0.3.0 builds with Bun 1.5.0, and this is Bun 1.6.2.
 ```
 
 A project made by `thane init` names that version as `engines.bun` in its `package.json`, where the `setup-bun`
