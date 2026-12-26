@@ -2,8 +2,8 @@
 
 Thane is a TypeScript UI framework: signals for state, and `html` templates compiled into DOM updates. Nothing re-renders: a component's setup runs once. No JSX, hooks or classes. Run `thane check` after every change.
 
-This page is the whole manual: every form, every type, [how to start, run, build and publish
-it](#start-run-build-publish), and the common errors with their fixes. The package's README, types and source add nothing an app needs. The examples are one app.
+This page is the manual: every form, every type, [how to start, run, build and publish
+it](#start-run-build-publish), and the common errors with fixes. The package's README, types and source add nothing an app needs. The examples are one app.
 
 **Where data loads.** What a page is about loads in the page's `load`, before it shows:
 `definePage(pattern, load, ({ data }) => …)`. What loads again while it is on screen (a search, a list that is
@@ -318,7 +318,8 @@ How it behaves, which Thane's own tests cover in three browsers (test what the a
   page; one in a setup ends with its component, and a page's `load` runs at every visit. One that needs another waits for it:
   `const [a, b] = await Promise.all([first.load(), second.load()])`.
 - **Routes.** A new path or query loads and mounts its page again; a new hash does not. A page starts at its top or at
-  the address's `#id`; back and forward restore the scroll. A path starts with a fixed part: `/:slug` alone is refused.
+  the address's `#id`; back and forward restore the scroll. The shell shows before a page has loaded: a
+  `min-height` on `main` keeps the footer still. A path starts with a fixed part: `/:slug` alone is refused.
 - **Styles.** A component renders in an element of its own, `<todo-list>`, inline until its `:host` has a `display`
   (`contents`: as if it were not there). A parent's CSS addresses it as `todo-list`. Its rules reach the components
   inside it, so the shell's reach every page: write those as `nav > a`, or with a class no page has. The document's are `registerGlobalStyles(tokens, base)`, each a `css` text or an imported `.css` file. No `@import`.
@@ -352,8 +353,7 @@ public/        copied to the site's root: public/favicon.svg is /favicon.svg
 - `thane build --prod` writes `dist/`: `index.html` and scripts with hashed names. `console.*` calls are
   taken out.
 - `thane serve --prod` builds that and serves it: hashed scripts as immutable, the rest as `no-cache`, an unknown path as
-  `index.html`. It is how to test the finished app, or an
-  `npm start`: `THANE_API_URL=$API_URL thane serve --prod --port $PORT`.
+  `index.html`. As `npm start`: `THANE_API_URL=$API_URL thane serve --prod --port $PORT`.
 - `thane --help` lists the options. `thane.config.json` takes them too: `{ "port": 3000 }`.
 
 **An app needs no server of its own.** `dist/` is files: put it on any static host, with `index.html` as the answer for a

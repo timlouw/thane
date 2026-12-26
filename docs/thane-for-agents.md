@@ -13,7 +13,7 @@ The guide is one file of under 3,000 words. It is in three places, with the same
 | :--------------------------------- | :------------------------------------------------------------------------------------- |
 | `AGENTS.md` at the root of the app | [`thane init`](cli.md#thane-init) writes it, under a line that names the Thane version |
 | `node_modules/thane/AGENTS.md`     | The package ships it                                                                   |
-| The skills folder of the agent    | `npx skills add timlouw/thane` puts it into a project, as a skill                      |
+| The skills folder of the agent     | `npx skills add timlouw/thane` puts it into a project, as a skill                      |
 
 An agent that reads `AGENTS.md` at the root of a project, as most do, has the guide before it writes a line. The
 skill is for a folder that has no Thane in it yet, where an agent is to start the app: without it the agent begins
@@ -145,8 +145,9 @@ class: a Thane component is a function, with no decorators and no shadow DOM.
   `thane check` and nothing else, all 21 Thane sessions of the last full set passed every hidden test, and 10 of 12
   with a small model on the four harder features did. The page says what that shows and what it does not.
 - [The Agent Framework Benchmark](benchmarks/agent-framework-benchmark.md): an agent builds a whole app from a
-  written spec. All six Thane sessions passed its 54 tests, and their apps send 18 KiB of script, where those of
-  SvelteKit, Angular and Next.js send 47, 102 and 144. With the guide as it is now a Thane session cost $3.95, where
-  one with SvelteKit cost $3.63, with Next.js $3.79 and with Angular $4.48.
+  written spec. All 18 Thane sessions passed its 54 tests. With the guide as it is now a session cost $3.09, where one
+  with Astro cost $2.84, with Vue $3.07, with React $3.61, with SvelteKit $3.63, with Next.js $3.87, with Angular $4.57
+  and with ReactiveScript $6.03. The Thane apps send 15 KiB of script, and those of Vue, the next that draw in the
+  browser, 42.
 
 ← [Back to Docs](README.md)
