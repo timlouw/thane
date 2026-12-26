@@ -17,19 +17,27 @@
  *
  *   mount(App, { target: el });                                   // ❌ THANE411
  *   mount(Other, { target: el! });                                //    the same variable
+ *
+ * A `const` that is looked up in the document is what it is looked up by: `const el = document.getElementById('app')`.
  */
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { bare, isFunctionCall, propertyName } from '../../../utils/ast-utils.js';
+import { bare, isFunctionCall, propertyName, shorthandName } from '../../../utils/ast-utils.js';
+import { constValue } from '../../../utils/scope.js';
 import { lintRule, locate } from './lint-utils.js';
 
 const DEFAULT_TARGET = 'document.body';
 
-/** The key a target is compared by: a variable by its name, anything else by its source text. */
+/** What gives the same element each time */
+const LOOKED_UP = /^document\.(?:body$|getElementById\(|querySelector\()/;
+
+/** The key a target is compared by: a variable by its name or by what it is looked up by, anything else by its source text. */
 const keyOf = (target: ts.Expression, sourceFile: ts.SourceFile): string => {
   const inner = bare(target);
-  return ts.isIdentifier(inner) ? `var:${inner.text}` : inner.getText(sourceFile);
+  if (!ts.isIdentifier(inner)) return inner.getText(sourceFile);
+  const lookup = constValue(inner)?.getText(sourceFile);
+  return lookup && LOOKED_UP.test(lookup) ? lookup : `var:${inner.text}`;
 };
 
 /**
@@ -44,7 +52,7 @@ const getTargetKey = (call: ts.CallExpression, sourceFile: ts.SourceFile): strin
   if (!ts.isObjectLiteralExpression(options)) return null;
   for (const prop of options.properties) {
     if (propertyName(prop) !== 'target') continue;
-    if (ts.isShorthandPropertyAssignment(prop)) return 'var:target';
+    if (ts.isShorthandPropertyAssignment(prop)) return keyOf(shorthandName(prop), sourceFile);
     if (ts.isPropertyAssignment(prop)) return keyOf(prop.initializer, sourceFile);
   }
   return DEFAULT_TARGET;

@@ -13,8 +13,8 @@
  *   const last = computed(() => count());          // ✅ what was written is a value of its own
  *   effect(() => save(count()));                   // ✅ a side effect is an effect's
  *
- * Reported for a signal called with an argument in the function `computed()` is given, and in a callback that
- * function runs (`items().forEach((item) => seen(item.id))`). A function it makes and hands on
+ * Reported for a signal called with an argument in the function `computed()` is given, there or by its name, and in a
+ * callback that function runs (`items().forEach((item) => seen(item.id))`). A function it makes and hands on
  * (`{ pick: () => picked(id) }`) writes when it is called, and is not reported.
  *
  * The function `linked()` is given works out a value in the same way, and is held to the same:
@@ -31,9 +31,8 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import type { WrittenFunction } from '../../../utils/ast-utils.js';
 import { lintRule } from './lint-utils.js';
-import { calledFunctions, derivationIn, madeWith } from './async-utils.js';
+import { calledFunctions, derivationIn, madeBy } from './async-utils.js';
 
 export const noWriteInComputed = lintRule(ErrorCode.NO_WRITE_IN_COMPUTED, 'error', ({ report, ...file }) => {
   const { sourceFile, text, kindOf } = file;
@@ -42,8 +41,8 @@ export const noWriteInComputed = lintRule(ErrorCode.NO_WRITE_IN_COMPUTED, 'error
   const fix = (signal: ts.Expression): string =>
     `Make \`${snippet(text(signal), 24)}\` a \`computed\`, or a \`linked()\` signal when a handler writes it too, or write it where the change is made.`;
 
-  const visitDerivation = (derivation: WrittenFunction): void => {
-    const where = madeWith(derivation, 32);
+  const visitDerivation = (body: ts.Node, call: ts.Node): void => {
+    const where = madeBy(call, 32);
     const visit = (node: ts.Node): void => {
       // A computed inside is visited on its own
       if (derivationIn(node)) return;
@@ -74,12 +73,12 @@ export const noWriteInComputed = lintRule(ErrorCode.NO_WRITE_IN_COMPUTED, 'error
       }
       node.forEachChild(visit);
     };
-    visit(derivation.body);
+    visit(body);
   };
 
   const visit = (node: ts.Node): void => {
-    const derivation = derivationIn(node);
-    if (derivation) visitDerivation(derivation);
+    const body = derivationIn(node)?.body;
+    if (body) visitDerivation(body, node);
     node.forEachChild(visit);
   };
 

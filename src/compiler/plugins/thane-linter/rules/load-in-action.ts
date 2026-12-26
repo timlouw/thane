@@ -45,7 +45,7 @@ import {
   wrapped,
   type WrittenFunction,
 } from '../../../utils/ast-utils.js';
-import type { CalleeKinds } from '../../../utils/callee-kinds.js';
+import type { CalleeKinds, DeclaredFunction } from '../../../utils/callee-kinds.js';
 import { FN } from '../../../utils/constants.js';
 import { declaredFunction, isDefineComponentExpr, lintRule } from './lint-utils.js';
 import {
@@ -73,7 +73,7 @@ interface Answer {
 }
 
 /** The answers that `fn` writes, as it runs and in what it runs there and then (`batch(() => …)`) */
-const answersOf = (fn: WrittenFunction, isSignal: (callee: ts.Expression) => boolean): Answer[] => {
+const answersOf = (fn: DeclaredFunction, isSignal: (callee: ts.Expression) => boolean): Answer[] => {
   const found: Answer[] = [];
   // Each variable that holds an answer, with what was awaited for it
   const filled = new Map<string, ts.Expression>();
@@ -105,14 +105,14 @@ const answersOf = (fn: WrittenFunction, isSignal: (callee: ts.Expression) => boo
     }
     node.forEachChild(visit);
   };
-  fn.body.forEachChild(visit);
+  fn.body?.forEachChild(visit);
   // `(rows) => rows(await …)`: a body that is one call
-  if (!ts.isBlock(fn.body)) visit(fn.body);
+  if (fn.body && !ts.isBlock(fn.body)) visit(fn.body);
   return found;
 };
 
 /** Whether `fn` waits for a call and leaves its answer, `await signIn(auth);`: it does something, which no load does */
-const doesSomething = (fn: WrittenFunction): boolean => {
+const doesSomething = (fn: DeclaredFunction): boolean => {
   let found = false;
   const visit = (node: ts.Node): void => {
     if (found || ts.isFunctionLike(node)) return;
@@ -122,7 +122,7 @@ const doesSomething = (fn: WrittenFunction): boolean => {
     }
     if (!found) node.forEachChild(visit);
   };
-  if (ts.isBlock(fn.body)) visit(fn.body);
+  if (fn.body && ts.isBlock(fn.body)) visit(fn.body);
   return found;
 };
 
@@ -196,7 +196,7 @@ export const loadInAction = lintRule(
     };
 
     /** The fix: the async computed to declare, with the load in it where it is short and stands without the action */
-    const fixOf = ({ signal, from }: Answer, fn: WrittenFunction): string => {
+    const fixOf = ({ signal, from }: Answer, fn: DeclaredFunction): string => {
       const load = quoted(from);
       // What the action is given and what it works out: `fetchOrders(page)` is no load of a computed as it stands
       const own = new Set<string>();

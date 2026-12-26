@@ -89,11 +89,28 @@ const list = [linked(() => signal(items().length))];`),
       expect(lint(module('const api = computed(() => { const make = () => signal(0); return make; });'))).toEqual([]);
     });
 
-    test('a function the computed calls, which the rule does not follow', () => {
+    test('a function the computed calls that keeps what it makes, and gives it again', () => {
       expect(
         lint(
           module(
-            'const make = (n: number) => signal(n);\nconst rows = computed(() => items().map((item) => make(item.id)));',
+            'const kept = new Map<number, unknown>();\nconst rowOf = (n: number) => { let row = kept.get(n); if (!row) { row = signal(n); kept.set(n, row); } return row; };\nconst rows = computed(() => items().map((item) => rowOf(item.id)));',
+          ),
+        ),
+      ).toEqual([]);
+      expect(
+        lint(
+          module(
+            'let made: unknown;\nconst once = () => (made ??= signal(0));\nconst rows = computed(() => [items(), once()]);',
+          ),
+        ),
+      ).toEqual([]);
+    });
+
+    test('an async function it calls, and one that hands on a function', () => {
+      expect(
+        lint(
+          module(
+            'const make = async () => signal(0);\nconst later = () => () => signal(0);\nconst rows = computed(() => [items(), make(), later()]);',
           ),
         ),
       ).toEqual([]);

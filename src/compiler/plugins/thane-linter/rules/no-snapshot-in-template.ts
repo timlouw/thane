@@ -19,7 +19,8 @@
  *   const user = computed(async (signal) => api.user(props.id, signal));   // ✅
  *
  * Such a variable is a `const` or `let`
- * of a setup or of the module whose initialiser reads a signal (`count()`, a store's `user()`, `props.count()`),
+ * of a setup or of the module whose initialiser reads a signal (`count()`, a store's `user()`, `props.count()`), or
+ * calls a function of the file that gives what it read of one (`const total = () => rows().length`, then `total()`),
  * a prop (`props.label`, `const { label } = props`, `({ props: { label } })`), or another such variable.
  *
  * A `let` of the setup or the module that a function inside it writes is no state of the page either, and is reported
@@ -52,10 +53,12 @@ import { FN } from '../../../utils/constants.js';
 import {
   isHtmlTemplate,
   bare,
+  isAsync,
   isDefineComponentCall,
   isNameOnly,
   isWrittenFunction,
   propsNames,
+  valuesReturned,
   type WrittenFunction,
 } from '../../../utils/ast-utils.js';
 import { isSignalKind } from '../../../utils/callee-kinds.js';
@@ -225,7 +228,11 @@ export const noSnapshotInTemplate = lintRule(
      * What an expression reads as it is evaluated: the first signal, prop or snapshot (`from`), and whether it
      * reads a snapshot at all (`through`). What a function or a template inside it reads is read later.
      */
-    const readsOf = (expression: ts.Node, names: Names): { from: string | undefined; through: boolean } => {
+    const readsOf = (
+      expression: ts.Node,
+      names: Names,
+      seen: ReadonlySet<ts.Node> = new Set(),
+    ): { from: string | undefined; through: boolean } => {
       let from: string | undefined;
       let through = false;
       const visit = (node: ts.Node): void => {
@@ -234,6 +241,13 @@ export const noSnapshotInTemplate = lintRule(
         if (ts.isCallExpression(node) && node.arguments.length === 0 && readsSignal(node.expression, names)) {
           from ??= text(node);
           return;
+        }
+        const called =
+          ts.isCallExpression(node) && ts.isIdentifier(node.expression) && declaredFunction(node.expression);
+        if (called && !seen.has(called) && !isAsync(called)) {
+          const within = new Set(seen).add(called);
+          if (valuesReturned(called).some((value) => readsOf(value, names, within).from !== undefined))
+            from ??= text(node);
         }
         if (readsProp(node, names)) {
           from ??= text(ts.isSpreadAssignment(node) || ts.isSpreadElement(node) ? node.expression : node);

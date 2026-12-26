@@ -315,12 +315,8 @@ describe('the routes of a table that is not written out in one place', () => {
     const markup = `${links}<a href="/nope">D</a>`;
     const report = none(`5:${column('/nope', markup)}`, '/nope');
     const entries = `'/about': ${PAGE}, [PATHS.home]: other, [PATHS.user]: other, ...adminRoutes, notFound: other`;
-    const [written, held] = await Promise.all([
-      check(markup, { routes: tableOf(`{ ${entries} }`) }),
-      check(markup, { routes: tableOf('table', `const table = { ${entries} };`) }),
-    ]);
-    expect(written).toBe(report);
-    expect(held).toBe(report);
+    expect(await check(markup, { routes: tableOf(`{ ${entries} }`) })).toBe(report);
+    expect(await check(markup, { routes: tableOf('table', `const table = { ${entries} };`) })).toBe(report);
   }, 60000);
 
   test('are any path where only the running code knows them: no link and no navigate() is refused', async () => {
