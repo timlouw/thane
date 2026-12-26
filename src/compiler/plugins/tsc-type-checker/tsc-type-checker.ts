@@ -30,9 +30,10 @@ import {
 } from '../../errors.js';
 import type { Diagnostic } from '../../types.js';
 import { TEMPLATE_TYPES_DECLARATION, rewriteTemplates, type RewrittenSource } from './template-types.js';
+import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import { createTypeSource, type CheckedProgram, type TypeSource } from '../../utils/callee-kinds.js';
 import { writeToComputed } from './computed-writes.js';
-import { deadLinkErrors, withLinksOfApp } from './dead-links.js';
+import { deadLinkErrors, linksOf, withLinksOfApp, withPathHint, type LinksOf, type WrittenLink } from './dead-links.js';
 import { withExportHint } from './missing-exports.js';
 import { withOwnTypeHint } from './self-mounted.js';
 import { uncalledSignalErrors } from './uncalled-signals.js';
@@ -142,7 +143,7 @@ async function checkProject(
     [...fileNames, ...generatedTypeFiles.map(slashes)],
     { ...options, noEmit: true },
     slashes(path.join(generatedTypesRoot, 'template-types.d.ts')),
-    severities?.[ErrorCode.NO_DEAD_LINK] !== 'off',
+    severities?.[ErrorCode.NO_DEAD_LINK] === 'off' ? undefined : createModuleResolver(projectRoot),
   );
   // The kinds the check asks itself: the build's, or its own where no build runs
   const kinds = types ?? createTypeSource();
@@ -150,9 +151,10 @@ async function checkProject(
   try {
     const own: Diagnostic[] = [];
     const uncalled = uncalledSignalErrors(kinds, checked.asWritten, severities);
-    const links = deadLinkErrors(checked.asWritten);
-    const found = checked.diagnostics();
-    const typeErrors = (entryPoints ? await withLinksOfApp(found, entryPoints, projectRoot) : found)
+    const all = checked.diagnostics();
+    const found = entryPoints ? await withLinksOfApp(all, checked.linkAt, entryPoints, projectRoot) : all;
+    const links = deadLinkErrors(found, checked.linkAt, checked.asWritten);
+    const typeErrors = found
       .filter((d) => {
         // A computed called with an argument, a signal a template is given without its call and a link that no route
         // has are the build's to report, unless `lint` turns the code off
@@ -162,7 +164,7 @@ async function checkProject(
         return !configured;
       })
       .filter((d) => !uncalled.follows(d) && !links.follows(d))
-      .map(withExportHint);
+      .map((d) => withPathHint(withExportHint(d), checked.asWritten));
     return { own, typeErrors: [...configErrors, ...withOwnTypeHint(typeErrors, checked.asWritten)] };
   } finally {
     if (!types) kinds.use(null);
@@ -187,19 +189,21 @@ interface TypedProgram extends CheckedProgram {
   diagnostics: () => TypeDiagnostic[];
   /** The parse of a project source as written, which is the build's own (sourceCache) */
   asWritten: (fileName: string) => SourceFile | undefined;
+  /** The path that a source writes where a diagnostic of it is */
+  linkAt: (diagnostic: TypeDiagnostic) => WrittenLink | undefined;
 }
 
 /**
  * The program of the project, which reads each project source with its template values typed (template-types.ts),
  * and the declaration of their types as one more file, `declarationFile`, which is not on disk. A diagnostic in
  * such a source is moved back to the source as written. A program without the DOM library has no event types, so
- * nothing is typed there. `checkLinks` says whether the links are.
+ * nothing is typed there. The links are followed by `resolveLinks`, and not checked without it.
  */
 const typedProgram = (
   fileNames: string[],
   options: RawCompilerOptions,
   declarationFile: string,
-  checkLinks: boolean,
+  resolveLinks: ModuleResolver | undefined,
 ): TypedProgram => {
   const hasDom = !options.lib || options.lib.some((lib) => lib.toLowerCase().includes('dom'));
   const roots = [...new Set(hasDom ? [...fileNames, declarationFile] : fileNames)];
@@ -207,19 +211,28 @@ const typedProgram = (
   const rewritten = new Map<string, RewrittenSource>();
   const asWritten = (fileName: string): SourceFile | undefined => sourceCache.getSync(fileName)?.sourceFile;
 
-  /** Type the templates of the sources that have not been read yet, and say whether one of them has any */
-  const read = new Set<string>();
+  const read = new Map<string, SourceFile>();
+  let links: LinksOf = new Map();
+  /**
+   * Type the templates of the project's sources, and say whether one that had not been read yet has any. A link may be
+   * written in one source and used in another, so all of them are typed again with those
+   */
   const typeTemplates = (names: readonly string[]): boolean => {
-    let typed = false;
-    for (const name of names) {
-      if (!hasDom || read.has(name) || !isProjectSource(name)) continue;
-      read.add(name);
+    const added = new Set(hasDom ? names.filter((name) => !read.has(name) && isProjectSource(name)) : []);
+    for (const name of added) {
       const written = asWritten(name);
-      const rewrite = written && rewriteTemplates(written, checkLinks);
+      if (written) read.set(name, written);
+      else added.delete(name);
+    }
+    if (added.size === 0) return false;
+    if (resolveLinks) links = linksOf([...read.values()], resolveLinks);
+    let typed = false;
+    for (const [name, written] of read) {
+      const rewrite = rewriteTemplates(written, links.get(written));
       if (!rewrite) continue;
       files.set(name, rewrite.text);
       rewritten.set(name, rewrite);
-      typed = true;
+      typed ||= added.has(name);
     }
     return typed;
   };
@@ -258,6 +271,10 @@ const typedProgram = (
     program,
     end,
     asWritten,
+    linkAt: ({ fileName, pos }) => {
+      const file = fileName === undefined ? undefined : read.get(fileName);
+      return file && links.get(file)?.written.get(pos);
+    },
     // The declaration of the template types is the check's own: in a project where `thane` does not resolve, its
     // `Fragment` is `any`, and nothing there is the project's to fix
     diagnostics: () =>

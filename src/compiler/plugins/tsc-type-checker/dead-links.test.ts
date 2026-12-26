@@ -11,7 +11,10 @@ const ADD = 'Correct the path, or add its route: a link that something else than
 
 const at = (where: string, message: string, fix = ADD): string =>
   `src/main.ts:${where} - error THANE437: ${message}\n  fix: ${fix}\n${DOCS}`;
-const none = (where: string, path: string): string => at(where, `No route of the app has the path \`${path}\`.`);
+const none = (where: string, path: string, from = ''): string =>
+  at(where, `No route of the app has the path \`${path}\`${from}.`);
+/** What the report adds when the path is not written in the link itself */
+const LINK = ', which the link on line 5 goes to';
 
 const PAGE = "{ component: () => import('./page.js').then((m) => m.Page) }";
 const ROUTES = `
@@ -54,31 +57,33 @@ const FIRST = 55;
 const column = (text: string, markup: string): number => FIRST + markup.indexOf(text);
 
 describe('a link to a path that no route has', () => {
-  test('is reported at the path: written out, around a value, and as a value', async () => {
+  test('is reported where the path is written: in the link, around a value, and in a const', async () => {
     const markup =
       '<a href="/abuot">A</a><a href=\'/users\'>B</a><a href=/nope>C</a>' +
       '<a href="/s?a=1&amp;b=${id()}">S</a>' +
       '<a href="/usres/${id()}">D</a><a href=${`/shop/${id()}/new`}>E</a><a href=${to}>F</a>';
-    expect(await check(markup, { before: "const id = signal('7'); const to = '/from-a-const';" })).toBe(
+    const before = "const id = signal('7'); const to = '/from-a-const';";
+    expect(await check(markup, { before })).toBe(
       [
+        none(`4:${before.indexOf("'/from") + 1}`, '/from-a-const', LINK),
         none(`5:${column('/abuot', markup)}`, '/abuot'),
         none(`5:${column('/users', markup)}`, '/users'),
         none(`5:${column('/nope', markup)}`, '/nope'),
         none(`5:${column('/s?a', markup)}`, '/s?a=1&amp;b=…'),
         none(`5:${column('/usres', markup)}`, '/usres/…'),
         none(`5:${column('`/shop', markup)}`, '/shop/…/new'),
-        none(`5:${column('to}', markup)}`, '/from-a-const'),
       ].join('\n'),
     );
   }, 60000);
 
   test('is found in one branch of a choice, and in a list of links the file writes out', async () => {
     const markup = "<a href=${on() ? '/about' : '/nope'}>A</a><a href=${links[0].to}>B</a>";
-    expect(
-      await check(markup, {
-        before: "const on = signal(true); const links = [{ to: '/gone' }] as const;",
-      }),
-    ).toBe([none(`5:${column('on()', markup)}`, '/nope'), none(`5:${column('links', markup)}`, '/gone')].join('\n'));
+    const before = "const on = signal(true); const links = [{ to: '/gone' }] as const;";
+    expect(await check(markup, { before })).toBe(
+      [none(`4:${before.indexOf("'/gone") + 1}`, '/gone', LINK), none(`5:${column("'/nope", markup)}`, '/nope')].join(
+        '\n',
+      ),
+    );
   }, 60000);
 
   test("a route's pattern is no address: the message names href()", async () => {
@@ -103,7 +108,137 @@ describe('a link to a path that no route has', () => {
   }, 60000);
 });
 
+/** The paths a check reports, each with the line it is written on and what goes to it */
+const reported = (output: string): string[] =>
+  [...output.matchAll(/^(\S+):\d+ - error (\w+): (.*)$/gm)].map(([, where, code, message]) =>
+    code === 'THANE437' ? `${where} ${message!.replace('No route of the app has the path ', '')}` : message!,
+  );
+
+describe('a path is judged where it is written, whatever takes it to the link', () => {
+  /** Each way to a link, whose path is `/nope`, on a line of its own from the fourth on */
+  const ways: [way: string, declared: string, markup: string][] = [
+    ['a let', "let to = '/nope'; if (signal(1)() > 2) to = '/about';", '<a href=${to}>A</a>'],
+    ['what a let is given later', "let to = '/about'; if (signal(1)() > 2) to = '/nope';", '<a href=${to}>A</a>'],
+    ['an object', "const PATHS = { a: '/about', b: '/nope' };", '<a href=${PATHS.b}>A</a>'],
+    ['any member of it', "const PATHS = { a: '/about', b: '/nope' };", '<a href=${PATHS[key()]}>A</a>'],
+    ['a spread', "const more = { b: '/nope' }; const PATHS = { a: '/about', ...more };", '<a href=${PATHS.b}>A</a>'],
+    [
+      'a list and its rows',
+      "const LINKS = [{ to: '/about' }, { to: '/nope' }];",
+      '${repeat(LINKS, (link) => html`<a href=${link.to}>A</a>`)}',
+    ],
+    [
+      'a value taken apart',
+      "const LINKS = [{ to: '/about' }, { to: '/nope' }]; const [, { to }] = LINKS as [{ to: string }, { to: string }];",
+      '<a href=${to}>A</a>',
+    ],
+    ['a signal', "const to = signal('/nope');", '<a href=${to()}>A</a>'],
+    [
+      'what a signal is written',
+      "const to = signal('/about'); export const go = () => to('/nope');",
+      '<a href=${to()}>A</a>',
+    ],
+    [
+      'a computed',
+      "const on = signal(1); const to = computed(() => (on() ? '/about' : '/nope'));",
+      '<a href=${to()}>A</a>',
+    ],
+    ['a function', "const to = () => '/nope';", '<a href=${to()}>A</a>'],
+    [
+      'an argument of that call',
+      "function to(path: string) { return path; } export const other = to('/other');",
+      "<a href=${to('/nope')}>A</a>",
+    ],
+    [
+      "a component's props",
+      'const Card = defineComponent<{ to: string }>(({ props }) => html`<a href=${props.to}>A</a>`);',
+      "${Card({ to: '/nope' })}",
+    ],
+    ['texts that are added up', "const at = '/no'; const to = at + 'pe';", '<a href=${to}>A</a>'],
+    ['a test for whether it is there', "const to: string = '/nope';", '${when(to, html`<a href=${to}>A</a>`)}'],
+  ];
+  for (const [way, declared, markup] of ways) {
+    test(
+      way,
+      async () => {
+        const source = `import { mount, defineComponent, signal, computed, repeat, when, html } from 'thane';
+import { router } from './routes.js';
+export const kept = [signal, computed, repeat, when]; export const key = signal<'a' | 'b'>('a');
+${declared}
+const Shell = defineComponent(() => ({ template: html\`${markup}\` }));
+mount(Shell, { routes: router });
+${ROUTES}`;
+        const [found, ...more] = reported(await checkExample(source));
+        expect(found).toMatch(/^src\/main\.ts:[45] `\/nope`/);
+        expect(more).toEqual([]);
+      },
+      60000,
+    );
+  }
+
+  test('in another file, which the report names, through a re-export, a default export and a namespace', async () => {
+    const more = `
+// links.ts
+export const LINKS = { about: '/abuot' };
+export default '/gone';
+// index.ts
+export * from './links.js';
+export { LINKS as PATHS } from './links.js';
+// card.ts
+import { defineComponent, html } from 'thane';
+export const Card = defineComponent<{ link: { to: string } }>(({ props }) => html\`<a href=\${props.link.to}>A</a>\`);
+`;
+    const before =
+      "import { PATHS } from './index.js'; import gone, * as links from './links.js'; import { Card } from './card.js';";
+    const markup =
+      "<a href=${PATHS.about}>A</a><a href=${gone}>B</a><a href=${links.LINKS.about}>C</a>${Card({ link: { to: '/no-card' } })}";
+    expect(reported(await check(markup, { before, routes: ROUTES + more }))).toEqual([
+      'src/links.ts:1 `/abuot`, which the link in src/main.ts:5 goes to.',
+      'src/links.ts:2 `/gone`, which the link in src/main.ts:5 goes to.',
+      'src/main.ts:5 `/no-card`, which the link in src/card.ts:2 goes to.',
+    ]);
+  }, 60000);
+
+  test('once, where a type that takes only the paths of the app refuses it as well', async () => {
+    const before = "import type { RoutePaths } from 'thane'; const links: { to: RoutePaths }[] = [{ to: '/nope' }];";
+    expect(reported(await check('<a href=${links[0]!.to}>A</a>', { before }))).toEqual([
+      'src/main.ts:4 `/nope`, which the link on line 5 goes to.',
+    ]);
+  }, 60000);
+
+  test('navigate(): a path in a const, and what to write for one that is any text', async () => {
+    const before =
+      "const to = '/users/7/nope'; const links = { about: '/about' }; export const go = () => { navigate(to); navigate(links.about); };";
+    expect(reported(await check('<p>x</p>', { before }))).toEqual([
+      'src/main.ts:4 `/users/7/nope`, which `navigate()` on line 4 goes to.',
+      "Argument of type 'string' is not assignable to a path of the app's routes: a `string` may be any text. Write " +
+        '`as const` after the object or the list that holds the path, or declare what holds it as `RoutePaths`, from ' +
+        "'thane'.",
+    ]);
+  }, 60000);
+});
+
 describe('no report', () => {
+  test('of a path that a test keeps from the link, or that goes somewhere else', async () => {
+    const before = [
+      "import { computed, repeat, when } from 'thane';",
+      "const LINKS = [{ to: '/about', out: false }, { to: '/api/export', out: true }];",
+      "const first = () => { const link = LINKS[1]!; if (link.out) return '#'; return link.to; };",
+      'const { to, out } = LINKS[1]!; const isOut = computed(() => out);',
+      "let kind = 'a'; if (first() > '') kind = 'b'; const byKind = () => { switch (kind) { case 'a': return '/about'; default: return kind; } };",
+      "const url = (path: string) => path; export const load = () => fetch(url('/api/users'));",
+      'const Card = defineComponent<{ to: string; out: boolean }>(({ props }) => { const hides = computed(() => props.out); return html`${when(hides(), html`<p>x</p>`, html`<a href=${props.to}>A</a>`)}`; });',
+    ].join(' ');
+    const markup =
+      '${repeat(LINKS, (link) => html`<li>${when(link.out, html`<p>x</p>`, html`<a href=${link.to}>A</a>`)}</li>`)}' +
+      "${repeat(LINKS, (link) => html`<li><a href=${link.out ? '#' : link.to}>A</a></li>`)}" +
+      '<a href=${first()}>A</a>${when(!isOut(), html`<a href=${to}>A</a>`)}<a href=${byKind()}>A</a>' +
+      '${repeat(LINKS.filter((link) => !link.out), (link) => html`<li><a href=${link.to}>A</a></li>`)}' +
+      "<a href=${url('/about')}>A</a>" +
+      "${Card({ to: '/api/export', out: true })}";
+    expect(await check(markup, { before })).toBe('');
+  }, 60000);
+
   test('of a link that a route has, or may have', async () => {
     expect(
       await check(
@@ -113,7 +248,7 @@ describe('no report', () => {
           '<a href="/${id()}">J</a><a href="/users/${id()}?tab=${n}">K</a><a href="${base}/x">L</a>',
         {
           before:
-            "const id = signal('7'); const on = signal(true); const n = 1; const any: string = '/x'; const base: string = '';",
+            "const id = signal('7'); const on = signal(true); const n = 1; const any = String(Math.random()); const base: string = '';",
         },
       ),
     ).toBe('');

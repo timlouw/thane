@@ -51,7 +51,9 @@ export const isAsync = (fn: ts.Node): boolean =>
   !!fn.getModifiers()?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
 /** What a function gives, as it is written: its body, or the value of each of its own `return`s, in source order */
-export const valuesReturned = ({ body }: WrittenFunction | ts.MethodDeclaration): ts.Expression[] => {
+export const valuesReturned = ({
+  body,
+}: WrittenFunction | ts.MethodDeclaration | ts.FunctionDeclaration): ts.Expression[] => {
   if (!body) return [];
   if (!ts.isBlock(body)) return [body];
   const found: ts.Expression[] = [];

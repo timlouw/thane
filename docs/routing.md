@@ -113,9 +113,9 @@ src/shell.ts:12:14 - error THANE437: No route of the app has the path `/abuot`.
   fix: Correct the path, or add its route: a link that something else than the app answers has `rel="external"`.
 ```
 
-It covers what the build can read: a path that is written out, a path with a `${…}` in it, a constant, each side of a
-condition. A link whose path is any text, from an API or in a list typed `string`, passes. Type it as
-[`RoutePaths`](#type-safe-routes) and the list is checked where it is written.
+It covers every path that is written in the app: in the link, in a variable, in a list of links, in a signal, or in the
+props of a component, in the same file or in another. The report is where the path is written. A path that only the
+running code knows, one from an API, passes.
 
 A production build leaves the link handling out when no template, and no `index.html`, has a plain link
 to a path (an `<a href>` without its own click handler); an app that has one pays about 1 KB raw, 0.4 KB

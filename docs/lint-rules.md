@@ -1915,14 +1915,32 @@ src/shell.ts:4:12 - error THANE437: No route of the app has the path `/abuot`.
   docs: https://github.com/timlouw/thane/blob/master/docs/lint-rules.md#thane437
 ```
 
-The type check finds them, so a link is judged by what TypeScript knows of it: a path that is written out, one with a
-`${…}` in it (which may be the text of a parameter, and holds no slash), a `const`, and each side of a condition.
-`navigate('/users/7/nope')`, written out, is reported too.
+A link whose value is a name is followed to where its path is written, and the report is there: a variable, an object or
+a list of links, each side of a condition, a signal and what it is written, a function, and the props a component is
+given, in the same file or in another. A path may have a `${…}` in it, which stands for the text of a parameter and holds
+no slash.
+
+```typescript
+// ❌ BAD — reported at '/abuot'
+const LINKS = [
+  { to: '/about', label: 'About' },
+  { to: '/abuot', label: 'Us' },
+];
+html`<nav>${repeat(LINKS, (link) => html`<a href=${link.to}>${link.label}</a>`)}</nav>`;
+```
+
+```text
+src/links.ts:3:9 - error THANE437: No route of the app has the path `/abuot`, which the link on line 5 goes to.
+```
+
+`navigate(path)` is judged in the same way. Its type takes the paths of the app and no `string`, which may be any text:
+write `as const` after the object or the list that holds the path, or declare what holds it as
+[`RoutePaths`](routing.md#type-safe-routes).
 
 Not reported:
 
-- a path the build knows nothing of: a `string` from an API, or in a list of links. A list typed with
-  [`RoutePaths`](routing.md#type-safe-routes) is checked where it is written;
+- a path that only the running code knows: one from an API, or worked out by a package;
+- a path that a condition may keep from the link: `link.external ? … : html\`<a href=${link.to}>\``;
 - another site, `mailto:`, a `#section`, a relative path, and a file: a path with a dot in it, `/report.pdf`;
 - a link with `download` or `rel="external"`, which the router leaves to the browser. Write the second for a path that
   a server answers and the app does not: `/api/export`, `/admin`;
