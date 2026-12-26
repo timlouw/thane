@@ -8,7 +8,8 @@
  * The element is a manual popover: the browser shows it over everything else, whatever `z-index` the app uses, and
  * gives it a place in the middle of the screen until a stylesheet says another.
  *
- * Every use of this module is behind `__THANE_LOADING__`, so an app whose table says `loading: false` holds none.
+ * Every use of this module is behind `__THANE_LOADING__`: an app holds none of it whose table says `loading: false`, or
+ * says nothing of it and has no page that loads its data (route-head.ts, routeTablesOf).
  */
 
 import { mountComponent, type Component, type MountHandle, type Page } from './component.js';
@@ -25,7 +26,7 @@ interface LoadingDelay {
   delay?: number | undefined;
 }
 
-/** The thin bar along the top of the screen, which an app gets without asking */
+/** The thin bar along the top of the screen. An app with a page that loads its data has it without asking */
 export interface LoadingBar extends LoadingDelay {
   /** Any CSS colour, `'tomato'` or `'var(--brand)'`. The colour of the app's text without it */
   color?: string | undefined;

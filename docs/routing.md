@@ -558,7 +558,7 @@ name (a built-in type, an imported one, or one the routes file exports), or `set
 - **In a production build**, every route without parameters also gets its own page, `about/index.html` for
   `/about`, with its head already written, for crawlers and link-preview bots that do not run JavaScript. The
   root `index.html` gets the head of `/`. The build reads the values from the source: literals, template
-  strings, objects and arrays, and `const` names in the routes file or imported from the project. A meta
+  strings, objects and arrays, and what a `const` holds, in the routes file or imported from the project. A meta
   function, and a custom field defined by a function, are applied in the browser only (`--verbose` lists them).
   Hosts serve `about/index.html` for `/about`, and many redirect `/about` to `/about/`; the router matches a
   path with a trailing slash to its route, and `thane serve --prod` serves the page for both.
@@ -615,8 +615,8 @@ it can draw, ahead of the entry's `<script>`, and the browser fetches them all a
   [How the head is written](#how-the-head-is-written)) lists its route's files, and the root `index.html` those
   of `/`. A host also serves the root page for an address that has no page of its own, a route with parameters
   such as `/users/7`: that visit fetches the files of `/` as well as those of its route.
-- **What the build reads:** the `import('…')` written in the route's `component`. A loader given by name
-  (`component: loadAbout`) is not followed, and that route's page lists the entry's files alone.
+- **What the build reads:** the `import('…')` of the route's `component`, written there or in a `const` that it names
+  (`component: loadAbout`).
 - An app of one file has nothing to list, and its page is the one it was. A development build writes no links.
 
 On a site of 14 pages, with a request taking 150 ms and the processor slowed four times, a route's largest paint
@@ -634,8 +634,10 @@ The URL and `currentPath()` change as soon as a navigation starts, so an active 
 
 ### While a Page Is on Its Way
 
-A page that takes more than 200 ms to arrive, its code or [its data](#loading-a-pages-data), has a thin bar along the top
-of the screen until it is there. An app gets it without asking. `loading`, next to `notFound`, says how it looks:
+In an app with a page that [loads its data](#loading-a-pages-data), a page that takes more than 200 ms to arrive, its
+code or its data, has a thin bar along the top of the screen until it is there. The build sees whether a page loads
+data, and an app without one has no bar, nor its code. `loading`, next to `notFound`, says how the bar looks, and asks
+for it where no page loads data (`loading: {}` is the bar as it is):
 
 ```typescript
 // routes.ts, next to notFound
@@ -700,8 +702,8 @@ export const LoadingPage = definePage('loading', ({ route }) => ({
 `notFound` and `error` are one page for the app in the same way, and read the route the same way: `route.path` is the
 address that was asked for, and `isActive('/shop/*')` tells whether it is in a part of the site.
 
-A production build leaves out what is not used: the bar is 0.5 KB in gzip, a page of the app's own 0.3 KB and its own
-size, and `loading: false` nothing.
+The bar is 0.5 KB in gzip, a page of the app's own 0.3 KB and its own size, and an app that shows neither has none of
+their code.
 
 ### The Error Route
 
@@ -835,7 +837,7 @@ Thane generates type definitions for your routes automatically. After running `t
 
 A page's `route.params` needs no generated file: it is typed from the pattern `definePage()` is given.
 
-The types are generated at the start of every build and every `thane check`, and by `thane types`, from your `defineRoutes()` call. A project with several route tables, such as two apps that share one `tsconfig.json`, gets one entry per table, keyed by its file: `navigate()` accepts the paths of all of them. A `tsconfig.json` that extends `thane/tsconfig.json` includes `.thane/types`, so your editor sees them (see [Getting Started](getting-started.md#installation)).
+The types are generated at the start of every build and every `thane check`, and by `thane types`, from your `defineRoutes()` call. The parts of the table may be written elsewhere: a path that is a constant (`[PATHS.about]: { … }`), a route in a `const`, the routes of another file (`...adminRoutes`). A table with routes that only the running code knows (`...makeRoutes()`) has no types: any path passes, and no link is judged. A project with several route tables, such as two apps that share one `tsconfig.json`, gets one entry per table, keyed by its file: `navigate()` accepts the paths of all of them. A `tsconfig.json` that extends `thane/tsconfig.json` includes `.thane/types`, so your editor sees them (see [Getting Started](getting-started.md#installation)).
 
 To type a variable or prop that holds a navigation target, use `RoutePaths`:
 

@@ -151,6 +151,56 @@ mount(defineComponent(() => html\`<a href="/nope">A</a>\`));
   }, 60000);
 });
 
+/** `ROUTES` with its table written in another way */
+const tableOf = (table: string, before = ''): string => `
+// page.ts
+import { definePage, html } from 'thane';
+export const Page = definePage('/about', () => html\`<p>About</p>\`);
+// other.ts
+import { defineComponent, html } from 'thane';
+export const Other = defineComponent(() => html\`<p>Other</p>\`);
+// paths.ts
+export const PATHS = { home: '/', user: '/users/:id' } as const;
+// admin-routes.ts
+const other = { component: () => import('./other.js').then((m) => m.Other) };
+export const adminRoutes = { '/admin': other, '/admin/:section': other };
+// routes.ts
+import { defineRoutes } from 'thane/router';
+import { PATHS } from './paths.js';
+import { adminRoutes } from './admin-routes.js';
+const other = { component: () => import('./other.js').then((m) => m.Other) };
+${before}
+export const router = defineRoutes(${table});
+`;
+
+describe('the routes of a table that is not written out in one place', () => {
+  const links = '<a href="/about">A</a><a href="/users/7">B</a><a href="/admin/logs">C</a>';
+
+  test('are known: a path that is a constant, the routes of another file, a table in a const', async () => {
+    const markup = `${links}<a href="/nope">D</a>`;
+    const report = none(`5:${column('/nope', markup)}`, '/nope');
+    const entries = `'/about': ${PAGE}, [PATHS.home]: other, [PATHS.user]: other, ...adminRoutes, notFound: other`;
+    const [written, held] = await Promise.all([
+      check(markup, { routes: tableOf(`{ ${entries} }`) }),
+      check(markup, { routes: tableOf('table', `const table = { ${entries} };`) }),
+    ]);
+    expect(written).toBe(report);
+    expect(held).toBe(report);
+  }, 60000);
+
+  test('are any path where only the running code knows them: no link and no navigate() is refused', async () => {
+    expect(
+      await check(`${links}<a href="/nope">D</a>`, {
+        before: "export const go = () => navigate('/anything');",
+        routes: tableOf(
+          "{ '/': other, ...made(), notFound: other }",
+          "const made = () => Object.fromEntries(['/x'].map((path) => [path, other]));",
+        ),
+      }),
+    ).toBe('');
+  }, 60000);
+});
+
 test('`lint` sets its severity, and turns it off', async () => {
   const source = `import { mount, defineComponent, html } from 'thane';
 import { router } from './routes.js';

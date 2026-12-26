@@ -62,8 +62,8 @@ import { UserPage } from './pages/user.js';
 export const A = defineRoutes({ '/a1': { component: UserPage }, '/a2': { component: () => import('./pages/multi.js').then((m) => m.FirstPage) } });
 export const B = defineRoutes({ '/b1': { component: () => import('./pages/lazy.js').then((m) => m.LazyPage) }, '/b2': {} });
 `,
-  // Mentions defineRoutes( but has no table literal: no file
-  'src/indirect.ts': `import { defineRoutes } from 'thane/router';\nconst table = {};\nexport const R = defineRoutes(table);\n`,
+  // Mentions defineRoutes and has no table: no file
+  'src/indirect.ts': `import { defineRoutes } from 'thane/router';\nexport const make = defineRoutes;\n`,
   // A second project with its own tsconfig
   'nested/tsconfig.json': TSCONFIG,
   'nested/src/n.ts': page('NestedPage'),
@@ -110,7 +110,7 @@ afterAll(() => {
 });
 
 describe('syncProjectTypes', () => {
-  test('counts one generated file per file with a route table literal', () => {
+  test('counts one generated file per file with a route table', () => {
     expect(count).toBe(3);
     expect(existsSync(generated('.thane', 'types', 'router', 'src', 'indirect.generated.d.ts'))).toBe(false);
   });

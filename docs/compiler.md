@@ -223,9 +223,10 @@ The compiler is designed for aggressive tree-shaking:
 - The parts of the router an app's routes do not use are left out of a production build the same way: the guard
   and redirect step without a `canEnter` or a `redirectTo`, the head renderer when the routes set no head field but
   `title`, typed search values without a `search` schema, link handling without a plain `<a href>`, the wait
-  for a view transition without `viewTransition`, and what shows while a page is on its way with `loading: false`
-  (only the bar of it with a loading page of the app's own). `thane serve --prod` keeps them all, for the same reason: a
-  guard added while it runs has to run
+  for a view transition without `viewTransition`. `thane serve --prod` keeps them all, for the same reason: a
+  guard added while it runs has to run. What shows while a page is on its way is left out when no page loads its data
+  and the table asks for nothing, or says `loading: false` (only the bar of it with a loading page of the app's own);
+  a visitor sees that difference, so every build decides it alike, those of `thane dev` too
 - Each component imports exactly the runtime helpers its compiled code calls
 
 This is why a counter app is about 1 KB gzipped.

@@ -44,9 +44,10 @@ export const LINK_TYPES_DECLARATION = `
 declare namespace ThaneTypeRegistry {
   interface RouteTables {}
 }
-/** Every pattern of the app's route tables, never without one */
-type ThaneRoutes = ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables] extends infer T
-  ? T extends { routePaths: infer P extends string } ? P : never
+/** Every pattern of the app's route tables, never without one, and where one has a route that the build cannot read */
+type ThaneTablePaths<T> = T extends { routePaths: infer P extends string } ? P : never;
+type ThaneRoutes = ThaneTablePaths<ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables]> extends infer P
+  ? string extends P ? never : P
   : never;
 /** Whether one part of a path may be a pattern's: a \`:param\` takes any text, and text that is not known may be anything */
 type ThaneLinkPart<P, T> = string extends T

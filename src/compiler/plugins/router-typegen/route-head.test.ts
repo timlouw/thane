@@ -123,9 +123,10 @@ describe('static values', () => {
       ['/', file('home.ts')],
       ['/about', file('about.ts')],
       ['/users/:id', file('home.ts')],
-      // A redirect, a loader that is a name, a component given itself, and a file that is not there
+      // A redirect
       ['/old', null],
-      ['/team', null],
+      ['/team', file('team.ts')],
+      // A component given itself, and a file that is not there
       ['/gone', null],
       ['/lost', null],
     ]);
@@ -136,7 +137,7 @@ describe('static values', () => {
       ['index.html', file('home.ts')],
       ['about/index.html', file('about.ts')],
       ['old/index.html', null],
-      ['team/index.html', null],
+      ['team/index.html', file('team.ts')],
       ['gone/index.html', null],
       ['lost/index.html', null],
     ]);
@@ -229,9 +230,22 @@ describe('whether an app needs head support', () => {
   test('a table the compiler cannot read: yes', async () => {
     expect(
       await uses(
-        "import { defineRoutes } from 'thane/router';\nconst t = { '/': {} };\nexport default defineRoutes(t as never);\n",
+        "import { defineRoutes } from 'thane/router';\nlet t = { '/': {} };\nexport default defineRoutes(t as never);\n",
       ),
     ).toBe(true);
+    // A spread of what a function gives, in the table and in a route
+    expect(await uses(table(`...more(), notFound: { ${PAGE} }`))).toBe(true);
+    expect(await uses(table(`'/': { ...more() }, notFound: { ${PAGE} }`))).toBe(true);
+  });
+
+  test('a table, a route and its meta in a const are read as if they stood there', async () => {
+    const written = (meta: string) =>
+      `import { defineRoutes } from 'thane/router';\nconst meta = ${meta};\nconst home = { ${PAGE}, meta };\n` +
+      `const t = { '/': { ...home }, notFound: home } as const;\nexport default defineRoutes(t);\n`;
+    expect(await uses(written("{ title: 'A' }"))).toBe(false);
+    expect(await uses(written("{ title: 'A', description: 'B' }"))).toBe(true);
+    // A meta that is a method is a function of the route
+    expect(await uses(table(`'/': { ${PAGE}, meta() { return { title: 'A' }; } }, notFound: { ${PAGE} }`))).toBe(true);
   });
 
   test("another app's routes the entry does not reach: no", async () => {
@@ -268,14 +282,21 @@ describe('whether an app needs the guard and redirect step', () => {
     ).toBe(true);
   });
 
-  test('what the compiler cannot read counts as a guard: a spread, a route or a table in a variable', async () => {
-    expect(await guards(`const r = { ${PAGE} };\n${table(`'/': { ...r }, notFound: { ${PAGE} }`)}`)).toBe(true);
-    expect(await guards(`const r = { ${PAGE} };\n${table(`'/': r, notFound: { ${PAGE} }`)}`)).toBe(true);
-    expect(
-      await guards(
-        "import { defineRoutes } from 'thane/router';\nconst t = { '/': {} };\nexport default defineRoutes(t as never);\n",
-      ),
-    ).toBe(true);
+  test('a route is read where it is written, and what the compiler cannot read counts as a guard', async () => {
+    const cases: Array<[route: string, plain: boolean, guarded: boolean]> = [
+      ['{ ...r }', false, true],
+      ['r', false, true],
+      ['r as never', false, true],
+    ];
+    for (const [route, plain, guarded] of cases) {
+      const routes = table(`'/': ${route}, notFound: { ${PAGE} }`);
+      expect(await guards(`const r = { ${PAGE} };\n${routes}`)).toBe(plain);
+      expect(await guards(`const r = { ${PAGE}, canEnter: () => true };\n${routes}`)).toBe(guarded);
+      expect(await guards(`let r = { ${PAGE} };\n${routes}`)).toBe(true);
+    }
+    const given = "import { defineRoutes } from 'thane/router';\nexport default defineRoutes(t as never);\n";
+    expect(await guards(`${given}const t = { '/': {} };\n`)).toBe(false);
+    expect(await guards(`${given}let t = { '/': {} };\n`)).toBe(true);
   });
 });
 
@@ -308,14 +329,19 @@ describe('whether an app needs typed search values', () => {
     expect(await search(`'/': { ${PAGE}, search: { page: searchNumber(1) } }, notFound: { ${PAGE} }`)).toBe(true);
     expect(await search(`'/': { ${PAGE}, canEnter: () => true }, notFound: { ${PAGE} }`)).toBe(false);
     expect(await search(`'/': { ${PAGE} }, notFound: { ${PAGE} }`)).toBe(false);
-    expect(await search(`'/': { ...{ ${PAGE} } }, notFound: { ${PAGE} }`)).toBe(true);
+    expect(await search(`'/': { ...{ ${PAGE} } }, notFound: { ${PAGE} }`)).toBe(false);
+    expect(await search(`'/': { ...page() }, notFound: { ${PAGE} }`)).toBe(true);
   });
 });
 
 describe('what an app shows while a page is on its way', () => {
-  const loading = async (entry: string, before = '') => {
+  const DATA =
+    "import { definePage } from 'thane';\nexport const Home = definePage('/', async () => 1, ({ data }) => ({}));\n";
+  const PLAIN = "import { definePage } from 'thane';\nexport const Home = definePage('/', () => ({}));\n";
+  const loading = async (entry: string, before = '', page = DATA) => {
     const { dir } = project({
       'src/main.ts': "import Routes from './routes.js';\nconsole.log(Routes);\n",
+      'src/page.ts': page,
       'src/routes.ts': `import { defineRoutes } from 'thane/router';\n${before}\nexport default defineRoutes({ '/': { ${PAGE} }, notFound: { ${PAGE} }${entry} });\n`,
     });
     const { tables, usesLoading, usesLoadingBar } = await routeTablesOf([join(dir, 'src', 'main.ts')], dir);
@@ -324,9 +350,20 @@ describe('what an app shows while a page is on its way', () => {
     return { usesLoading, usesLoadingBar };
   };
 
+  const all = { usesLoading: true, usesLoadingBar: true };
+  const none = { usesLoading: false, usesLoadingBar: false };
+
   test("the router's bar, without an entry and with one that says how it looks", async () => {
-    for (const entry of ['', ", loading: { color: 'red' }", ', loading: {}'])
-      expect(await loading(entry)).toEqual({ usesLoading: true, usesLoadingBar: true });
+    for (const entry of ['', ", loading: { color: 'red' }", ', loading: {}']) expect(await loading(entry)).toEqual(all);
+  });
+
+  test('nothing without an entry in an app where no page loads its data; what the table asks for is there', async () => {
+    expect(await loading('', '', PLAIN)).toEqual(none);
+    for (const entry of [", loading: { color: 'red' }", ', loading: {}'])
+      expect(await loading(entry, '', PLAIN)).toEqual(all);
+    expect(await loading(', loading: { component: Loading }', '', PLAIN)).toEqual({ ...all, usesLoadingBar: false });
+    // A table with routes the build cannot read may have its `loading` among them
+    expect(await loading(', ...rest()', '', PLAIN)).toEqual(all);
   });
 
   test('a page of its own: no bar; false: nothing at all', async () => {
@@ -334,11 +371,13 @@ describe('what an app shows while a page is on its way', () => {
     expect(await loading(', loading: false')).toEqual({ usesLoading: false, usesLoadingBar: false });
   });
 
-  test('what the compiler cannot read may be the bar: a name, a spread', async () => {
-    const all = { usesLoading: true, usesLoadingBar: true };
-    expect(await loading(', loading: given', 'const given = false;')).toEqual(all);
-    expect(await loading(', loading', 'const loading = false;')).toEqual(all);
-    expect(await loading(', loading: false, ...rest', 'const rest = {};')).toEqual(all);
+  test('what it says is read where it is written, and what the compiler cannot read may be the bar', async () => {
+    expect(await loading(', loading: given', 'const given = false;')).toEqual(none);
+    expect(await loading(', loading', 'const loading = false;')).toEqual(none);
+    expect(await loading(', loading: false, ...rest', 'const rest = {};')).toEqual(none);
+    expect(await loading(', loading: false, ...rest', 'const rest = { loading: {} };')).toEqual(all);
+    expect(await loading(', loading: given', 'let given = false;')).toEqual(all);
+    expect(await loading(', loading', 'let loading = false;')).toEqual(all);
   });
 });
 

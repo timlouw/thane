@@ -116,8 +116,11 @@ export type ExtractRouteParams<T extends string> = T extends `${string}:${infer 
 type RouteTableEntry = ThaneTypeRegistry.RouteTables[keyof ThaneTypeRegistry.RouteTables];
 type TablePaths<T> = T extends { routePaths: infer P extends string } ? P : never;
 
-/** Every pattern of the app's route tables, as the generated files give them (never when there is none) */
-type RegisteredRoutePatterns = TablePaths<RouteTableEntry>;
+/**
+ * Every pattern of the app's route tables, as the generated files give them: never when there is none, and when one
+ * of the tables has routes that the build could not read (`string`)
+ */
+type RegisteredRoutePatterns = string extends TablePaths<RouteTableEntry> ? never : TablePaths<RouteTableEntry>;
 
 /**
  * What `definePage()` takes first: one of the app's route patterns, `'notFound'`, `'error'` or `'loading'`; any
@@ -301,8 +304,8 @@ interface SharedRoutes {
   /** Shown when a page's chunk fails to load, its loader gives no page or its component throws while mounting, given the error */
   error?: Route;
   /**
-   * Shown over the page on screen while the next one is on its way: `{ component: LoadingPage }`, or the bar it is
-   * without one, `{ color: 'tomato' }`. `false` shows nothing.
+   * Shown over the page on screen while the next one is on its way: `{ component: LoadingPage }`, or the bar,
+   * `{ color: 'tomato' }`, which an app with a page that loads its data has without this entry. `false` shows nothing.
    */
   loading?: RouteLoading;
 }
