@@ -251,7 +251,7 @@ Two bugs in the runtime, found by the large model's sessions and fixed before th
   uncaught error, and wrote the page to look for the failure first.
 
 Both are in the [changelog](../../CHANGELOG.md). The large model's set is scored against the Thane its sessions
-were given (commit `d03a1cf`), and the small model's ran on Thane with both fixes (commit `ce14b36`).
+were given (commit `54de43b`), and the small model's ran on Thane with both fixes (commit `471c7cc`).
 
 What is open:
 
@@ -340,7 +340,7 @@ The defects of each of a cell's five runs, in the order the runs were made:
 
 ### What the Set Found in Thane
 
-Two bugs, both fixed since. The set is scored against the Thane its sessions were given (commit `0b46519`).
+Two bugs, both fixed since. The set is scored against the Thane its sessions were given (commit `d0ae32f`).
 
 - **A list from a function of the component was drawn once.** `repeat(rows(), …)`, where
   `const rows = () => all().filter(…)`, never drew its rows again, with no error from the build or in the browser.
@@ -422,7 +422,7 @@ The hidden tests of each kind that failed, of those that were run:
   session does once: it does not follow the output tokens.
 
 The sets were run as the third ([above](#how-the-set-was-run)), with Thane alone. Each is scored against the Thane
-its sessions were given: commits `4a3d850` and `c7d141f`. In both, the audit names no session.
+its sessions were given: commits `8787436` and `becd5cf`. In both, the audit names no session.
 
 ## A Sixth Set: Five Frameworks, Seven Specs
 
@@ -497,7 +497,7 @@ And by kind of defect, of the tests of that kind that were run:
 
 ### What the Sixth Set Found in Thane
 
-Four things, all fixed since. The set is scored against the Thane its sessions were given (commit `34ef0bd`).
+Four things, all fixed since. The set is scored against the Thane its sessions were given (commit `658c0fb`).
 
 - **THANE421 asked for an element that could show nothing.** An action that catches its own failures and then
   waits for another action (`await reload()`) was reported as one whose `error()` nothing reads. Two sessions,
@@ -605,7 +605,7 @@ The failed hidden tests of each run, by spec, and by kind of defect:
 
 ### What the Seventh Set Found in Thane
 
-Two things, both fixed since. The set is scored against the Thane its sessions were given (commit `5b84888`).
+Two things, both fixed since. The set is scored against the Thane its sessions were given (commit `2b81462`).
 
 - **Text given to a true-or-false attribute built, and never switched it on.** `disabled`, `checked`,
   `selected`, `open`, `hidden`, `readonly`, `required`, `multiple`, `indeterminate` and `muted` are set as
@@ -630,10 +630,10 @@ The seventh set left THANE423 open: it refused the first load of most sessions, 
 into an `action()`. On 2026-12-20 the 21 Thane sessions were run twice more, with the sixth set's model, briefs,
 prompt, tests and limits.
 
-The eighth set (commit `621fadb`) had a fix for THANE423 that writes the load out as the async computed it
+The eighth set (commit `c188ff7`) had a fix for THANE423 that writes the load out as the async computed it
 should be and says that an action loads nothing, a guide whose app is a list that loads and saves, and a
 `when()` that keeps what loaded on screen when a reload fails. Its sessions left more defects than the seventh's,
-and their apps show why. The ninth (commit `687a8f7`) is the eighth with what it found fixed.
+and their apps show why. The ninth (commit `f624450`) is the eighth with what it found fixed.
 
 |                                                        |  Sixth set | Seventh set | Eighth set |  Ninth set |
 | :----------------------------------------------------- | ---------: | ----------: | ---------: | ---------: |
@@ -742,7 +742,7 @@ list prices.
 ## A Tenth Set: Five Frameworks and a Newer Model
 
 On 2026-12-24 all 105 sessions of the sixth set were run again: the same seven specs, five frameworks, briefs,
-prompts, tests and limits. Two things are different. Thane (commit `ccf92bf`) refuses a load written in an action
+prompts, tests and limits. Two things are different. Thane (commit `c2dcdea`) refuses a load written in an action
 that the app calls itself (THANE436), which is what the ninth set left open, and its guide says at the top how a
 load is written instead. And the model of the size between is a newer version than in every set before. **So this
 set compares its five frameworks with each other, and no framework with its own earlier figures.**
@@ -838,7 +838,7 @@ still opens the source to see it.
 
 60 sessions: the four harder specs (pages, desk, form and undo), five frameworks, three runs of each, with a small
 model. The suite is at its ceiling with the model of the size between, and the question was whether a smaller one
-tells the frameworks apart. Thane is commit `7bd25ee`, with the guide of the tenth set.
+tells the frameworks apart. Thane is commit `7287d1c`, with the guide of the tenth set.
 
 |                                                        |   React 19 |  Solid 2.0 | ReactiveScript |      Thane | Angular 22 |
 | :----------------------------------------------------- | ---------: | ---------: | -------------: | ---------: | ---------: |
