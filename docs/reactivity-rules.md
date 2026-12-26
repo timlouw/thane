@@ -1949,10 +1949,10 @@ save answers first (AC-3).
 import { action, computed, defineComponent, html, repeat, when } from 'thane';
 
 type Task = { id: number; title: string };
-const fetchTasks = async (): Promise<Task[]> => (await fetch('/api/tasks')).json();
+const fetchTasks = async (signal: AbortSignal): Promise<Task[]> => (await fetch('/api/tasks', { signal })).json();
 
 export const Tasks = defineComponent(() => {
-  const tasks = computed(async () => fetchTasks());
+  const tasks = computed(async (signal) => fetchTasks(signal));
   const remove = action(async (id: number) => {
     tasks.optimistic((shown) => (shown ?? []).filter((task) => task.id !== id), { key: `gone ${id}` });
     await fetch(`/api/tasks/${id}`, { method: 'DELETE' });

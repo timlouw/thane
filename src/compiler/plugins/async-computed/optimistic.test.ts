@@ -14,7 +14,7 @@ import { PROD_BUILD, buildAndReadJs } from '../../testing/build-project.js';
 import { checkFiles } from '../../testing/examples.js';
 import { applyEdits } from '../../utils/source-editor.js';
 import { asyncComputedEdits } from './async-computed.js';
-import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from './optimistic.js';
+import { optimisticEdits } from './optimistic.js';
 
 const IMPORT = "import { action, computed, signal } from 'thane';\n";
 const RUNTIME = "\nimport { __opt } from 'thane/runtime';\n";
@@ -159,13 +159,6 @@ import { __ac } from 'thane/runtime';
 });
 
 describe('what the transform leaves alone', () => {
-  test('a file without an optimistic() is not parsed for one', () => {
-    expect(MAY_HOLD_OPTIMISTIC.test('const optimistic = true; user.reload();')).toBe(false);
-    expect(MAY_HOLD_OPTIMISTIC.test('user.optimistic(next)')).toBe(true);
-    expect(MAY_HOLD_OPTIMISTIC.test('user\n  .optimistic (next)')).toBe(true);
-    expect(MAY_HOLD_OPTIMISTIC.test('user?.optimistic?.(next)')).toBe(true);
-  });
-
   test('an action without one, and a function named optimistic', () => {
     const statements = `const save = action(async (title: string) => {
   await api.save(title);

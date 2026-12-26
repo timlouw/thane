@@ -40,6 +40,24 @@ export const createModuleResolver = (projectRoot: string): ModuleResolver => {
   };
 };
 
+/** Imports of a file: local name to module specifier and imported name (`default` for a default import) */
+export const importsOf = (sourceFile: ts.SourceFile): Map<string, { specifier: string; name: string }> => {
+  const imports = new Map<string, { specifier: string; name: string }>();
+  for (const statement of sourceFile.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    const clause = statement.importClause;
+    if (!clause) continue;
+    const specifier = statement.moduleSpecifier.text;
+    if (clause.name) imports.set(clause.name.text, { specifier, name: 'default' });
+    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
+      for (const element of clause.namedBindings.elements) {
+        imports.set(element.name.text, { specifier, name: (element.propertyName ?? element.name).text });
+      }
+    }
+  }
+  return imports;
+};
+
 /** The module an `import('…')` loads, as it is written; undefined for any other node, and for one that is worked out */
 export const lazyImportOf = (node: ts.Node): string | undefined => {
   if (!ts.isCallExpression(node) || node.expression.kind !== ts.SyntaxKind.ImportKeyword) return undefined;

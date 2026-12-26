@@ -138,17 +138,17 @@ export const prepareBuild = async (
 /**
  * The runtime's build constants. A production build leaves out the development checks (a cycle of signals), and
  * the parts of the router its route tables do not use. A development build, and a check, keep them all, so a
- * head field added while `thane dev` runs works at once. So does a production build that `thane serve` rebuilds:
- * what it read before it started says nothing about the routes and the lists of its next build, and a guard added
- * while it runs would otherwise not run, with no message.
+ * head field added while `thane dev` runs works at once. So does a production build that `thane serve` rebuilds,
+ * whose compiler does not read the lists again: the parts are there for what is added while it runs.
  */
 export const buildDefines = (
   config: BuildConfig,
-  readRouteTables?: Awaited<ReturnType<typeof routeTablesOf>>,
+  written?: Awaited<ReturnType<typeof routeTablesOf>>,
   readLists?: ListFeatures,
 ): Record<string, string> => {
-  const routeTables = config.serve ? undefined : readRouteTables;
-  const lists = config.serve ? undefined : readLists;
+  const once = config.isProd && !config.serve;
+  const routeTables = once ? written : undefined;
+  const lists = once ? readLists : undefined;
   return {
     ...config.define,
     __THANE_DEV__: String(!config.isProd),
@@ -166,10 +166,11 @@ export const buildDefines = (
     __THANE_SEARCH__: String(routeTables?.usesSearch ?? true),
     // The router's wait for a view transition before it swaps two pages, left out when no module imports viewTransition
     __THANE_TRANSITIONS__: String(routeTables?.usesTransitions ?? true),
-    // What the router shows while a page is on its way, left out when the table says `loading: false`, and the bar of
-    // it, left out when the app has a loading page of its own
-    __THANE_LOADING__: String(routeTables?.usesLoading ?? true),
-    __THANE_LOADING_BAR__: String(routeTables?.usesLoadingBar ?? true),
+    // What the router shows while a page is on its way, left out when the table says `loading: false` or no page loads
+    // its data, and the bar of it, left out when the app has a loading page of its own. A visitor sees the
+    // difference, so every build decides it alike, a development build too
+    __THANE_LOADING__: String(written?.usesLoading ?? true),
+    __THANE_LOADING_BAR__: String(written?.usesLoadingBar ?? true),
     // The lists' code that keeps each row's position, left out when no `repeat()` row has an index
     __THANE_ROW_INDEX__: String(lists?.rowIndex ?? true),
     // The lists' code for a key function, left out when every list's key is a property's name
@@ -197,14 +198,22 @@ export async function runBuild(config: BuildConfig): Promise<void> {
   // A production build reads the app's lists before it starts, and the compiler checks each list against it. One
   // that `thane serve` rebuilds keeps all of the lists' code: a change may add a list that needs what was left out
   if (config.isProd && !config.serve) buildContext.lists = await listFeaturesOf(config.entryPoints, projectRoot);
-  const define = buildDefines(
-    config,
-    // Read once, like the lists: not for a build that is rebuilt
-    config.isProd && !config.serve
-      ? await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath)
-      : undefined,
-    buildContext.lists,
-  );
+  // The constants of the build that runs, read again for each build of an app that is served
+  let define: Record<string, string> = {};
+  const readDefine = async (): Promise<Record<string, string>> => {
+    const written = await routeTablesOf(config.entryPoints, projectRoot, config.inputHTMLFilePath);
+    define = buildDefines(config, written, buildContext.lists);
+    onPage ??= JSON.stringify(define);
+    return define;
+  };
+  // Those that the open pages of `thane dev` have: their router stays through a hot update, so others are a reload
+  let onPage: string | undefined;
+  const hotUpdates = async (): ReturnType<typeof buildHotUpdates> => {
+    const now = JSON.stringify(define);
+    const isSame = onPage === now;
+    onPage = now;
+    return isSame ? buildHotUpdates({ buildContext, define }) : null;
+  };
 
   const plugins = [
     TSCTypeCheckerPlugin({
@@ -232,7 +241,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     PostBuildPlugin({
       ...config,
       buildContext,
-      hotUpdates: buildContext.hot ? () => buildHotUpdates({ buildContext, define }) : undefined,
+      hotUpdates: buildContext.hot ? hotUpdates : undefined,
     }),
     ...(config.analyze ? [AnalyzePlugin(projectRoot)] : []),
     ReportPlugin(),
@@ -252,7 +261,7 @@ export async function runBuild(config: BuildConfig): Promise<void> {
     sourcemap: config.sourcemap,
     hashEntryNames: config.hashFileNames,
     legalComments: config.legalComments,
-    define,
+    define: readDefine,
     minify: config.isProd,
     ...(config.isProd && prodDrop.length > 0 && { drop: prodDrop }),
     plugins,

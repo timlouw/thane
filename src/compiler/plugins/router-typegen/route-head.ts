@@ -8,15 +8,16 @@
  * - the file each route's component is loaded from, whose scripts a production build names in the route's page
  *   (post-build-processor/module-preloads.ts).
  *
- * Values are read, not run: literals, objects, arrays, template strings, `+`, and `const` names in the
+ * Values are read, not run: literals, objects, arrays, template strings, `+`, and what a `const` holds, in the
  * file or imported from the project's own files. Anything else is left to the browser.
  */
 import path from 'node:path';
 import * as ts from 'typescript/ast';
-import { safeReadFile, sourceCache } from '../../utils/index.js';
+import { FN, mentions, safeReadFile, sourceCache } from '../../utils/index.js';
 import {
   collectModuleGraph,
   createModuleResolver,
+  importsOf,
   lazyImportOf,
   type ModuleResolver,
 } from '../../utils/module-graph.js';
@@ -31,45 +32,27 @@ import {
   type HeadTag,
 } from '../../../runtime/router-head.js';
 import { attributesOf } from '../../utils/html-attributes.js';
-import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } from '../../utils/ast-utils.js';
+import {
+  bare,
+  isFunctionCall,
+  isHtmlTemplate,
+  isWrittenFunction,
+  pageLoad,
+  propertyName,
+  shorthandName,
+} from '../../utils/ast-utils.js';
+import { HOLE, startTagsOf } from '../../utils/template-tags.js';
 
 /** `value` as a string literal of a type, without its quotes */
 export const escapeTypeLiteral = (value: string): string => {
   return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 };
 
-/** One route's search values: each parameter and the type of its parsed value */
-export type SearchTypes = Array<[pattern: string, fields: Array<[key: string, type: string]>]>;
-
 /**
- * The type of the value a search parser gives, from the source: the helpers' by their arguments, a
- * function's from its return type annotation, `unknown` otherwise.
+ * One route's search values: each parameter and the type of its parsed value. Undefined where the schema is not
+ * written where the build can read it
  */
-const searchValueType = (parser: ts.Expression, sourceFile: ts.SourceFile): string => {
-  const node = bare(parser);
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-    const [first, second] = node.arguments;
-    const optional = (type: string, fallback: ts.Expression | undefined) => (fallback ? type : `${type} | undefined`);
-    switch (node.expression.text) {
-      case 'searchString':
-        return optional('string', first);
-      case 'searchNumber':
-        return optional('number', first);
-      case 'searchFlag':
-        return 'boolean';
-      case 'searchOneOf': {
-        const list = first && bare(first);
-        const values =
-          list && ts.isArrayLiteralExpression(list) && list.elements.every(ts.isStringLiteral)
-            ? list.elements.map((element) => `'${escapeTypeLiteral((element as ts.StringLiteral).text)}'`).join(' | ')
-            : 'string';
-        return optional(values || 'never', second);
-      }
-    }
-  }
-  if (isWrittenFunction(node) && node.type) return node.type.getText(sourceFile);
-  return 'unknown';
-};
+export type SearchTypes = Array<[pattern: string, fields: Array<[key: string, type: string]> | undefined]>;
 
 /** A value the source does not give statically */
 const UNKNOWN: unique symbol = Symbol('unknown');
@@ -96,40 +79,23 @@ export interface RouteTableHead {
   routes: Array<{ path: string; meta: Record<string, unknown> | null; component: string | null }>;
   /** Each route's search values, from its `search` schema */
   search: SearchTypes;
-  /** False for a table that is not an object literal: its routes are not known */
-  readable: boolean;
+  /** False for a table with routes that are not written where the build can read them: `routes` lacks those */
+  complete: boolean;
   /** True when anything beyond a route title is used, or cannot be told */
   usesHead: boolean;
   /** True when a route has `canEnter` or `redirectTo`, or when that cannot be told */
   usesGuards: boolean;
   /** True when a route has a `search` schema, or when that cannot be told */
   usesSearch: boolean;
-  /** What the table's `loading` says: the router's bar (also when it says nothing), a page of the app's, or nothing */
-  loading: 'bar' | 'page' | 'none';
+  /** What the table's `loading` says: the router's bar, a page of the app's, or nothing. Undefined when it has none */
+  loading: 'bar' | 'page' | 'none' | undefined;
   /** What could not be read, for a verbose note */
   notes: string[];
 }
 
 const HELPERS = new Set(['metaName', 'metaProperty', 'linkTag']);
-const MAX_DEPTH = 8;
-
-/** Imports of a file: local name to module specifier and imported name (`default` for a default import) */
-const importsOf = (sourceFile: ts.SourceFile): Map<string, { specifier: string; name: string }> => {
-  const imports = new Map<string, { specifier: string; name: string }>();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const clause = statement.importClause;
-    if (!clause) continue;
-    const specifier = statement.moduleSpecifier.text;
-    if (clause.name) imports.set(clause.name.text, { specifier, name: 'default' });
-    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-      for (const element of clause.namedBindings.elements) {
-        imports.set(element.name.text, { specifier, name: (element.propertyName ?? element.name).text });
-      }
-    }
-  }
-  return imports;
-};
+/** How many steps a value is followed: a constant may name itself */
+const MAX_DEPTH = 16;
 
 /** The initializer of a top-level `const name = …` in the file, or of the export `name` */
 const constInitializer = (sourceFile: ts.SourceFile, name: string, exported: boolean): ts.Expression | null => {
@@ -158,8 +124,95 @@ const constInitializer = (sourceFile: ts.SourceFile, name: string, exported: boo
   return null;
 };
 
+/** An expression, and the file it is written in */
+interface Written<T extends ts.Expression = ts.Expression> {
+  node: T;
+  file: ts.SourceFile;
+}
+
+/** An object's properties by name, wherever each is written; one without a value (a method) is undefined */
+interface Entries {
+  entries: Map<string, Written | undefined>;
+  /** What of the object is not written where the build can read it: `...` for a spread, `[computed]` for a name */
+  unread: string[];
+}
+
 class StaticReader {
   constructor(private readonly resolve: ModuleResolver) {}
+
+  /**
+   * Where the value of `node` is written: a name leads to its `const`, in the file or in the one it is imported
+   * from, and `PATHS.about` to that member. Undefined where that cannot be told: a `let`, a parameter, a package's.
+   */
+  async written({ node, file }: Written, depth = 0): Promise<Written | undefined> {
+    if (depth > MAX_DEPTH) return undefined;
+    node = bare(node);
+    if (ts.isIdentifier(node)) {
+      const declared = await this.declared(node.text, file);
+      return declared && this.written(declared, depth + 1);
+    }
+    if (!ts.isPropertyAccessExpression(node) && !ts.isElementAccessExpression(node)) return { node, file };
+    const object = await this.objectAt({ node: node.expression, file }, depth + 1);
+    const name = ts.isPropertyAccessExpression(node)
+      ? node.name.text
+      : await this.value(node.argumentExpression, file, depth + 1);
+    const member = object && (await this.entries(object, depth + 1)).entries.get(String(name));
+    return member && this.written(member, depth + 1);
+  }
+
+  /** The object literal that an expression gives, by its name or where it stands */
+  async objectAt(at: Written, depth = 0): Promise<Written<ts.ObjectLiteralExpression> | undefined> {
+    const written = await this.written(at, depth);
+    return written && ts.isObjectLiteralExpression(written.node)
+      ? (written as Written<ts.ObjectLiteralExpression>)
+      : undefined;
+  }
+
+  /** The `const` a name stands for */
+  private async declared(name: string, file: ts.SourceFile): Promise<Written | undefined> {
+    const local = constInitializer(file, name, false);
+    if (local) return { node: local, file };
+    const imported = importsOf(file).get(name);
+    const target = imported && this.resolve(imported.specifier, file.fileName);
+    const cached = target ? await sourceCache.get(target) : null;
+    const exported = cached && constInitializer(cached.sourceFile, imported!.name, true);
+    return exported ? { node: exported, file: cached.sourceFile } : undefined;
+  }
+
+  /** An object's properties: a later one takes the place of an earlier one of its name, those of a spread among them */
+  async entries({ node, file }: Written<ts.ObjectLiteralExpression>, depth = 0): Promise<Entries> {
+    const entries: Entries['entries'] = new Map();
+    const unread: string[] = [];
+    for (const property of node.properties) {
+      if (ts.isSpreadAssignment(property)) {
+        const spread = await this.objectAt({ node: property.expression, file }, depth + 1);
+        if (!spread) {
+          unread.push('...');
+          continue;
+        }
+        const inner = await this.entries(spread, depth + 1);
+        for (const [name, value] of inner.entries) entries.set(name, value);
+        unread.push(...inner.unread);
+        continue;
+      }
+      const { name } = property;
+      const key =
+        name && ts.isComputedPropertyName(name)
+          ? await this.value(name.expression, file, depth + 1)
+          : propertyName(property);
+      if (typeof key !== 'string' && typeof key !== 'number') {
+        unread.push('[computed]');
+        continue;
+      }
+      const value = ts.isPropertyAssignment(property)
+        ? property.initializer
+        : ts.isShorthandPropertyAssignment(property)
+          ? shorthandName(property)
+          : undefined;
+      entries.set(String(key), value && { node: value, file });
+    }
+    return { entries, unread };
+  }
 
   /** The value of `node` in `file`, or UNKNOWN */
   async value(node: ts.Expression, file: ts.SourceFile, depth = 0): Promise<Value | typeof UNKNOWN> {
@@ -212,55 +265,30 @@ class StaticReader {
       }
       return items;
     }
-    if (ts.isObjectLiteralExpression(node)) return this.object(node, file, depth);
-    if (ts.isIdentifier(node)) return this.identifier(node.text, file, depth);
-    if (ts.isPropertyAccessExpression(node)) {
-      const target = await this.value(node.expression, file, depth + 1);
-      return target && typeof target === 'object' && node.name.text in target
-        ? (target as Record<string, unknown>)[node.name.text]
-        : UNKNOWN;
+    if (ts.isObjectLiteralExpression(node)) return this.object({ node, file }, undefined, depth);
+    if (ts.isIdentifier(node) && node.text === 'undefined') return undefined;
+    if (ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const written = await this.written({ node, file }, depth);
+      return written ? this.value(written.node, written.file, depth + 1) : UNKNOWN;
     }
     return UNKNOWN;
   }
 
-  /** An object literal's static properties; a property that is not static is left out */
-  async object(node: ts.ObjectLiteralExpression, file: ts.SourceFile, depth: number, unknownKeys?: string[]) {
+  /** An object literal's static properties; the names of those that are not go to `unknownKeys` */
+  async object(
+    at: Written<ts.ObjectLiteralExpression>,
+    unknownKeys?: string[],
+    depth = 0,
+  ): Promise<Record<string, unknown>> {
+    const { entries, unread } = await this.entries(at, depth);
+    unknownKeys?.push(...unread);
     const out: Record<string, unknown> = {};
-    for (const property of node.properties) {
-      if (ts.isSpreadAssignment(property)) {
-        const spread = await this.value(property.expression, file, depth + 1);
-        if (spread && typeof spread === 'object') Object.assign(out, spread);
-        else unknownKeys?.push('...');
-        continue;
-      }
-      const name = propertyName(property);
-      if (!name) {
-        unknownKeys?.push('[computed]');
-        continue;
-      }
-      const initializer = ts.isPropertyAssignment(property)
-        ? property.initializer
-        : ts.isShorthandPropertyAssignment(property)
-          ? shorthandName(property)
-          : null;
-      const value = initializer ? await this.value(initializer, file, depth + 1) : UNKNOWN;
+    for (const [name, entry] of entries) {
+      const value = entry ? await this.value(entry.node, entry.file, depth + 1) : UNKNOWN;
       if (value === UNKNOWN) unknownKeys?.push(name);
       else out[name] = value;
     }
     return out;
-  }
-
-  private async identifier(name: string, file: ts.SourceFile, depth: number): Promise<Value | typeof UNKNOWN> {
-    if (name === 'undefined') return undefined;
-    const local = constInitializer(file, name, false);
-    if (local) return this.value(local, file, depth + 1);
-    const imported = importsOf(file).get(name);
-    if (!imported) return UNKNOWN;
-    const target = this.resolve(imported.specifier, file.fileName);
-    const cached = target ? await sourceCache.get(target) : null;
-    if (!cached) return UNKNOWN;
-    const exported = constInitializer(cached.sourceFile, imported.name, true);
-    return exported ? this.value(exported, cached.sourceFile, depth + 1) : UNKNOWN;
   }
 }
 
@@ -326,42 +354,75 @@ const leftmost = (name: ts.EntityName): ts.Identifier => (ts.isIdentifier(name) 
 /** The module that an expression loads with `import('…')`, as it is written: the first one */
 const importedModule = (node: ts.Node): string | undefined => lazyImportOf(node) ?? node.forEachChild(importedModule);
 
+/**
+ * The type of the value a search parser gives, from the source: the helpers' by their arguments, a
+ * function's from its return type annotation, `unknown` otherwise.
+ */
+const searchValueType = async (
+  { node, file }: Written,
+  reader: StaticReader,
+  generatedFile: string,
+): Promise<string> => {
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+    const [first, second] = node.arguments;
+    const optional = (type: string, fallback: ts.Expression | undefined) => (fallback ? type : `${type} | undefined`);
+    switch (node.expression.text) {
+      case 'searchString':
+        return optional('string', first);
+      case 'searchNumber':
+        return optional('number', first);
+      case 'searchFlag':
+        return 'boolean';
+      case 'searchOneOf': {
+        const list = first && (await reader.value(first, file));
+        const values =
+          Array.isArray(list) && list.every((value) => typeof value === 'string')
+            ? list.map((value) => `'${escapeTypeLiteral(value)}'`).join(' | ')
+            : 'string';
+        return optional(values || 'never', second);
+      }
+    }
+  }
+  return (isWrittenFunction(node) && node.type && typeText(node.type, file, generatedFile)) || 'unknown';
+};
+
 /** The custom fields of `customMeta: { … }` */
 const readCustomFields = async (
-  node: ts.Expression,
-  file: ts.SourceFile,
+  at: Written,
   reader: StaticReader,
   generatedFile: string,
   notes: string[],
 ): Promise<Record<string, CustomFieldSource>> => {
   const out: Record<string, CustomFieldSource> = {};
-  node = bare(node);
-  if (!ts.isObjectLiteralExpression(node)) {
+  const object = await reader.objectAt(at);
+  if (!object) {
     notes.push('customMeta is not an object literal: its fields are typed as unknown in setMeta()');
     return out;
   }
-  for (const property of node.properties) {
-    if (!ts.isPropertyAssignment(property)) continue;
-    const key = propertyName(property);
-    if (!key) continue;
-    const init = bare(property.initializer);
-    if (ts.isCallExpression(init) && ts.isIdentifier(init.expression) && HELPERS.has(init.expression.text)) {
+  for (const [key, entry] of (await reader.entries(object)).entries) {
+    const field = entry && (await reader.written(entry));
+    if (!field) {
+      out[key] = { kind: 'function', valueType: 'unknown' };
+      continue;
+    }
+    const { node, file } = field;
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && HELPERS.has(node.expression.text)) {
       const args: unknown[] = [];
-      for (const arg of init.arguments) args.push(await reader.value(arg, file));
+      for (const arg of node.arguments) args.push(await reader.value(arg, file));
       const [first, second] = args;
       if (typeof first !== 'string') {
         notes.push(
-          `customMeta.${key}: the ${init.expression.text}() argument is not static; it is applied in the browser only`,
+          `customMeta.${key}: the ${node.expression.text}() argument is not static; it is applied in the browser only`,
         );
         out[key] = { kind: 'function', valueType: 'string' };
-      } else if (init.expression.text === 'linkTag') {
+      } else if (node.expression.text === 'linkTag') {
         const attributes = second && typeof second === 'object' ? (second as Record<string, string>) : {};
         out[key] = { kind: 'link', rel: first, attributes };
       } else {
-        out[key] = { kind: init.expression.text === 'metaName' ? 'name' : 'property', id: first };
+        out[key] = { kind: node.expression.text === 'metaName' ? 'name' : 'property', id: first };
       }
-    } else if (isWrittenFunction(init)) {
-      const parameter = init.parameters[0];
+    } else if (isWrittenFunction(node)) {
+      const parameter = node.parameters[0];
       const type = parameter?.type ? typeText(parameter.type, file, generatedFile) : 'unknown';
       if (type === null)
         notes.push(
@@ -375,7 +436,13 @@ const readCustomFields = async (
   return out;
 };
 
-/** Every defineRoutes() table in `file` and what its heads say */
+/** The names of a table that are no path */
+const PATHLESS: ReadonlySet<string> = new Set(['notFound', 'error', 'loading']);
+
+/**
+ * Every defineRoutes() table in `file` and what its heads say. The table is read where its parts are written: a
+ * route in a `const`, a path that is one (`[PATHS.about]: …`), and the routes of another file (`...adminRoutes`).
+ */
 export const readRouteTableHeads = async (
   file: string,
   resolve: ModuleResolver,
@@ -383,7 +450,7 @@ export const readRouteTableHeads = async (
   generatedFile: string = file,
 ): Promise<RouteTableHead[]> => {
   const cached = await sourceCache.get(file);
-  if (!cached || !cached.source.includes('defineRoutes(')) return [];
+  if (!cached || !cached.source.includes('defineRoutes')) return [];
   const sourceFile = cached.sourceFile;
   const reader = new StaticReader(resolve);
   const calls: ts.CallExpression[] = [];
@@ -396,124 +463,110 @@ export const readRouteTableHeads = async (
   const tables: RouteTableHead[] = [];
   for (const call of calls) {
     const notes: string[] = [];
-    const [routesArg, optionsArg] = call.arguments;
-    let usesHead = optionsArg !== undefined;
-    let usesGuards = false;
-    let usesSearch = false;
-    let loading: RouteTableHead['loading'] | undefined;
+    const given = (index: number): Written | undefined =>
+      call.arguments[index] && { node: call.arguments[index], file: sourceFile };
     let site: Record<string, unknown> = {};
     let custom: Record<string, CustomFieldSource> = {};
-    const options = optionsArg && bare(optionsArg);
-    if (options && ts.isObjectLiteralExpression(options)) {
-      for (const property of options.properties) {
-        if (!ts.isPropertyAssignment(property)) continue;
-        const key = propertyName(property);
-        if (key === 'meta') {
-          const unknownKeys: string[] = [];
-          const init = bare(property.initializer);
-          const value = ts.isObjectLiteralExpression(init)
-            ? await reader.object(init, sourceFile, 0, unknownKeys)
-            : await reader.value(init, sourceFile);
-          if (value && typeof value === 'object' && !Array.isArray(value)) {
-            site = value as Record<string, unknown>;
-          } else {
-            notes.push('the site meta is not static: it is applied in the browser only');
-          }
-          if (unknownKeys.length > 0)
-            notes.push(`site meta ${unknownKeys.join(', ')}: not static, applied in the browser only`);
-        } else if (key === 'customMeta') {
-          custom = await readCustomFields(property.initializer, sourceFile, reader, generatedFile, notes);
-        }
+    const optionsAt = given(1);
+    const options = optionsAt && (await reader.objectAt(optionsAt));
+    if (options) {
+      const { entries } = await reader.entries(options);
+      const siteMeta = entries.get('meta');
+      if (siteMeta) {
+        const object = await reader.objectAt(siteMeta);
+        const unknownKeys: string[] = [];
+        if (object) site = await reader.object(object, unknownKeys);
+        else notes.push('the site meta is not static: it is applied in the browser only');
+        if (unknownKeys.length > 0)
+          notes.push(`site meta ${unknownKeys.join(', ')}: not static, applied in the browser only`);
       }
-    } else if (options) {
+      const customMeta = entries.get('customMeta');
+      if (customMeta) custom = await readCustomFields(customMeta, reader, generatedFile, notes);
+    } else if (optionsAt) {
       notes.push('the defineRoutes() options are not an object literal: route heads are applied in the browser only');
     }
 
     const routes: RouteTableHead['routes'] = [];
     const search: SearchTypes = [];
-    const table = routesArg && bare(routesArg);
-    if (!table || !ts.isObjectLiteralExpression(table)) {
-      const uses = { usesHead: true, usesGuards: true, usesSearch: true }; // cannot tell
-      tables.push({ file, site, custom, routes, search, readable: false, ...uses, loading: 'bar', notes });
-      continue;
-    }
-    // A spread, or a name alone, may be the table's `loading` too
-    const isWritten = table.properties.every(ts.isPropertyAssignment);
-    for (const property of table.properties) {
-      if (!ts.isPropertyAssignment(property)) {
-        usesHead = true;
-        usesGuards = true;
-        usesSearch = true;
+    const tableAt = given(0);
+    const table = tableAt && (await reader.objectAt(tableAt));
+    const { entries, unread } = table ? await reader.entries(table) : { entries: new Map(), unread: ['...'] };
+    // Routes that cannot be read may use every part of the router
+    const complete = unread.length === 0;
+    let usesHead = optionsAt !== undefined || !complete;
+    let usesGuards = !complete;
+    let usesSearch = !complete;
+    if (!complete) notes.push(`routes ${unread.join(', ')}: not written where the build can read them`);
+    for (const [routePath, at] of entries) {
+      if (routePath === 'loading') continue;
+      const route = at && (await reader.objectAt(at));
+      if (!route) {
+        usesHead = usesGuards = usesSearch = true;
+        if (!PATHLESS.has(routePath)) routes.push({ path: routePath, meta: null, component: null });
         continue;
       }
-      const routePath = propertyName(property);
-      if (!routePath) continue;
-      const route = bare(property.initializer);
-      if (routePath === 'loading') {
-        loading = loadingOf(route);
-        continue;
-      }
-      if (!ts.isObjectLiteralExpression(route)) {
-        usesHead = true;
-        usesGuards = true;
+      const { entries: properties, unread: unreadProperties } = await reader.entries(route);
+      const isRead = unreadProperties.length === 0;
+      if (!isRead || properties.has('canEnter') || properties.has('redirectTo')) usesGuards = true;
+      if (!isRead) usesHead = usesSearch = true;
+
+      const loader = properties.get('component') && (await reader.written(properties.get('component')!));
+      const specifier = loader && isWrittenFunction(loader.node) ? importedModule(loader.node) : undefined;
+      const component = specifier === undefined ? null : resolve(specifier, loader!.file.fileName);
+
+      if (properties.has('search')) {
         usesSearch = true;
-        if (routePath !== 'notFound' && routePath !== 'error') {
-          routes.push({ path: routePath, meta: null, component: null });
+        const schemaAt = properties.get('search');
+        const schema = schemaAt && (await reader.objectAt(schemaAt));
+        const parsers = schema && (await reader.entries(schema));
+        const fields: Array<[string, string]> = [];
+        for (const [key, parserAt] of parsers?.entries ?? []) {
+          const parser = parserAt && (await reader.written(parserAt));
+          fields.push([key, parser ? await searchValueType(parser, reader, generatedFile) : 'unknown']);
         }
-        continue;
+        search.push([routePath, parsers?.unread.length === 0 ? fields : undefined]);
       }
+
       let meta: Record<string, unknown> | null = {};
-      let component: string | null = null;
-      for (const routeProperty of route.properties) {
-        // A guard or a redirect, or a property that cannot be read (a spread): the router keeps its guard step
-        const name = propertyName(routeProperty);
-        if (name === undefined || name === 'canEnter' || name === 'redirectTo') usesGuards = true;
-        if (name === undefined || name === 'search') usesSearch = true;
-        if (ts.isPropertyAssignment(routeProperty) && name === 'component') {
-          const specifier = importedModule(routeProperty.initializer);
-          component = specifier === undefined ? null : resolve(specifier, file);
+      if (properties.has('meta')) {
+        const metaAt = properties.get('meta');
+        const object = metaAt && (await reader.objectAt(metaAt));
+        const unknownKeys: string[] = [];
+        meta = object ? await reader.object(object, unknownKeys) : null;
+        if (meta === null) notes.push(`${routePath}: its meta is computed, applied in the browser only`);
+        if (unknownKeys.length > 0) {
+          notes.push(`${routePath}: meta ${unknownKeys.join(', ')} not static, applied in the browser only`);
         }
-        if (ts.isPropertyAssignment(routeProperty) && name === 'search') {
-          const schema = bare(routeProperty.initializer);
-          const fields = ts.isObjectLiteralExpression(schema) ? schema.properties.filter(ts.isPropertyAssignment) : [];
-          search.push([
-            routePath,
-            fields.flatMap((field) => {
-              const key = propertyName(field);
-              return key ? [[key, searchValueType(field.initializer, sourceFile)] as [string, string]] : [];
-            }),
-          ]);
-        }
-        if (!ts.isPropertyAssignment(routeProperty) || name !== 'meta') continue;
-        const init = bare(routeProperty.initializer);
-        if (ts.isObjectLiteralExpression(init)) {
-          const unknownKeys: string[] = [];
-          meta = await reader.object(init, sourceFile, 0, unknownKeys);
-          if (unknownKeys.length > 0) {
-            notes.push(`${routePath}: meta ${unknownKeys.join(', ')} not static, applied in the browser only`);
-          }
-          if (unknownKeys.length > 0 || Object.keys(meta).some((k) => k !== 'title')) usesHead = true;
-        } else {
-          const value = isWrittenFunction(init) ? UNKNOWN : await reader.value(init, sourceFile);
-          usesHead = true;
-          meta = value !== UNKNOWN && value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
-          if (meta === null) notes.push(`${routePath}: its meta is computed, applied in the browser only`);
-        }
+        if (!meta || unknownKeys.length > 0 || Object.keys(meta).some((key) => key !== 'title')) usesHead = true;
       }
-      if (routePath !== 'notFound' && routePath !== 'error') routes.push({ path: routePath, meta, component });
+      if (!PATHLESS.has(routePath)) routes.push({ path: routePath, meta, component });
     }
-    const uses = { usesHead, usesGuards, usesSearch, loading: (isWritten && loading) || 'bar' } as const;
-    tables.push({ file, site, custom, routes, search, readable: true, ...uses, notes });
+    const loading = await loadingOf(entries, complete, reader);
+    tables.push({ file, site, custom, routes, search, complete, usesHead, usesGuards, usesSearch, loading, notes });
   }
   return tables;
 };
 
 /** What a table's `loading` says. A value the source does not show may be the bar's */
-const loadingOf = (value: ts.Expression): RouteTableHead['loading'] => {
-  if (value.kind === ts.SyntaxKind.FalseKeyword) return 'none';
-  const isPage =
-    ts.isObjectLiteralExpression(value) && value.properties.some((property) => propertyName(property) === 'component');
-  return isPage ? 'page' : 'bar';
+const loadingOf = async (
+  entries: Entries['entries'],
+  complete: boolean,
+  reader: StaticReader,
+): Promise<RouteTableHead['loading']> => {
+  if (!entries.has('loading')) return complete ? undefined : 'bar';
+  const at = entries.get('loading');
+  const written = at && (await reader.written(at));
+  if (written?.node.kind === ts.SyntaxKind.FalseKeyword) return 'none';
+  const object = written && (await reader.objectAt(written));
+  return object && (await reader.entries(object)).entries.has('component') ? 'page' : 'bar';
+};
+
+/** Whether a module holds a page that loads its data before it shows: `definePage(pattern, load, setup)` */
+const holdsPageLoad = (sourceFile: ts.SourceFile): boolean => {
+  const visit = (node: ts.Node): boolean =>
+    (ts.isCallExpression(node) && pageLoad(node) !== undefined) ||
+    !!node.forEachChild((child) => visit(child) || undefined);
+  return mentions(sourceFile.text, FN.DEFINE_PAGE) && visit(sourceFile);
 };
 
 /** Whether `file` imports `name` from thane/router */
@@ -606,17 +659,42 @@ export const routePages = (
   return pages;
 };
 
-/**
- * Whether markup holds a plain link to what may be a route: an `<a>` without a click handler of its own
- * whose `href` is a path (`/about`, `./x`) or an expression, which the router's link handling follows in
- * the app. An `href` to another site, `mailto:` or `#` never is. A tag that the scan cuts short (a `>`
- * inside an expression) may be missed; such a link then loads the page, as without the link handling.
- */
-export const hasPlainLink = (markup: string): boolean => {
-  for (const [tag] of markup.matchAll(/<a\s[^>]*>/gi)) {
-    if (/\shref\s*=\s*["']?(\/(?!\/)|\.{1,2}\/|\$\{)/i.test(tag) && !/\s@click\b/.test(tag)) return true;
+/** A link's address that may be a route's: a path (`/about`, `./x`), and not another site, `mailto:` or `#top` */
+const MAY_BE_ROUTE = /^\s*(?:\/(?!\/)|\.{1,2}\/)/;
+
+/** Whether markup in a file of HTML, or in a text, holds a plain link to what may be a route */
+const hasPlainLinkText = (markup: string): boolean => {
+  for (const [tag] of markup.matchAll(/<a\s(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const [, double, single, unquoted] = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag) ?? [];
+    if (MAY_BE_ROUTE.test(double ?? single ?? unquoted ?? '')) return true;
   }
   return false;
+};
+
+/**
+ * Whether a module holds a plain link to what may be a route: an `<a>` in a template, without a click handler of its
+ * own, whose `href` is a path or starts with an expression, which the router's link handling follows in the app. A
+ * text with such a link in it counts too: it may be markup that the page is given.
+ */
+export const hasPlainLink = (sourceFile: ts.SourceFile): boolean => {
+  if (!/<a\s/i.test(sourceFile.text)) return false;
+  const visit = (node: ts.Node): boolean => {
+    if (isHtmlTemplate(node)) {
+      const links = startTagsOf(node.template, sourceFile).filter(({ tag }) => tag === 'a');
+      for (const { attributes } of links) {
+        if (attributes.some(({ name }) => /^@click(?:\.|$)/.test(name))) continue;
+        const href = attributes.find(({ name }) => name === 'href')?.value;
+        if (href !== undefined && (href.startsWith(HOLE) || MAY_BE_ROUTE.test(href))) return true;
+      }
+      const { template } = node;
+      return ts.isTemplateExpression(template) && template.templateSpans.some((span) => visit(span.expression));
+    }
+    if (ts.isStringLiteral(node) || ts.isTemplateLiteral(node)) {
+      if (hasPlainLinkText(node.getText(sourceFile))) return true;
+    }
+    return !!node.forEachChild((child) => visit(child) || undefined);
+  };
+  return visit(sourceFile);
 };
 
 /**
@@ -635,25 +713,35 @@ export const routeTablesOf = async (
   usesSearch: boolean;
   /** True when a module imports `viewTransition`: the router then waits for a transition before a swap */
   usesTransitions: boolean;
-  /** False when every table says `loading: false` */
+  /**
+   * False when nothing shows while a page is on its way: a table says `loading: false`, or says nothing of it in an
+   * app where no page loads its data
+   */
   usesLoading: boolean;
-  /** False when no table has the router's own bar: each has a loading page of the app's, or none */
+  /** Whether the router's own bar is what shows, for a table without a loading page of the app's */
   usesLoadingBar: boolean;
 }> => {
   const resolve = createModuleResolver(projectRoot);
   const tables: RouteTableHead[] = [];
   let usesSetMeta = false;
   let usesTransitions = false;
-  let usesLinks = htmlFile !== undefined && hasPlainLink((await safeReadFile(htmlFile)) ?? '');
+  let loadsData = false;
+  let usesLinks = htmlFile !== undefined && hasPlainLinkText((await safeReadFile(htmlFile)) ?? '');
   for (const file of await collectModuleGraph(entryPoints, resolve)) {
     tables.push(...(await readRouteTableHeads(file, resolve)));
     if (await importsFromRouter(file, 'setMeta')) usesSetMeta = true;
     if (!usesTransitions) usesTransitions = await importsFromRouter(file, 'viewTransition');
-    if (!usesLinks) usesLinks = hasPlainLink((await sourceCache.get(file))?.source ?? '');
+    const sourceFile = (await sourceCache.get(file))?.sourceFile;
+    if (sourceFile) {
+      usesLinks ||= hasPlainLink(sourceFile);
+      loadsData ||= holdsPageLoad(sourceFile);
+    }
   }
   // No table that could be read: the routes come from somewhere else (a package), and may use every part of the
   // router. An app without routes has no router whose parts these would keep
   const unread = tables.length === 0;
+  // The bar is there without being asked for where a page may be waited for because of its data
+  const shows = tables.map(({ loading }) => loading ?? (loadsData ? 'bar' : 'none'));
   return {
     tables,
     usesHead: unread || usesSetMeta || tables.some((table) => table.usesHead),
@@ -661,7 +749,7 @@ export const routeTablesOf = async (
     usesLinks,
     usesSearch: unread || tables.some((table) => table.usesSearch),
     usesTransitions,
-    usesLoading: unread || tables.some((table) => table.loading !== 'none'),
-    usesLoadingBar: unread || tables.some((table) => table.loading === 'bar'),
+    usesLoading: unread || shows.some((what) => what !== 'none'),
+    usesLoadingBar: unread || shows.includes('bar'),
   };
 };

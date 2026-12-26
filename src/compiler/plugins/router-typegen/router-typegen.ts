@@ -13,7 +13,8 @@ const GENERATED_CLIENT_FILE_NAME = 'client.d.ts';
 
 const generateFileContent = (
   tableKey: string,
-  routePaths: string[],
+  /** Undefined for a table with routes that the build cannot read: any path may be one of them */
+  routePaths: string[] | undefined,
   customMeta: Array<[string, string]>,
   search: SearchTypes,
 ): string => {
@@ -21,8 +22,9 @@ const generateFileContent = (
   // global `navigate()` depend on the type of the route table, which depends on the type of
   // every page a lazy loader returns — so a page that called `navigate()` in its own template
   // was part of its own type (TS7022).
-  const routePathUnion =
-    routePaths.length > 0 ? routePaths.map((routePath) => `'${escapeTypeLiteral(routePath)}'`).join(' | ') : 'never';
+  const routePathUnion = !routePaths
+    ? 'string'
+    : routePaths.map((routePath) => `'${escapeTypeLiteral(routePath)}'`).join(' | ') || 'never';
 
   // One entry per route table, keyed by the table's file: two tables in one program (two apps that share
   // a tsconfig) add up, instead of the first one's paths hiding the second's
@@ -45,7 +47,7 @@ const generateFileContent = (
           '        search: {',
           ...search.map(
             ([pattern, fields]) =>
-              `          '${escapeTypeLiteral(pattern)}': { ${fields.map(([key, type]) => `'${escapeTypeLiteral(key)}': ${type};`).join(' ')} };`,
+              `          '${escapeTypeLiteral(pattern)}': { ${fields ? fields.map(([key, type]) => `'${escapeTypeLiteral(key)}': ${type};`).join(' ') : '[key: string]: any;'} };`,
           ),
           '        };',
         ]
@@ -77,7 +79,7 @@ const writeIfChanged = async (owner: string, file: string, content: string): Pro
   await fs.writeFile(file, content, 'utf8');
 };
 
-/** The content of the generated route types of a file, or null when it has no route table that can be read */
+/** The content of the generated route types of a file, or null when it has no route table */
 const routeTypesOf = async (
   file: string,
   owner: string,
@@ -85,8 +87,10 @@ const routeTypesOf = async (
   resolve: ModuleResolver,
 ): Promise<string | null> => {
   const tables = await readRouteTableHeads(file, resolve, generatedFile);
-  if (!tables.some((table) => table.readable)) return null;
-  const paths = new Set(tables.flatMap((table) => table.routes.map((route) => route.path)));
+  if (tables.length === 0) return null;
+  const paths = tables.every((table) => table.complete)
+    ? [...new Set(tables.flatMap((table) => table.routes.map((route) => route.path)))]
+    : undefined;
   // Helpers take a string; a function takes what its parameter's type says
   const customMeta = tables.flatMap((table) =>
     Object.entries(table.custom).map(([key, field]): [string, string] => [
@@ -97,7 +101,7 @@ const routeTypesOf = async (
   // The table's key: its file, relative to the project that owns it
   const tableKey = path.relative(owner, file).split(path.sep).join('/');
   const search = tables.flatMap((table) => table.search);
-  return generateFileContent(tableKey, [...paths], customMeta, search);
+  return generateFileContent(tableKey, paths, customMeta, search);
 };
 
 /**

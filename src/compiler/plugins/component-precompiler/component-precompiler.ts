@@ -11,6 +11,7 @@ import {
   FN,
   createLoaderResult,
   extendsComponentQuick,
+  mentions,
   createBuildContext,
   refreshBuildContext,
   applyEdits,
@@ -43,18 +44,22 @@ import {
 } from './hot-modules.js';
 import { createModuleResolver, type ModuleResolver } from '../../utils/module-graph.js';
 import type { SourceEdit } from '../../utils/source-editor.js';
-import { MAY_HOLD_COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
-import { MAY_HOLD_OPTIMISTIC, optimisticEdits } from '../async-computed/optimistic.js';
-import { INTERNAL_RUNTIME_SPECIFIER, RUNTIME_HELPER } from '../../../contracts/index.js';
-import { isFunctionCall, isHtmlTemplate, isPropertyName, propertyName } from '../../utils/ast-utils.js';
+import { COMPUTED, asyncComputedEdits } from '../async-computed/async-computed.js';
+import { optimisticEdits } from '../async-computed/optimistic.js';
+import { INTERNAL_RUNTIME_SPECIFIER, OPTIMISTIC_MEMBER, RUNTIME_HELPER } from '../../../contracts/index.js';
+import {
+  findExportedFragments,
+  holdsTemplate,
+  isFunctionCall,
+  isHtmlTemplate,
+  isPropertyName,
+  propertyName,
+} from '../../utils/ast-utils.js';
 
 const NAME = PLUGIN_NAME.COMPONENT;
 
 /** The start of an element with a `-` in its name, as a component's selector of two words has it */
 const TAG_WITH_HYPHEN = /<([a-z][a-z0-9]*-[a-z0-9-]*)(?=[\s>/])/g;
-
-/** A module that exports a fragment, `export const Name = html\`…\``, is compiled even without a component */
-const EXPORTED_FRAGMENT = /\bexport\s+const\s+[\w$]+\s*=\s*html`/;
 
 /**
  * @param ctx - the build's shared context
@@ -316,8 +321,9 @@ export const ComponentPrecompilerPlugin = (
         edits: asyncEdits,
       };
       // The binding compiler strips the templates' tags along with its other edits
+      // A module that exports a fragment, `export const Name = html\`…\``, is compiled even without a component
       const transformed =
-        extendsComponentQuick(source) || EXPORTED_FRAGMENT.test(source)
+        extendsComponentQuick(source) || findExportedFragments(parsed).length > 0
           ? transformDefineComponentSource(source, filePath, names, options, parsed)
           : null;
       // Binding code that repeats a template expression as written (a when() used as text) can hold a
@@ -325,7 +331,7 @@ export const ComponentPrecompilerPlugin = (
       const result =
         transformed === null
           ? stripTemplateTags(withAsync, filePath, options, withAsync === source ? parsed : undefined)
-          : transformed.includes(FN.HTML + '`')
+          : mentions(transformed, FN.HTML)
             ? stripTemplateTags(transformed, filePath, options)
             : transformed;
       return createLoaderResult(result);
@@ -352,31 +358,33 @@ export const ComponentPrecompilerPlugin = (
         // with its own (it asks the type check by positions of the file as written); every other path compiles
         // `source`, the file with them applied.
         const asyncEdits = [
-          ...(MAY_HOLD_COMPUTED.test(written) ? asyncComputedEdits(parseWritten(), args.path, ctx?.types) : []),
-          ...(MAY_HOLD_OPTIMISTIC.test(written) ? optimisticEdits(parseWritten(), args.path, ctx?.types) : []),
+          ...(mentions(written, COMPUTED) ? asyncComputedEdits(parseWritten(), args.path, ctx?.types) : []),
+          ...(mentions(written, OPTIMISTIC_MEMBER) ? optimisticEdits(parseWritten(), args.path, ctx?.types) : []),
         ];
         const source = asyncEdits.length > 0 ? applyEdits(written, asyncEdits) : written;
         let parsed: ts.SourceFile | undefined;
         const parseSource = (): ts.SourceFile =>
           source === written ? parseWritten() : (parsed ??= parse(args.path, source));
+        const holds = (tag: string): boolean => mentions(written, tag) && holdsTemplate(parseWritten(), tag);
+        const hasTemplates = holds(FN.HTML);
 
         // ── Mount-call optimiser ──
         // A component's mount, mount(X) → mountComponent(X), so the generic mount() wrapper + router hook
         // are tree-shaken away entirely.
-        if (!ctx?.prerender && source.includes('mount(') && !source.includes(FN.HTML + '`')) {
+        if (!ctx?.prerender && !hasTemplates && mentions(source, 'mount')) {
           const sf = parseSource();
           const components = resolver ? await resolver.componentsInScope(sf) : new Map();
           const rewritten = rewriteMountToMountComponent(source, sf, components);
           if (rewritten) {
             logger.info(NAME, `Optimised mount() → mountComponent() in ${args.path}`);
-            return createLoaderResult(source.includes(FN.CSS + '`') ? compileCssOnly(rewritten, args.path) : rewritten);
+            return createLoaderResult(holds(FN.CSS) ? compileCssOnly(rewritten, args.path) : rewritten);
           }
         }
 
-        if (!source.includes(FN.HTML + '`')) {
+        if (!hasTemplates) {
           // A module with only css`` templates (shared styles) still needs them compiled:
           // the tag is a compile-time marker and does not exist at runtime.
-          if (source.includes(FN.CSS + '`')) {
+          if (holds(FN.CSS)) {
             return createLoaderResult(compileCssOnly(source, args.path, parseSource()));
           }
           return source === written ? undefined : createLoaderResult(source);
@@ -428,7 +436,7 @@ export const ComponentPrecompilerPlugin = (
       const kept =
         compiled === undefined
           ? keepModuleSignals(cached.source, cached.sourceFile, key)
-          : cached.source.includes(FN.HTML + '`')
+          : holdsTemplate(cached.sourceFile, FN.HTML)
             ? compiled
             : keepModuleSignals(compiled, parse(args.path, compiled), key);
       const code = keyGlobalStyles(kept, key);

@@ -138,7 +138,8 @@ export interface BundleOptions {
   /** The entry files carry the hash of their content in their names (default: true). A chunk always does. */
   hashEntryNames?: boolean;
   legalComments?: 'none' | 'inline' | 'eof' | 'linked' | 'external';
-  define?: Record<string, string>;
+  /** Constants of the code, or a function that gives those of each build, called once the plugins have started it */
+  define?: Record<string, string> | (() => Promise<Record<string, string>>);
   drop?: string[];
   plugins?: Plugin[];
 }
@@ -512,6 +513,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
   let hashedByBun = hashed && new Set(names).size < names.length;
 
   const run = async (write: boolean, given: Given): Promise<import('bun').BuildOutput> => {
+    const define = typeof options.define === 'function' ? await options.define() : options.define;
     const entry = `[name]${hashed ? '-' : ''}${hashedByBun ? '[hash]' : ''}.[ext]`;
     return Bun.build({
       entrypoints: options.entryPoints.map((entryPoint) => path.resolve(entryPoint)),
@@ -529,7 +531,7 @@ export const createBundler = (options: BundleOptions): Bundler => {
       // A chunk is named after its entry, so only its hash tells two chunks apart
       naming: { entry, chunk: '[name]-[hash].[ext]' },
       legalComments: options.legalComments ?? 'none',
-      ...(options.define && { define: options.define }),
+      ...(define && { define }),
       ...(options.drop && { drop: options.drop }),
       metafile: true,
       throw: false,

@@ -268,7 +268,7 @@ export const pageLazyImports = (
   resolveImport: ModuleResolver,
   projectRoot: string,
 ): { code: string; keys: string[] } => {
-  if (!/\bimport\s*\(/.test(code)) return { code, keys: [] };
+  if (!/\bimport\s*[(/]/.test(code)) return { code, keys: [] };
   const sourceFile = parse(file, code);
   const lazy = lazyImports(sourceFile, file, resolveImport, projectRoot);
   const edits = lazy.map(({ call, key }) => ({

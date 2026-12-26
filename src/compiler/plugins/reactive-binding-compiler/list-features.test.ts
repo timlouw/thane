@@ -185,7 +185,8 @@ describe('The build constants', () => {
       __THANE_ROW_INDEX__: 'false',
       __THANE_KEY_FUNCTIONS__: 'false',
     });
-    // Rebuilt on every change: a guard, a head field or a list added while it runs finds its code there
+    // Rebuilt on every change: a guard, a head field or a list added while it runs finds its code there. What shows
+    // while a page is on its way is read again for each build, as in every other build: a visitor sees it
     const served = { define: {}, isProd: true, serve: true } as unknown as BuildConfig;
     expect(buildDefines(served, nothingUsed, lists)).toMatchObject({
       __THANE_DEV__: 'false',
@@ -194,8 +195,8 @@ describe('The build constants', () => {
       __THANE_LINKS__: 'true',
       __THANE_SEARCH__: 'true',
       __THANE_TRANSITIONS__: 'true',
-      __THANE_LOADING__: 'true',
-      __THANE_LOADING_BAR__: 'true',
+      __THANE_LOADING__: 'false',
+      __THANE_LOADING_BAR__: 'false',
       __THANE_ROW_INDEX__: 'true',
       __THANE_KEY_FUNCTIONS__: 'true',
     });

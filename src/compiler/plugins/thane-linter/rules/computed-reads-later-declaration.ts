@@ -24,10 +24,10 @@
 
 import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
-import { isAsync, isNameOnly, wrapped, type WrittenFunction } from '../../../utils/ast-utils.js';
+import { isAsync, isNameOnly } from '../../../utils/ast-utils.js';
 import { declarationOf, keywordOf } from '../../../utils/scope.js';
 import { lintRule } from './lint-utils.js';
-import { derivationIn, madeWith, runsNow } from './async-utils.js';
+import { derivationIn, madeBy, runsNow } from './async-utils.js';
 
 /** Whether `node` runs as `scope` runs: no function is written between them */
 const runsWith = (node: ts.Node, scope: ts.Node): boolean => {
@@ -41,9 +41,8 @@ export const computedReadsLaterDeclaration = lintRule(
   ErrorCode.COMPUTED_READS_LATER_DECLARATION,
   'error',
   ({ sourceFile, report }) => {
-    const visitDerivation = (fn: WrittenFunction): void => {
-      const call = wrapped(fn).parent;
-      const made = madeWith(fn, 20);
+    const visitDerivation = (body: ts.Node, call: ts.Node): void => {
+      const made = madeBy(call, 20);
       const reported = new Set<string>();
       const visit = (node: ts.Node): void => {
         if (ts.isTypeNode(node)) return;
@@ -69,12 +68,12 @@ export const computedReadsLaterDeclaration = lintRule(
         }
         node.forEachChild(visit);
       };
-      visit(fn.body);
+      visit(body);
     };
 
     const visit = (node: ts.Node): void => {
       const fn = derivationIn(node);
-      if (fn && !isAsync(fn)) visitDerivation(fn);
+      if (fn?.body && !isAsync(fn)) visitDerivation(fn.body, node);
       node.forEachChild(visit);
     };
 

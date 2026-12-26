@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from '../../bundler.js';
-import { sourceCache, logger, PLUGIN_NAME, extendsComponentQuick } from '../../utils/index.js';
+import { FN, sourceCache, logger, mentions, PLUGIN_NAME, extendsComponentQuick } from '../../utils/index.js';
 import { ErrorCode, hasErrors, toBuildMessage, withConfiguredSeverity, type LintSeverities } from '../../errors.js';
 import { allRules } from './rules/index.js';
 import { componentNames, componentSelectors } from './component-selectors.js';
@@ -17,27 +17,31 @@ import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 
 const NAME = PLUGIN_NAME.LINTER;
 
-/** What a file holds, by a quick look at its text: whether a rule has anything to read in it */
+/** What a file may hold, by a quick look at its text (see `mentions`): whether a rule has anything to read in it */
 type Holds = (source: string) => boolean;
+const holds =
+  (...names: string[]): Holds =>
+  (source) =>
+    mentions(source, ...names);
 
 /** A component or a page */
 const component: Holds = extendsComponentQuick;
 /** A tagged template of thane's: a module of fragments, or of helpers that return one, has no component */
-const template: Holds = (source) => source.includes('html`') || source.includes('css`') || component(source);
+const template: Holds = (source) => mentions(source, FN.HTML, FN.CSS) || component(source);
 /** An import of thane or its router */
 const thaneImport: Holds = (source) => /['"]thane(\/router)?['"]/.test(source) || component(source);
 /** A `mount()` call: an entry point */
-const mountCall: Holds = (source) => source.includes('mount(');
+const mountCall = holds('mount');
 /** A `computed()` or a `linked()`, which a store's module may hold alone */
-const computedCall: Holds = (source) => source.includes('computed(') || source.includes('linked(');
+const computedCall = holds('computed', 'linked');
 /** An `effect()` */
-const effectCall: Holds = (source) => source.includes('effect(');
+const effectCall = holds('effect');
 /** An `effect()` or an `onMount`, whose function may return a clean-up nothing calls */
-const effectOrMount: Holds = (source) => effectCall(source) || source.includes('onMount');
+const effectOrMount = holds('effect', 'onMount');
 /** An `action()` call */
-const actionCall: Holds = (source) => source.includes('action(');
+const actionCall = holds('action');
 /** A promise that is waited for: an `await`, or a `.then()`, `.catch()` or `.finally()` */
-const waits: Holds = (source) => /\bawait\b|\.\s*(?:then|catch|finally)\s*\(/.test(source);
+const waits = holds('await', 'then', 'catch', 'finally');
 /** Anything: a signal may come from another module, and be used in one that imports nothing of thane's */
 const anything: Holds = () => true;
 

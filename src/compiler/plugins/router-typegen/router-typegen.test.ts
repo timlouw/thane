@@ -81,15 +81,19 @@ describe('Generated route types', () => {
       'src/c.ts': table(
         `{ '/c': { ...${page}, search: ({ q: searchString() }) }, notFound: ${page} } satisfies object`,
       ),
-      'src/d.ts': table('routes'),
+      // One in a const of the file, and one that only runs
+      'src/d.ts': table('routes') + `const routes = { '/d': ${page}, notFound: ${page} };\n`,
+      'src/e.ts': table('routes()'),
     });
     try {
-      expect(await syncProjectTypes(project.root)).toBe(3);
+      expect(await syncProjectTypes(project.root)).toBe(5);
       const generated = (name: string) =>
         readFile(join(project.root, '.thane', 'types', 'router', 'src', `${name}.generated.d.ts`), 'utf8');
       expect(await generated('a')).toContain("routePaths: '/a';");
       expect(await generated('b')).toContain("routePaths: '/b';");
       expect(await generated('c')).toContain("'/c': { 'q': string | undefined; };");
+      expect(await generated('d')).toContain("routePaths: '/d';");
+      expect(await generated('e')).toContain('routePaths: string;');
     } finally {
       await removeTempProject(project);
     }

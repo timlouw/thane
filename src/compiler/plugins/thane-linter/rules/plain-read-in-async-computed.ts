@@ -24,27 +24,27 @@ import * as ts from 'typescript/ast';
 import { ErrorCode, snippet } from '../../../errors.js';
 import { bare } from '../../../utils/ast-utils.js';
 import { lintRule } from './lint-utils.js';
-import { asyncDerivationIn, madeWith } from './async-utils.js';
+import { asyncDerivationIn, madeBy } from './async-utils.js';
 
 export const plainReadInAsyncComputed = lintRule(
   ErrorCode.PLAIN_READ_IN_ASYNC_COMPUTED,
   'error',
   ({ sourceFile, text, kindOf, report }) => {
-    const visit = (node: ts.Node): void => {
-      const fn = asyncDerivationIn(node, { kindOf });
+    const visit = (made: ts.Node): void => {
+      const body = asyncDerivationIn(made, { kindOf })?.body;
       const visitRun = (node: ts.Node): void => {
         if (ts.isCallExpression(node) && node.arguments.length === 0 && kindOf(node.expression) === 'async-computed') {
           const read = snippet(text(bare(node.expression)), 20);
           report(
             node,
-            `\`${read}()\` in ${madeWith(fn!, 24, 'async computed')} does not wait for \`${read}\`: it is \`undefined\` until that has loaded.`,
+            `\`${read}()\` in ${madeBy(made, 24, 'async computed')} does not wait for \`${read}\`: it is \`undefined\` until that has loaded.`,
             `Wait for it: \`await ${read}.load()\`, which gives its value, and fails when \`${read}\` fails.`,
           );
         }
         node.forEachChild(visitRun);
       };
-      if (fn) visitRun(fn.body);
-      node.forEachChild(visit);
+      if (body) visitRun(body);
+      made.forEachChild(visit);
     };
     visit(sourceFile);
   },
