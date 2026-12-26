@@ -28,6 +28,7 @@ afterEach(async () => {
  * everything the build printed.
  */
 const build = async (source: string, files: Record<string, string> = {}): Promise<string> => {
+  if (project) await removeTempProject(project);
   project = await createTempProject(source, files);
   const printed: string[] = [];
   const saved = { log: console.log, info: console.info, error: console.error, warn: console.warn };
