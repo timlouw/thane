@@ -17,6 +17,7 @@ import { safeReadFile, sourceCache } from '../../utils/index.js';
 import {
   collectModuleGraph,
   createModuleResolver,
+  importsOf,
   lazyImportOf,
   type ModuleResolver,
 } from '../../utils/module-graph.js';
@@ -31,7 +32,15 @@ import {
   type HeadTag,
 } from '../../../runtime/router-head.js';
 import { attributesOf } from '../../utils/html-attributes.js';
-import { bare, isFunctionCall, isWrittenFunction, propertyName, shorthandName } from '../../utils/ast-utils.js';
+import {
+  bare,
+  isFunctionCall,
+  isHtmlTemplate,
+  isWrittenFunction,
+  propertyName,
+  shorthandName,
+} from '../../utils/ast-utils.js';
+import { HOLE, startTagsOf } from '../../utils/template-tags.js';
 
 /** `value` as a string literal of a type, without its quotes */
 export const escapeTypeLiteral = (value: string): string => {
@@ -112,24 +121,6 @@ export interface RouteTableHead {
 
 const HELPERS = new Set(['metaName', 'metaProperty', 'linkTag']);
 const MAX_DEPTH = 8;
-
-/** Imports of a file: local name to module specifier and imported name (`default` for a default import) */
-const importsOf = (sourceFile: ts.SourceFile): Map<string, { specifier: string; name: string }> => {
-  const imports = new Map<string, { specifier: string; name: string }>();
-  for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    const clause = statement.importClause;
-    if (!clause) continue;
-    const specifier = statement.moduleSpecifier.text;
-    if (clause.name) imports.set(clause.name.text, { specifier, name: 'default' });
-    if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
-      for (const element of clause.namedBindings.elements) {
-        imports.set(element.name.text, { specifier, name: (element.propertyName ?? element.name).text });
-      }
-    }
-  }
-  return imports;
-};
 
 /** The initializer of a top-level `const name = …` in the file, or of the export `name` */
 const constInitializer = (sourceFile: ts.SourceFile, name: string, exported: boolean): ts.Expression | null => {
@@ -383,7 +374,7 @@ export const readRouteTableHeads = async (
   generatedFile: string = file,
 ): Promise<RouteTableHead[]> => {
   const cached = await sourceCache.get(file);
-  if (!cached || !cached.source.includes('defineRoutes(')) return [];
+  if (!cached || !cached.source.includes('defineRoutes')) return [];
   const sourceFile = cached.sourceFile;
   const reader = new StaticReader(resolve);
   const calls: ts.CallExpression[] = [];
@@ -606,17 +597,42 @@ export const routePages = (
   return pages;
 };
 
-/**
- * Whether markup holds a plain link to what may be a route: an `<a>` without a click handler of its own
- * whose `href` is a path (`/about`, `./x`) or an expression, which the router's link handling follows in
- * the app. An `href` to another site, `mailto:` or `#` never is. A tag that the scan cuts short (a `>`
- * inside an expression) may be missed; such a link then loads the page, as without the link handling.
- */
-export const hasPlainLink = (markup: string): boolean => {
-  for (const [tag] of markup.matchAll(/<a\s[^>]*>/gi)) {
-    if (/\shref\s*=\s*["']?(\/(?!\/)|\.{1,2}\/|\$\{)/i.test(tag) && !/\s@click\b/.test(tag)) return true;
+/** A link's address that may be a route's: a path (`/about`, `./x`), and not another site, `mailto:` or `#top` */
+const MAY_BE_ROUTE = /^\s*(?:\/(?!\/)|\.{1,2}\/)/;
+
+/** Whether markup in a file of HTML, or in a text, holds a plain link to what may be a route */
+const hasPlainLinkText = (markup: string): boolean => {
+  for (const [tag] of markup.matchAll(/<a\s(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+    const [, double, single, unquoted] = /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag) ?? [];
+    if (MAY_BE_ROUTE.test(double ?? single ?? unquoted ?? '')) return true;
   }
   return false;
+};
+
+/**
+ * Whether a module holds a plain link to what may be a route: an `<a>` in a template, without a click handler of its
+ * own, whose `href` is a path or starts with an expression, which the router's link handling follows in the app. A
+ * text with such a link in it counts too: it may be markup that the page is given.
+ */
+export const hasPlainLink = (sourceFile: ts.SourceFile): boolean => {
+  if (!/<a\s/i.test(sourceFile.text)) return false;
+  const visit = (node: ts.Node): boolean => {
+    if (isHtmlTemplate(node)) {
+      const links = startTagsOf(node.template, sourceFile).filter(({ tag }) => tag === 'a');
+      for (const { attributes } of links) {
+        if (attributes.some(({ name }) => /^@click(?:\.|$)/.test(name))) continue;
+        const href = attributes.find(({ name }) => name === 'href')?.value;
+        if (href !== undefined && (href.startsWith(HOLE) || MAY_BE_ROUTE.test(href))) return true;
+      }
+      const { template } = node;
+      return ts.isTemplateExpression(template) && template.templateSpans.some((span) => visit(span.expression));
+    }
+    if (ts.isStringLiteral(node) || ts.isTemplateLiteral(node)) {
+      if (hasPlainLinkText(node.getText(sourceFile))) return true;
+    }
+    return !!node.forEachChild((child) => visit(child) || undefined);
+  };
+  return visit(sourceFile);
 };
 
 /**
@@ -644,12 +660,13 @@ export const routeTablesOf = async (
   const tables: RouteTableHead[] = [];
   let usesSetMeta = false;
   let usesTransitions = false;
-  let usesLinks = htmlFile !== undefined && hasPlainLink((await safeReadFile(htmlFile)) ?? '');
+  let usesLinks = htmlFile !== undefined && hasPlainLinkText((await safeReadFile(htmlFile)) ?? '');
   for (const file of await collectModuleGraph(entryPoints, resolve)) {
     tables.push(...(await readRouteTableHeads(file, resolve)));
     if (await importsFromRouter(file, 'setMeta')) usesSetMeta = true;
     if (!usesTransitions) usesTransitions = await importsFromRouter(file, 'viewTransition');
-    if (!usesLinks) usesLinks = hasPlainLink((await sourceCache.get(file))?.source ?? '');
+    const sourceFile = usesLinks ? undefined : (await sourceCache.get(file))?.sourceFile;
+    if (sourceFile) usesLinks = hasPlainLink(sourceFile);
   }
   // No table that could be read: the routes come from somewhere else (a package), and may use every part of the
   // router. An app without routes has no router whose parts these would keep

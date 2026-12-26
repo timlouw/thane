@@ -33,7 +33,8 @@ const isEmptyHook = (property: ts.ObjectLiteralElementLike): boolean => {
 /** The html template that an expression gives: the one it writes, or the one of the const that it names */
 export const templateOf = (node: ts.Expression | undefined): ts.TaggedTemplateExpression | undefined => {
   const value = node && bare(node);
-  const template = value && ts.isIdentifier(value) ? valueOf(value) : value;
+  const named = value && ts.isIdentifier(value) ? valueOf(value) : undefined;
+  const template = named ? bare(named) : value;
   return isHtmlTemplate(template) ? template : undefined;
 };
 

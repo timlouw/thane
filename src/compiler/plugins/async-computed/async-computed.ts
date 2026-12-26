@@ -33,10 +33,7 @@ import { bare, isAsync, isFunctionCall, isWrittenFunction, type WrittenFunction 
 import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 import type { SourceEdit } from '../../utils/source-editor.js';
 
-const COMPUTED = 'computed';
-
-/** A source that may hold a `computed(…)` call: asked before the file is parsed */
-export const MAY_HOLD_COMPUTED = /\bcomputed\s*\(/;
+export const COMPUTED = 'computed';
 
 /** What replaces a value that keeps arriving, the form the docs show */
 const KEEPS_ARRIVING =

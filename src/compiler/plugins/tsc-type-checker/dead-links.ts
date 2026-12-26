@@ -29,9 +29,9 @@ import { flattenDiagnosticMessage, type Diagnostic as TypeDiagnostic } from 'typ
 import type { Diagnostic } from '../../types.js';
 import { ErrorCode, createDiagnostic, snippet } from '../../errors.js';
 import { canonicalName, slashes } from '../../typescript.js';
-import { isFunctionCall, isHtmlTemplate } from '../../utils/ast-utils.js';
+import { bare, isFunctionCall, isHtmlTemplate } from '../../utils/ast-utils.js';
 import { HOLE, startTagsOf } from '../../utils/template-tags.js';
-import { createModuleResolver, collectModuleGraph } from '../../utils/module-graph.js';
+import { createModuleResolver, collectModuleGraph, importsOf } from '../../utils/module-graph.js';
 import { readRouteTableHeads } from '../router-typegen/route-head.js';
 import { locate } from '../thane-linter/rules/lint-utils.js';
 
@@ -107,7 +107,9 @@ const isBrowsers = (attributes: ReadonlyMap<string, string>): boolean =>
 export const linksOf = (sourceFile: ts.SourceFile): Links => {
   const written: WrittenLink[] = [];
   const values = new Set<ts.Expression>();
-  const callsNavigate = /\bnavigate\b[^;]*\}\s*from\s*['"]thane\/router['"]/.test(sourceFile.text);
+  const navigate = [...importsOf(sourceFile)].find(
+    ([, { name, specifier }]) => name === 'navigate' && specifier === 'thane/router',
+  )?.[0];
   const visit = (node: ts.Node): void => {
     if (isHtmlTemplate(node)) {
       for (const { tag, attributes } of startTagsOf(node.template, sourceFile)) {
@@ -119,9 +121,9 @@ export const linksOf = (sourceFile: ts.SourceFile): Links => {
         }
       }
     }
-    if (callsNavigate && isFunctionCall(node, 'navigate') && node.arguments.length === 1) {
-      const [path] = node.arguments;
-      if (path && ts.isStringLiteral(path) && mayBeRoute(path.text)) {
+    if (navigate && isFunctionCall(node, navigate) && node.arguments.length === 1) {
+      const path = bare(node.arguments[0]!);
+      if (ts.isStringLiteralLikeNode(path) && mayBeRoute(path.text)) {
         written.push({ type: JSON.stringify(path.text), start: path.getStart(sourceFile), end: path.end });
       }
     }

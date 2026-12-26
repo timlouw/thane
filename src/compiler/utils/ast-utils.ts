@@ -34,6 +34,12 @@ export const wrapped = (node: ts.Expression): ts.Expression => {
   return node;
 };
 
+/** Whether an expression names a function that is there, alone or as a member: `save`, `menu.close`, not `menu?.close` */
+export const isReference = (node: ts.Expression): boolean =>
+  ts.isIdentifier(node) ||
+  node.kind === ts.SyntaxKind.ThisKeyword ||
+  (ts.isPropertyAccessExpression(node) && !node.questionDotToken && isReference(node.expression));
+
 /** A function written where it is given: `async (signal) => …`, `async function () { … }` */
 export type WrittenFunction = ts.ArrowFunction | ts.FunctionExpression;
 export const isWrittenFunction = (node: ts.Node): node is WrittenFunction =>
@@ -308,6 +314,13 @@ export const isTaggedWith = (
 export const isHtmlTemplate = (node: ts.Node | undefined): node is ts.TaggedTemplateExpression =>
   !!node && isTaggedWith(node, [FN.HTML]);
 
+/** Whether a file holds a template with this tag, at any depth */
+export const holdsTemplate = (sourceFile: ts.SourceFile, tag: string): boolean => {
+  const visit = (node: ts.Node): boolean =>
+    isTaggedWith(node, [tag]) || !!node.forEachChild((c) => visit(c) || undefined);
+  return sourceFile.text.includes(tag) && visit(sourceFile);
+};
+
 // ============================================================================
 // Component Registration
 // ============================================================================
@@ -406,8 +419,8 @@ export const findExportedFragments = (sourceFile: ts.SourceFile): FragmentDeclar
     // A template declared with `let` or `var` is no fragment: it is THANE403, which its module's build reports
     if (!(statement.declarationList.flags & ts.NodeFlags.Const)) continue;
     for (const decl of statement.declarationList.declarations) {
-      const init = decl.initializer;
-      if (ts.isIdentifier(decl.name) && init && isHtmlTemplate(init)) {
+      const init = decl.initializer && bare(decl.initializer);
+      if (ts.isIdentifier(decl.name) && isHtmlTemplate(init)) {
         fragments.push({ name: decl.name.text, template: init, statement });
       }
     }
@@ -575,10 +588,11 @@ export const parseArrowFunction = (
   };
 };
 
-/** True when the expression is an arrow function or a function expression. */
-export const isFunctionExpressionText = (expression: string): boolean => {
-  const parsed = parseWholeExpression(expression);
-  return parsed !== null && (ts.isArrowFunction(parsed.node) || ts.isFunctionExpression(parsed.node));
+/** What an event attribute's expression is: a function written there, one that it names, or code to run on the event */
+export const handlerKind = (expression: string): 'function' | 'reference' | 'code' => {
+  const node = parseWholeExpression(expression)?.node;
+  if (!node) return 'code';
+  return isWrittenFunction(node) ? 'function' : isReference(node) ? 'reference' : 'code';
 };
 
 /**

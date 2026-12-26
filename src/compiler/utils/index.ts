@@ -44,12 +44,12 @@ export {
   expressionIsNeverNullish,
   expressionReferencesIdentifier,
   parseArrowFunction,
-  isFunctionExpressionText,
+  handlerKind,
 } from './ast-utils.js';
 
 export { sourceCache } from './cache.js';
 
-export { createLoaderResult, extendsComponentQuick } from './plugin-helper.js';
+export { createLoaderResult, extendsComponentQuick, mentions } from './plugin-helper.js';
 
 export { PLUGIN_NAME, BIND_FN, FN } from './constants.js';
 

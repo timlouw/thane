@@ -30,7 +30,7 @@ import {
   BIND_FN,
   replaceReferences,
   parseArrowFunction,
-  isFunctionExpressionText,
+  handlerKind,
   expressionCallsIdentifier,
   expressionIsNeverNullish,
   expressionReferencesIdentifier,
@@ -588,9 +588,9 @@ const inlineRowHandler = (handlerExpr: string, names: readonly string[]): string
     if (param === '_e') return `{ ${body}; }`;
     return /^[A-Za-z_$][\w$]*$/.test(param) ? `{ const ${param} = _e; ${body}; }` : call;
   }
-  if (isFunctionExpressionText(handlerExpr)) return call;
-  const trimmed = handlerExpr.trim();
-  return /^[A-Za-z_$][\w$.]*$/.test(trimmed) ? `${trimmed}(_e)` : handlerExpr;
+  const kind = handlerKind(handlerExpr);
+  if (kind === 'function') return call;
+  return kind === 'reference' ? `${handlerExpr.trim()}(_e)` : handlerExpr;
 };
 
 /** A row's events: those the list's container listens for, by event, and those that need a listener on their element */
@@ -805,9 +805,7 @@ const generateConsolidatedSubscription = (signalName: string, bindings: SimpleBi
  */
 const compileEventHandler = (evt: EventBinding): string => {
   const handlerCode = evt.handlerExpression;
-  const isFunction = isFunctionExpressionText(handlerCode);
-  const isSimpleRef = /^[a-zA-Z_$][a-zA-Z0-9_$.]*$/.test(handlerCode.trim());
-  const isFnCall = !isFunction && !isSimpleRef;
+  const isFnCall = handlerKind(handlerCode) === 'code';
   const { modifiers } = evt;
   const wrapped =
     modifiers.some((m) => m === 'prevent' || m === 'stop' || m === 'self') || keyModifiers(modifiers).length > 0;

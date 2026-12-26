@@ -41,9 +41,6 @@ import { UNTYPED, type CalleeKinds } from '../../utils/callee-kinds.js';
 import type { SourceEdit } from '../../utils/source-editor.js';
 import { importsFromThane, runtimeImport, unusedName } from './async-computed.js';
 
-/** A source that may hold an `optimistic(…)` call: asked before the file is parsed */
-export const MAY_HOLD_OPTIMISTIC = new RegExp(`\\.\\s*${OPTIMISTIC_MEMBER}\\s*(?:\\?\\.\\s*)?\\(`);
-
 /** The names the file declares as an async computed, `const user = computed(async …)`, wherever in it */
 const declaredAsync = (sourceFile: ts.SourceFile): Set<string> => {
   const names = new Set<string>();

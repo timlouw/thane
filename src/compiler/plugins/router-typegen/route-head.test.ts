@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createModuleResolver } from '../../utils/module-graph.js';
+import { parse } from '../../typescript.js';
 import { hasPlainLink, readRouteTableHeads, routePages, routeTablesOf, withHead } from './route-head.js';
 
 let root = '';
@@ -357,8 +358,22 @@ describe('whether an app needs the link handling', () => {
       ['<abbr href="/x">', false],
       ['<area href="/x">', false],
     ];
-    for (const [markup, expected] of cases)
-      expect({ markup, plain: hasPlainLink(markup) }).toEqual({ markup, plain: expected });
+    for (const [markup, expected] of cases) {
+      const source = parse('page.ts', `export const view = html\`${markup}\`;`);
+      expect({ markup, plain: hasPlainLink(source) }).toEqual({ markup, plain: expected });
+    }
+  });
+
+  test('a `>` in an expression of the tag ends nothing, and a link in a comment is none', () => {
+    const plain = (source: string) => hasPlainLink(parse('page.ts', source));
+    expect(plain("const v = html`<a class=${n() > 2 ? 'a' : 'b'} href=\"/about\">x</a>`;")).toBe(true);
+    expect(plain('const v = html`<a title="a > b" href="/about">x</a>`;')).toBe(true);
+    expect(plain('const v = html `<a href=${at("/about")}>x</a>`;')).toBe(true);
+    expect(plain('const v = html`<!-- <a href="/about">x</a> --><p>x</p>`;')).toBe(false);
+    expect(plain('// <a href="/about">\nexport {};')).toBe(false);
+    // A template in a template, and markup in a text that the page may be given
+    expect(plain('const v = html`<p>${when(on(), html`<a href="/about">x</a>`)}</p>`;')).toBe(true);
+    expect(plain('box.innerHTML = \'<a href="/about">x</a>\';')).toBe(true);
   });
 
   test("a plain link in a module the entry reaches, or in index.html, turns it on; another app's does not", async () => {
