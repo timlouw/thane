@@ -1,0 +1,30 @@
+# Makes the GitHub release of a version when its tag is pushed. It does not publish to npm.
+name: Release
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: The tag is the version in package.json
+        run: test "$(jq -r .version package.json)" = "$GITHUB_REF_NAME"
+      # The notes are what the changelog says of the version before its first subheading, and a link to the rest
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          heading=$(grep -F "## [$GITHUB_REF_NAME]" CHANGELOG.md)
+          anchor=$(printf '%s' "${heading#\#\# }" | tr -cd 'a-z0-9 -' | tr ' ' '-')
+          awk -v heading="$heading" '$0 == heading { on = 1; next } /^##/ { on = 0 } on' CHANGELOG.md > notes.md
+          echo "**Full Changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md#$anchor" >> notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "thane@$GITHUB_REF_NAME" --notes-file notes.md
